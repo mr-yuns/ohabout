@@ -30,6 +30,7 @@ test('WorkSpin: .spin 크기 셋 그대로, 점 여섯(60° 간격), 늦춤은 5
 test('loading.css F: 강조색 점, 움직임 줄이기는 멈춘 점 셋, 숨은 창·화면 밖에서는 점도 멈춤', () => {
   const css = read('../src/loading.css');
   assert.match(css, /\.spin\.work \{[^}]*color: var\(--accent\);[^}]*animation: none;/);
+  assert.match(css, /\.spin\.work > b \{ color: inherit !important; font: inherit; \}/, '둘러싼 곳의 b 색 규칙이 점 색을 바꾸지 않게');
   assert.match(css, /\.spin\.work > b::before \{[^}]*animation: work-o 2s steps\(6\) infinite; animation-delay: var\(--dl\);/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.spin \{ animation: none !important; \}\n  \.spin\.work > b \{ display: none; \}/);
   assert.match(css, /html\[data-reduced-motion\] \.spin\.work > b \{ display: none; \}/);
@@ -39,12 +40,20 @@ test('loading.css F: 강조색 점, 움직임 줄이기는 멈춘 점 셋, 숨�
   assert.doesNotMatch(kf.replace(/transform:|opacity:/g, ''), /[a-z-]+:\s/);
 });
 
-test('AI가 일하는 중 자리는 모두 O 고리, 로그인 연결 확인·업데이트는 강조색 호 그대로', () => {
+test('AI가 일하는 중 자리는 모두 O 고리, 사람이 누른 처리 중·로그인 연결 확인·업데이트·! 명령은 강조색 호 그대로', () => {
   const dir = new URL('../src/components/', import.meta.url);
   const all = readdirSync(dir).filter((f) => f.endsWith('.jsx')).map((f) => [f, read(`../src/components/${f}`)]);
   const accent = all.filter(([, s]) => /spin (sm|md) accent/.test(s)).map(([f]) => f).sort();
-  assert.deepEqual(accent, ['Auth.jsx', 'Rail.jsx']);
-  for (const f of ['AiChat', 'AiParts', 'FlowBar', 'FlowPanel', 'Game', 'HomeBoard', 'InfoPanel', 'Room', 'SecretGames', 'SessionDesk', 'Sidebar', 'StatusLine', 'WordGames', 'WorkspacePanel']) {
+  // AiChat: 내가 친 ! 명령 줄(폰은 무채색 스피너), WordGames·SecretGames: 사람이 누른 단추의 처리 중
+  assert.deepEqual(accent, ['AiChat.jsx', 'Auth.jsx', 'Rail.jsx', 'SecretGames.jsx', 'WordGames.jsx']);
+  // 게임: 단추 처리 중은 Spin(강조색 호), AI 심판이 판정하는 줄만 Work(O 고리)
+  const word = read('../src/components/WordGames.jsx'), secret = read('../src/components/SecretGames.jsx');
+  assert.equal((word.match(/<Work \/>/g) || []).length, 4, '스무고개·끝말 판정 줄 넷');
+  assert.equal((secret.match(/<Work \/>/g) || []).length, 1, '비밀 게임 판정 줄 하나');
+  // 서비스 봇 실행 중(카드 머리·대화 기다림 줄·목록·머리·홈 줄)도 폰 진행 카드와 같은 O 고리
+  assert.equal(all.filter(([, s]) => /<i className="spin" aria-hidden="true" \/>/.test(s)).map(([f]) => f).filter((f) => /^(Message|ServiceBot)/.test(f)).length, 0);
+  for (const f of ['Message', 'ServiceBotChat', 'ServiceBots', 'ServiceBotHome']) assert.match(read(`../src/components/${f}.jsx`), /<WorkSpin size="md" \/>/, f);
+  for (const f of ['AiParts', 'FlowBar', 'FlowPanel', 'Game', 'HomeBoard', 'InfoPanel', 'Room', 'SessionDesk', 'Sidebar', 'StatusLine', 'WorkspacePanel']) {
     assert.match(read(`../src/components/${f}.jsx`), /<WorkSpin( label=\{t\('ai\.parts\.working'\)\})? \/>/, f);
   }
   const phone = ['Game', 'RoomDetails'].map((f) => readFileSync(new URL(`../../mobile/src/ui/${f}.jsx`, import.meta.url), 'utf8'));

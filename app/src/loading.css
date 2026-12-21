@@ -46,6 +46,8 @@
   --wo-d: calc(var(--spin-s) * .24);
 }
 .spin.work > b { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: rotate(var(--a)); }
+/* 점 자리는 <b> 라 둘러싼 곳의 `… b { color }` 규칙(게임 심판 줄·스무고개 기다림 줄·서비스 봇 카드 머리)이 색을 바꿀 수 있어요. 늘 고리(.spin.work)의 색을 따라요. */
+.spin.work > b { color: inherit !important; font: inherit; }
 .spin.work > b::before {
   content: ''; position: absolute; border-radius: 50%; background: currentColor;
   width: var(--wo-d); height: var(--wo-d);

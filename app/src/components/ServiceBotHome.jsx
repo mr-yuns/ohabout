@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Icon, LoadingText } from '../ui.jsx';
+import { Icon, LoadingText, WorkSpin } from '../ui.jsx';
 import { ExtAskRow, SvcRoomChip, TriggerIcon, useBusy } from './ServiceBotParts.jsx';
 import { ORIGIN_TAG, RUN_KIND, extActNotice, svcRunBlock, agoText, askKindName, askWhereText, firstLine, lastRunOf, nextText, took, tookShown, triggerTitle, weekUsage } from '../lib/serviceBots.js';
 import { EXT_ACT_DONE, extActLoop, extReplyText, failText, svcWaitText, upkeepLine } from '../lib/svcText.js';
@@ -175,7 +175,7 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
               const a = active.find((x) => x.runId === r.id);
               return (
                 <div key={r.id} className="svc-line">
-                  <span className="svc-line-icon">{r.state === 'needs_owner' ? <Icon.Shield size={14} /> : <i className="spin" aria-hidden="true" />}</span>
+                  <span className="svc-line-icon">{r.state === 'needs_owner' ? <Icon.Shield size={14} /> : <WorkSpin size="md" />}</span>
                   <div className="svc-line-text">
                     <b>{runTitle(r)}</b>
                     <small>{[r.state === 'needs_owner' ? t('bots.homeTab.waitOwner') : a?.step || t('bots.head.working'), r.startedAt ? t('bots.homeTab.took', { took: took(now - Date.parse(r.startedAt)) }) : '', r.roomId ? t('bots.homeTab.resultTo', { room: roomTitle(r.roomId) }) : ''].filter(Boolean).join(' · ')}</small>

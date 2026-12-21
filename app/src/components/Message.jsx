@@ -8,7 +8,7 @@ import { tSlots } from '../lib/tSlots.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
-import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Icon, IconButton, Menu, MenuItem, PickBox, SlideGroup, Tip } from '../ui.jsx';
+import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Icon, IconButton, Menu, MenuItem, PickBox, SlideGroup, Tip, WorkSpin } from '../ui.jsx';
 import { PollCard } from './Poll.jsx';
 import { LadderCard } from './Ladder.jsx';
 import { lazyScreen } from '../lib/lazyScreen.jsx';
@@ -843,7 +843,7 @@ function SvcRunCard({ m, run, ctx, names, me }) {
     <div className={`svc-runcard ${state}`}>
       {state === 'running' && (
         <>
-          <div className="svc-runcard-h acc"><i className="spin" aria-hidden="true" /><b>{card.step || t('chat.msg.working')}</b>{run?.startedAt && <span className="svc-runcard-aside">{t('chat.msg.minutesIn', { n: Math.max(1, Math.round((Date.now() - Date.parse(run.startedAt)) / 60e3)) })}</span>}</div>
+          <div className="svc-runcard-h acc"><WorkSpin size="md" /><b>{card.step || t('chat.msg.working')}</b>{run?.startedAt && <span className="svc-runcard-aside">{t('chat.msg.minutesIn', { n: Math.max(1, Math.round((Date.now() - Date.parse(run.startedAt)) / 60e3)) })}</span>}</div>
           {card.steps.length > 0 && <ul className="svc-steps">{card.steps.map((st, i) => <li key={i}><Icon.Check size={12} />{st}</li>)}</ul>}
         </>
       )}
