@@ -256,7 +256,7 @@ const AiEntry = memo(function AiEntry({ e: entry, api, channel, working, last, u
     );
   }
   // 일하는 중에 내 말을 끼워 넣은 차례에서 그 말 앞까지 한 일(lib/steerOrder.js). 답·바뀐 파일·되돌리기는 차례의 마지막 줄에 그대로 둡니다.
-  if (e.type === 'aiSteps') return <div className="ai-reply"><TurnParts parts={entryParts(e)} sid={e.id} took={Number(e.took) || 0} answer={false} onToast={onToast} /></div>;
+  if (e.type === 'aiSteps') return <div className={`ai-reply${e.rewound ? ' rewound' : ''}`}><TurnParts parts={entryParts(e)} sid={sid} foldKey={e.id} took={Number(e.took) || 0} answer={false} onToast={onToast} /></div>;
   // 채널에만 있는 줄(할 일 제안·결과, 기준 문서, 질문 조사·답, 판정)은 채널 쪽(WorkspacePanel.jsx)이 그립니다.
   const own = channel?.entry?.(e, { working, last, onToast, onFlowOpen });
   if (own !== undefined) return own;
@@ -1308,8 +1308,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   }, [dockFocusN]);
   // 일하는 중 할 일 목록은 입력칸 위 한 줄로 올리고 진행 안에서는 숨깁니다(끝나면 줄이 사라지고 접힌 일 안에 들어가요).
   const todo = useMemo(() => (streaming ? todoStrip(live.parts) : null), [streaming, live.parts]);
-  const liveParts = useMemo(() => (todo ? live.parts.filter((p) => p.kind !== 'todo') : live.parts), [todo, live.parts]);
-  const liveSegs = useMemo(() => liveSegments(liveParts, steered), [liveParts, steered]); // 끼워 넣은 말마다 나눈 진행 조각(마지막 묶음이 지금 쓰는 중)
+  // 끼워 넣은 말마다 나눈 진행 조각(마지막 묶음이 지금 쓰는 중). 할 일 조각은 나눈 뒤에 걸러요(그 조각에 끼워 넣은 자리도 끝난 모양과 같은 곳에)
+  const liveSegs = useMemo(() => liveSegments(live.parts, steered).map((s) => (todo ? { ...s, parts: s.parts.filter((p) => p.kind !== 'todo') } : s)), [todo, live.parts, steered]);
 
   // 스크롤: 맨 아래를 보고 있을 때만 새 내용을 따라 내려갑니다. 위로 올려 읽는 중이면 멈추고 "새 내용 ↓"를 보입니다.
   // 범위마다 자리를 기억해 두었다가 돌아오면 그 자리로(맨 아래에 있었으면 맨 아래로) 갑니다.

@@ -321,7 +321,10 @@ export const AiEntry = React.memo(function AiEntry({ e: entry, ai, me, onRetry, 
     );
   }
   // 일하는 중에 내 말을 끼워 넣은 차례에서 그 말 앞까지 한 일(Mac 과 같은 자리). 답·바뀐 파일은 차례의 마지막 줄에 그대로.
-  if (e.type === 'aiSteps') return <div className="ai-row ai"><div className="ai-card"><Work e={e} ai={ai} me={me} mode={mode} answer={false} /></div></div>;
+  // 첫 끼워 넣은 말의 자리가 앞에서 뺀 단계 안이면 일 없이 "앞의 N단계 생략" 한 줄만(말풍선 위에)
+  if (e.type === 'aiSteps') {
+    return <div className="ai-row ai"><div className="ai-card">{e.parts?.length ? <Work e={e} ai={ai} me={me} mode={mode} answer={false} /> : e.partsDropped > 0 ? <p className="ai-step-text dropped">{t('mobile.aiParts.dropped', { n: e.partsDropped })}</p> : null}</div></div>;
+  }
   if (e.type === 'ai') {
     return (
       <div className="ai-row ai">
@@ -447,7 +450,7 @@ export function LiveCard({ ai, scope = null, live, activity, me, steered = null,
   const { t } = useT();
   const parts = live.parts;
   // 이 차례에 끼워 넣은 내 말(steered): 그때까지 한 일 다음에 말풍선, 그 뒤의 일은 그 아래 카드에(Mac 과 같은 자리)
-  const segs = liveSegments(parts, steered);
+  const segs = liveSegments(parts, steered, { dropped: live.droppedIds }); // 자리가 받지 않은(앞에서 뺀) 조각이면 맨 앞
   const tail = segs.at(-1).parts;
   const hasText = parts.some((p) => p.kind === 'text' && !p.sub && p.text);
   const waiting = parts.some((p) => p.kind === 'approval' && p.state === 'pending');

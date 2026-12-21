@@ -402,11 +402,12 @@ export function slimTurnParts(e, { io = ENTRY_IO_BUDGET } = {}) {
  * 남은 조각이 없으면 ''(맨 앞), 자리 조각을 찾지 못하면 마지막 조각(맨 끝, Mac 과 같은 규칙). 옛 폰은 모르는 칸이라 지금처럼 그려요.
  * e.allParts: 폰에 보내기 전에 걸러 낸 조각이 있으면 거르기 전의 조각(멈춘 줄의 글 조각)
  */
+const STEERS_MAX = 200; // 한 차례에 끼워 넣은 말의 자리(넘는 말은 예전처럼 답 줄 위에 그려요)
 function phoneSteers(e, kept = [], num = new Map()) {
   if (!Array.isArray(e?.steers) || !e.steers.length) return {};
   const all = Array.isArray(e.allParts) ? e.allParts : Array.isArray(e.parts) ? e.parts : [];
   const pos = new Map(all.map((p, i) => [String(p?.id ?? '').slice(0, 80), i]));
-  const steers = e.steers.slice(0, 20).map((x) => {
+  const steers = e.steers.slice(0, STEERS_MAX).map((x) => {
     const after = String(x?.after ?? '').slice(0, 80);
     const lim = after === '' ? -1 : pos.has(after) ? pos.get(after) : Infinity;
     let at = '';
@@ -546,6 +547,8 @@ export function slimEntry(e, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET } = {
     // 작업 공간 바꿈 구분 줄: 글(text)은 한국어로 남고, 폰은 이 값으로 자기 언어의 줄을 그려요.
     ...(e.type === 'session' && e.wsSwitch && typeof e.wsSwitch === 'object' && typeof e.wsSwitch.to === 'string' ? { wsSwitch: { to: str(e.wsSwitch.to, 40), name: str(shortAiName(e.wsSwitch.to), 60), count: Number.isSafeInteger(e.wsSwitch.count) && e.wsSwitch.count > 0 ? e.wsSwitch.count : 0 } } : {}),
     ...(e.type === 'ai' ? workNote(e.parts) : {}),
+    // 끼워 넣은 말에 따로 답한 차례(답이 여럿): 폰이 앞 묶음에 이미 보인 답을 마지막 줄의 글에서 빼는 데 써요(steerOrder.js, 옛 폰은 모르는 칸)
+    ...(e.type === 'ai' && Array.isArray(e.steers) && e.steers.length && Array.isArray(e.answerTexts) && e.answerTexts.length > 1 && text.length <= cap ? { answerTexts: e.answerTexts.slice(0, 20).map((x) => String(x ?? '')) } : {}),
     // 끝난 차례의 조각과 걸린 시간: 폰이 Mac 처럼 일을 "작업함 · 3분 12초" 한 줄로 접어요. 없으면(옛 줄) 폰은 위의 note 한 줄을 그대로 그려요.
     // 멈춘 줄의 글은 said 로 따로 가므로 조각에서는 뺍니다.
     ...(e.type === 'ai' || (e.type === 'error' && e.stopped) ? slimTurnParts(e.type === 'error' ? { ...e, parts: (e.parts || []).filter((p) => p?.kind !== 'text'), allParts: e.parts } : e, { io }) : e.type === 'error' ? phoneSteers(e) : {}),

@@ -844,7 +844,7 @@ export class SoloRunner {
   appendReply(key, reply) {
     // took: 이 차례에 걸린 시간(진행이 끝나기 전에 남기므로 진행의 시작 시각으로 셈, 접은 줄의 "작업함 · 3분 12초")
     // steers: 이 차례에 끼워 넣은 말의 자리(폰이 그 자리에 그림, app/src/lib/steerOrder.js)
-    const entry = this.emitLog(key, this.logs.appendLog(key, { type: 'ai', ...this.orch.live?.tookOf(key, reply.streamId), ...this.orch.steersOf?.(key, reply.streamId), ...reply }));
+    const entry = this.emitLog(key, this.orch.appendTurn(key, { type: 'ai', ...this.orch.live?.tookOf(key, reply.streamId), ...reply }));
     try {
       this.store.put(key, { unreadReply: entry.id, unreadDigest: replyDigest(entry.text), unreadTurn: entry.rewind?.ref, at: Date.now() });
       this.orch.emit('soloList', { cached: true });
@@ -1122,6 +1122,7 @@ export class SoloRunner {
     if (!handle) return { ok: false, reason: 'busy' };
     await checkRemoteConsent(handle.ai, null);
     const uuid = handle.ai === 'claude' && handle.userEntryId ? crypto.randomUUID() : undefined;
+    const turn = o.live?.streamId(key); // 보내기 전의 차례(보내는 사이 바뀌면 자리를 남기지 않음)
     let ok = false;
     try {
       ok = (await handle.send(guardPrompt(body), uuid)) === true;
@@ -1130,7 +1131,7 @@ export class SoloRunner {
     }
     if (!ok) return { ok: false, reason: 'busy' };
     if (onAccepted?.() === false) return { ok:true };
-    this.emitLog(key, o.noteSteer(key, this.logs.appendLog(key, { type: 'me', text: body, steered: true, ...o.steerSpot(key), ...(uuid ? { id: uuid, turnRef: uuid } : {}), ...(handle.userEntryId ? { userEntryId: handle.userEntryId } : {}) })));
+    this.emitLog(key, o.noteSteer(key, this.logs.appendLog(key, { type: 'me', text: body, steered: true, ...o.steerSpot(key, turn), ...(uuid ? { id: uuid, turnRef: uuid } : {}), ...(handle.userEntryId ? { userEntryId: handle.userEntryId } : {}) })));
     return { ok: true };
   }
 

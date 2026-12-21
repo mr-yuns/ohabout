@@ -752,12 +752,12 @@ export const PartList = memo(function PartList({ parts, sid, approvals, onToast,
 // 그대로 보입니다. 같은 sid 를 써서 안의 칸은 진행 중에 펼친 상태를 그대로 이어 갑니다. 대화 안 찾기(⌘F)의 찾는 말이 안에 있으면 펼칩니다.
 // 머리 줄 뒤의 가는 선은 접은 일과 답 글을 나눕니다.
 // failed: 차례가 실패·중지로 끝남(접은 줄의 실패 수를 빨갛게 둠). 성공한 차례에서는 중간 실패 수를 흐리게 보여요(styles.css .part-work:not(.failed)).
-function WorkFold({ work, sid, took, failed = false, onToast }) {
+function WorkFold({ work, sid, foldKey = sid, took, failed = false, onToast }) {
   const { t } = useT(); // 언어를 바꾸면 다시 그림
   const s = runSummary(nestParts(work).top);
   // 보조 에이전트가 아직 도는지·끝났는지는 입력칸 위 상태 줄 하나가 알려요(설계 agent-activity P2). 접은 줄에는 꼬리를 두지 않아요.
   return (
-    <Fold k={`${sid}:work`} match={useFoundAny(work)} className={`part-work${failed ? ' failed' : ''}`} extra={<span className="part-work-rule" aria-hidden="true" />} head={<>
+    <Fold k={`${foldKey}:work`} match={useFoundAny(work)} className={`part-work${failed ? ' failed' : ''}`} extra={<span className="part-work-rule" aria-hidden="true" />} head={<>
       <span className="part-label">{workLabel(took)}</span>
       {/* 좁으면 뒤 조각부터 통째로 빠져요(설계 agent-activity P8) */}
       {s.label && <span className="part-target pieces" title={s.text}>{s.label.split(' · ').map((x, i) => <span key={i}>{i ? ` · ${x}` : x}</span>)}</span>}
@@ -771,14 +771,15 @@ function WorkFold({ work, sid, took, failed = false, onToast }) {
 /**
  * 끝난 차례의 조각(기록 줄): 보기 방식이 간단히면 답 글 앞의 일을 한 줄로 접고(lib/aiParts.js 의 turnFold), 기다리는 승인·질문·오류 알림은 그 아래에 둡니다.
  * 보통·자세히는 PartList 그대로. took: 그 차례에 걸린 시간(ms, 모르면 0) · answer: 답 글이 따로 있는지(없으면 끝의 본 글을 밖에 둠) · failed: 차례가 실패·중지로 끝났는지
+ * foldKey: 접은 줄의 펼침 열쇠(기본 sid). 끼워 넣은 말로 나눈 앞 묶음은 sid 는 차례 것(안의 칸은 진행 중 펼친 그대로)·접은 줄만 묶음마다 따로
  */
-export const TurnParts = memo(function TurnParts({ parts, sid, took = 0, answer = true, failed = false, onToast }) {
+export const TurnParts = memo(function TurnParts({ parts, sid, foldKey = sid, took = 0, answer = true, failed = false, onToast }) {
   const mode = useContext(PartsView);
   const { work, after } = turnFold(parts, { mode, answer });
   if (!work.length) return <PartList parts={after} sid={sid} onToast={onToast} />;
   return (
     <>
-      <WorkFold work={work} sid={sid} took={took} failed={failed} onToast={onToast} />
+      <WorkFold work={work} sid={sid} foldKey={foldKey} took={took} failed={failed} onToast={onToast} />
       <PartList parts={after} sid={sid} onToast={onToast} />
     </>
   );

@@ -78,6 +78,18 @@ test('그린 순서: 끝난 차례와 일하는 중 진행 칸 모두 끼워 넣
     assert.equal((plain.match(/ai-row ai live/g) || []).length, 1);
     assert.doesNotMatch(plain, /테스트도/);
     assert.deepEqual(liveSegments(live.parts, null).length, 1);
+    // 자리 조각이 폰이 받지 않은(앞에서 뺀) 조각이면 맨 앞(끝난 줄의 규칙과 같게), "앞의 N단계 생략"은 말풍선 위
+    const cut = { ...live, dropped: 70, droppedIds: new Set(['x0']) };
+    const early = steer.placeSteers([FIRST, { ...STEER, afterPart: 'x0' }], { liveStreamId: 'c1' });
+    const cutCard = draw('ko', React.createElement(LiveCard, { ai: 'claude', live: cut, activity: null, me, steered: early.live }));
+    before(cutCard, '앞의 단계 70개는 숨겼어요', '테스트도 돌려 줘');
+    before(cutCard, '테스트도 돌려 줘', 'a.js');
+    // 끝난 줄: 첫 자리가 뺀 단계 안이면 일 없이 생략 줄만 말풍선 위에
+    const doneCut = steer.placeSteers([FIRST, STEER, { ...ANSWER, partsDropped: 70, counts: { read: 70 }, steers: [{ id: 's1', after: '' }] }]).rows;
+    assert.deepEqual(types(doneCut), ['me:m1', 'aiSteps:a1~0', 'me:s1', 'ai:a1']);
+    const cutHtml = list(doneCut);
+    before(cutHtml, '앞의 단계 70개는 숨겼어요', '테스트도 돌려 줘');
+    before(cutHtml, '테스트도 돌려 줘', '작업함');
   });
 });
 
@@ -86,7 +98,7 @@ test('진행 모양에 그 차례(streamId)를 실어 화면이 끼워 넣은 �
   remote.macs = [{ sid: 'a'.repeat(24), device: 'MacBook', online: true }];
   Object.defineProperty(remote, 'mac', { get() { return remote.macs[0]; } });
   const replies = {
-    'solo.watch': { scope: { kind: 'solo', key: 'k' }, live: { streamId: 'c1', parts: [tool('x1', 'a.js')], startedAt: Date.now() }, queued: 0, activity: null },
+    'solo.watch': { scope: { kind: 'solo', key: 'k' }, live: { streamId: 'c1', parts: [tool('x1', 'a.js')], startedAt: Date.now(), partsDropped: 1, droppedIds: ['x0'] }, queued: 0, activity: null },
     'solo.history': { entries: [FIRST, STEER], cursor: null },
   };
   remote.solo = { history: () => Promise.resolve(replies['solo.history']), watch: () => Promise.resolve(replies['solo.watch']), unwatch: () => Promise.resolve(), send: () => Promise.resolve(), stop: () => Promise.resolve() };
@@ -94,6 +106,7 @@ test('진행 모양에 그 차례(streamId)를 실어 화면이 끼워 넣은 �
   feed.start();
   await settle();
   assert.equal(feed.state.live.streamId, 'c1');
+  assert.ok(feed.state.live.droppedIds.has('x0'), '앞에서 뺀 조각 번호도 진행 모양에');
   const placed = placeSteers(feed.state.entries, { liveStreamId: feed.state.live.on ? feed.state.live.streamId : null });
   assert.deepEqual(types(placed.rows), ['me:m1']);
   assert.equal(placed.live[0].entry.id, 's1');

@@ -88,8 +88,8 @@ export class ScopeFeed extends Store {
     const entries = this.state.entries.map((x) => (x.id === id ? { ...x, ...(note && !x.note ? { note, ...(toolNoteBad(parts) ? { noteBad: true } : {}) } : {}), ...(notices.length ? { notices } : {}), ...(questions.length && !x.questions ? { questions } : {}) } : x));
     this.set({ entries, live: this.#live([]) });
   }
-  // 화면이 그리는 진행 모양: 켜짐·조각·시계의 시작(since)·앞을 뺀 단계 수(dropped)·그 차례(streamId, 끼워 넣은 내 말을 그 자리에 그릴 때 씀)
-  #live(parts = this.view.parts.slice()) { return { on: this.view.live, parts, since: this.view.since, dropped: this.view.dropped, streamId: this.view.streamId || null }; }
+  // 화면이 그리는 진행 모양: 켜짐·조각·시계의 시작(since)·앞을 뺀 단계 수(dropped)와 그 번호(droppedIds)·그 차례(streamId). 뒤의 둘은 끼워 넣은 내 말을 그 자리에 그릴 때 씀
+  #live(parts = this.view.parts.slice()) { return { on: this.view.live, parts, since: this.view.since, dropped: this.view.dropped, droppedIds: this.view.droppedIds || null, streamId: this.view.streamId || null }; }
   #sync() { this.set({ live: this.#live() }); }
   // watch 결과로 진행 칸을 새로 채웁니다. withRecent: 이번 실행에서 주고받은 줄도 바로 합침(처음 불러올 때는 지난 쪽 다음에 합침).
   #snap(snap, withRecent = true) {
