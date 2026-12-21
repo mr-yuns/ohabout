@@ -535,7 +535,6 @@ button.room-bot-call:hover { color: var(--ink-2); text-decoration: underline; }
 .msg.theirs .msg-clip { width: fit-content; max-width: min(100%, 680px); padding: 6px 12px; border-radius: var(--r-chip) var(--r-card) var(--r-card) var(--r-card); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .msg.theirs.grouped .msg-clip { border-top-left-radius: var(--r-card); }
 .msg.theirs .msg-head { margin-bottom: 3px; }
-.msg.theirs.pick-on .msg-clip { box-shadow: inset 0 0 0 1px var(--accent-line); }
 .msg.theirs .msg-clip > .quote { display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: 0; min-width: 100%; margin: 2px 0 7px; padding: 0 0 8px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; text-align: left; }
 .msg.theirs .msg-clip > .quote:hover { background: none; }
 .msg.theirs .msg-clip > .quote:hover .quote-text { color: var(--ink-2); }
@@ -548,7 +547,7 @@ button.room-bot-call:hover { color: var(--ink-2); text-decoration: underline; }
 .msg.mine .edit-box { align-self: stretch; }
 .msg.mine .msg-clip { padding: 8px 12px; border-radius: var(--r-card) var(--r-card) var(--r-chip) var(--r-card); background: var(--accent-soft); }
 .msg.mine.grouped .msg-clip { border-top-right-radius: var(--r-chip); } /* 이어진 글은 위 말풍선과 붙어 보이게 */
-.msg.mine.pick-on .msg-clip { box-shadow: inset 0 0 0 1px var(--accent-line); } /* 고른 줄 바탕과 말풍선이 같은 색이라 테두리로 구분 */
+.msg.mine.pick-on .msg-clip { background: color-mix(in srgb, var(--accent) 6%, var(--accent-soft)); } /* 고른 줄 바탕(옅은 강조색) 위에서도 말풍선이 보이게 한 단계 짙게. 글에 붙는 테두리는 두지 않아요 */
 .msg.mine .msg-clip + .more-btn { margin-top: 2px; }
 .msg.mine .attachments, .msg.mine .reactions { justify-content: flex-end; }
 .msg.mine .msg-edited { margin-top: 2px; }
@@ -2485,12 +2484,21 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 
 /* 글 고르기(고르기 모드): 글 왼쪽의 고름 표시, 입력칸 자리의 선택 줄, 질문·내 AI 입력칸의 "고른 글 N개" */
 .msg.picking { cursor: pointer; padding-left: 34px; }
+/* 묶음 첫 글 위 틈(8px)은 줄 안 여백으로 옮겨요: 고른 줄 바탕이 틈 없이 이어 붙어 글마다 띠가 끊기지 않아요(위치는 그대로) */
+.msg.picking:not(.grouped) { margin-top: 0; padding-top: 12px; }
 .msg.picking[role="checkbox"] .selectable { cursor: inherit; }
 .msg.picking:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.msg.pick-on, .msg.pick-on:hover { background: var(--accent-soft); }
+/* 고른 줄: 옅은 강조색 바탕. 이어서 고른 줄은 한 덩어리로(맞닿는 모서리는 각지게, 덩어리 위아래 끝만 둥글게) */
+.msg.pick-on, .msg.pick-on:hover { background: var(--accent-bg); }
+.msg.pick-on + .msg.pick-on { border-top-left-radius: 0; border-top-right-radius: 0; }
+.msg.pick-on:has(+ .msg.pick-on) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+/* 고름 표시는 그 줄의 첫 글줄 가운데에: 묶음 첫 글은 이름 줄, 이어 쓴 글은 본문 첫 줄, 이어 쓴 내 글은 말풍선 안 첫 줄(글자 크기 ⌘+ ⌘− 를 따라감) */
+.msg.picking { --pick-top: calc(12px + (var(--fs-ui) * 1.5 - 16px) / 2); }
+.msg.picking.grouped { --pick-top: calc(2px + (var(--fs-reading-ui) * var(--lh-body) - 16px) / 2); }
+.msg.picking.mine.grouped { --pick-top: calc(10px + (var(--fs-reading-ui) * var(--lh-body) - 16px) / 2); }
 .msg.pick-no { opacity: .55; }
 .thread.picking .event-line, .thread.picking .decision { opacity: .55; }
-.pick-box { position: absolute; left: 10px; top: 11px; width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--field-line); border-radius: var(--r-chip); background: var(--surface); color: var(--on-accent); }
+.pick-box { position: absolute; left: 10px; top: var(--pick-top, 11px); width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--field-line); border-radius: var(--r-chip); background: var(--surface); color: var(--on-accent); }
 .pick-box.on { background: var(--accent); border-color: var(--accent); }
 .pick-bar { background: var(--surface); border: 1px solid var(--accent-line); border-radius: var(--cmp-radius); padding: 10px 12px; box-shadow: var(--shadow-soft); }
 .pick-bar-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }

@@ -101,6 +101,7 @@ export default {
     renameFailed: '채널 이름을 바꾸지 못했어요.',
     channelName: '채널 이름',
     rename: '채널 이름 바꾸기',
+    openSpace: '{name} 워크스페이스로 바꾸기',
     favorite: '즐겨찾기',
     favoriteMark: '즐겨찾기한 채널',
     questionContext: '질문 조사 때 최근 메시지를 참고하는 채널이에요.',
