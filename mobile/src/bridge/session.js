@@ -313,7 +313,7 @@ export class MobileRoom extends Emitter {
     try {
       [me, keys] = await Promise.all([
         this.conn.api('GET', '/api/me', undefined, { timeout: 8000 }),
-        this.conn.api('GET', '/api/keys', undefined, { timeout: 8000 }),
+        this.conn.api('GET', '/api/keys?only=self', undefined, { timeout: 8000 }), // 내 공개 열쇠 둘만(옛 서버는 전체를 줘도 같은 칸)
       ]);
     } catch (e) {
       if (e?.status === 401) {

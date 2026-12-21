@@ -393,6 +393,9 @@ test('열쇠 기억 맡기기: 서버는 잠긴 값만 보관하고, 다른 기�
 
 test('재설정으로 열쇠 쌍이 바뀌면 예전 공개 열쇠로 잠긴 열쇠와 열쇠 기억은 지워지고, 다시 요청해 받음', async () => {
   await call('POST', '/api/keys/trust', { base: 0, blob: e2ee.sealTrust(mine('back').privateKey, ID.back, 1, {}) }, T.back);
+  await call('POST', '/api/keys/pins', { base: 0, blob: e2ee.sealPins(mine('back').privateKey, ID.back, 1, { v: 1, fp: {} }) }, T.back);
+  const keysAt = () => srv.db.prepare('SELECT keys_at, key_previous FROM users WHERE id = ?').get(ID.back);
+  srv.db.prepare("UPDATE users SET keys_at = '2000-01-01T00:00:00.000Z' WHERE id = ?").run(ID.back);
   const reset = await call('POST', `/api/admin/users/${ID.back}/reset-password`, {}, T.admin);
   const before = mine('back');
   T.back = (await call('POST', '/api/password/reset-finish', { email: 'back@example.com', tempPassword: reset.tempPassword, newPassword: 'password-test-22' })).token;
@@ -402,6 +405,9 @@ test('재설정으로 열쇠 쌍이 바뀌면 예전 공개 열쇠로 잠긴 열
   const state = await myKeys('back');
   assert.deepEqual(state.spaces.find((s) => s.spaceId === S.home).keys, []);
   assert.equal(state.trust, null); // 예전 열쇠로 잠근 열쇠 기억은 풀 수 없으므로 서버가 지움
+  assert.equal((await call('GET', '/api/keys?people=0', null, T.back)).pins, null); // 미리 기억(지문 기록)도 같이 지움
+  assert.ok(keysAt().keys_at > '2000-01-01T00:00:00.000Z', '열쇠가 바뀐 때를 적음(다른 사람의 앱이 since 로 받음)');
+  assert.equal(keysAt().key_previous, null, '증거 없이 바꾸면 앞 열쇠 묶음을 남기지 않음');
   // 열쇠가 바뀐 사람의 요청: 서버는 요청을 전할 뿐이고(확인 표시와 함께), 건넬지는 열쇠를 가진 구성원의 앱과 사람이 정함
   assert.deepEqual(await call('POST', '/api/keys/requests', { kind: 'room', targetId: S.room }, T.back), { status: 200, pending: true, missing: [1, 3], review: true });
   assert.deepEqual((await myKeys('admin')).requests, [{
@@ -555,4 +561,90 @@ test('열쇠 목록: 공간·방 구성원과 people 이 예전 식으로 계산
     db.prepare('UPDATE users SET status = ? WHERE id = ?').run(backStatus, ID.back);
     db.prepare('UPDATE users SET key_replacement_proof = NULL WHERE id = ?').run(ID.pub);
   }
+});
+
+// 설계 H6(P8): /api/keys?people=0 은 people 만 빼고(대신 건넨 사람 묶음·peopleAt·지문 기록) 나머지는 같고, /api/keys/people 의 쪽을 모으면 people 과 같음.
+// 사람 범위는 people 과 같아요(같은 공간·방 구성원). 매개변수 없는 /api/keys 는 예전 그대로예요.
+test('P8 구성원 열쇠: people=0·/api/keys/people 쪽·since·ids·범위·only=self', async () => {
+  for (const who of ['admin', 'back']) {
+    const old = await myKeys(who);
+    const lean = await call('GET', '/api/keys?people=0', null, T[who]);
+    assert.ok(!('pins' in old) && !('peopleNeeded' in old) && 'people' in old, '매개변수 없으면 예전 칸 그대로');
+    assert.ok(!('people' in lean));
+    const { people, status, ...rest } = old;
+    const { peopleNeeded, peopleAt, pins, status: st2, ...leanRest } = lean;
+    assert.equal(JSON.stringify(leanRest), JSON.stringify(rest), `${who}: people 말고는 같은 값`);
+    for (const [id, b] of Object.entries(peopleNeeded)) assert.deepEqual(b, people[id], `peopleNeeded 는 people 의 일부(${id})`);
+    const by = new Set([...lean.spaces, ...lean.rooms].flatMap((t) => [...t.keys, ...(t.shared || [])].map((k) => k.by)).filter((id) => people[id]));
+    assert.deepEqual(Object.keys(peopleNeeded).map(Number).sort(), [...by].sort(), '건넨 사람만');
+    const ats = srv.db.prepare(`SELECT MAX(keys_at) AS at FROM users WHERE id IN (${Object.keys(people).join(',') || 0})`).get().at;
+    assert.equal(peopleAt, ats ?? null);
+    assert.equal(pins, null);
+    // 한 명씩 쪽으로 받아 모으면 people 과 같음(번호 순, next 는 지난 쪽의 마지막 번호)
+    const got = {};
+    let after = 0;
+    for (let n = 0; n < 20; n++) {
+      const page = await call('GET', `/api/keys/people?limit=1&after=${after}`, null, T[who]);
+      for (const { id, replacementPrevious, ...b } of page.people) got[id] = b;
+      if (!page.hasMore) { assert.equal(page.next, null); break; }
+      assert.equal(page.next, page.people.at(-1).id);
+      after = page.next;
+    }
+    assert.deepEqual(Object.keys(got).map(Number), Object.keys(people).map(Number).sort((a, b) => a - b));
+    for (const id of Object.keys(people)) assert.deepEqual(got[id], people[id]);
+    assert.deepEqual(await call('GET', '/api/keys?only=self', null, T[who]), { status: 200, publicKey: old.publicKey, signPublicKey: old.signPublicKey });
+  }
+  // since: 그때 이후 열쇠가 바뀐 사람만. ids: 그 사람들만(범위 밖·나·없는 번호는 빠짐)
+  const at = (id) => srv.db.prepare('SELECT keys_at FROM users WHERE id = ?').get(id).keys_at;
+  const keep = at(ID.pub);
+  srv.db.prepare("UPDATE users SET keys_at = '2099-01-01T00:00:00.000Z' WHERE id = ?").run(ID.pub);
+  try {
+    assert.equal((await call('GET', '/api/keys?people=0', null, T.admin)).peopleAt, '2099-01-01T00:00:00.000Z');
+    assert.deepEqual((await call('GET', '/api/keys/people?since=2099-01-01T00:00:00.000Z', null, T.admin)).people.map((r) => r.id), [ID.pub]);
+    assert.deepEqual((await call('GET', '/api/keys/people?since=2099-01-01T00:00:00.001Z', null, T.admin)).people, []);
+  } finally {
+    srv.db.prepare('UPDATE users SET keys_at = ? WHERE id = ?').run(keep, ID.pub);
+  }
+  assert.deepEqual((await call('GET', `/api/keys/people?ids=${ID.out},${ID.admin},999999`, null, T.admin)).people.map((r) => r.id), [ID.out]);
+  // 범위 밖: 어느 공간도 함께 쓰지 않는 사람은 ids 로 물어도, 끝까지 받아도 나오지 않음
+  await call('POST', '/api/signup', { email: 'loner@example.com', name: '혼자', password: 'password-test-3' });
+  const loner = srv.db.prepare('SELECT id FROM users WHERE email = ?').get('loner@example.com').id;
+  srv.db.prepare('DELETE FROM space_members WHERE user_id = ?').run(loner);
+  srv.db.prepare('DELETE FROM members WHERE user_id = ?').run(loner);
+  assert.deepEqual((await call('GET', `/api/keys/people?ids=${loner}`, null, T.admin)).people, []);
+  assert.ok(!(await call('GET', '/api/keys/people', null, T.admin)).people.some((r) => r.id === loner));
+  assert.ok(!(loner in (await myKeys('admin')).people));
+  // 잘못된 값
+  assert.equal((await call('GET', '/api/keys/people?after=-1', null, T.admin)).error.code, 'bad_cursor');
+  assert.equal((await call('GET', '/api/keys/people?since=yesterday', null, T.admin)).error.code, 'bad_keys');
+  assert.equal((await call('GET', `/api/keys/people?ids=${Array.from({ length: 101 }, (_, i) => i + 1).join(',')}`, null, T.admin)).error.code, 'bad_keys');
+  assert.equal((await call('GET', '/api/keys/people?ids=1,,2', null, T.admin)).error.code, 'bad_keys');
+  assert.equal((await call('GET', '/api/keys/people')).status, 401);
+});
+
+test('P8 지문 기록 맡기기: 열쇠 기억과 따로 잠긴 값만 보관하고, 다른 기기가 먼저 고쳤으면 덮어쓰지 않음', async () => {
+  const me = mine('admin');
+  const put = (body, who = 'admin') => call('POST', '/api/keys/pins', body, T[who]);
+  const blob = (seq, value) => e2ee.sealPins(me.privateKey, ID.admin, seq, value);
+  assert.equal((await put({ base: 0, blob: 'plain text' })).error.code, 'bad_keys');
+  assert.equal((await put({ base: 3, blob: blob(4, {}) })).error.code, 'pins_conflict');
+  const fp = 'a'.repeat(32);
+  assert.deepEqual(await put({ base: 0, blob: blob(1, { v: 1, fp: { [ID.back]: fp } }) }), { status: 200, version: 1 });
+  const lean = await call('GET', '/api/keys?people=0', null, T.admin);
+  assert.equal(lean.pins.version, 1);
+  assert.equal(lean.trust, null, '열쇠 기억과 따로');
+  assert.deepEqual(e2ee.openPins(me.privateKey, ID.admin, 1, lean.pins.blob), { v: 1, fp: { [ID.back]: fp } });
+  assert.ok(!JSON.stringify(srv.db.prepare('SELECT * FROM key_pins').all()).includes(fp), '서버에는 잠긴 값만');
+  assert.ok(!('pins' in (await myKeys('admin'))), '매개변수 없는 /api/keys 에는 싣지 않음');
+  assert.deepEqual(await put({ base: 1, blob: blob(2, { v: 1, fp: {} }) }), { status: 200, version: 2 });
+  const late = await put({ base: 1, blob: blob(2, { n: 'late' }) });
+  assert.equal(late.error.code, 'pins_conflict');
+  assert.equal(late.error.detail.pins.version, 2);
+  // 순서 번호를 바꿔 끼우거나, 열쇠 기억(trust)으로 잠근 것을 지문 기록으로 넘기거나, 남의 것을 주면 앱이 풀지 못함
+  assert.throws(() => e2ee.openPins(me.privateKey, ID.admin, 3, late.error.detail.pins.blob), { code: 'decrypt_failed' });
+  assert.throws(() => e2ee.openPins(me.privateKey, ID.admin, 1, e2ee.sealTrust(me.privateKey, ID.admin, 1, {})), { code: 'decrypt_failed' });
+  assert.throws(() => e2ee.openTrust(me.privateKey, ID.admin, 2, late.error.detail.pins.blob), { code: 'decrypt_failed' });
+  assert.throws(() => e2ee.openPins(mine('back').privateKey, ID.back, 2, late.error.detail.pins.blob), { code: 'decrypt_failed' });
+  assert.equal((await call('GET', '/api/keys?people=0', null, T.back)).pins, null, '사람마다 따로');
+  srv.db.prepare('DELETE FROM key_pins').run();
 });

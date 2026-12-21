@@ -31,7 +31,7 @@ export function isRoomServer(health) {
 // ETag 를 주지 않는 옛 서버에는 묻지 않습니다(그래서 폰의 CORS 미리 묻기도 예전과 같음).
 // '/api/spaces?members=0'·'/api/rooms?dmSpaces=1': 앱 화면의 공간·방 목록(설계 H2). 쪽을 모르는 옛 서버는 매개변수를 무시하고 예전 응답을 줘요.
 // '/api/rooms?dmSpaces=1&limit=30&counts=1': 방 목록 첫 쪽(설계 H4c, lib/roomFeed.js). 사건마다 다시 받으니 바뀌지 않았으면 304 로 받아요.
-const ETAG_PATHS = new Set(['/api/rooms', '/api/rooms?archived=1', '/api/rooms?dmSpaces=1', '/api/rooms?dmSpaces=1&limit=30&counts=1', '/api/spaces', '/api/spaces?members=0', '/api/keys', '/api/my-threads/unread', '/api/my-turn']);
+const ETAG_PATHS = new Set(['/api/rooms', '/api/rooms?archived=1', '/api/rooms?dmSpaces=1', '/api/rooms?dmSpaces=1&limit=30&counts=1', '/api/spaces', '/api/spaces?members=0', '/api/keys', '/api/keys?people=0', '/api/my-threads/unread', '/api/my-turn']);
 const RETRY_MAX_MS = 5000;
 // 다시 붙기 간격에 0.5~1.5배를 곱해 흩뜨립니다(서버를 다시 켤 때 십여 개 앱이 같은 순간에 몰려 붙지 않게). 흩뜨린 뒤에도 이 값을 넘지 않습니다.
 const RETRY_CAP_MS = 7500;

@@ -30,6 +30,10 @@ END`;
 //                           review 는 "사람의 확인이 필요함" 표시입니다(화면 안내용. 건넬지는 앱과 사람이 정합니다).
 //   key_trust               사람마다 하나: 그 사람의 앱이 내 열쇠로 잠가 맡겨 둔 "열쇠 기억"(다른 사람의 열쇠를 처음 본 값 등).
 //                           서버는 풀 수 없고, version 은 여러 Mac 이 서로 덮어쓰지 않게 하는 순서 번호입니다.
+//   key_pins                사람마다 하나: 함께 있는 사람들의 열쇠 묶음을 처음 본 값의 지문(사람마다 16바이트)만 내 열쇠로 잠가 맡겨 둔 것.
+//                           key_trust 와 따로 둡니다(크기가 커도 열쇠 기억을 넘치게 하지 않고, 옛 앱이 열쇠 기억을 다시 쓸 때 지우지 않게).
+//   users.keys_at           그 사람의 열쇠 묶음이 마지막으로 바뀐 때(만든 때, 비밀번호 재설정). 앱이 바뀐 사람만 받는 기준(/api/keys/people?since)
+//   users.key_previous      재설정 증거(key_replacement_proof)로 바꾼 사람의 바로 앞 열쇠 묶음. 앱이 기억한 지문과 견줘 증거를 확인하는 데만 씁니다
 //   spaces.key_version·rooms.key_version  지금 열쇠의 번호. 내려가지 않습니다(남은 줄에서 계산하지 않고 따로 적어 둠).
 //   spaces.key_stale·rooms.key_stale  구성원이 빠져서 다음 글부터 새 열쇠(번호 +1)를 써야 한다는 표시
 // 내용은 앱이 방 열쇠로 잠가 올린 값만 둡니다(서버는 풀 수 없습니다). 잠근 열쇠의 번호를 옆 열(key_version)에 둡니다.
@@ -368,6 +372,12 @@ CREATE TABLE IF NOT EXISTS signup_default_grants (
   revoked_at TEXT
 );
 CREATE TABLE IF NOT EXISTS key_trust (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  version INTEGER NOT NULL,
+  blob TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS key_pins (
   user_id INTEGER PRIMARY KEY REFERENCES users(id),
   version INTEGER NOT NULL,
   blob TEXT NOT NULL,
@@ -806,6 +816,15 @@ export function openDb(path) {
   // org_only: 1 이면 회사 전용 계정이에요. 전체 워크스페이스 구성원이 아니고, 그 회사의 워크스페이스 트리(회사 워크스페이스와 그 아래) 안에서만 써요.
   // 회사 대표가 설정 › 회사에서 '회사 전용 가입'을 켜거나 계정마다 다시 열고 닫아요(server.js setCompanyOnly).
   if (!ucols.includes('org_only')) db.exec('ALTER TABLE users ADD COLUMN org_only INTEGER NOT NULL DEFAULT 0');
+  // keys_at: 열쇠 묶음이 마지막으로 바뀐 때(설계 H6). 있던 계정은 만든 때로 채우고, 새 계정은 만들 때 같은 값(아래 트리거), 재설정 때 그때(server.js resetAccountKeys).
+  // key_previous: 재설정 증거로 바꾼 사람의 바로 앞 열쇠 묶음({ publicKey, signPublicKey }). 증거 없이 바꾸면 비워요.
+  if (!ucols.includes('keys_at')) {
+    db.exec('ALTER TABLE users ADD COLUMN keys_at TEXT');
+    db.exec('UPDATE users SET keys_at = created_at WHERE keys_at IS NULL');
+  }
+  if (!ucols.includes('key_previous')) db.exec('ALTER TABLE users ADD COLUMN key_previous TEXT');
+  db.exec('CREATE TRIGGER IF NOT EXISTS users_keys_at AFTER INSERT ON users WHEN NEW.keys_at IS NULL BEGIN UPDATE users SET keys_at = NEW.created_at WHERE id = NEW.id; END');
+  db.exec('CREATE INDEX IF NOT EXISTS users_keys_at ON users(keys_at)');
   // API 키로 연결한 LLM 기능을 없앴습니다: 회사 공용 LLM 표를 지우고(API 키는 두지 않던 표, 색인도 함께 지워짐),
   // 구성원의 AI 값 중 그 기능의 값('llm', 더 예전 이름 'internal')은 "안 씀"으로 바꿉니다. 여러 번 해도 같습니다.
   db.exec('DROP TABLE IF EXISTS org_llm');
@@ -1550,6 +1569,7 @@ export function eraseAccountData(db, userId, at, grantProofKey) {
       'DELETE FROM stage_presets WHERE user_id = ?1',
       'DELETE FROM user_lookups WHERE user_id = ?1 OR target_id = ?1',
       'DELETE FROM key_trust WHERE user_id = ?1',
+      'DELETE FROM key_pins WHERE user_id = ?1',
       'DELETE FROM signup_default_grants WHERE user_id = ?1',
       'DELETE FROM key_requests WHERE user_id = ?1',
       'DELETE FROM space_keys WHERE user_id = ?1',
@@ -1612,7 +1632,7 @@ export function eraseAccountData(db, userId, at, grantProofKey) {
     db.prepare(`UPDATE audit SET target_name = '삭제된 계정', target_email = '',
       detail = replace(replace(detail, ?2, ''), ?3, '') WHERE target_id = ?1 OR target_email = ?2`).run(userId, user.email, emailKey);
     db.prepare("UPDATE audit SET detail = '' WHERE actor_id IS NULL AND target_id IS NULL AND detail IN (?, ?)").run(user.email, emailKey);
-    db.prepare(`UPDATE users SET email = '#deleted:' || id, name = '삭제된 계정', title = '', status_text = '', key_replacement_proof = NULL,
+    db.prepare(`UPDATE users SET email = '#deleted:' || id, name = '삭제된 계정', title = '', status_text = '', key_replacement_proof = NULL, key_previous = NULL,
       tone = NULL, photo = '', photo_v = 0, login_hash = '', kdf_salt = '', kdf_n = 0, enc_private_key = '',
       enc_sign_key = '', status = 'deleted', is_admin = 0, must_change = 0, reset_at = NULL, reset_by = NULL,
       org_admin = 0, approval_by = '', org_admin_candidate = 0, directory_hidden = 0, org_only = 0 WHERE id = ?`).run(userId);

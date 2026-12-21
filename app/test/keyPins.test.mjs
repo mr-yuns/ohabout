@@ -1,0 +1,210 @@
+// 설계 H6(P8) 미리 기억(지문 기록): 구성원 열쇠를 /api/keys/people 에서 받아 지문 기록(key_pins)에 두고, 열쇠 기억(key_trust)에는
+// 직접 주고받은 사람만 둡니다. 바뀐 열쇠를 알아보는 일(받지도 건네지도 않음)은 예전과 같아야 해요. 실제 방 서버를 메모리 DB 로 띄워 시험합니다.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRoomServer } from '../../server/src/server.js';
+import * as e2ee from '../electron/e2ee.mjs';
+import * as account from '../electron/account.mjs';
+import { KeyVault } from '../electron/keys.mjs';
+import { ROOM_PROTO } from '../electron/connection.mjs';
+
+const N = { N: e2ee.KDF_MIN_N, minN: e2ee.KDF_MIN_N };
+let srv, base;
+const P = {};
+const db = (sql, ...args) => srv.db.prepare(sql).all(...args);
+const pinOf = (b) => e2ee.sha256Hex(`ohabout/pin|${b.publicKey}|${b.signPublicKey}`).slice(0, 32);
+
+before(async () => {
+  srv = createRoomServer({ rateLimit: false });
+  await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${srv.server.address().port}`;
+});
+after(async () => {
+  for (const p of Object.values(P)) p?.vault?.lock();
+  await srv.close();
+});
+
+// 앱의 Connection.api 처럼 부르고, 부른 경로를 적어 둡니다(calls).
+function client() {
+  const c = { token: '', calls: [], problems: [], asks: [] };
+  c.api = async (method, path, body) => {
+    c.calls.push(`${method} ${path}`);
+    const res = await fetch(base + path, {
+      method,
+      headers: { 'Content-Type': 'application/json', 'X-Room-Proto': ROOM_PROTO, ...(c.token ? { Authorization: `Bearer ${c.token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const json = await res.json();
+    if (!res.ok) throw Object.assign(new Error(json.error?.message || '오류'), { status: res.status, code: json.error?.code });
+    return json;
+  };
+  c.vault = new KeyVault({ api: c.api, delayMs: 0, jitterMs: 0 });
+  c.vault.on('problem', (e) => c.problems.push(e));
+  c.vault.on('ask', (ask) => c.asks.push(ask));
+  return c;
+}
+async function login(c, email, password) {
+  c.token = '';
+  const r = await account.login(c.api, { email, password }, N);
+  Object.assign(c, { token: r.token, user: r.user, password });
+  c.vault.open({ userId: r.user.id, serverId: (await c.api('GET', '/api/health')).serverId, publicKey: r.publicKey, privateKey: r.privateKey, signPublicKey: r.signPublicKey, signKey: r.signKey });
+  await c.vault.sync();
+  return c;
+}
+async function signup(key, name, password) {
+  const c = client();
+  const email = `${key}@example.com`;
+  const r = await account.signup(c.api, { email, name, title: '', password }, N);
+  if (r.user.status === 'pending') {
+    // 관리자의 앱이 전체 공간 열쇠를 새 사람용으로 잠가 승인과 함께 보냄(keys.test.mjs 와 같은 길, 회사 관리자 승인)
+    const body = await P.admin.vault.beforeApi('POST', `/api/admin/users/${r.user.id}`, { status: 'active' });
+    await P.admin.api('PATCH', `/api/org/users/${r.user.id}`, body);
+  }
+  P[key] = await login(c, email, password);
+  if (!P.admin || P.admin === P[key]) srv.db.prepare('UPDATE users SET org_admin = 1 WHERE id = ?').run(r.user.id);
+  return P[key];
+}
+const serverPins = (who) => {
+  const row = db('SELECT version, blob FROM key_pins WHERE user_id = ?', who.user.id)[0];
+  return row ? e2ee.openPins(who.vault.me.privateKey, who.user.id, row.version, row.blob) : null;
+};
+const serverTrust = (who) => {
+  const row = db('SELECT version, blob FROM key_trust WHERE user_id = ?', who.user.id)[0];
+  return row ? e2ee.openTrust(who.vault.me.privateKey, who.user.id, row.version, row.blob) : null;
+};
+const fresh = (who) => login(client(), who.user.email, who.password); // 같은 사람의 다른 기기(이 기기 사본 없음)
+
+test('구성원 열쇠는 지문 기록에, 열쇠 기억에는 건네준 사람만', async () => {
+  const admin = await signup('admin', '관리자', 'admin-password-1');
+  const back = await signup('back', '윤백엔드', 'back-password-12');
+  const pub = await signup('pub', '한퍼블', 'pub-password-123');
+  await back.vault.sync();
+  assert.ok(back.calls.includes('GET /api/keys?people=0'), '구성원 열쇠 없이 받음');
+  assert.ok(back.calls.some((c) => c.startsWith('GET /api/keys/people?')), '구성원 열쇠는 따로 받음');
+  assert.ok(!back.calls.includes('GET /api/keys'));
+  // 윤백엔드: 공간 열쇠를 건넨 관리자만 열쇠 기억에, 함께 있는 한퍼블은 지문 기록에만
+  assert.deepEqual(Object.keys(back.vault.trust.users).map(Number), [admin.user.id]);
+  assert.deepEqual(Object.keys(back.vault.pins.fp).map(Number), [pub.user.id]);
+  assert.equal(back.vault.pins.fp[pub.user.id], pinOf(pub.vault.me));
+  assert.deepEqual(Object.keys(serverTrust(back).users).map(Number), [admin.user.id]);
+  assert.deepEqual(serverPins(back), { v: 1, fp: { [pub.user.id]: pinOf(pub.vault.me) } });
+  // 지문 기록의 사람도 서명 확인에 씀(예전엔 열쇠 기억에 있던 값)
+  const text = 'hello';
+  assert.equal(back.vault.signedByCurrent(pub.user.id, text, e2ee.sign(pub.vault.me.signKey, text)), true);
+  assert.equal(back.vault.rememberedSigningKey(pub.user.id), pub.vault.me.signPublicKey);
+  // 다음 동기화: peopleAt 이 그대로면 구성원 열쇠를 다시 받지 않음
+  back.calls.length = 0;
+  await back.vault.sync();
+  assert.ok(!back.calls.some((c) => c.startsWith('GET /api/keys/people')), back.calls.join(', '));
+  assert.deepEqual(back.problems, []);
+});
+
+test('바뀐 열쇠는 예전처럼 알아봄: 쓰던 기기는 바뀐 사람만 받아서, 새 기기는 서버의 지문 기록으로', async () => {
+  const { back, pub } = P;
+  P.pubOld = { ...pub.vault.me, privateKey: Buffer.from(pub.vault.me.privateKey), signKey: Buffer.from(pub.vault.me.signKey) }; // 잠그면 메모리의 열쇠를 지우므로 사본
+  // 서버에서 열쇠 쌍이 바뀜(증거 없는 재설정, 또는 서버가 바꿔 끼움). 서버 쪽 재설정 길은 server/test/keys.test.js 가 봐요.
+  const pair = e2ee.generateKeyPair();
+  const sign = e2ee.generateSignKeyPair();
+  P.pubNew = { publicKey: pair.publicKey, privateKey: pair.privateKey, ...sign };
+  srv.db.prepare('UPDATE users SET public_key = ?, sign_public_key = ?, key_replacement_proof = NULL, key_previous = NULL, keys_at = ? WHERE id = ?')
+    .run(pair.publicKey, sign.signPublicKey, new Date().toISOString(), pub.user.id);
+  pub.vault.lock();
+  const c = { vault: { me: P.pubNew } };
+  // 새 열쇠의 앱이 공간 열쇠를 다시 요청(서버는 예전 공개 열쇠로 잠긴 줄을 지움)
+  srv.db.prepare('DELETE FROM space_keys WHERE user_id = ?').run(pub.user.id);
+  const home = db('SELECT id FROM spaces WHERE is_default = 1')[0].id;
+  await pub.api('POST', '/api/keys/requests', { kind: 'space', targetId: home });
+  back.calls.length = 0;
+  await back.vault.sync();
+  assert.ok(back.calls.some((x) => x.startsWith('GET /api/keys/people?since=')), `바뀐 사람만 받음: ${back.calls.join(', ')}`);
+  assert.deepEqual(back.vault.changedUsers(), [{ userId: pub.user.id, name: '한퍼블' }]);
+  assert.equal(back.vault.pins.fp[pub.user.id], pinOf(P.pubOld), '지문은 예전 그대로');
+  assert.ok(back.asks.some((a) => a.userId === pub.user.id && a.reason === 'changed'));
+  for (const a of back.asks.filter((x) => x.userId === pub.user.id)) assert.equal(back.vault.answer(a.id, 'grant'), false);
+  await back.vault.sync();
+  assert.equal(db('SELECT COUNT(*) AS n FROM space_keys WHERE user_id = ?', pub.user.id)[0].n, 0, '건네지 않음');
+  // 새 기기(이 기기 사본 없음): 서버의 지문 기록과 견줘 똑같이 알아봄
+  const other = await fresh(back);
+  assert.deepEqual(other.vault.changedUsers(), [{ userId: pub.user.id, name: '한퍼블' }]);
+  assert.equal(other.vault.trust.users[pub.user.id], undefined);
+  assert.equal(other.vault.signedByCurrent(pub.user.id, 'x', e2ee.sign(c.vault.me.signKey, 'x')), false, '바뀐 열쇠의 서명은 믿지 않음');
+  other.vault.lock();
+});
+
+test('재설정 증거: 앞 열쇠 묶음을 지문과 견줘 확인해야 받아들임(새 기기도)', async () => {
+  const { back } = P;
+  const pub = { user: P.pub.user, vault: { me: P.pubNew } };
+  const old = P.pubOld;
+  const proof = {
+    serverId: (await back.api('GET', '/api/health')).serverId, userId: pub.user.id,
+    publicKey: pub.vault.me.publicKey, signPublicKey: pub.vault.me.signPublicKey, expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  };
+  const signed = { ...proof, signature: e2ee.sign(old.signKey, e2ee.replacementProofText(proof)) };
+  const publish = (previous) => srv.db.prepare('UPDATE users SET key_replacement_proof = ?, key_previous = ?, keys_at = ? WHERE id = ?')
+    .run(JSON.stringify(signed), JSON.stringify(previous), new Date().toISOString(), pub.user.id);
+  // 지문과 맞지 않는 앞 열쇠 묶음(서버가 바꿔 끼움): 그 묶음으로 서명을 만들 수 있어도 받아들이지 않음
+  const fake = e2ee.generateSignKeyPair();
+  {
+    const forged = { ...proof, signature: e2ee.sign(fake.signKey, e2ee.replacementProofText(proof)) };
+    srv.db.prepare('UPDATE users SET key_replacement_proof = ?, key_previous = ?, keys_at = ? WHERE id = ?')
+      .run(JSON.stringify(forged), JSON.stringify({ publicKey: old.publicKey, signPublicKey: fake.signPublicKey }), new Date().toISOString(), pub.user.id);
+    const tricked = await fresh(back);
+    assert.deepEqual(tricked.vault.changedUsers(), [{ userId: pub.user.id, name: '한퍼블' }]);
+    tricked.vault.lock();
+  }
+  publish({ publicKey: old.publicKey, signPublicKey: old.signPublicKey });
+  // 새 기기: 이 기기에 앞 열쇠가 없어도 서버가 준 앞 열쇠 묶음이 지문과 맞고 증거 서명이 맞으면 받아들임
+  const other = await fresh(back);
+  assert.deepEqual(other.vault.changedUsers(), []);
+  assert.equal(other.vault.trust.users[pub.user.id].cur[0], pub.vault.me.publicKey);
+  assert.equal(other.vault.pins.fp[pub.user.id], pinOf(pub.vault.me));
+  other.vault.lock();
+  // 쓰던 기기: 이 기기에 둔 앞 열쇠로 확인
+  await back.vault.sync();
+  assert.deepEqual(back.vault.changedUsers(), []);
+  assert.equal(back.vault.trust.users[pub.user.id].cur[0], pub.vault.me.publicKey);
+  assert.equal(serverPins(back).fp[pub.user.id], pinOf(pub.vault.me));
+});
+
+test('서버가 지문 기록을 지우거나 읽을 수 없게 바꿔도 멈추지 않고 이 기기가 아는 지문을 지켜 다시 올림', async () => {
+  const { back, admin } = P;
+  await signup('qa', '정큐에이', 'qa-password-1234');
+  await back.vault.sync();
+  const want = { ...back.vault.pins.fp };
+  assert.ok(want[P.qa.user.id]);
+  srv.db.prepare('UPDATE key_pins SET version = version + 1, blob = ? WHERE user_id = ?').run('v1.AAAA.BBBB', back.user.id);
+  await back.vault.sync();
+  assert.ok(back.problems.some((e) => e.code === 'trust_broken'));
+  assert.equal(back.vault.trustProblem, null, '열쇠 기억처럼 멈추지 않음');
+  assert.deepEqual(serverPins(back).fp, want);
+  srv.db.prepare('DELETE FROM key_pins WHERE user_id = ?').run(back.user.id);
+  await back.vault.sync();
+  assert.deepEqual(serverPins(back).fp, want);
+  // 다른 기기가 먼저 올렸으면(pins_conflict) 다시 읽어 합침
+  const other = await fresh(back);
+  assert.deepEqual(other.vault.pins.fp, want);
+  other.vault.lock();
+  assert.ok(admin.vault.trust.users[back.user.id], '관리자: 가입을 승인하며 건넨 사람은 열쇠 기억에');
+});
+
+test('옛 서버(people 을 주고 pins 를 모름): 예전처럼 열쇠 기억에 둠', async () => {
+  const { back } = P;
+  const c = client();
+  const raw = c.api;
+  c.api = async (method, path, body) => {
+    if (method === 'GET' && path === '/api/keys?people=0') {
+      const out = await raw(method, '/api/keys', body);
+      return out;
+    }
+    if (path.startsWith('/api/keys/people') || path === '/api/keys/pins') throw Object.assign(new Error('없는 경로예요.'), { status: 404, code: 'not_found' });
+    return raw(method, path, body);
+  };
+  c.vault = new KeyVault({ api: c.api, delayMs: 0, jitterMs: 0 });
+  c.vault.on('problem', (e) => c.problems.push(e));
+  await login(c, back.user.email, back.password);
+  assert.equal(c.vault.pins, null);
+  assert.ok(c.vault.trust.users[P.qa.user.id], '구성원도 열쇠 기억에');
+  assert.ok(!c.calls.some((x) => x.startsWith('GET /api/keys/people') || x === 'POST /api/keys/pins'));
+  assert.deepEqual(c.problems, []);
+  c.vault.lock();
+});

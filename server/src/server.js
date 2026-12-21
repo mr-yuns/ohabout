@@ -427,6 +427,11 @@ const SIGNATURE_RE = /^[A-Za-z0-9_-]{86}$/; // 건넨 사람의 서명(Ed25519, 
 const PROOF_RE = /^[A-Za-z0-9_-]{43}$/; // 앞 번호의 열쇠로 만든 증거(HMAC-SHA256, 32바이트)
 const TRUST_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,}$/; // 내 열쇠로 잠근 "열쇠 기억"
 const TRUST_MAX = 600000; // 열쇠 기억 하나의 크기 상한(글자)
+// 미리 기억한 사람의 지문 기록(key_pins) 하나의 크기 상한(글자). 요청 본문 상한(1,000,000바이트) 안에 들어가게 둡니다(사람마다 약 45자, 약 2만 명).
+const PINS_MAX = 990000;
+const KEY_PEOPLE_PAGE = 500; // /api/keys/people 한 쪽의 사람 수(기본·최대, 설계 6절)
+const KEY_PEOPLE_IDS_MAX = 100; // /api/keys/people?ids= 로 한 번에 물을 수 있는 사람 수
+const KEYS_AT_RE = /^\d[\d\-T:. Z+]{0,39}$/; // since: 앱이 받은 peopleAt(서버가 적은 시각 글)을 그대로 돌려줌
 const KEY_LABEL = 'ohabout/e2ee/v1'; // 앱의 e2ee.mjs와 같은 이름표(서명 대상 글을 똑같이 만들어야 서명을 확인할 수 있음)
 const KDF_SALT_RE = /^[0-9a-f]{32}$/;
 const MAX_KEY_ROWS = 2000; // 한 번에 올릴 수 있는 잠긴 열쇠 수
@@ -1598,6 +1603,11 @@ export function createRoomServer({
     // 열쇠 목록의 people(keysFor)을 한 번에 읽기: 공개 열쇠·서명 열쇠·이름·재설정 증거(replacementOf)만
     keyPeopleByIds: db.prepare(`SELECT id, name, public_key, sign_public_key, key_replacement_proof
       FROM users WHERE id IN (SELECT value FROM json_each(?))`),
+    // /api/keys/people 한 쪽: 번호 목록(JSON 배열) 가운데 after 보다 큰 번호부터, since 가 있으면 그때 이후 열쇠가 바뀐 사람만(번호 순)
+    keyPeoplePage: db.prepare(`SELECT id, name, public_key, sign_public_key, key_replacement_proof, key_previous
+      FROM users WHERE id IN (SELECT value FROM json_each(?1)) AND id > ?2 AND (?3 IS NULL OR keys_at >= ?3) ORDER BY id LIMIT ?4`),
+    // 그 사람들 가운데 열쇠가 가장 늦게 바뀐 때(/api/keys?people=0 의 peopleAt)
+    keyPeopleAt: db.prepare('SELECT MAX(keys_at) AS at FROM users WHERE id IN (SELECT value FROM json_each(?))'),
     // 사람 찾기: 숨긴 계정(directory_hidden)은 본인(마지막 ?)이 아니면 빼요.
     spaceUsers: db.prepare(`SELECT u.* FROM users u JOIN space_members sm ON sm.user_id = u.id AND sm.space_id = ?
       WHERE u.status = 'active' AND u.bot_room IS NULL AND (u.name LIKE ? OR u.email LIKE ? OR u.title LIKE ?) AND (u.directory_hidden = 0 OR u.id = ?) ORDER BY u.name LIMIT ?`),
@@ -1649,6 +1659,11 @@ export function createRoomServer({
     insertTrust: db.prepare('INSERT INTO key_trust (user_id, version, blob, updated_at) VALUES (?, ?, ?, ?)'),
     updateTrust: db.prepare('UPDATE key_trust SET version = ?, blob = ?, updated_at = ? WHERE user_id = ? AND version = ?'),
     dropTrust: db.prepare('DELETE FROM key_trust WHERE user_id = ?'),
+    // 미리 기억한 사람의 지문 기록(사람마다 하나, 열쇠 기억과 같은 방식의 순서 번호)
+    keyPins: db.prepare('SELECT version, blob FROM key_pins WHERE user_id = ?'),
+    insertKeyPins: db.prepare('INSERT INTO key_pins (user_id, version, blob, updated_at) VALUES (?, ?, ?, ?)'),
+    updateKeyPins: db.prepare('UPDATE key_pins SET version = ?, blob = ?, updated_at = ? WHERE user_id = ? AND version = ?'),
+    dropKeyPins: db.prepare('DELETE FROM key_pins WHERE user_id = ?'),
     // 내 진행 방식(본인 것만)
     presets: db.prepare('SELECT * FROM stage_presets WHERE user_id = ? ORDER BY id'),
     preset: db.prepare('SELECT * FROM stage_presets WHERE id = ? AND user_id = ?'),
@@ -3003,12 +3018,16 @@ export function createRoomServer({
       }
       q.setLogin.run(next.hash, next.salt, next.n, user.id);
       q.setKeyPair.run(pair.publicKey, pair.encPrivateKey, pair.signPublicKey, pair.encSignKey, user.id);
-      db.prepare('UPDATE users SET key_replacement_proof = ? WHERE id = ?').run(proof ? JSON.stringify(proof) : null, user.id);
+      // key_previous: 증거로 바꾼 때만 바로 앞 열쇠 묶음을 남겨요(다른 사람의 앱이 기억한 지문과 견줘 증거를 확인. 증거 없이 바꾸면 비움).
+      // keys_at: 열쇠가 바뀐 때. 다른 사람의 앱이 바뀐 사람만 받을 때(/api/keys/people?since) 이 사람이 들어가요.
+      db.prepare('UPDATE users SET key_replacement_proof = ?, key_previous = ?, keys_at = ? WHERE id = ?')
+        .run(proof ? JSON.stringify(proof) : null, proof ? JSON.stringify({ publicKey: user.public_key, signPublicKey: user.sign_public_key }) : null, now(), user.id);
       q.setMustChange.run(0, user.id);
       q.dropUserSpaceKeys.run(user.id);
       q.dropUserRoomKeys.run(user.id);
       q.dropUserKeyRequests.run(user.id);
       q.dropTrust.run(user.id);
+      q.dropKeyPins.run(user.id);
       if (recovery) {
         db.prepare('UPDATE users SET reset_at = NULL, reset_by = NULL WHERE id = ?').run(user.id);
         q.revokeSignupDefaultGrant.run(now(), user.id);
@@ -6303,8 +6322,8 @@ export function createRoomServer({
   const keyTargetName = (kind, targetId, locale = 'ko') => (kind === 'space' ? (q.space.get(targetId)?.is_default ? errorText(locale, 'nav.allWorkspaces') : q.space.get(targetId)?.name || '') : (isDm(q.room.get(targetId)) ? errorText(locale, 'server.dm.title') : q.room.get(targetId)?.title || ''));
   // 앱이 로그인한 뒤와 열쇠가 바뀔 때마다 읽는 것: 내 공간·방의 잠긴 열쇠, 내가 건네줄 수 있는 열쇠 요청,
   // 내가 낸 열쇠 요청의 상태, 그리고 내가 맡겨 둔 "열쇠 기억"(잠긴 채로)
-  function keysFor(user, locale = 'ko') {
-    // 공간 구성원은 이 요청 안에서 공간마다 한 번만 읽어요(방마다 다시 읽으면 방 1,000개 × 5,000명을 읽었어요). 결과는 예전과 같아요.
+  // 열쇠 목록의 구성원 읽기. 공간 구성원은 한 요청 안에서 공간마다 한 번만 읽어요(방마다 다시 읽으면 방 1,000개 × 5,000명을 읽었어요). 결과는 예전과 같아요.
+  function keyMemberReaders() {
     const spaceMemo = new Map(); // spaceId → 구성원 번호(spaceMemberIdsAll 의 순서 그대로)
     const insideMemo = new Map(); // spaceId → 위 번호의 Set
     const membersOfSpace = (spaceId) => {
@@ -6317,6 +6336,30 @@ export function createRoomServer({
       if (!inside) insideMemo.set(room.space_id, (inside = new Set(membersOfSpace(room.space_id))));
       return q.memberIds.all(room.id).map((r) => r.user_id).filter((id) => inside.has(id));
     };
+    return { membersOfSpace, membersOfRoom };
+  }
+  // 열쇠 목록의 people 에 드는 사람: 내 공간·방(keysFor 의 spaces·rooms) 구성원 모두에서 나를 뺀 것. 처음 나온 순서예요.
+  // /api/keys 의 people 과 /api/keys/people 이 같은 사람만 주게 둘이 이것을 함께 써요(더 넓히지 않음).
+  function keyPeopleIds(user, spaces = null, rooms = null) {
+    if (!spaces || !rooms) {
+      const { membersOfSpace, membersOfRoom } = keyMemberReaders();
+      spaces = q.mySpaces.all(user.id).map((s) => ({ members: membersOfSpace(s.id) }));
+      rooms = q.keyRooms.all(user.id, user.id).map((r) => ({ members: membersOfRoom(r) }));
+    }
+    return [...new Set([...spaces, ...rooms].flatMap((t) => t.members || []))].filter((id) => id !== user.id);
+  }
+  // 열쇠 묶음 한 줄(people 과 같은 칸). lean(새 경로)이면 재설정 증거의 바로 앞 열쇠 묶음(replacementPrevious)도 실어요.
+  function keyPersonOut(u, lean = false) {
+    const out = { publicKey: u.public_key, signPublicKey: u.sign_public_key, name: u.name, ...replacementOf(u) };
+    if (lean && out.replacementProof && u.key_previous) {
+      try { out.replacementPrevious = JSON.parse(u.key_previous); } catch { /* 읽을 수 없으면 싣지 않아요(앱은 바뀐 열쇠로 봄) */ }
+    }
+    return out;
+  }
+  // lean(people=0): people(구성원 모두의 열쇠 묶음)을 빼고, 대신 내 열쇠 줄을 건넨 사람의 묶음(peopleNeeded)과 지문 기록(pins), peopleAt 을 줘요.
+  // 앱은 나머지를 /api/keys/people 에서 쪽으로, 그 뒤로는 peopleAt 이후 바뀐 사람만 받아요(설계 H6).
+  function keysFor(user, locale = 'ko', { lean = false } = {}) {
+    const { membersOfSpace, membersOfRoom } = keyMemberReaders();
     const spaces = q.mySpaces.all(user.id).map((s) => ({
       spaceId: s.id, isDefault: !!s.is_default, ...(isOrgHome(s) ? { orgHome: true } : {}), version: s.key_version, stale: spaceStale(s), members: membersOfSpace(s.id),
       keys: q.spaceKeysOf.all(s.id, user.id).map((grant) => recipientKeyOut('space', grant)),
@@ -6346,14 +6389,29 @@ export function createRoomServer({
       });
     }
     const trust = q.trust.get(user.id);
+    const ids = keyPeopleIds(user, spaces, rooms);
+    if (lean) {
+      // 건넨 사람(내 줄·공간 열쇠로 잠근 줄의 by)의 묶음만. people 에 드는 사람이어야 해요(people 보다 넓히지 않음).
+      const inPeople = new Set(ids);
+      const by = [...new Set([...spaces, ...rooms].flatMap((t) => [...(t.keys || []), ...(t.shared || [])].map((k) => k.by)))].filter((id) => inPeople.has(id));
+      const peopleNeeded = {};
+      for (const u of q.keyPeoplePage.all(JSON.stringify(by), 0, null, by.length || 1)) peopleNeeded[u.id] = keyPersonOut(u, true);
+      const pins = q.keyPins.get(user.id);
+      return {
+        publicKey: user.public_key, signPublicKey: user.sign_public_key, spaces, rooms, requests, peopleNeeded, peopleAt: ids.length ? q.keyPeopleAt.get(JSON.stringify(ids)).at || null : null,
+        serverId: deletionServerId,
+        waiting: q.myKeyRequests.all(user.id).map((r) => ({ kind: r.kind, targetId: r.target_id, review: !!r.review })),
+        trust: trust ? { version: trust.version, blob: trust.blob } : null,
+        pins: pins ? { version: pins.version, blob: pins.blob } : null,
+      };
+    }
     // people: 위 공간·방의 구성원 모두의 열쇠 묶음. 앱이 함께 있는 사람의 열쇠를 미리 기억해 두었다가, 나중에 바뀌면(비밀번호 재설정) 알아봅니다.
     // 사람마다 읽지 않고 한 번에 읽어요(keyPeopleByIds). 넣는 순서는 예전처럼 처음 나온 순서예요.
     const people = {};
-    const ids = [...new Set([...spaces, ...rooms].flatMap((t) => t.members || []))].filter((id) => id !== user.id);
     const rows = new Map(q.keyPeopleByIds.all(JSON.stringify(ids)).map((u) => [u.id, u]));
     for (const id of ids) {
       const u = rows.get(id);
-      if (u) people[id] = { publicKey: u.public_key, signPublicKey: u.sign_public_key, name: u.name, ...replacementOf(u) };
+      if (u) people[id] = keyPersonOut(u);
     }
     return {
       publicKey: user.public_key, signPublicKey: user.sign_public_key, spaces, rooms, requests, people, serverId: deletionServerId,
@@ -8085,7 +8143,35 @@ export function createRoomServer({
 
     // ---------- 공간·방 열쇠 ----------
     // 내 공간·방의 잠긴 열쇠와, 내가 건네줄 수 있는 열쇠 요청
-    R('GET', '/api/keys', (req) => keysFor(auth(req), req.locale)),
+    // only=self: 내 공개 열쇠 둘만(앱을 다시 열 때 저장한 열쇠와 견줄 때). people=0: people 대신 peopleNeeded·peopleAt·pins(keysFor 의 lean).
+    // 매개변수가 없으면 예전 그대로예요(옛 앱).
+    R('GET', '/api/keys', (req, b, p, url) => {
+      const user = auth(req);
+      if (url.searchParams.get('only') === 'self') return { publicKey: user.public_key, signPublicKey: user.sign_public_key };
+      return keysFor(user, req.locale, { lean: url.searchParams.get('people') === '0' });
+    }),
+    // 열쇠 목록의 people 을 쪽으로(번호 순, after 는 지난 쪽의 마지막 번호). since 가 있으면 그때 이후 열쇠가 바뀐 사람만, ids 가 있으면 그 사람들만.
+    // 사람은 /api/keys 의 people 과 같은 범위(keyPeopleIds)이고 줄 모양도 같아요(재설정 증거가 있으면 replacementPrevious 를 더함).
+    R('GET', '/api/keys/people', (req, b, p, url) => {
+      const user = auth(req);
+      const sp = url.searchParams;
+      const afterRaw = sp.get('after') ?? '0';
+      if (!/^\d{1,15}$/.test(afterRaw)) throw new HttpError(400, 'bad_cursor', 'errors.bad_cursor');
+      const limit = readLimit(sp, { def: KEY_PEOPLE_PAGE, max: KEY_PEOPLE_PAGE });
+      const since = sp.get('since');
+      if (since !== null && !KEYS_AT_RE.test(since)) throw badKeys();
+      let ids = keyPeopleIds(user);
+      const idsRaw = sp.get('ids');
+      if (idsRaw !== null) {
+        if (!/^\d{1,15}(,\d{1,15}){0,99}$/.test(idsRaw)) throw badKeys();
+        const asked = new Set(idsRaw.split(',').map(Number));
+        if (asked.size > KEY_PEOPLE_IDS_MAX) throw badKeys();
+        ids = ids.filter((id) => asked.has(id));
+      }
+      const rows = q.keyPeoplePage.all(JSON.stringify(ids), Number(afterRaw), since, limit + 1);
+      const page = rows.slice(0, limit);
+      return { people: page.map((u) => ({ id: u.id, ...keyPersonOut(u, true) })), next: rows.length > limit ? page.at(-1).id : null, hasMore: rows.length > limit };
+    }),
     // 다른 사람의 공개 열쇠 묶음(대화 열쇠를 받는 공개 열쇠 + 공개 서명 열쇠). 그 사람용으로 열쇠를 잠그거나 그 사람의 서명을 확인할 때 씁니다.
     // 공간을 하나라도 함께 쓰는 사람의 것만 줍니다(서버 관리자는 승인할 사람의 것도). 앱은 처음 본 값을 기억해 두고, 달라지면 사람에게 묻습니다.
     R('GET', '/api/keys/users', (req, b, p, url) => {
@@ -8172,6 +8258,22 @@ export function createRoomServer({
         return { version: 1 };
       }
       if (b.base !== cur.version || !q.updateTrust.run(cur.version + 1, b.blob, now(), user.id, cur.version).changes) throw conflict();
+      return { version: cur.version + 1 };
+    }),
+    // 미리 기억한 사람의 지문 기록 맡기기(설계 H6 T2). 열쇠 기억(/api/keys/trust)과 같은 규칙이에요: 앱이 내 열쇠로 잠가 올리고(서버는 풀 수 없음),
+    // base 는 앱이 읽었던 순서 번호이고, 그사이 다른 기기가 먼저 고쳤으면 409 와 함께 지금 값을 돌려줘요.
+    R('POST', '/api/keys/pins', (req, b) => {
+      const user = auth(req);
+      if (typeof b.blob !== 'string' || b.blob.length > PINS_MAX || !TRUST_RE.test(b.blob) || !Number.isInteger(b.base) || b.base < 0) throw badKeys('errors.bad_keys');
+      const read = () => { const cur = q.keyPins.get(user.id); return cur ? { version: cur.version, blob: cur.blob } : null; };
+      const cur = q.keyPins.get(user.id);
+      const conflict = () => new HttpError(409, 'pins_conflict', 'errors.trust_conflict', { pins: read() });
+      if (!cur) {
+        if (b.base !== 0) throw conflict();
+        q.insertKeyPins.run(user.id, 1, b.blob, now());
+        return { version: 1 };
+      }
+      if (b.base !== cur.version || !q.updateKeyPins.run(cur.version + 1, b.blob, now(), user.id, cur.version).changes) throw conflict();
       return { version: cur.version + 1 };
     }),
     // 공간 열쇠를 받을 사람들(쓸 수 있는 구성원)과 각자 받은 번호. 새 열쇠를 만들어 잠글 때 씁니다.

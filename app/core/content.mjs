@@ -138,7 +138,7 @@ const PLAIN_BODY = [
   ['PATCH', `/api/org/users/${ID}`], ['PATCH', `/api/org/users/${ID}/hidden`], ['PATCH', `/api/org/users/${ID}/scope`], ['PUT', '/api/org/home'], ['PATCH', `/api/org/admins/${ID}`], ['PATCH', `/api/org/admins/main/${ID}`],
   ['PATCH', `/api/org/settings`], ['PUT', `/api/me/directory-hidden`],
   ['PATCH', `/api/spaces/${ID}`], ['POST', `/api/spaces/${ID}/(?:delete|restore|members|keys)`], ['PATCH', `/api/spaces/${ID}/members/${ID}`],
-  ['POST', `/api/keys/(?:requests|requests/review|grants|trust)`],
+  ['POST', `/api/keys/(?:requests|requests/review|grants|trust|pins)`],
   ['POST', `/api/rooms/${ID}/(?:join|join-public|reopen|leave|clear|members|read|keys)`], ['POST', `/api/rooms/${ID}/stage/(?:advance|pass/cancel)`], ['PATCH', `/api/rooms/${ID}/prefs`],
   ['POST', `/api/rooms/${ID}/threads/${ID}/read`], ['POST', `/api/rooms/${ID}/messages/${ID}/(?:reactions|pin|close|claim|poll|poll/close)`],
   // 대화방 게임의 행동(참가·나가기·시작·수·취소·끝내기)은 번호·좌표·선택만 담는 평문입니다(games/index.mjs, docs/e2ee-design.md 3절).
