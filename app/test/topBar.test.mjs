@@ -101,14 +101,14 @@ test('찾기 창 조립: 입력창 칸 자리에서 펼침·AI 줄은 askAvailab
   assert.match(pal, /paletteBox\(c\.cmdLeft, c\.cmdWidth\)/);
   assert.match(pal, /const askMode = global && onAsk \? askState\(askStatus\) : 'off';/);
   assert.match(pal, /const asks = askMode === 'on'/);
-  assert.match(pal, /placeholder=\{threadScope \? '이 스레드에서 원문 또는 답글 검색' : inRoom \? '메시지 검색' : '무엇이든 묻거나 검색'\}/);
+  assert.match(pal, /placeholder=\{threadScope \? '이 스레드에서 원문 또는 답글 검색' : inRoom \? '메시지 검색' : inAgents \? '작업 이름이나 작업 기록으로 검색' : '무엇이든 묻거나 검색'\}/);
   assert.ok(pal.indexOf('>할 수 있는 일<') > pal.indexOf('{hits.map('), '할 수 있는 일 묶음이 메시지 묶음 뒤에 와요');
   const avail = read('src/lib/askAvailable.js');
   assert.match(avail, /export const askState = \(status\) => \(!status \|\| status\.enabled === false \? 'off' : !status\.agent \? 'noagent' : status\.ready === 'check' \? 'check' : status\.ready === 'blocked' \? 'blocked' : 'on'\);/); // 연결한 에이전트가 있고 설정이 켜져 있고 확인을 통과했을 때만 줄이 보임
   assert.match(pal, /askMode === 'check'[^\n]*onSafety/, '안전 실행 확인이 필요하면 설정 › 봇으로 안내');
   assert.match(pal, /askMode === 'blocked'/, '묻지 않고 도구를 쓰면 쓰지 않는다고 안내');
   const app = read('src/App.jsx');
-  assert.match(app, /<SearchPalette [^\n]*onOpen=\{openSearchResult\}\n\s+sideW=\{config\.windowRoomId \? 0 : sideColW\} winW=\{winW\} onAction=\{searchActions\} onAsk=\{config\.windowRoomId \? null : openAsk\} onAgents=\{[^\n]*\} \/>/);
+  assert.match(app, /<SearchPalette [^\n]*onOpen=\{openSearchResult\}\n\s+sideW=\{config\.windowRoomId \? 0 : sideColW\} winW=\{winW\} onAction=\{searchActions\} onAsk=\{config\.windowRoomId \? null : openAsk\} onAgents=\{[^\n]*\}\n\s+onAgent=\{[^\n]*\}\n\s+bots=\{[^\n]*\} \/>\}/);
   assert.match(read('src/shell.css'), /\.overlay\.top\.pinned > \.palette \{ position: absolute;/);
 });
 

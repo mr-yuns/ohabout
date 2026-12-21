@@ -41,16 +41,14 @@ test('에이전트 목록 다시 읽기: 사람이 기다리는 읽기만 머리
   assert.match(home, /listRequest\.current = null;\n\s+setReading\(false\);/);
   assert.match(home, /if \(document\.hasFocus\(\)\) load\(false, false, true\);/);
   assert.match(home, /void load\(false, cached, true\);/);
-  // 2026-11 불러오기 표시 통일: 한 칸에 표시 하나(loadIndicator). 당기는 동안은 막대를 숨기고, 막대는 300ms 지연·500ms 최소(useShownWhile).
-  assert.match(home, /const indicator = loadIndicator\(\{ hasData: !!data, pullBusy: pull\.state !== 'idle', refreshing: reading \}\);/);
-  assert.match(home, /const barShown = useShownWhile\(indicator === 'bar'\) && indicator !== 'pull';/);
-  assert.match(home, /\{data && <div className=\{`load-bar\$\{barShown \? ' on' : ''\}`\} aria-hidden="true" \/>\}/);
+  // 2026-12-21 소유자: 목록 머리 아래 막대 대신 통합 검색창 아래 가장자리 막대 하나(lib/busyBar.js). 300ms 지연·500ms 최소는 TopBar 의 useShownWhile.
+  // 당겨서 새로 고침의 읽기는 usePullRefresh 가 표를 올려요(놓으면 ↻ 는 바로 접힘). 위 막대가 없는 창(따로 띄운 창)만 머리 아래 예전 막대.
+  assert.match(home, /useBusyHold\(hosted && loadShow\(\{ hasData: !!data, busy: reading \|\| \(!data && wanted\) \}\)\.bar\);/);
+  assert.match(home, /\{!hosted && data && <div className=\{`load-bar\$\{headBar \? ' on' : ''\}`\} aria-hidden="true" \/>\}/);
   const motion = read('src/motion.css');
-  // 자리는 머리 줄 바로 다음(머리 높이가 바뀌어도 따라감, top 고정값 없음). 꺼진 동안 막대 움직임은 멈춤
   assert.match(motion, /\.solo-list > \.load-bar \{ flex: none; margin: -2px 14px 0; z-index: 2; \}/);
   assert.doesNotMatch(motion, /top: 87px/);
-  assert.match(motion, /\.solo-list > \.load-bar:not\(\.on\)::after \{ animation-play-state: paused; \}/);
-  assert.match(home, /<\/ListHead>\n\s+\{\/\*[^\n]*\n[^\n]*\*\/\}\n\s+\{data && <div className=\{`load-bar/, '막대는 머리 줄(ListHead) 바로 다음 형제');
+  assert.match(motion, /\.tb-load:not\(\.on\)::after \{ animation-play-state: paused; \}/);
 });
 
 test('바뀌는 표시: 새 탭·배지·상태 점·확인 중 알약, 누르기 반응, 움직임 줄이기', () => {

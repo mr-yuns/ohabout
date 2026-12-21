@@ -9,9 +9,6 @@ export default {
   conn: {
     needed: '연결되면 할 수 있어요.',
   },
-  find: {
-    clear: '검색어 지우기',
-  },
   pane: {
     back: (p) => `${p.title}${josa(p.title, '으로/로')} 돌아가기`,
   },

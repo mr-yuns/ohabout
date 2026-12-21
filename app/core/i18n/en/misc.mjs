@@ -8,9 +8,6 @@ export default {
   conn: {
     needed: "You can do this once you're connected.",
   },
-  find: {
-    clear: 'Clear search',
-  },
   pane: {
     back: 'Back to {title}',
   },

@@ -2,9 +2,9 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Confirm, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, SlideGroup, WorkSpin } from '../ui.jsx';
 import { CountBadge } from '../ui/glass.jsx';
 import ListHead from './ListHead.jsx';
-import ListFind from './ListFind.jsx';
 import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
+import { useBusyHold } from '../lib/busyBar.js';
 import { useScreenFail } from '../lib/appNotice.js';
 import AgentIcon from './AgentIcon.jsx';
 import { SvcAvatar, SvcGlyph, SvcRoomChip } from './ServiceBotParts.jsx';
@@ -30,29 +30,27 @@ import { useT } from '../lib/i18n.jsx';
 /** 둘째 칸: 봇 목록(설계안 7.2) */
 function BotList({ svc, sel, onSel, onCreate, roomTitle, hidden, resize, now, toast }) {
   const { t } = useT();
-  const [query, setQuery] = useState('');
   const [menu, setMenu] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const bots = svc.bots || [];
-  const groups = groupBots(bots, query);
+  const groups = groupBots(bots); // 이름으로 찾기는 ⌘K 의 '서비스 봇' 묶음(목록 위 찾기 칸 없음, 2026-12-21 소유자)
   const statusOf = (b) => statusFor(svc, b, now);
   // 목록 새로고침(U-041): 맨 위에서 더 당기기·⌘R·F5. 봇 목록·실행·확인 요청을 다시 읽어요. 실패하면 앱 맨 위 안내 띠(↻ = 다시 읽기).
   useScreenFail(svc.error ? failureText(t, svc.error) : '', () => svc.reload());
   const listRef = useRef(null);
   const pull = usePullRefresh(({ silent } = {}) => Promise.all([svc.reload({ pull: !silent }), svc.loadExtAsks?.()]), { scrollRef: listRef, disabled: svc.bots === null });
+  useBusyHold(svc.bots === null && !svc.error); // 처음 불러오는 동안: 목록 칸의 '불러오는 중'과 함께 통합 검색창 아래 막대(lib/busyBar.js)
   return (
     <aside className="sidebar svc-side" data-list={hidden ? 'closed' : 'open'} hidden={hidden || undefined} aria-label={svcBotWord()}>
       <ListHead title={svcBotWord()} label={svcBotWord()}>
         <IconButton label={t('bots.list.new')} onClick={onCreate}><Icon.Plus size={15} /></IconButton>
       </ListHead>
-      <ListFind placeholder={t('bots.list.find')} value={query} onChange={setQuery} />
       <div className="room-list svc-list" ref={listRef}>
         <PullRefresh pull={pull} />
         {svc.bots === null && (svc.error ? <div className="side-empty side-first">{t('misc.notice.notLoaded')}</div> : <div className="side-empty side-first" role="status"><LoadingText text={t('common.loading')} /></div>)}
         {svc.bots && !bots.length && (
           <div className="side-empty side-first">{t('bots.list.emptyTitle')}</div>
         )}
-        {svc.bots && bots.length > 0 && !groups.length && <div className="side-empty">{t('bots.list.noMatch')}</div>}
         {groups.map((g) => (
           <React.Fragment key={g.key}>
             {g.label && <div className="side-label">{g.label}<span className="side-label-n">{g.bots.length}</span></div>}

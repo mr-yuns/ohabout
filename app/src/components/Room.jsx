@@ -7,6 +7,7 @@ import { FOUND_MS } from '../lib/motion.js';
 import { agentAiOf, askWsBlock, folderBanner } from '../lib/agentSettings.js';
 import PullRefresh from './PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
+import { useBusyHold } from '../lib/busyBar.js';
 import FlowBar from './FlowBar.jsx';
 import { Avatar, BusyButton, Dot, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, MessageSkeleton, RoomTile, WorkSpin, useEscape } from '../ui.jsx';
 import { LINE_DOT } from '../lib/flow.js';
@@ -317,6 +318,8 @@ function headSub(room, members, online) {
 export function RoomSkeleton({ roomId, title, room = null, still = false, offline = false }) {
   const { t } = useT();
   useLayoutEffect(() => { perfShown(roomId, 'skeleton'); }, [roomId]);
+  // 처음 불러오는 동안 뼈대와 함께 통합 검색창 아래 막대가 흘러요(lib/busyBar.js). 열지 못해 안내가 뜬 동안(still)·끊긴 동안은 올리지 않아요.
+  useBusyHold(!still && !offline);
   const skeletonPlace = roomPlace(room, title, '을/를', t); // hangul-ok: josa arg of the core helper
   return (
     <main className="main room-skel" aria-busy="true" aria-label={t('chat.room.opening', { place: skeletonPlace, title: String(title || '').trim(), kind: roomKind(room) })}>

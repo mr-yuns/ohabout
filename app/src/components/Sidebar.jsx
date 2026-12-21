@@ -18,6 +18,7 @@ import { useArrivals } from '../lib/arrivals.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { useT } from '../lib/i18n.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
+import { useBusyHold } from '../lib/busyBar.js';
 import { edgeFade } from '../lib/edgeFade.js';
 import PullRefresh from './PullRefresh.jsx';
 
@@ -257,6 +258,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   // 모두 읽음으로 표시: 지금 보이는 범위(고른 워크스페이스·그 목록·즐겨찾는 그룹)의 안 읽은 방(lib/roomSort.js)
   const unreadIds = readAllTargets(list === 'home' ? home.unread : groupSel ? inGroupRooms : ofKind);
   const loadingRows = roomsLoad === 'loading' && joined.length === 0;
+  useBusyHold(loadingRows); // 처음 불러오는 동안: 뼈대와 함께 통합 검색창 아래 막대(lib/busyBar.js)
   // 목록 맨 위에서 위로 더 당기면 방 목록·워크스페이스를 다시 읽어요(U-028). 알림 목록은 자기 당기기를 따로 가져요. 실패하면 보이던 목록은 두고 맨 위 한 줄.
   const pull = usePullRefresh(async () => { await onRefreshRooms(); }, { scrollRef: listRef, staleMs: 0, disabled: !onRefreshRooms || loadingRows });
   const failedRows = roomsLoad === 'failed' && joined.length === 0;

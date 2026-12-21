@@ -48,7 +48,9 @@ test('Codex 저장소 설정 확인: 설정 파일의 핵심 줄만 짧게 뽑�
 test('좁은 창에서 겹쳐 연 목록: Esc·포커스·뒤 화면 inert·접기 단추 자리', () => {
   const home = read('../src/components/Home.jsx');
   assert.match(home, /useEscape\(\(\) => setListOpen\(false\), narrow && listOpen\)/);
-  assert.match(home, /if \(floating && !floatWas\.current\) focusListFind\(\)/);
+  // 목록 위 찾기 칸이 없어(찾기는 ⌘K, 2026-12-21) 열면 고른 줄, 없으면 첫 줄로 포커스
+  assert.match(home, /if \(floating && !floatWas\.current\) focusList\(\)/);
+  assert.match(home, /\(list\?\.querySelector\('\.solo-row\[aria-current="true"\]'\) \|\| list\?\.querySelector\('\[data-nav="row"\]'\)\)\?\.focus\(\);/);
   assert.match(home, /document\.querySelector\('\.app > \.list-toggle button'\)\?\.focus\(\)/);
   assert.match(read('../src/App.jsx'), /className="home-workarea" hidden=\{!\(agentShown \?\? homeShown\)\} inert=\{\(agentNarrow && homeListOpen\) \|\| undefined\}/);
   const css = read('../src/workspace-layout.css');

@@ -735,9 +735,7 @@ export default {
   paused: 'Paused',
   list: {
     new: 'New service bot',
-    find: 'Search service bots',
     emptyTitle: 'No service bots yet',
-    noMatch: 'No matching service bots.',
     otherMac: 'Runs on another Mac',
     menu: 'Menu for {name}',
   },

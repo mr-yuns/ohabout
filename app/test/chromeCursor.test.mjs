@@ -9,7 +9,7 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 test('막대·아이콘 단추·목록 줄의 ⋯·창 닫기는 기본 화살표, 링크·링크 모양 단추는 손가락 그대로', () => {
   const css = read('../src/styles.css');
   const pointer = css.indexOf(':where(button, a[href], summary,');
-  const arrow = css.indexOf(':where(.rail-btn, .icon-btn, .space-switch, .room-more, .side-label-add, .side-group-add, .space-group-fold, .toast-x, .modal-x,\n  .bar-close, .side-find-clear, .attach-x, .link-chip-x, .stage-x, .saved-account-remove, .mode-refresh, .preset-card-more) { cursor: default; }');
+  const arrow = css.indexOf(':where(.rail-btn, .icon-btn, .space-switch, .room-more, .side-label-add, .side-group-add, .space-group-fold, .toast-x, .modal-x,\n  .bar-close, .attach-x, .link-chip-x, .stage-x, .saved-account-remove, .mode-refresh, .preset-card-more) { cursor: default; }');
   assert.ok(pointer > 0 && arrow > pointer, '같은 :where 무게라 뒤에 둔 화살표 규칙이 이겨요');
   assert.doesNotMatch(css.slice(arrow, arrow + 200), /link-btn|a\[href\]/, '링크는 손가락 그대로');
   assert.match(read('../src/home.css'), /:is\(\.room-row, \.solo-row, \[data-drag-source\]\) \{ cursor: default; \}/, '목록 줄·탭은 원래 화살표');
@@ -23,7 +23,7 @@ test('막대·아이콘 단추·목록 줄의 ⋯·창 닫기는 기본 화살�
 
 test('아이콘만 있는 단추는 모두 화살표(.icon-btn 과 같게), 자기 규칙에 손가락을 따로 두지 않아요', () => {
   const css = ['../src/styles.css', '../src/shell.css', '../src/flow.css', '../src/homeBoard.css', '../src/components/serviceBots.css'].map(read).join('\n');
-  for (const c of ['bar-close', 'side-find-clear', 'attach-x', 'link-chip-x', 'stage-x', 'saved-account-remove', 'mode-refresh', 'preset-card-more']) {
+  for (const c of ['bar-close', 'attach-x', 'link-chip-x', 'stage-x', 'saved-account-remove', 'mode-refresh', 'preset-card-more']) {
     assert.ok(read('../src/styles.css').includes(`.${c}`), c);
     for (const m of css.matchAll(new RegExp(`\\.${c}[^{,]*\\{[^}]*\\}`, 'g'))) assert.doesNotMatch(m[0], /cursor: pointer/, m[0]);
   }
