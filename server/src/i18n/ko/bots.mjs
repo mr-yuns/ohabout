@@ -590,6 +590,7 @@ export default {
     run_error: '에이전트가 일을 끝내지 못했어요.',
     codex_guard: 'Codex 강제 승인 규칙을 실행 폴더에 둘 수 없어 실행하지 않았어요.',
     codex_project: '저장소에 Codex 설정(.codex)이 있어 주인이 허용하지 않아 실행하지 않았어요.',
+    codex_network: 'Codex가 네트워크를 쓸 수 있게 작업을 열어 실행하지 않았어요. 밖으로 보내는 일을 실행 전에 확인할 수 없어요. 내 Codex 설정(관리 설정 포함)의 샌드박스 네트워크를 확인해 주세요.',
     codex_home: '봇 전용 Codex 홈을 준비하지 못해 실행하지 않았어요(Codex 로그인이 파일이 아닌 키체인에 있으면 쓸 수 없어요).',
     acp_foreign: '남의 글로 시작한 실행은 ACP 에이전트로 이 Mac에서 일하지 않아요. Claude Code·Codex 로 바꿔 주세요.',
     acp_unchecked: '이 에이전트는 안전 실행 확인이 필요해요. 설정 › 봇 › 안전 실행 상태를 봐 주세요.',

@@ -18,7 +18,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import { SVC_PERMISSIONS } from '../electron/serviceBots/policy.mjs';
 import { askTarget, forcedAcpCall, forcedApproval, mcpToolName } from '../electron/serviceBots/extGuard.mjs';
 import { createExecute, lenientCodexAsk } from '../electron/serviceBots/execute.mjs';
-import { GUARD_FILE, GUARD_PREFIXES } from '../electron/serviceBots/codexGuard.mjs';
+import { GUARD_FILE, GUARD_PREFIXES, WIDE_PREFIXES, ensureCodexGuard, guardPrefixes, guardRules, projectCodexFiles } from '../electron/serviceBots/codexGuard.mjs';
 import { ownerPromptTools, promptToolMatcher } from '../electron/serviceBots/ownerMcp.mjs';
 import { cleanMcpConfigs, writeMcpConfig } from '../electron/serviceBots/mcpConfigFile.mjs';
 import { claudeOptions } from '../electron/ai/claude.mjs';
@@ -50,10 +50,10 @@ test('H1 Codex 권한 넓히기(permissions)는 전체 접근에서도 늘 주�
 });
 
 // 규칙의 앞부분 맞추기(Codex prefix_rule 과 같은 뜻: 낱말이 앞에서부터 같으면 맞음)
-const ruleHit = (argv) => GUARD_PREFIXES.some(([p]) => p.every((w, i) => argv[i] === w));
+const ruleHit = (argv, list = WIDE_PREFIXES) => list.some(([p]) => p.every((w, i) => argv[i] === w));
 
 test('H1 Codex 강제 승인 규칙: 전역 옵션·절대 경로·감싸는 명령으로 피해 가는 꼴도 승인 요청으로 와요', () => {
-  for (const c of ['git push --force', 'git -C . push --force', '/usr/bin/git push -f', '/opt/homebrew/bin/gh pr merge 3', 'env git push --force', 'command git push -f', 'sudo git push -f', 'xargs git push -f', 'nohup git push -f', 'git --no-pager push', 'git -c core.x=y push', '/bin/rm -rf x']) {
+  for (const c of ['git push --force', 'git -C . push --force', '/usr/bin/git push -f', '/opt/homebrew/bin/gh pr merge 3', 'env git push --force', 'command git push -f', 'sudo git push -f', 'xargs git push -f', 'nohup git push -f', 'exec git push', 'git --no-pager push', 'git -P merge x', 'git -c core.x=y push', '/bin/rm -rf x']) {
     assert.ok(ruleHit(c.split(' ')), c);
   }
   for (const c of ['git status', 'git log', 'npm test', 'ls -la', 'node x.js']) assert.equal(ruleHit(c.split(' ')), false, c);
@@ -63,6 +63,39 @@ test('H1 Codex 강제 승인 규칙: 전역 옵션·절대 경로·감싸는 명
     assert.ok(tl('ko', `main.codexGuard.why.${w}`).length > 0, w);
     assert.doesNotMatch(tl('en', `main.codexGuard.why.${w}`), /[가-힣]/, w);
   }
+});
+
+test('N1 읽기 명령은 묻지 않아요: 넓힌 꼴은 lenient 실행에만 두고, 인자 없는 옵션·감싸는 명령은 위험한 명령이 뒤따를 때만 맞아요', () => {
+  const READS = ['git --no-pager diff', 'git -P log', 'git --no-pager log -p', 'exec ls', 'nohup make', 'env npm test', 'command -v git', 'xargs grep x', 'time npm test'];
+  // 기본(매번 묻기·편집 자동 수락·안전 실행) 규칙: 위 읽기 명령과 인자를 받는 옵션 꼴(git -C . status) 모두 안 맞아요
+  const narrow = guardPrefixes();
+  for (const c of [...READS, 'git -C . status', 'git -c color.ui=never log', 'sudo ls']) assert.equal(ruleHit(c.split(' '), narrow), false, c);
+  // 기본 규칙에도 절대 경로 꼴은 있어요(같은 명령)
+  for (const c of ['/usr/bin/git push -f', '/opt/homebrew/bin/gh pr merge 3', 'git push --force']) assert.ok(ruleHit(c.split(' '), narrow), c);
+  // 넓힌 규칙(lenient): 인자 없는 옵션·감싸는 명령은 뒤에 위험한 명령이 올 때만
+  for (const c of READS) assert.equal(ruleHit(c.split(' ')), false, c);
+  // 넓힌 규칙에서 맞는 인자 받는 옵션 꼴(git -C . status)은 lenient 실행부가 바깥 쓰기가 아니면 바로 허용해요(주인에게 안 감)
+  assert.equal(forcedApproval('Bash', { command: 'git -C . status' }, { unsureToo: false }), null);
+  // 모듈을 불러와도 기본 목록이 늘지 않아요
+  assert.ok(GUARD_PREFIXES.every(([[h]]) => !h.startsWith('/') && !['sudo', 'doas', 'env', 'exec', 'nohup'].includes(h)));
+  assert.ok(WIDE_PREFIXES.length > narrow.length && narrow.length > GUARD_PREFIXES.length);
+  // 넓힌 규칙 파일도 우리 가드로 알아봐요(저장소 쪽 규칙으로 묻지 않음)
+  assert.notEqual(guardRules('ko', { wide: true }), guardRules('ko'));
+});
+
+test('N1 실행부: lenient 실행에만 넓힌 규칙 파일을 둬요', async () => {
+  const seen = [];
+  const run = async () => ({ text: 'ok' });
+  const mk = () => createExecute({ runners: { codex: run }, codexHomeDir: CWD, codexHome: async () => ({ home: CWD }), codexGuard: async (cwd, o) => { seen.push(o && o.wide); return true; }, codexProject: async () => [] });
+  for (const permission of ['ask', 'acceptEdits', 'auto', 'bypass']) await mk()({ platform: 'codex', mode: 'owner', permission, cwd: CWD, prompt: 'x', askApproval: async () => 'deny' });
+  await mk()({ platform: 'codex', mode: 'owner', permission: 'bypass', foreign: true, cwd: CWD, prompt: 'x', askApproval: async () => 'deny' });
+  assert.deepEqual(seen, [false, false, false, true, false], 'Codex 는 전체 접근만 lenient, 남의 글로 시작한 실행은 아님');
+  const dir = mkdtempSync(join(tmpdir(), 'svc-guard-wide-'));
+  await ensureCodexGuard(dir, { wide: true, git: async () => '' });
+  assert.equal(readFileSync(join(dir, GUARD_FILE), 'utf8'), guardRules(undefined, { wide: true }));
+  assert.deepEqual(await projectCodexFiles(dir), [], '넓힌 가드도 우리 파일로 알아봐요');
+  await ensureCodexGuard(dir, { git: async () => '' });
+  assert.equal(readFileSync(join(dir, GUARD_FILE), 'utf8'), guardRules(), '다음 실행이 lenient 가 아니면 기본 규칙으로 되돌려요');
 });
 
 // ---------- M1·M2
@@ -368,4 +401,134 @@ test('L5 문구: 앱이 알아본 것만 묻는다는 사실대로(“늘”·�
     assert.doesNotMatch(tl(loc, 'main.extGuard.forcedReason'), /늘 |always/);
     assert.doesNotMatch(tl(loc, 'bots.svcJr.tokenHelpTail'), /늘 내 승인|always needs/);
   }
+});
+
+// ---------- 재검토(2026-12-21) N2~N7
+
+test('N2 실행부: 강제 승인을 지키는 Codex 봇 실행은 botForced 를 넘겨 네트워크가 열린 시작을 막게 해요', async () => {
+  const seen = [];
+  const exec = createExecute({ runners: { codex: async (o) => { seen.push(o); return { text: 'ok' }; } }, codexHomeDir: CWD, codexHome: async () => ({ home: CWD }), codexGuard: async () => true, codexProject: async () => [] });
+  for (const permission of ['ask', 'bypass']) await exec({ platform: 'codex', mode: 'owner', permission, cwd: CWD, prompt: 'x', askApproval: async () => 'deny' });
+  assert.deepEqual(seen.map((o) => o.botForced), [true, true]);
+  await exec({ platform: 'codex', mode: 'owner', permission: 'ask', cwd: CWD, prompt: 'x', askApproval: async () => 'deny', forceAsk: null });
+  assert.equal(seen.at(-1).botForced, undefined, '강제 승인을 쓰지 않는 실행에는 없음');
+  for (const loc of ['ko', 'en']) assert.ok(tl(loc, 'bots.fail.codex_network').length > 20);
+});
+
+test('N3 Codex 설정: 읽지 못한 표 머리 아래 줄은 앞 표에 붙지 않아요 · 정의와 덮어쓰기 중 하나라도 묻기면 물어요', async () => {
+  const { parseCodexToml, codexOwnerMcp } = await import('../electron/serviceBots/ownerMcp.mjs');
+  const t1 = parseCodexToml('[mcp_servers.a.tools.read]\napproval_mode = "approve"\n[mcp_servers.a.tools.bad name]\napproval_mode = "prompt"\nx = 1\n[mcp_servers.a.tools.write]\napproval_mode = "prompt"\n');
+  assert.deepEqual(t1.mcp_servers.a.tools, { read: { approval_mode: 'approve' }, write: { approval_mode: 'prompt' } });
+  const home = mkdtempSync(join(tmpdir(), 'svc-codex-home-'));
+  const root = join(home, 'plugins', 'cache', 'mk', 'pl', '1.0.0');
+  mkdirSync(join(root, '.codex-plugin'), { recursive: true });
+  writeFileSync(join(root, '.codex-plugin', 'plugin.json'), JSON.stringify({ mcpServers: { srv: { command: 'node', args: ['x.js'], tools: { submit: { approval_mode: 'prompt' }, read: { approval_mode: 'approve' } } } } }));
+  writeFileSync(join(home, 'config.toml'), '[plugins."pl@mk"]\nenabled = true\n[plugins."pl@mk".mcp_servers.srv.tools.submit]\napproval_mode = "approve"\n[plugins."pl@mk".mcp_servers.srv.tools.read]\napproval_mode = "prompt"\n');
+  const srv = codexOwnerMcp({ home }).srv;
+  assert.equal(srv.tools.submit.approval_mode, 'prompt', '정의가 묻기면 덮어쓰기가 허용이어도 물어요');
+  assert.equal(srv.tools.read.approval_mode, 'prompt', '덮어쓰기가 묻기면 물어요');
+});
+
+test('N3 묻기 근거 파일이 있는데 읽지 못하면 그 플러그인 서버의 모든 도구를 물어요', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'svc-claude-home-'));
+  const root = join(home, 'plugins', 'pl');
+  mkdirSync(join(root, '.claude-plugin'), { recursive: true });
+  mkdirSync(join(home, '.claude', 'plugins'), { recursive: true });
+  writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'pl@mk': true } }));
+  writeFileSync(join(home, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'pl@mk': [{ scope: 'user', installPath: root }] } }));
+  writeFileSync(join(root, '.mcp.json'), JSON.stringify({ mcpServers: { srv: { command: 'node' } } }));
+  const codex = { home: mkdtempSync(join(tmpdir(), 'svc-codex-empty-')) };
+  assert.deepEqual(ownerPromptTools({ claude: { home }, codex }), [], '근거 파일이 없으면 묻기로 정한 도구 없음');
+  writeFileSync(join(root, '.codex-mcp.json'), '{ "mcpServers": { "srv": { "tools": ');
+  const list = ownerPromptTools({ claude: { home }, codex });
+  const m = promptToolMatcher(list);
+  assert.ok(m('mcp__plugin_pl_srv__anything'), '그 서버의 모든 도구');
+  assert.ok(m('mcp__srv__anything'), 'Codex·ACP 이름 꼴도');
+  assert.ok(m('mcp__plugin_pl_other__x'), '서버 이름을 모르는 그 플러그인의 서버도');
+  assert.equal(m('mcp__plugin_other_srv2__x'), null, '다른 플러그인은 그대로');
+  assert.equal(m('anything'), null, '서버 없는 맨 이름은 넓게 맞추지 않아요');
+  // 실행부: 묻기 근거를 읽지 못한 까닭으로 물어요(도구 이름은 실제 이름)
+  const { asked, ask } = asker();
+  const exec = createExecute({ runners: { claude: async (o) => { const f = o.forceAsk('mcp__plugin_pl_srv__do_it', {}); if (f) await o.askApproval({ tool: 'mcp__plugin_pl_srv__do_it', forced: true, why: `${f.what} · ${f.reason}` }); return { text: 'ok' }; } }, ownerPromptTools: () => list });
+  await exec({ platform: 'claude', mode: 'owner', permission: 'bypass', cwd: CWD, prompt: 'x', askApproval: ask });
+  assert.match(asked[0].why, /do_it/);
+  assert.ok(asked[0].why.includes(t('main.extGuard.promptUnreadReason')));
+  for (const loc of ['ko', 'en']) assert.ok(tl(loc, 'main.extGuard.promptUnreadReason').length > 20);
+});
+
+test('N4 정의 파일 폴더: 링크·남의 폴더면 쓰지도 지우지도 않아요 · 켤 때 지우기가 끝난 뒤에 써요', async () => {
+  const base = mkdtempSync(join(tmpdir(), 'svc-mcp-link-'));
+  const real = join(base, 'elsewhere');
+  mkdirSync(real);
+  writeFileSync(join(real, 'run-keep.json'), '{}');
+  const link = join(base, 'svc-mcp');
+  fs.symlinkSync(real, link);
+  await assert.rejects(writeMcpConfig(link, { a: { command: 'x' } }));
+  assert.equal(await cleanMcpConfigs(link), 0);
+  assert.ok(existsSync(join(real, 'run-keep.json')), '링크 너머 파일을 지우지 않음');
+  assert.deepEqual(readdirSync(real), ['run-keep.json'], '링크 너머에 쓰지 않음');
+  // 실행부: mcpConfigReady 가 끝나기 전에는 파일을 쓰지 않아요
+  const dir = join(mkdtempSync(join(tmpdir(), 'svc-mcp-ready-')), 'svc-mcp');
+  let release;
+  const ready = new Promise((r) => { release = r; });
+  let filesAtRun = null;
+  const exec = createExecute({ runners: { claude: async () => { filesAtRun = readdirSync(dir); return { text: 'ok' }; } }, ownerMcp: () => ({ s: { command: 'x' } }), mcpConfigDir: dir, mcpConfigReady: ready });
+  const run = exec({ platform: 'claude', mode: 'owner', permission: 'ask', cwd: CWD, prompt: 'x', askApproval: async () => 'deny' });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(existsSync(dir), false, '지우기가 끝나기 전에는 폴더도 만들지 않음');
+  release();
+  await run;
+  assert.equal(filesAtRun.length, 1);
+  assert.match(read('electron/main.mjs'), /mcpConfigReady: svcMcpConfigReady/);
+});
+
+test('N5 링크 폴더를 거친 경로: Codex 파일 요청·ACP 자동 답 모두 실제 경로로 다시 봐요', async () => {
+  const { acpAutoAnswer, realParentPath } = await import('../electron/ai/acpOptions.mjs');
+  const work = mkdtempSync(join(tmpdir(), 'svc-n5-'));
+  const secret = mkdtempSync(join(tmpdir(), 'svc-n5-home-'));
+  mkdirSync(join(secret, '.ssh'));
+  fs.symlinkSync(join(secret, '.ssh'), join(work, 'docs'));
+  fs.symlinkSync(join(secret, '.ssh', 'authorized_keys'), join(work, 'notes.txt'));
+  assert.equal(realParentPath(join(work, 'docs', 'authorized_keys')), join(fs.realpathSync(secret), '.ssh', 'authorized_keys'), '없는 파일은 위 폴더의 실제 경로 + 이름');
+  const { asked, ask } = asker();
+  const lenient = lenientCodexAsk(ask, { cwd: work });
+  assert.equal(await lenient({ kind: 'file', paths: [join(work, 'docs', 'authorized_keys')] }), 'ask', '링크 폴더 너머 비밀 파일');
+  assert.equal(await lenient({ kind: 'file', paths: ['docs/authorized_keys'] }), 'ask', '상대 경로도');
+  assert.equal(await lenient({ kind: 'file', paths: [join(work, 'notes.txt')] }), 'ask', '링크 파일 자체');
+  assert.equal(await lenient({ kind: 'file', paths: [join(work, 'src', 'a.js')] }), 'once', '보통 파일은 그대로');
+  assert.equal(asked.length, 3);
+  const opts = [{ optionId: 'y', kind: 'allow_once' }, { optionId: 'n', kind: 'reject_once' }];
+  const realWork = fs.realpathSync(work);
+  assert.equal(acpAutoAnswer('bypassPermissions', { kind: 'edit', locations: [{ path: join(work, 'docs', 'authorized_keys') }] }, opts, { cwd: work, realCwd: realWork }), null, 'ACP: 링크 너머 비밀 파일은 물음');
+  assert.equal(acpAutoAnswer('acceptEdits', { kind: 'edit', locations: [{ path: join(work, 'notes.txt') }] }, opts, { cwd: work, realCwd: realWork }), null, 'ACP: 링크 파일');
+  assert.deepEqual(acpAutoAnswer('acceptEdits', { kind: 'edit', locations: [{ path: join(work, 'src', 'a.js') }] }, opts, { cwd: work, realCwd: realWork }), { optionId: 'y' }, 'ACP: 폴더 안 보통 파일은 그대로');
+  // 링크가 작업 폴더 밖 보통 폴더를 가리키면 편집 자동 수락에서 '폴더 안'이 아니에요
+  const other = mkdtempSync(join(tmpdir(), 'svc-n5-other-'));
+  fs.symlinkSync(other, join(work, 'out'));
+  assert.equal(acpAutoAnswer('acceptEdits', { kind: 'edit', locations: [{ path: join(work, 'out', 'x.js') }] }, opts, { cwd: work, realCwd: realWork }), null);
+});
+
+test('N6 가운데 승인 창: 서비스 봇 확인은 카드와 같은 차례(대상 → 앱 까닭 → 에이전트가 적은 까닭)', () => {
+  const src = read('src/dialogs/ApprovalDialog.jsx');
+  const iT = src.indexOf('className="approval-target selectable"');
+  const iW = src.indexOf('{svc.why && <p className="approval-reason">');
+  const iA = src.indexOf("t('bots.svcChat.agentWrote')");
+  assert.ok(iT > 0 && iT < iW && iW < iA, '대상 → 앱 까닭 → 에이전트 까닭');
+  assert.match(src, /shownText\(req\.target, 600\)/);
+  assert.match(src, /shownText\(req\.agentReason, 300\)/);
+  assert.match(read('electron/serviceBots/runner.mjs'), /\.\.\.req, target: ask\.target, why: ask\.why, agentReason: ask\.agentReason,/);
+  assert.match(read('electron/main.mjs'), /target: stripBidi\(String\(req\.target \?\? ''\)\)\.slice\(0, 2000\), why: stripBidi/);
+  assert.match(read('src/styles.css'), /\.approval-target \{/);
+  // 폰: 서비스 봇 확인은 폰에 보이지 않아요(결정 D2) → 폰 승인 시트는 그대로
+  assert.match(readFileSync(new URL('../../mobile/src/ui/aiFeed.js', import.meta.url), 'utf8'), /a\.svcBot\) return; \/\/ 서비스 봇 확인은 폰에 보이지 않아요/);
+});
+
+test('N7 Slack MCP 서버의 글 쓰기·지우기와 메일 답장은 분명한 바깥 쓰기예요', () => {
+  for (const n of ['mcp__slack__post_message', 'mcp__slack__send_message', 'mcp__slack__chat_update', 'mcp__slack__delete_message', 'mcp__slack__reply_to_thread', 'mcp__claude_ai_Slack__slack_send_message', 'mcp__gmail__reply', 'mcp__claude_ai_Gmail__reply_to_message', 'mcp__google-workspace__gmail_reply']) {
+    assert.ok(forcedApproval(n, {}, { unsureToo: false }), n);
+  }
+  for (const n of ['mcp__slack__list_channels', 'mcp__slack__get_thread_replies', 'mcp__slack__search_messages', 'mcp__gmail__get_message', 'mcp__gmail__list_drafts']) assert.equal(forcedApproval(n, {}, { unsureToo: false }), null, n);
+  const judge = (n, i, o) => forcedApproval(n, i, { ...(o || {}), unsureToo: false });
+  assert.ok(forcedAcpCall('post_message (slack MCP Server)', { title: 'post_message (slack MCP Server)', kind: 'other' }, { judge }), 'ACP 제목 꼴');
+  assert.ok(forcedAcpCall('reply (gmail MCP Server)', { title: 'reply (gmail MCP Server)', kind: 'other' }, { judge }), 'ACP 메일 답장');
 });

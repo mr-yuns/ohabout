@@ -52,6 +52,7 @@ import { promptToolMatcher } from './ownerMcp.mjs';
 import { removeMcpConfig, writeMcpConfig } from './mcpConfigFile.mjs';
 import { GUARD_FILE, ensureCodexGuard, projectCodexFiles } from './codexGuard.mjs';
 import { isSensitivePath } from '../ai/sensitive.mjs';
+import { realParentPath } from '../ai/acpOptions.mjs';
 import { prepareBotCodexHome } from './botCodexHome.mjs';
 import { maskSecrets } from '../secrets.mjs';
 import { t } from '../../core/i18n/index.mjs';
@@ -96,12 +97,18 @@ export function forcedAccess(platform, permission, forced = true, lenient = fals
  *   - 계획·MCP 서버의 확인 폼 같은 그 밖의 요청
  */
 export function lenientCodexAsk(askApproval, { cwd = '', mark = (x) => x } = {}) {
-  const touchy = (p) => {
-    const s = String(p || '');
-    const rel = cwd && isAbsolute(s) ? relative(cwd, s) : s;
+  const realCwd = cwd ? realParentPath(cwd) : '';
+  const touchyAt = (s, base) => {
+    const rel = base && isAbsolute(s) ? relative(base, s) : s;
     const inside = rel && !rel.startsWith('..') && !isAbsolute(rel);
     const norm = (inside ? rel : s).replace(/\\/g, '/');
     return isSensitivePath(norm) || isSensitivePath(norm.replace(/^[~/]+/, '')) || norm === GUARD_FILE.split('\\').join('/') || norm.endsWith(`/${GUARD_FILE.split('\\').join('/')}`);
+  };
+  // 적힌 경로와 링크를 따라간 실제 경로를 둘 다 봐요(재검토 N5: 작업 폴더 안 링크 폴더로 비밀 파일을 고치는 요청)
+  const touchy = (p) => {
+    const s = String(p || '');
+    const real = realParentPath(s, cwd);
+    return touchyAt(s, cwd) || (!!real && real !== s && (touchyAt(real, realCwd) || touchyAt(real, cwd)));
   };
   return async (req) => {
     const r = req && typeof req === 'object' ? req : {};
@@ -151,7 +158,7 @@ const friendly = (message, code) => Object.assign(new Error(message), { friendly
  * @param {(platform:string) => Promise<Array>} [o.models] Claude·Codex 모델 목록(고르지 않은 모델을 화면처럼 맨 위 모델로 채움)
  * @param {(platform:'claude'|'codex') => object|null|Promise<object|null>} [o.ownerMcp] 주인 방식 실행에 실을 내 MCP 서버 정의(ownerMcp.mjs). 안전 모드·foreign 에는 부르지 않아요
  */
-export function createExecute({ runners, models: modelsOf = async () => [], ownerMcp = () => null, ownerPromptTools = () => [], available = () => true, acpReady = async () => ({ ready: 'check' }), onAcpTools = () => {}, now = Date.now, codexGuard = ensureCodexGuard, codexProject = projectCodexFiles, codexHomeDir = '', codexHome = prepareBotCodexHome, mcpConfigDir = '', warn = () => {} }) {
+export function createExecute({ runners, models: modelsOf = async () => [], ownerMcp = () => null, ownerPromptTools = () => [], available = () => true, acpReady = async () => ({ ready: 'check' }), onAcpTools = () => {}, now = Date.now, codexGuard = ensureCodexGuard, codexProject = projectCodexFiles, codexHomeDir = '', codexHome = prepareBotCodexHome, mcpConfigDir = '', mcpConfigReady = null, warn = () => {} }) {
   const botCodexHome = () => {
     if (!codexHomeDir) return null; // 홈 자리가 없으면(시험) 실행하지 않음
     try { return codexHome(codexHomeDir) || null; } catch (e) { warn(`봇 전용 Codex 홈을 준비하지 못했어요: ${e?.message || e}`); return null; } // hangul-ok: log
@@ -184,14 +191,20 @@ export function createExecute({ runners, models: modelsOf = async () => [], owne
     // 플러그인·내 설정이 '묻기'(approval_mode = "prompt")로 정한 MCP 도구(2026-12-21 소유자 결정 H2 '플러그인 설정은 존중', ownerMcp.ownerPromptTools):
     // 승인 방식과 상관없이 주인에게 묻고 기억하지 않아요. Claude 는 훅 판정(force), Codex 는 승인 요청(mark), ACP 는 둘 다로 봐요.
     const promptHit = mode === 'safe' ? () => null : promptToolMatcher(await Promise.resolve().then(() => ownerPromptTools()).catch((e) => { warn(`'묻기'로 정한 내 MCP 도구를 읽지 못했어요: ${e?.message || e}`); return []; })); // hangul-ok: log
-    const promptWhy = (hit) => ({ what: t('main.extGuard.promptTool', { tool: hit.tool }), reason: t('main.extGuard.promptToolReason') });
-    const judge = forceAsk ? (name, input, opts) => { const hit = promptHit(name); return hit ? promptWhy(hit) : forceAsk(name, input, opts); } : forceAsk;
+    // tool '*'·prefix: 묻기 근거(플러그인 설정 파일)를 읽지 못해 그 서버의 도구를 모두 묻는 것(재검토 N3)
+    const promptWhy = (hit, name) => {
+      const unread = hit.tool === '*' || !!hit.prefix;
+      const tool = unread ? String(/^mcp__.+?__(.+)$/.exec(String(name || ''))?.[1] || name || '') : hit.tool;
+      return { what: t('main.extGuard.promptTool', { tool }), reason: t(unread ? 'main.extGuard.promptUnreadReason' : 'main.extGuard.promptToolReason') };
+    };
+    const judge = forceAsk ? (name, input, opts) => { const hit = promptHit(name); return hit ? promptWhy(hit, name) : forceAsk(name, input, opts); } : forceAsk;
     const force = judge && lenient ? (name, input) => judge(name, input, { unsureToo: false }) : judge;
     const mark = (req) => {
       if (!req || typeof req !== 'object' || req.forced) return req;
-      const hit = promptHit(mcpToolName(req));
+      const tool = mcpToolName(req);
+      const hit = promptHit(tool);
       if (!hit) return req;
-      const w = promptWhy(hit);
+      const w = promptWhy(hit, tool);
       return { ...req, forced: true, noRemember: true, rememberLabel: undefined, rememberTip: undefined, rule: undefined, why: `${w.what} · ${w.reason}`, agentReason: req.reason || '', reason: [`${w.what} · ${w.reason}`, req.reason].filter(Boolean).join('\n') };
     };
     const markedAsk = (req) => askApproval(mark(req));
@@ -220,7 +233,7 @@ export function createExecute({ runners, models: modelsOf = async () => [], owne
     } else if (platform === 'claude' || platform === 'codex') {
       const run = runners[platform];
       if (typeof run !== 'function') throw friendly(t('main.execute.botsAgentPlatformCant'), 'platform_unavailable');
-      if (platform === 'codex' && mode !== 'safe' && forceAsk && !(await codexGuard(cwd).catch(() => false))) {
+      if (platform === 'codex' && mode !== 'safe' && forceAsk && !(await codexGuard(cwd, { wide: lenient }).catch(() => false))) { // 넓힌 꼴은 lenient 실행에만(재검토 N1, codexGuard.mjs)
         throw friendly(t('main.execute.codexForcedApprovalRules'), 'codex_guard');
       }
       // 저장소가 스스로 둔 Codex 설정(.codex/rules 의 allow·.codex/config.toml)은 샌드박스·승인을 건너뛸 수 있어 실행 전에 주인에게 물어요(보안 리뷰 H3 남은 것)
@@ -242,14 +255,14 @@ export function createExecute({ runners, models: modelsOf = async () => [], owne
       let mcpFile = '';
       if (platform === 'claude' && mcp && Object.keys(mcp).length) {
         if (!mcpConfigDir) warn('내 MCP 정의를 둘 폴더가 없어 이번 실행에는 내 MCP 서버를 싣지 않았어요.'); // hangul-ok: log
-        else mcpFile = await writeMcpConfig(mcpConfigDir, mcp).catch((e) => { warn(`내 MCP 정의 파일을 쓰지 못해 이번 실행에는 싣지 않았어요: ${e?.message || e}`); return ''; }); // hangul-ok: log
+        else mcpFile = await Promise.resolve(mcpConfigReady).catch(() => {}).then(() => writeMcpConfig(mcpConfigDir, mcp)) // 켤 때 남은 파일 지우기가 끝난 뒤에(재검토 N4).catch((e) => { warn(`내 MCP 정의 파일을 쓰지 못해 이번 실행에는 싣지 않았어요: ${e?.message || e}`); return ''; }); // hangul-ok: log
       }
       const ask = platform === 'codex' && lenient && forceAsk ? lenientCodexAsk(markedAsk, { cwd, mark }) : markedAsk;
       try {
         r = mode === 'safe'
           ? await run({ mode: 'summary', cwd, prompt, system, model, aiOptions: { ...tuned }, askApproval: deny, onProgress, signal, noRecord: true, isolation: {} })
           : await run({
-            mode: 'chat', cwd, prompt, system, model, aiOptions: { ...tuned, ...forcedAccess(platform, permission, !!forceAsk) }, askApproval: ask, onProgress, signal, noRecord: true, readDirs: readDirs.filter(Boolean), readOnlyDirs: readOnlyDirs.filter(Boolean), botRun: true,
+            mode: 'chat', cwd, prompt, system, model, aiOptions: { ...tuned, ...forcedAccess(platform, permission, !!forceAsk) }, askApproval: ask, onProgress, signal, noRecord: true, readDirs: readDirs.filter(Boolean), readOnlyDirs: readOnlyDirs.filter(Boolean), botRun: true, ...(platform === 'codex' && forceAsk ? { botForced: true } : {}),
             ...(platform === 'claude' && force ? { forceAsk: force } : {}), ...(platform === 'claude' && lenient ? { botLenient: true } : {}),
             ...(platform === 'codex' ? codexHomeArg() : {}), ...(platform === 'codex' && mcp && Object.keys(mcp).length ? { ownerMcp: mcp } : {}), ...(mcpFile ? { ownerMcpFile: mcpFile } : {}),
           });

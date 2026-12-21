@@ -10,10 +10,11 @@
 //       · 다른 MCP 서버의 Jira 전환·지우기 도구(transitionJiraIssue·deleteJiraIssue·jira_delete_issue 등)와 GitLab MR 병합 도구(merge_merge_request 등)
 //     · Slack 쓰기·지우기(원본 답은 서버가 쓰므로, 에이전트가 직접 쓰는 것은 모두 다른 채널·DM 글이에요. PR 11): curl 등으로 slack.com/api/chat.postMessage·
 //       chat.update·chat.delete·chat.scheduleMessage·chat.postEphemeral·chat.meMessage·files.upload·files.delete, slack-cli(slack chat send 등),
-//       MCP 도구 slack_send_message·slack_post_message·slack_delete_message·slack_update_message·slack_schedule_message·conversations_add_message 꼴
+//       MCP 도구 slack_send_message·slack_post_message·slack_delete_message·slack_update_message·slack_schedule_message·conversations_add_message 꼴,
+//       서버 이름에 slack 이 든 MCP 서버의 post·send·update·delete·reply·schedule 도구(mcp__slack__post_message 등, 재검토 N7)
 //     · Gmail·Calendar 바깥 쓰기(PR 12, 결정 19·20): 메일 보내기·지우기·휴지통, 일정 지우기·거절·참석자에게 초대 보내기.
 //       ohabout 도구 gmail_send·gmail_delete·gmail_trash·calendar_delete·calendar_decline·calendar_invite, 다른 MCP 서버의 Google 도구
-//       (send_gmail_message·send_email·delete_event·respond_to_event 꼴, 서버 이름에 gmail·google·calendar 가 든 것의 보내기·지우기·거절),
+//       (send_gmail_message·send_email·delete_event·respond_to_event 꼴, 서버 이름에 gmail·google·calendar 가 든 것의 보내기·답장·지우기·거절),
 //       curl 등으로 Gmail API …/messages/send·…/drafts/send·…/messages/<id>(DELETE)·/trash·batchDelete, Calendar API …/events/<id> DELETE·거절(declined) 고치기,
 //       gcalcli delete·gam sendemail·gog gmail send 꼴. 초안 만들기(drafts.create)·읽기는 그대로예요(메일은 초안이 기본)
 //   outboundProblem(글, 막을 것): 공개 저장소·외부 사람이 있는 채널로 나가는 답에 봇 폴더 경로·이 Mac 경로(~/·/Users·/private/var·/Volumes)·
@@ -641,8 +642,12 @@ export function forcedApproval(toolName, input, { unsureToo: unsureAll = true } 
   const byShapeWhat = byShape ? tr(`main.extGuard.shape.${byShape}`) : '';
   if (byShape) return { what: byShapeWhat, reason: forcedReason() };
   const server = /^mcp__(.+?)__/.exec(name)?.[1] || '';
-  if (/gmail|google|calendar|workspace/i.test(server) && /(?:^|[_-])(?:send|forward|delete|trash|remove|decline|cancel|respond)(?:[_-]|$)/i.test(bare)) {
+  if (/gmail|google|calendar|workspace/i.test(server) && /(?:^|[_-])(?:send|forward|reply|delete|trash|remove|decline|cancel|respond)(?:[_-]|$)/i.test(bare)) {
     return { what: /calendar|event/i.test(`${server} ${bare}`) ? tr('main.extGuard.deletingDecliningEvents') : tr('main.extGuard.sendingDeletingMail'), reason: forcedReason() };
+  }
+  // Slack MCP 서버의 글 쓰기·고치기·지우기(post_message·send_message·update_message·delete_message·reply_to_thread 등, 재검토 N7: 메시지 보내기는 늘 물어요)
+  if (/slack/i.test(server) && /(?:^|[_-])(?:post|send|update|delete|reply|schedule)(?:[_-]|$)/i.test(bare)) {
+    return { what: tr('main.extGuard.shape.slack'), reason: forcedReason() };
   }
   // GitHub·GitLab MCP 의 저장소 바로 쓰기(파일 만들기·고치기·지우기, 브랜치 지우기): 기본 브랜치에 바로 push 하는 것과 같아요
   if (/github|gitlab/i.test(server) && /create[_-]?or[_-]?update[_-]?file|push[_-]?files|delete[_-]?file|delete[_-]?branch|update[_-]?ref|create[_-]?or[_-]?update[_-]?ref/i.test(bare)) {

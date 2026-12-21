@@ -1188,7 +1188,8 @@ export class SvcRunner extends EventEmitter {
     try {
       const signal = req.signal ? AbortSignal.any([req.signal, job.ac.signal]) : job.ac.signal;
       return await this.askApproval({
-        ...req, roomId: job.roomId ?? undefined, roomTitle: job.roomTitle || t('notes.local.svc.roomTitle', { name: job.botName }), ai: job.platform, noRemember: true, signal,
+        // 가운데 승인 창도 카드와 같은 차례로 그리게 앱이 꺼낸 대상·앱이 붙인 까닭·에이전트가 적은 까닭을 나눠 넘겨요(재검토 N6)
+        ...req, target: ask.target, why: ask.why, agentReason: ask.agentReason, roomId: job.roomId ?? undefined, roomTitle: job.roomTitle || t('notes.local.svc.roomTitle', { name: job.botName }), ai: job.platform, noRemember: true, signal,
         svcBot: { botId: item.botId, botName: job.botName, runId: item.runId, askId: ask.id, ...(job.where ? { where: job.where } : {}) },
         onRequest: (it) => { ask.approvalId = it?.id ?? null; this.emit('asks', this.asks()); try { req.onRequest?.(it); } catch {} },
       });

@@ -79,6 +79,20 @@ test('넘길 값이 분명하면 같은 세션을 이어 가고, 떠 있던 스�
   assert.deepEqual([out.follow.threadId, out.follow.restarted, out.follow.opened], [out.full.threadId, false, { sandbox: 'workspaceWrite', approvalPolicy: 'on-request' }]);
 });
 
+test('강제 승인을 지키는 서비스 봇 실행(botForced)은 네트워크가 열린 채 시작되면 일을 시키지 않고 codex_network 로 알려요(재검토 N2)', () => {
+  const out = runScenario(`
+    mode('net-open');
+    try { await runCodex({ mode: 'chat', cwd: process.env.FAKE_CWD, prompt: 'x', system: '', askApproval: async () => 'deny', aiOptions: { approval: 'auto', reviewer: 'user' }, botRun: true, botForced: true, noRecord: true }); out.forced = 'ran'; } catch (e) { out.forced = e.code; out.msg = e.message; }
+    out.plain = await run({ aiOptions: { approval: 'auto' }, noRecord: true });
+    mode('');
+    try { await runCodex({ mode: 'chat', cwd: process.env.FAKE_CWD, prompt: 'x', system: '', askApproval: async () => 'deny', aiOptions: { approval: 'auto', reviewer: 'user' }, botRun: true, botForced: true, noRecord: true }); out.closed = 'ran'; } catch (e) { out.closed = e.code || e.message; }
+  `);
+  assert.equal(out.forced, 'codex_network');
+  assert.match(out.msg, /네트워크|network/);
+  assert.equal(out.plain.error, undefined, '봇 실행이 아니면 그대로(내 대화의 네트워크는 내 설정)');
+  assert.equal(out.closed, 'ran');
+});
+
 test('세션이 없을 때만 새로 시작(missing), 그 밖의 이어 가기 실패·끝내 맞지 않는 범위는 오류로(새 세션으로 갈라지지 않음)', () => {
   const out = runScenario(`
     out.loaded = 0;

@@ -1436,7 +1436,7 @@ export const CODEX_PLAN_GO = '담당자가 위 계획을 승인했습니다. 계
 /** 방 하나의 Codex 스레드에서 한 번 작업을 시킵니다. */
 /** threadAccess: 이어 갈 스레드를 만들거나 마지막으로 이어 갈 때 쓴 승인 방식(방 상태에 저장된 값, 모르면 undefined). noRecord: 기록을 남기지 않는 일회용 스레드로만. */
 // onElicit: MCP 서버의 입력 폼(#19)을 화면에 묻는 함수(내 비공개 대화에서만). 없으면 칸이 있는 입력 요청은 거절합니다.
-async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, sessionFallbackPrompt = '', system, threadId, threadAccess, model, aiOptions, askApproval: approve, askUser, onEdit, onEditDone, onElicit = null, readDirs = [], images = [], skills = [], onProgress, onPart, onSteer, onSession, onTurnStarted, signal, work = false, fresh = false, noRecord = false, foreign = false, op = '', reviewTarget = null, onContextCompacted = null, mine = false, botRun = false, ownerMcp = null, askMcp = null }, s) {
+async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, sessionFallbackPrompt = '', system, threadId, threadAccess, model, aiOptions, askApproval: approve, askUser, onEdit, onEditDone, onElicit = null, readDirs = [], images = [], skills = [], onProgress, onPart, onSteer, onSession, onTurnStarted, signal, work = false, fresh = false, noRecord = false, foreign = false, op = '', reviewTarget = null, onContextCompacted = null, mine = false, botRun = false, botForced = false, ownerMcp = null, askMcp = null }, s) {
   // op: 앱 명령으로 부른 Codex 기능(내 비공개 대화에서만). compact: thread/compact/start, review: review/start(아직 커밋하지 않은 변경, 인자가 있으면 그 지시로),
   // goal: thread/goal/set(#11, 목표를 정하면 Codex 가 그 목표로 차례를 스스로 시작함, 빈 CODEX_HOME 실측), 그 밖은 보통 요청.
   const special = mode === 'chat' && (op === 'compact' || op === 'review' || op === 'goal') ? op : '';
@@ -1615,6 +1615,9 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     if (problem) throw ownError(tr('agents.codex.startFailed', { problem }));
     tid = started.thread.id;
   }
+  // 강제 승인을 지키는 서비스 봇 실행(botForced, serviceBots/execute.mjs): 앱은 '자동'(네트워크 없음) 샌드박스로 열어 밖으로 나가는 명령이 승인 요청으로 오게 해요.
+  // 관리 설정 등으로 네트워크가 열린 채 시작되면 바깥 쓰기를 실행 전에 볼 수 없으므로 일을 시키지 않고 주인에게 알려요(재검토 N2, 위 sbNetwork 와 같은 기준).
+  if (botRun && botForced && opened?.sandbox?.networkAccess === true) throw ownError(tr('bots.fail.codex_network'), { code: 'codex_network' });
   // 안전 실행인데 MCP 서버가 붙어 있으면(끄지 못했으면) 여기서 멈춥니다.
   if (isolated || testIso) {
     const live = await assertOnlyMcp(s, tid, signal, [...(askMcp && mode === 'summary' ? ['ohabout'] : []), ...(testIso && mode !== 'summary' && mode !== 'question' ? Object.keys(testIso.mcpServers || {}) : [])]);

@@ -468,6 +468,7 @@ const main = {
     widenReason: "This request widens the sandbox permissions, so it needs the owner's confirmation even with \"Full access\".",
     promptTool: 'A tool set to ask ({tool})',
     promptToolReason: "A plugin or your settings set this tool to \"Ask\", so it needs the owner's confirmation whatever the approval mode.",
+    promptUnreadReason: "The app couldn't read the settings file of the plugin that gives this tool, so it can't tell whether the tool is set to \"Ask\". That's why it needs the owner's confirmation.",
     noBasis: 'A tool call whose action is unknown ({kind})',
     noBasisReason: "The agent didn't give the command or tool name, so the app can't tell whether it writes outside. That's why it needs the owner's confirmation.",
     unsureLabel: '{prefix} ({why})',

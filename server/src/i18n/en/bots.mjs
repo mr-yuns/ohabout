@@ -591,6 +591,7 @@ export default {
     run_error: "The agent couldn't finish the job.",
     codex_guard: "Not run: couldn't put Codex's forced-approval rule in the run folder.",
     codex_project: "Not run: the repository has Codex settings (.codex) that the owner hasn't allowed.",
+    codex_network: "Not run: Codex opened the task with network access, so anything sent out couldn't be checked before it ran. Check the sandbox network setting in your Codex settings (including managed settings).",
     codex_home: "Not run: couldn't set up the bot's own Codex home (it can't be used if the Codex sign-in is in the keychain instead of a file).",
     acp_foreign: "Runs started by someone else's message don't work on this Mac with an ACP agent. Switch to Claude Code or Codex.",
     acp_unchecked: 'This agent needs a safe run check. See Settings › Bot › Safe run status.',

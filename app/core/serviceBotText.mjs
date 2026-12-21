@@ -12,7 +12,7 @@ const getters = (ids, key) => {
 // 서비스 봇 실행이 실패한 까닭(서버 ack·실행 error 와 같은 낱말) → 사람에게 보일 한 줄.
 // 둘러보기·기억 정리(PR 13)의 까닭과 서버가 정한 까닭(server/src/svcBots.js: expired·lease·deleted·quit)도 함께예요.
 const FAIL_CODES = ['no_settings', 'no_platform', 'platform_unavailable', 'ai_consent', 'mention_gone', 'empty_request', 'secret_withheld', 'empty', 'repo_missing', 'repo_not_git',
-  'isolation', 'open_failed', 'cancelled', 'no_ai', 'run_error', 'codex_guard', 'codex_project', 'codex_home', 'acp_foreign', 'acp_unchecked', 'acp_tools',
+  'isolation', 'open_failed', 'cancelled', 'no_ai', 'run_error', 'codex_guard', 'codex_project', 'codex_home', 'codex_network', 'acp_foreign', 'acp_unchecked', 'acp_tools',
   'upkeep_bad', 'memory_changed', 'missed', 'expired', 'lease', 'deleted', 'quit'];
 export const FAIL_TEXT = getters(FAIL_CODES, (code) => `bots.fail.${code}`);
 export const failText = (code) => (Object.hasOwn(FAIL_TEXT, code) ? FAIL_TEXT[code] : FAIL_TEXT.run_error);

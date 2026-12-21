@@ -62,32 +62,51 @@ export const GUARD_PREFIXES = [
   [['mv'], 'mv'],
   [['rm'], 'rm'],
 ];
-// 위 규칙을 피해 가는 꼴(2026-12-21 보안 검토 H1): `git -C . push --force`(앞에 전역 옵션), `/usr/bin/git push -f`(절대 경로),
+// 위 규칙을 피해 가는 꼴(2026-12-21 보안 검토 H1): `/usr/bin/git push -f`(절대 경로), `git --no-pager push`·`git -C . push`(앞에 전역 옵션),
 // `env git push --force`(감싸는 명령). 규칙은 낱말 앞부분만 맞추므로 꼴마다 줄을 더해요. 맞으면 승인 요청으로 와서
 // 실행기의 판정(extGuard.forcedCommand: 전역 옵션·경로·감싸는 명령을 벗겨 봄)이 바깥 쓰기인지 가려요.
+//   - 절대 경로 꼴(PATH_PREFIXES): 위 명령과 똑같은 일이라 늘 둬요(읽기 명령을 더 묻지 않아요).
+//   - 넓힌 꼴(WIDE_PREFIXES): '나 대신 판단'·'모든 권한'(policy.lenientAccess)으로 도는 실행에만 둬요(ensureCodexGuard wide, 재검토 N1).
+//     그 실행은 실행부가 분명한 바깥 쓰기가 아닌 승인 요청을 바로 허용해요(execute.lenientCodexAsk). 그래서 주인에게 묻는 일이 늘지 않아요.
+//     다른 승인 방식에 두면 `git -C . status` 같은 읽기 명령까지 주인에게 물어요.
+//     · 인자 없는 git 전역 옵션(--no-pager·-P 등)과 감싸는 명령(env·command·exec·nohup·xargs 등)은 바로 뒤에 위 명령이 올 때만 맞춰요.
+//     · 인자를 받는 git 전역 옵션(-C <폴더>·-c <설정> 등)은 그 인자가 아무 낱말이나 될 수 있어 옵션까지만 맞춰요
+//       (규칙에 '아무 낱말'이 없어요: codex 0.177 execpolicy check 로 확인). 넓힌 꼴은 lenient 실행에만 두므로 읽기 명령이면 실행부가 바로 허용해요.
+//     · sudo·doas 는 권한을 바꿔서 그것만으로 맞춰요.
 // 막지 못하는 꼴(한 낱말에 붙은 `--git-dir=x`, `env FOO=1 git …`·`timeout 30 git …` 처럼 가운데 낱말이 바뀌는 것)은 규칙으로 적을 수 없어요.
 // 그런 명령도 봇 실행은 '자동'(네트워크 없음) 샌드박스라 밖으로 나가려면 승인 요청으로 오고, 저장소 쪽 allow 규칙은 실행 전에 주인에게 물어요(projectCodexFiles).
 // host_executable() 은 옛 Codex 가 규칙 파일을 읽지 못할 수 있어 쓰지 않고 절대 경로를 낱말로 적어요(codex 0.177 execpolicy check 로 확인).
 const BIN_DIRS = { git: ['/usr/bin', '/opt/homebrew/bin', '/usr/local/bin'], gh: ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'], glab: ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'],
   curl: ['/usr/bin', '/opt/homebrew/bin', '/usr/local/bin'], wget: ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'], cp: ['/bin'], mv: ['/bin'], rm: ['/bin'] };
-const GIT_OPTIONS = ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env', '--no-pager', '-P', '--paginate', '-p', '--bare', '--no-replace-objects', '--literal-pathspecs', '--glob-pathspecs', '--noglob-pathspecs', '--icase-pathspecs'];
-// 감싸는 명령: 권한을 바꾸거나 거의 늘 다른 명령을 띄우는 것(sudo 등)은 그것만으로 묻고, 흔히 그냥 쓰는 것(env·command -v·xargs 등)은
-// 바로 뒤에 위 규칙의 명령이 올 때만 물어요('나 대신 판단'에서 흔한 명령까지 묻지 않게).
-const WRAP_ALWAYS = ['sudo', 'doas', 'nohup', 'exec'];
-const WRAP_BEFORE = ['env', 'command', 'xargs', 'time', 'caffeinate', 'builtin', 'noglob', 'nocorrect'];
-const BASE_PREFIXES = [...GUARD_PREFIXES];
-const seenPrefix = new Set(GUARD_PREFIXES.map(([p]) => p.join('\0')));
-const morePrefix = (p, why) => { const k = p.join('\0'); if (!seenPrefix.has(k)) { seenPrefix.add(k); GUARD_PREFIXES.push([p, why]); } };
-for (const [[head, ...rest], why] of BASE_PREFIXES) for (const dir of BIN_DIRS[head] || []) morePrefix([`${dir}/${head}`, ...rest], why);
-for (const opt of GIT_OPTIONS) morePrefix(['git', opt], 'gitOptions');
-for (const w of WRAP_ALWAYS) morePrefix([w], 'wrapped');
-for (const w of WRAP_BEFORE) for (const [p] of BASE_PREFIXES) morePrefix([w, ...p], 'wrapped');
+const GIT_FLAGS = ['--no-pager', '-P', '--paginate', '-p', '--bare', '--no-replace-objects', '--literal-pathspecs', '--glob-pathspecs', '--noglob-pathspecs', '--icase-pathspecs', '--no-optional-locks'];
+const GIT_ARG_OPTIONS = ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env'];
+const WRAP_ALWAYS = ['sudo', 'doas'];
+const WRAP_BEFORE = ['env', 'command', 'exec', 'nohup', 'xargs', 'time', 'caffeinate', 'builtin', 'noglob', 'nocorrect'];
 
-/** 규칙 파일 글(Starlark prefix_rule) */
-export function guardRules(locale) {
+function prefixList(groups) {
+  const out = [];
+  const seen = new Set();
+  for (const [p, why] of groups) { const k = p.join('\0'); if (!seen.has(k)) { seen.add(k); out.push([p, why]); } }
+  return out;
+}
+/** 절대 경로 꼴(늘 둠) */
+export const PATH_PREFIXES = prefixList(GUARD_PREFIXES.flatMap(([[head, ...rest], why]) => (BIN_DIRS[head] || []).map((dir) => [[`${dir}/${head}`, ...rest], why])));
+/** 넓힌 꼴까지 모두(lenient 실행에만) */
+export const WIDE_PREFIXES = prefixList([
+  ...GUARD_PREFIXES, ...PATH_PREFIXES,
+  ...GIT_FLAGS.flatMap((opt) => GUARD_PREFIXES.filter(([[h]]) => h === 'git').map(([[, ...rest]]) => [['git', opt, ...rest], 'gitOptions'])),
+  ...GIT_ARG_OPTIONS.map((opt) => [['git', opt], 'gitOptions']),
+  ...WRAP_ALWAYS.map((w) => [[w], 'wrapped']),
+  ...WRAP_BEFORE.flatMap((w) => GUARD_PREFIXES.map(([p]) => [[w, ...p], 'wrapped'])),
+]);
+/** 실행에 둘 규칙 목록. wide: lenient 실행(넓힌 꼴까지) */
+export const guardPrefixes = ({ wide = false } = {}) => (wide ? WIDE_PREFIXES : prefixList([...GUARD_PREFIXES, ...PATH_PREFIXES]));
+
+/** 규칙 파일 글(Starlark prefix_rule). wide: lenient 실행에 두는 넓힌 꼴까지 */
+export function guardRules(locale, { wide = false } = {}) {
   const tr2 = locale ? createI18n(locale).t : tr;
   const q = (s) => JSON.stringify(s);
-  return [MARK, ...GUARD_PREFIXES.map(([p, why]) => `prefix_rule(pattern=[${p.map(q).join(', ')}], decision="prompt", justification=${q(tr2('main.codexGuard.justification', { why: tr2(`main.codexGuard.why.${why}`) }))})`), ''].join('\n');
+  return [MARK, ...guardPrefixes({ wide }).map(([p, why]) => `prefix_rule(pattern=[${p.map(q).join(', ')}], decision="prompt", justification=${q(tr2('main.codexGuard.justification', { why: tr2(`main.codexGuard.why.${why}`) }))})`), ''].join('\n');
 }
 
 const run = (cmd, args, cwd) => new Promise((res) => execFile(cmd, args, { cwd, timeout: 5000 }, (err, out) => res(err ? '' : String(out).trim())));
@@ -96,10 +115,10 @@ const run = (cmd, args, cwd) => new Promise((res) => execFile(cmd, args, { cwd, 
  * 실행 폴더에 강제 승인 규칙을 둬요(없거나 옛 글이면 다시 씀). 남이 만든 같은 이름 파일(표지 없음)은 건드리지 않고 false.
  * → true(규칙이 있음) | false
  */
-export async function ensureCodexGuard(cwd, { git = run } = {}) {
+export async function ensureCodexGuard(cwd, { git = run, wide = false } = {}) {
   if (!cwd || !isAbsolute(cwd)) return false;
   const file = join(cwd, GUARD_FILE);
-  const want = guardRules();
+  const want = guardRules(undefined, { wide });
   let cur = null;
   try { cur = await readFile(file, 'utf8'); } catch {}
   if (cur !== null && !cur.startsWith(MARK)) return false;
@@ -146,7 +165,7 @@ export async function projectCodexFiles(cwd, { maxUp = 30 } = {}) {
       if (f === guard) {
         let text = '';
         try { text = await readFile(f, 'utf8'); } catch {}
-        if (text === guardRules() || text === guardRules('ko') || text === guardRules('en')) continue; // 우리가 둔 그대로인 가드(언어를 바꾼 뒤에 쓴 것이어도)
+        if ([false, true].some((wide) => [undefined, 'ko', 'en'].some((loc) => text === guardRules(loc, { wide })))) continue; // 우리가 둔 그대로인 가드(언어를 바꾼 뒤·넓힌 꼴이어도)
       }
       out.push(f);
     }

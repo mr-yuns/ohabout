@@ -14,7 +14,8 @@
 // 비밀값: 정의(env·헤더 등)는 봇 폴더·저장소·봇 전용 CODEX_HOME 의 config.toml 에는 쓰지 않아요. Claude 는 실행마다 앱 데이터 폴더의 0600 파일로 쓰고
 //   --mcp-config <파일 경로> 만 넘긴 뒤 끝나면 지워요(mcpConfigFile.mjs, 프로세스 인자에 비밀값이 남지 않게). Codex 는 thread/start 의 config(JSON-RPC 표준 입력).
 // '묻기'로 정한 도구(ownerPromptTools): 플러그인·내 설정이 도구별로 묻기로 정한 것은 승인 방식과 상관없이 주인에게 물어요(소유자 결정 H2).
-// 읽지 못한 파일·모르는 모양은 조용히 건너뛰어요(그 서버만 빠짐). 시험: test/svcBotApprovals.test.mjs
+// 읽지 못한 파일·모르는 모양은 조용히 건너뛰어요(그 서버만 빠짐). 다만 묻기 근거를 읽지 못하면 그 서버의 도구를 모두 물어요(ownerPromptTools).
+// 시험: test/svcBotApprovals.test.mjs·test/svcBotReview.test.mjs
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -34,13 +35,18 @@ function subst(v, vars) {
   return v;
 }
 
-/** 플러그인의 MCP 서버 목록(plugin.json 의 mcpServers: 표·파일 경로·경로 배열, 없으면 기본 파일) */
-function pluginServers(root, manifest, fallback) {
+/** 있는데 읽지 못한(JSON 이 아니거나 열 수 없는) 파일인지 */
+const unreadable = (file) => { try { statSync(file); } catch { return false; } return !isObj(readJson(file)); };
+
+/** 플러그인의 MCP 서버 목록(plugin.json 의 mcpServers: 표·파일 경로·경로 배열, 없으면 기본 파일).
+ * broken(배열)을 주면 있는데 읽지 못한 정의 파일을 거기에 담아요(묻기 근거를 읽지 못한 것, ownerPromptTools). */
+function pluginServers(root, manifest, fallback, broken = null) {
   const spec = manifest?.mcpServers;
   const fromFile = (rel) => {
     const file = isAbsolute(rel) ? rel : resolve(root, rel);
     if (!(file === root || file.startsWith(`${root}/`))) return {}; // 플러그인 폴더 밖의 파일은 읽지 않아요
     const d = readJson(file);
+    if (broken && unreadable(file)) broken.push(file);
     return isObj(d?.mcpServers) ? d.mcpServers : isObj(d) ? d : {};
   };
   if (isObj(spec)) return isObj(spec.mcpServers) ? spec.mcpServers : spec;
@@ -216,7 +222,9 @@ export function parseCodexToml(text, want = ['mcp_servers', 'plugins']) {
       toEol();
     } catch {
       i = lineStart;
-      toEol(); // 읽지 못한 줄은 건너뛰어요
+      // 읽지 못한 줄은 건너뛰어요. 표 머리를 읽지 못하면 그 아래 줄이 앞 표에 붙지 않게 다음 표 머리까지 버려요(재검토 N3)
+      if (src[lineStart] === '[') table = ['?'];
+      toEol();
     }
   }
   return root;
@@ -239,11 +247,12 @@ function codexServer(name, def, { root = '', override = null } = {}) {
     if (root && !d.cwd) d.cwd = root;
   }
   // 도구 승인: 정의·덮어쓰기에 이름이 적힌 도구의 approval_mode 만 받고, 그 밖은 늘 묻기. 바깥 쓰기 도구는 묻기로 바꿔요.
+  // 정의와 덮어쓰기가 다르면 덮어쓰기를 따르되, 둘 중 하나라도 '묻기'면 물어요(안전한 쪽, 재검토 N3).
   const tools = {};
   for (const src of [def.tools, override?.tools]) {
     for (const [tool, cfg] of Object.entries(isObj(src) ? src : {})) {
       if (!isObj(cfg) || !NAME_OK.test(tool)) continue;
-      if (MODES.has(cfg.approval_mode)) tools[tool] = { approval_mode: cfg.approval_mode };
+      if (MODES.has(cfg.approval_mode) && tools[tool]?.approval_mode !== 'prompt') tools[tool] = { approval_mode: cfg.approval_mode };
     }
   }
   for (const [tool, cfg] of Object.entries(tools)) {
@@ -305,7 +314,9 @@ export function codexOwnerMcp({ home = process.env.CODEX_HOME ? String(process.e
 // 플러그인이나 내 설정이 도구별로 approval_mode = "prompt" 로 정한 MCP 도구는 승인 방식과 상관없이 주인에게 물어요.
 // 서버 전체 기본값(default_tools_approval_mode)은 보지 않아요: 따로 정하지 않은 도구는 승인 방식에 맡겨요.
 //   Claude 플러그인: 켠 플러그인 폴더의 .codex-plugin/plugin.json mcpServers(없으면 .codex-mcp.json)와 .mcp.json 의 tools.<도구>.approval_mode
-//   Codex: config.toml 의 [mcp_servers.<서버>.tools.<도구>] 와 켠 플러그인 정의·[plugins."…".mcp_servers.<서버>.tools.<도구>] 덮어쓰기(덮어쓰기가 이겨요)
+//     (두 쪽 중 하나라도 '묻기'면 물어요). 묻기 근거 파일(plugin.json·.codex-mcp.json·.mcp.json)이 있는데 읽지 못하면 그 플러그인 서버의 모든 도구를 물어요(재검토 N3).
+//   Codex: config.toml 의 [mcp_servers.<서버>.tools.<도구>] 와 켠 플러그인 정의·[plugins."…".mcp_servers.<서버>.tools.<도구>] 덮어쓰기
+//     (둘 중 하나라도 '묻기'면 물어요, codexServer). 읽지 못한 표 머리 아래 줄은 버려요(parseCodexToml).
 const promptOf = (def) => Object.entries(isObj(def?.tools) ? def.tools : {}).filter(([tool, cfg]) => NAME_OK.test(tool) && isObj(cfg) && cfg.approval_mode === 'prompt').map(([tool]) => tool);
 
 /** → [{ server, tool, keys }] keys: 그 서버가 도구 이름 앞에 붙는 이름들(Claude 플러그인은 plugin_<플러그인>_<서버> 도) */
@@ -321,8 +332,25 @@ export function ownerPromptTools({ claude = {}, codex = {} } = {}) {
     const row = rows.find((r) => r?.scope === 'user') || rows[0];
     const root = typeof row?.installPath === 'string' && isAbsolute(row.installPath) && isDir(row.installPath) ? row.installPath : '';
     if (!root || !plugin) continue;
-    for (const servers of [pluginServers(root, readJson(join(root, '.codex-plugin', 'plugin.json')), '.codex-mcp.json'), pluginServers(root, readJson(join(root, '.claude-plugin', 'plugin.json')), '.mcp.json')]) {
-      for (const [name, def] of Object.entries(servers)) if (NAME_OK.test(name)) for (const tool of promptOf(def)) add(name, tool, [`plugin_${safeName(plugin)}_${safeName(name)}`]);
+    const broken = [];
+    const sides = [['.codex-plugin', '.codex-mcp.json'], ['.claude-plugin', '.mcp.json']].map(([dir, fallback]) => {
+      const manifest = join(root, dir, 'plugin.json');
+      if (unreadable(manifest)) broken.push(manifest);
+      return pluginServers(root, readJson(manifest), fallback, broken);
+    });
+    const names = new Set();
+    for (const servers of sides) {
+      for (const [name, def] of Object.entries(servers)) {
+        if (!NAME_OK.test(name)) continue;
+        names.add(name);
+        for (const tool of promptOf(def)) add(name, tool, [`plugin_${safeName(plugin)}_${safeName(name)}`]);
+      }
+    }
+    // 묻기 근거를 읽지 못했으면 어느 도구를 묻기로 정했는지 알 수 없어요: 그 플러그인 서버의 모든 도구를 물어요(안전한 쪽).
+    // 서버 이름도 알 수 없으면 그 플러그인이 주는 모든 서버(plugin_<플러그인>_*)를 물어요.
+    if (broken.length) {
+      for (const name of names) add(name, '*', [`plugin_${safeName(plugin)}_${safeName(name)}`]);
+      out.push({ server: '*', tool: '*', keys: [], prefix: `plugin_${safeName(plugin)}_` });
     }
   }
   for (const [name, def] of Object.entries(codexOwnerMcp(codex))) for (const tool of promptOf(def)) add(name, tool, []);
@@ -330,7 +358,8 @@ export function ownerPromptTools({ claude = {}, codex = {} } = {}) {
   return out.filter((x) => { const k = `${x.keys.join(',')}\0${x.tool}`; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
-/** '묻기'로 정한 도구 목록 → (도구 이름 'mcp__<서버>__<도구>' 또는 맨 이름) => 맞으면 그 항목, 아니면 null */
+/** '묻기'로 정한 도구 목록 → (도구 이름 'mcp__<서버>__<도구>' 또는 맨 이름) => 맞으면 그 항목, 아니면 null.
+ * tool '*' 는 그 서버의 모든 도구(묻기 근거를 읽지 못함), prefix 는 그 앞말로 시작하는 모든 서버예요. 둘 다 서버 이름이 있는 도구에만 맞춰요. */
 export function promptToolMatcher(list) {
   const rows = Array.isArray(list) ? list.filter((x) => x && typeof x.tool === 'string') : [];
   if (!rows.length) return () => null;
@@ -339,7 +368,11 @@ export function promptToolMatcher(list) {
     const m = /^mcp__(.+?)__(.+)$/.exec(n);
     const server = m ? m[1] : '';
     const tool = m ? m[2] : n;
-    return rows.find((x) => x.tool === tool && (!server || x.keys.includes(server))) || null;
+    return rows.find((x) => {
+      if (x.prefix) return !!server && server.startsWith(x.prefix);
+      if (x.tool === '*') return !!server && Array.isArray(x.keys) && x.keys.includes(server);
+      return x.tool === tool && (!server || x.keys.includes(server));
+    }) || null;
   };
 }
 

@@ -468,6 +468,7 @@ const main = {
     widenReason: '샌드박스 권한을 넓히는 요청이라 승인 방식이 ‘모든 권한’이어도 주인 확인을 받아요.',
     promptTool: '설정이 묻기로 정한 도구({tool})',
     promptToolReason: '플러그인이나 내 설정이 이 도구를 ‘묻기’로 정해 두어 승인 방식과 상관없이 주인 확인을 받아요.',
+    promptUnreadReason: '이 도구를 주는 플러그인의 설정 파일을 읽지 못해 ‘묻기’로 정한 도구인지 알 수 없어요. 그래서 주인 확인을 받아요.',
     noBasis: '무엇을 하는지 알 수 없는 도구 호출({kind})',
     noBasisReason: '에이전트가 실행할 명령이나 도구 이름을 알려 주지 않아 바깥 쓰기인지 볼 수 없어요. 그래서 주인 확인을 받아요.',
     unsureLabel: '{prefix}({why})',
