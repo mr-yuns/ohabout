@@ -824,7 +824,8 @@ export function createRoomServer({
   // appOrigins: 받을 폰 앱 출처(APP_ORIGINS). push: 폰 알림 발송부 { ios, android }(createPushSenders, 시험은 가짜). 둘 다 없으면 폰 알림은 꺼짐.
   // pushRetryMs: 보내기 실패를 다시 시도하는 간격들. pushDeferMs: Mac 을 쓰는 중인 사람의 폰 알림을 미루는 시간.
   // badgeGapMs: 읽음으로 바뀐 앱 아이콘 배지를 한 사람에게 보내는 최소 간격(그사이 바뀐 것은 모아 마지막 값 하나만 보냄).
-  appOrigins = DEFAULT_APP_ORIGINS, presenceAwayMs = 3000, presencePerMin = 6, push = null, pushRetryMs = [5e3, 30e3, 120e3], pushDeferMs = 120e3, badgeGapMs = 2e3,
+  // presenceBatchMs: 묶음을 받겠다고 알린 앱(인증의 presenceBatch)에 접속 알림을 모아 보내는 간격(설계 H3b, 0 이면 묶지 않음).
+  appOrigins = DEFAULT_APP_ORIGINS, presenceAwayMs = 3000, presencePerMin = 6, presenceBatchMs = 1000, push = null, pushRetryMs = [5e3, 30e3, 120e3], pushDeferMs = 120e3, badgeGapMs = 2e3,
   // serviceBots: 서비스 봇 v2(server/src/svcBots.js) 기능 표지(운영 설정 ROOM_SERVICE_BOTS, 기본 꺼짐). svcTickMs: 대기열 정리 간격.
   // svcPhonePush: 서비스 봇 알림(svc_*)을 폰 푸시로도 보낼지. 지금은 꺼 둬요(소유자 결정 D2: 폰에는 서비스 봇이 없고 확인은 Mac에서 해요).
   //   폰의 서비스 봇을 다시 열면 이 기본값만 true 로 바꾸면 돼요. Mac 알림(소켓)은 이 값과 관계없이 그대로 가요.
@@ -5960,10 +5961,62 @@ export function createRoomServer({
     }
     return out;
   };
+  // 묶음(설계 H3b): 인증에 presenceBatch 를 실은 앱의 소켓에는 사건을 바로 보내지 않고 presenceBatchMs 동안 모아
+  // { type: 'presence.batch', items: [사건에서 type 을 뺀 값…] } 한 번으로 보내요. 그사이 같은 사람의 사건이 또 오면 칸을 합쳐 마지막 값만 남기고
+  // 자리는 마지막으로 바뀐 순서예요. 받는 사람·칸(spaceIds·listed)은 보낼 때(묶음을 내보낼 때) 다시 골라요: 그사이 공간에서 빠지거나 숨긴 사람이
+  // 되면 바뀐 범위를 따라요(옛 사건이 늦게 새지 않게). 알리지 않은 옛 앱의 소켓은 예전처럼 사건 하나씩 바로 받아요(바이트도 같음).
+  // 붙기 전에 바뀐 사람은 그 소켓에 보내지 않아요(예전처럼 인증 뒤에 바뀐 것만 받음. 그 전 상태는 앱이 접속자 목록으로 받음).
+  const presencePending = new Map(); // userId -> { user, fields, seq } 묶어 보낼 사람(마지막으로 바뀐 순서)
+  let presenceSeq = 0; // 바뀔 때마다 하나씩(소켓은 인증 때의 값을 presenceFrom 으로 기억)
+  let presenceFlushTimer = null;
+  let presenceLegacy = 0; // 묶음을 모르는 소켓 수(0 이면 사건마다 받는 사람을 고르지 않아요)
+  let presenceBatched = 0; // 묶음을 받는 소켓 수(0 이면 모으지 않아요)
+  const presenceItem = (user, fields, shared, hidden, to) => ({ userId: user.id, name: user.name, ...fields, spaceIds: shared, listed: !hidden || to === user.id });
+  // 한 번에 내보내는 사람 수. 많은 사람이 한꺼번에 붙을 때(접속 2,000 측정: 한 번에 다 내보내면 이벤트 루프가 1.6초 멈춤) 나머지는 다음 차례(setImmediate)에 이어서 보내요.
+  const PRESENCE_FLUSH_MAX = 100;
+  function flushPresence() {
+    presenceFlushTimer = null;
+    const out = new Map(); // 소켓 -> 묶음에 담을 값(JSON 글)들
+    let n = 0;
+    for (const [userId, { user, fields, seq }] of presencePending) {
+      if (n++ >= PRESENCE_FLUSH_MAX) break;
+      presencePending.delete(userId);
+      const hidden = !!q.userById.get(user.id)?.directory_hidden;
+      for (const [id, shared] of presenceAudience(user.id)) {
+        let item = null;
+        for (const ws of sockets.get(id) || []) {
+          if (!ws.presenceBatch || ws.presenceFrom >= seq || !live(ws)) continue;
+          item ??= JSON.stringify(presenceItem(user, fields, shared, hidden, id));
+          const list = out.get(ws);
+          if (list) list.push(item); else out.set(ws, [item]);
+        }
+      }
+    }
+    for (const [ws, items] of out) wsSend(ws, `{"type":"presence.batch","items":[${items.join(',')}]}`);
+    if (presencePending.size && !presenceFlushTimer && !issueStopping) {
+      presenceFlushTimer = setImmediate(flushPresence);
+      presenceFlushTimer.unref?.();
+    }
+  }
   function sendPresence(user, fields) {
+    const batch = presenceBatchMs > 0 && presenceBatched > 0;
+    if (batch) {
+      const before = presencePending.get(user.id);
+      presencePending.delete(user.id);
+      presencePending.set(user.id, { user, fields: before ? { ...before.fields, ...fields } : fields, seq: ++presenceSeq });
+      if (!presenceFlushTimer && !issueStopping) {
+        presenceFlushTimer = setTimeout(flushPresence, presenceBatchMs);
+        presenceFlushTimer.unref?.();
+      }
+      if (!presenceLegacy) return;
+    }
     const hidden = !!q.userById.get(user.id)?.directory_hidden;
     for (const [id, shared] of presenceAudience(user.id)) {
-      sendTo(id, { type: 'presence', userId: user.id, name: user.name, ...fields, spaceIds: shared, listed: !hidden || id === user.id });
+      let text = null;
+      for (const ws of sockets.get(id) || []) {
+        if ((batch && ws.presenceBatch) || !live(ws)) continue;
+        wsSend(ws, text ??= JSON.stringify({ type: 'presence', ...presenceItem(user, fields, shared, hidden, id) }));
+      }
     }
   }
   // 사람의 접속 표시: 그 사람의 기기 가운데 하나라도 지금 쓰고 있으면 접속 중이에요.
@@ -10606,6 +10659,9 @@ export function createRoomServer({
     ws.seenAt = Date.now(); // 마지막으로 무엇이든 받은 때(pong 포함). 폰이 앞에 있는지 볼 때 씁니다.
     ws.background = hello.background === true; // 폰 앱이 뒤로 갔다고 알렸는지(view 의 background, 뒤에서 붙으면 인증에 함께)
     ws.away = hello.away === true; // 기기가 자리를 비웠다고 알렸는지(presence 의 away, 붙을 때는 인증에 함께)
+    ws.presenceBatch = hello.presenceBatch === true; // 접속 알림을 묶음(presence.batch)으로 받는 앱인지(설계 H3b, 옛 앱은 싣지 않음)
+    if (ws.presenceBatch) presenceBatched += 1; else presenceLegacy += 1;
+    ws.presenceFrom = presenceSeq; // 이 뒤에 바뀐 사람만 묶음에 담아요
     ws.activeAt = 0; // Mac 앱이 입력이 있었다고 알린 때(active)
     ws.viewing = null;
     ws.views = new Set(); // 앞에 있지 않은 다른 창들이 보는 방(view 의 roomIds)
@@ -10751,6 +10807,7 @@ export function createRoomServer({
       const set = sockets.get(user.id);
       set?.delete(ws);
       if (set && set.size === 0) sockets.delete(user.id);
+      if (ws.presenceBatch) presenceBatched -= 1; else presenceLegacy -= 1;
       // 이 앱이 맡고 있던 방의 AI 상태만 다시 계산해 알립니다.
       for (const roomId of ws.ai.keys()) publishAiStatus(user.id, roomId);
       // 이 앱이 알리던 흐름 상태를 지웁니다(다른 앱이 알린 값이 없으면 방에 "없음"으로 알림).
@@ -11026,6 +11083,10 @@ export function createRoomServer({
       pushTimers.clear();
       for (const t of presenceWait.values()) clearTimeout(t);
       presenceWait.clear();
+      clearTimeout(presenceFlushTimer);
+      clearImmediate(presenceFlushTimer);
+      presenceFlushTimer = null;
+      presencePending.clear();
       // 업그레이드된 소켓은 HTTP 종료 콜백과 별도로 닫힙니다. DB를 쓰는 detach까지 기다립니다.
       const socketsClosed = [wss].map(wsServer => new Promise(resolve => wsServer.close(resolve)));
       for (const c of wss.clients) c.terminate();

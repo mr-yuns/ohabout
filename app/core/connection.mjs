@@ -33,6 +33,7 @@ export function isRoomServer(health) {
 // '/api/rooms?dmSpaces=1&limit=30&counts=1': 방 목록 첫 쪽(설계 H4c, lib/roomFeed.js). 사건마다 다시 받으니 바뀌지 않았으면 304 로 받아요.
 const ETAG_PATHS = new Set(['/api/rooms', '/api/rooms?archived=1', '/api/rooms?dmSpaces=1', '/api/rooms?dmSpaces=1&limit=30&counts=1', '/api/spaces', '/api/spaces?members=0', '/api/keys', '/api/keys?people=0', '/api/my-threads/unread', '/api/my-turn']);
 const RETRY_MAX_MS = 5000;
+const PRESENCE_BATCH_MAX = 20000; // 접속 알림 묶음 하나에서 풀 사건 수(넘는 것은 버려요. 서버는 받는 사람과 함께 쓰는 사람만 담음)
 // 다시 붙기 간격에 0.5~1.5배를 곱해 흩뜨립니다(서버를 다시 켤 때 십여 개 앱이 같은 순간에 몰려 붙지 않게). 흩뜨린 뒤에도 이 값을 넘지 않습니다.
 const RETRY_CAP_MS = 7500;
 export const jitter = (ms, random = Math.random) => Math.round(ms * (0.5 + random()));
@@ -339,7 +340,8 @@ export class Connection extends Emitter {
       if (!byMessage) return ready();
       // 첫 메시지는 꼭 인증이어야 합니다. 서버가 받아들이면 hello 가 오고, 그때부터 연결된 것으로 봅니다.
       // device: 기기 이름(서버의 기기 목록과 폰에 보이는 내 Mac 이름). 정하지 않았으면 싣지 않습니다.
-      ws.send(JSON.stringify({ type: 'auth', token: this.token, proto: ROOM_PROTO, ...(this.device ? { device: this.device } : {}), ...(this.away ? { away: true } : {}) }));
+      // presenceBatch: 접속 알림을 묶음(presence.batch)으로 받아요(설계 H3b). 모르는 옛 서버는 이 칸을 무시하고 예전처럼 하나씩 보내요.
+      ws.send(JSON.stringify({ type: 'auth', token: this.token, proto: ROOM_PROTO, ...(this.device ? { device: this.device } : {}), ...(this.away ? { away: true } : {}), presenceBatch: true }));
     });
     ws.addEventListener('message', (e) => {
       let msg;
@@ -357,7 +359,12 @@ export class Connection extends Emitter {
       if (msg?.type === 'pong') return; // 살아 있는지 확인하는 답: 화면에 넘기지 않습니다.
       this.gen++; // 알림 뒤에 다시 읽는 GET 이 알림 전에 떠난 GET 과 합쳐지지 않게
       // 받는 쪽이 처리하다 던져도 소켓의 다음 메시지 처리가 멈추거나 메인 프로세스의 처리하지 못한 예외가 되지 않게 합니다.
-      try { this.emit('message', msg); } catch (err) { this.emit('handlerError', err, msg?.type || msg?.event || ''); }
+      // 접속 알림 묶음은 여기서 풀어 예전 presence 사건 하나씩으로 넘겨요(받는 쪽은 그대로, 설계 H3b).
+      const list = msg?.type === 'presence.batch' ? (Array.isArray(msg.items) ? msg.items.slice(0, PRESENCE_BATCH_MAX) : []).filter((x) => x && typeof x === 'object')
+        .map((x) => ({ ...x, type: 'presence' })) : [msg];
+      for (const one of list) {
+        try { this.emit('message', one); } catch (err) { this.emit('handlerError', err, one?.type || one?.event || ''); }
+      }
     });
     ws.addEventListener('close', (e) => {
       if (this.ws !== ws) return;

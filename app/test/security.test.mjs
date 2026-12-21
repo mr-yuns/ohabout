@@ -1091,7 +1091,7 @@ test('소켓 인증: 새 서버(wsAuth: message)에는 토큰 없이 붙어 첫 
     conn.connect();
     await until(() => status.includes('connected'));
     assert.equal(srv.seen.upgrades[0].url, '/ws'); // 주소에 토큰이 없음
-    assert.deepEqual(JSON.parse(srv.seen.frames[0]), { type: 'auth', token: 'tok-123', proto: ROOM_PROTO });
+    assert.deepEqual(JSON.parse(srv.seen.frames[0]), { type: 'auth', token: 'tok-123', proto: ROOM_PROTO, presenceBatch: true });
     assert.equal(srv.seen.upgrades[0].origin, undefined);
     assert.ok(srv.seen.origins.every((o) => o === undefined));
     // 4400(첫 메시지 인증이 늦었거나 순서가 틀림): 로그인 만료로 다루지 않고 평소처럼 다시 붙음
