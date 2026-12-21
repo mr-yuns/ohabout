@@ -825,7 +825,8 @@ export function createRoomServer({
   // pushRetryMs: 보내기 실패를 다시 시도하는 간격들. pushDeferMs: Mac 을 쓰는 중인 사람의 폰 알림을 미루는 시간.
   // badgeGapMs: 읽음으로 바뀐 앱 아이콘 배지를 한 사람에게 보내는 최소 간격(그사이 바뀐 것은 모아 마지막 값 하나만 보냄).
   // presenceBatchMs: 묶음을 받겠다고 알린 앱(인증의 presenceBatch)에 접속 알림을 모아 보내는 간격(설계 H3b, 0 이면 묶지 않음).
-  appOrigins = DEFAULT_APP_ORIGINS, presenceAwayMs = 3000, presencePerMin = 6, presenceBatchMs = 1000, push = null, pushRetryMs = [5e3, 30e3, 120e3], pushDeferMs = 120e3, badgeGapMs = 2e3,
+  // presenceFlushMax: 묶음을 내보낼 때 한 차례에 담는 사람 수(나머지는 다음 차례에 이어서, 시험은 작게 줄여 나눠 보내는 길을 봐요).
+  appOrigins = DEFAULT_APP_ORIGINS, presenceAwayMs = 3000, presencePerMin = 6, presenceBatchMs = 1000, presenceFlushMax = 100, push = null, pushRetryMs = [5e3, 30e3, 120e3], pushDeferMs = 120e3, badgeGapMs = 2e3,
   // serviceBots: 서비스 봇 v2(server/src/svcBots.js) 기능 표지(운영 설정 ROOM_SERVICE_BOTS, 기본 꺼짐). svcTickMs: 대기열 정리 간격.
   // svcPhonePush: 서비스 봇 알림(svc_*)을 폰 푸시로도 보낼지. 지금은 꺼 둬요(소유자 결정 D2: 폰에는 서비스 봇이 없고 확인은 Mac에서 해요).
   //   폰의 서비스 봇을 다시 열면 이 기본값만 true 로 바꾸면 돼요. Mac 알림(소켓)은 이 값과 관계없이 그대로 가요.
@@ -5972,8 +5973,9 @@ export function createRoomServer({
   let presenceLegacy = 0; // 묶음을 모르는 소켓 수(0 이면 사건마다 받는 사람을 고르지 않아요)
   let presenceBatched = 0; // 묶음을 받는 소켓 수(0 이면 모으지 않아요)
   const presenceItem = (user, fields, shared, hidden, to) => ({ userId: user.id, name: user.name, ...fields, spaceIds: shared, listed: !hidden || to === user.id });
-  // 한 번에 내보내는 사람 수. 많은 사람이 한꺼번에 붙을 때(접속 2,000 측정: 한 번에 다 내보내면 이벤트 루프가 1.6초 멈춤) 나머지는 다음 차례(setImmediate)에 이어서 보내요.
-  const PRESENCE_FLUSH_MAX = 100;
+  // 한 번에 내보내는 사람 수(presenceFlushMax, 기본 100). 많은 사람이 한꺼번에 붙을 때(접속 2,000 측정: 한 번에 다 내보내면 이벤트 루프가 1.6초 멈춤)
+  // 나머지는 다음 차례(setImmediate)에 이어서 보내요.
+  const PRESENCE_FLUSH_MAX = Math.max(1, presenceFlushMax);
   function flushPresence() {
     presenceFlushTimer = null;
     const out = new Map(); // 소켓 -> 묶음에 담을 값(JSON 글)들

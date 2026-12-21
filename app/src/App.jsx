@@ -6,6 +6,7 @@ import { roomScope, bannerKey } from './lib/banners.js';
 import { defaultAiTries, saveMine, shouldApplyDefaultAi } from './lib/roomAi.js';
 import { aiNeedBlock, createAiGate } from './lib/aiFirst.js';
 import { sentenceLines } from './lib/lines.js';
+import { applyPresence, createPresenceQueue } from './lib/presenceQueue.js';
 import { botSwitchBlockOf } from './lib/format.js';
 import BookmarksDialog from './dialogs/BookmarksDialog.jsx';
 import ThreadsDialog from './dialogs/ThreadsDialog.jsx';
@@ -687,6 +688,9 @@ export default function App() {
     });
   }
   const [online, setOnline] = useState(() => new Set()); // 지금 앱을 켜고 접속해 있는 사람들의 번호
+  // 접속 사건은 같은 차례에 온 것을 모아 setOnline 한 번으로 고쳐요(묶음을 Mac 본체가 사건마다 풀어 넘겨도 한 번만 다시 그림, lib/presenceQueue.js).
+  const presenceQueue = useRef(null);
+  presenceQueue.current ??= createPresenceQueue((changes) => setOnline((cur) => applyPresence(cur, changes)));
   const [turn, setTurn] = useState(null); // "내 차례": { decisions, questions, waiting, stages } (내가 속한 모든 공간·방)
   // 방 만들 때 쓴 AI 지침을 올리지 못함 { roomId, text }. 앱을 다시 켜도 남게 방마다 적어 둡니다(쓰던 글처럼 draft: 로 두어 로그아웃하면 지워짐).
   const [guideRetry, setGuideRetryState] = useState(null);
@@ -1167,7 +1171,7 @@ export default function App() {
   const onlineFeed = useRef(null);
   onlineFeed.current = spaceOnline;
   // 접속 표시용(presence=1): 워크스페이스 구성원 목록에서 숨긴 계정도 받아 방 구성원의 접속 점은 그대로 그립니다(사람 수·목록은 위 spaceOnline 이 서버 목록으로 셈).
-  const loadOnline = useCallback(() => api('GET', '/api/online?presence=1&all=1').then((r) => setOnline(new Set(r.users.map((u) => u.id)))).catch(() => {}), []);
+  const loadOnline = useCallback(() => api('GET', '/api/online?presence=1&all=1').then((r) => { presenceQueue.current.clear(); setOnline(new Set(r.users.map((u) => u.id))); }).catch(() => {}), []);
 
   // 여러 이벤트가 몰려도 방 목록은 한 번만 다시 읽습니다.
   // 잠깐 뒤 첫 쪽부터 다시(여러 사건이 겹치면 한 번). touch: 그 사건이 바꾼 방 번호들. 하나라도 주지 않은 부름이 있으면 뒤쪽 줄을 모두 다시 물어요.
@@ -2580,12 +2584,8 @@ export default function App() {
       }
       if (msg.type === 'event') return onRoomEvent(msg);
       if (msg.type === 'presence') {
-        // 누가 앱을 켜거나 껐는지: 접속 중 표시를 바로 고칩니다.
-        setOnline((cur) => {
-          const next = new Set(cur);
-          if (msg.online) next.add(msg.userId); else next.delete(msg.userId);
-          return next;
-        });
+        // 누가 앱을 켜거나 껐는지: 접속 중 표시를 고칩니다(같은 차례에 온 것은 모아 한 번에).
+        presenceQueue.current.push(msg.userId, msg.online);
         // 현재 접속자 목록 안 사람이면 접속 여부만 고쳐요(목록에 없는 숨긴 계정은 세지 않음, lib/onlineCount.js).
         onlineFeed.current?.presence(msg.userId, msg.online, msg);
         // 그 사람의 앱이 작업 흐름을 지원한다고 알렸으면 보고 있는 방의 구성원 줄도 고칩니다(먼저 읽어 둔 값이 "예전 앱"으로 남지 않게).
