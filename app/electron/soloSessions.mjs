@@ -246,7 +246,7 @@ function claudeTaskResults(messages) {
 /**
  * Claude 이어 쓰기 요약문 줄의 번호(기록 줄 번호 h-<uuid>): 대화가 길어 요약하고 이어 갈 때 Claude Code 가 쓰는 내 말 줄에는
  * isCompactSummary: true 가 붙어요(보조 에이전트 기록 파일과 SDK getSessionMessages 0.3.336 에서 확인, 글 "This session is being continued…").
- * 글로는 알아보지 않아요. 보조 에이전트 화면(ai/agentLog.mjs)은 이 줄을 접힌 구분 줄로 그리고, 내용 찾기 색인(soloRunner.mjs)은 이 줄을 빼요.
+ * 글로는 알아보지 않아요. claudeHistory 는 이 줄에 compact 표시를 붙여 화면이 접힌 구분 줄로 그리고, 내용 찾기 색인(soloRunner.mjs)은 이 줄을 빼요.
  * is_meta 로는 거르지 않아요: SDK 는 스킬 본문 같은 메타 메시지를 이미 돌려주지 않고(origin 이 channel·voice-call·slack-ping·observer·peer 인 것만 남김),
  * 남은 메타 메시지와 요약본에 is_meta: true 를 붙여요. 그 남은 줄(사람이 보낸 channel·음성 메시지 등)은 지난 대화 화면에 보이니 찾기에도 남겨요.
  */
@@ -311,7 +311,9 @@ export function claudeHistory(messages, { cutAt = 0 } = {}) {
       reply.begin(ts);
       tasks = [];
       turnRef = m.uuid;
-      out.push({ id: `h-${m.uuid}`, type: 'me', text, ...(files.length ? { files } : {}), ...(when ? { at: when } : {}), history: true, turnRef });
+      // 대화 요약본(isCompactSummary)은 같은 번호·차례의 내 말 줄에 compact 표시만 붙여요. 화면은 말풍선 대신 접힌 구분 줄로 그려요
+      // (Mac AiChat·폰 AiParts, 보조 에이전트 화면의 '기록을 요약하고 이어 감' 줄과 같음).
+      out.push({ id: `h-${m.uuid}`, type: 'me', text, ...(m.isCompactSummary === true ? { compact: true } : {}), ...(files.length ? { files } : {}), ...(when ? { at: when } : {}), history: true, turnRef });
     } else if (m.type === 'assistant') {
       const feed = reply.open(m.uuid, when);
       reply.seen(ts);

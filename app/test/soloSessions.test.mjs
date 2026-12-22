@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SessionSource, claudeHistory, claudeRow, claudeUserText, codexHistory, codexRow, sessionRows, HISTORY_PAGE } from '../electron/soloSessions.mjs';
 import { claudeOpenElsewhere } from '../electron/ai/claude.mjs';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -143,6 +143,48 @@ test('Claude 지난 대화 → 기록 줄: 내 말, 답(생각·도구·고친 �
   assert.equal(out[2].text, '다음은 테스트');
   assert.deepEqual([out[3].text, out[3].parts[0].status], ['', 'stopped']); // 결과를 받지 못한 도구는 멈춘 것으로
   assert.deepEqual([out[4].stopped, out[4].text], [true, '작업을 멈췄어요.']);
+});
+
+test('Claude 지난 대화: 대화 요약본(isCompactSummary)은 같은 번호·차례의 내 말 줄에 compact 표시, 다른 줄 번호와 뒤의 답은 그대로', () => {
+  const messages = [
+    { type: 'user', uuid: 'u1', message: { content: '결제 화면 고쳐 줘' } },
+    { type: 'assistant', uuid: 'a1', message: { content: [{ type: 'text', text: '고쳤어요' }] } },
+    { type: 'user', uuid: 'u2', isCompactSummary: true, is_meta: true, message: { content: 'This session is being continued from a previous conversation that ran out of context. 요약' } },
+    { type: 'assistant', uuid: 'a2', message: { content: [{ type: 'text', text: '이어서 테스트를 돌렸어요' }] } },
+    { type: 'user', uuid: 'u3', message: { content: '고마워요' } },
+  ];
+  const plain = claudeHistory(messages.map(({ isCompactSummary, is_meta, ...m }) => m));
+  const rows = claudeHistory(messages);
+  assert.deepEqual(rows.map((e) => [e.id, e.type, e.turnRef]), plain.map((e) => [e.id, e.type, e.turnRef]), '줄 번호·종류·차례는 표시 없을 때와 같음');
+  const summary = rows.find((e) => e.id === 'h-u2');
+  assert.equal(summary.type, 'me');
+  assert.equal(summary.compact, true);
+  assert.match(summary.text, /^This session is being continued/);
+  assert.deepEqual(rows.filter((e) => e.compact).map((e) => e.id), ['h-u2']);
+  const after = rows[rows.indexOf(summary) + 1];
+  assert.equal(after.type, 'ai');
+  assert.equal(after.text, '이어서 테스트를 돌렸어요');
+  assert.equal(after.turnRef, 'u2');
+  assert.equal(rows.at(-1).id, 'h-u3');
+});
+
+test('대화 요약본 줄은 고쳐 보내기·다시 하기의 내 말이 아니고 "답을 받지 못했어요"도 붙지 않아요', async () => {
+  const { entryFlags } = await import('../src/lib/aiParts.js');
+  const entries = [{ id: 'h-u1', type: 'me', text: '고쳐 줘' }, { id: 'h-a1', type: 'ai', text: '고쳤어요' }, { id: 'h-u2', type: 'me', compact: true, text: 'This session is being continued' }];
+  const f = entryFlags(entries);
+  assert.equal(f.lastMe, 0);
+  assert.equal(f.flags[2].unanswered, false);
+});
+
+test('지난 대화 화면: 요약본 줄은 보조 에이전트 화면의 접힌 구분 줄(Rule·같은 문구)로 그려요', () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const chat = read('../src/components/AiChat.jsx');
+  assert.match(chat, /import AgentPane, \{ Rule \} from '\.\/AgentPane\.jsx';/);
+  assert.match(chat, /if \(e\.type === 'me' && e\.compact\) return <CompactEntry e=\{e\} \/>;\n  if \(e\.type === 'me'\) \{/);
+  assert.match(chat, /<Rule label=\{t\('ai\.agentLog\.compacted'\)\} body=\{String\(e\.text \|\| ''\)\.trim\(\)\} open=\{open\}/);
+  assert.match(read('../src/components/AgentPane.jsx'), /export function Rule\(\{ label, body = '', open = false, onToggle \}\)/);
+  assert.match(read('../src/styles.css'), /\.ai-entry-box\[data-kind="me"\] > \.ai-compact-line \{ align-self: stretch; \}/);
+  assert.match(read('../electron/remoteAi.mjs'), /e\.type === 'me' && e\.compact === true \? \{ compact: true \}/);
 });
 
 test('Claude 지난 대화: 이번 실행에서 ohabout으로 주고받은 뒤(cutAt)의 메시지는 뺍니다', () => {

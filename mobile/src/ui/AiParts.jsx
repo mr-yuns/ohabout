@@ -18,6 +18,7 @@ import AgentIcon from '@app/components/AgentIcon.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
 import { Choice, Header, Icon, IconButton, LoadingLine, NavRow, RetryButton, Section, Sheet, SheetAction, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom, usePull, useScreenFail } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
+import { Rule } from './AgentDetail.jsx';
 import ImageViewer from './ImageViewer.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { createI18n, packsVersion, t as tNow } from '@core/i18n/index.mjs';
@@ -289,7 +290,14 @@ function Work({ e, ai, me, mode, answer }) {
     : <p className="ai-note">{noteBad(e) ? <Icon.Info size={13} className="ai-tool-bad" /> : <Icon.Check size={13} className="ai-tool-ok" />} {e.note}</p>;
 }
 
-/** 기록 한 줄: 내 말은 오른쪽 말풍선, AI 답은 카드, 오류는 빨간 카드, 세션·셸 알림은 가운데 작은 줄 */
+// 대화 요약본(Claude 이어 쓰기 요약문, 내 말 줄의 compact): 말풍선 대신 보조 에이전트 화면과 같은 접힌 구분 줄(Mac 과 같음). 누르면 요약 원문을 펼쳐요.
+function CompactEntry({ e }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  return <div className="ai-compact-line"><Rule label={t('ai.agentLog.compacted')} body={String(e.text || '').trim()} open={open} onToggle={() => setOpen((v) => !v)} /></div>;
+}
+
+/** 기록 한 줄: 내 말은 오른쪽 말풍선, AI 답은 카드, 오류는 빨간 카드, 세션·셸 알림은 가운데 작은 줄, 대화 요약본은 접힌 구분 줄 */
 export const AiEntry = React.memo(function AiEntry({ e: entry, ai, me, onRetry, onDrop, extra = null, toast = null }) {
   const { t } = useT();
   // 알릴 내용 없이 끝난 Codex 자동화(quiet): Mac 이 보낸 글은 Mac 언어라, 이 폰 언어의 한 줄로 그려요(표시를 모르는 옛 폰은 그 글을 그대로 보임).
@@ -299,6 +307,7 @@ export const AiEntry = React.memo(function AiEntry({ e: entry, ai, me, onRetry, 
   const copyRow = (text) => (text ? <div className="ai-actions"><IconButton icon="Copy" size={18} label={t('ai.task.copy')} onClick={() => { void copy(text); }} /></div> : null);
   const mode = useAiView(); // 끝난 차례를 보이는 방식(간단히·보통·자세히), 이 폰 하나에 한 값
   const when = e.at ? clockOf(e.at) : '';
+  if (e.type === 'me' && e.compact) return <CompactEntry e={e} />;
   if (e.type === 'me') {
     return (
       <div className={`ai-row me${e.failed ? ' failed' : ''}`}>

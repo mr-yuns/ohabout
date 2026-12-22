@@ -55,7 +55,7 @@ import { anchorDelta } from '../lib/liveRows.js';
 import { LIVE_STATES, ago, autoNote, bgSummary, cleanBoard, clock as limitClock, foldBgEdits, hasRunningCommand, quietFor, span } from '../lib/aiTasks.js';
 import ReviewPane from './ReviewPane.jsx';
 import { openReviewPane, useReviewPane } from '../lib/review.js';
-import AgentPane from './AgentPane.jsx';
+import AgentPane, { Rule } from './AgentPane.jsx';
 import { agentRefOfTask, openAgentPane, useAgentPane, useAgentTurn } from '../lib/agentPane.js';
 import { autoNoteAgent } from '../lib/agentDetail.js';
 import { fitChips, modeShortKey } from '../lib/chipFit.js';
@@ -204,6 +204,13 @@ function ChannelContext({ info, dm = null }) {
   </details>;
 }
 
+// 대화 요약본(Claude 이어 쓰기 요약문, 내 말 줄의 compact): 말풍선 대신 보조 에이전트 화면과 같은 접힌 구분 줄. 누르면 요약 원문을 펼쳐요.
+function CompactEntry({ e }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  return <div className="ai-compact-line"><Rule label={t('ai.agentLog.compacted')} body={String(e.text || '').trim()} open={open} onToggle={() => setOpen((v) => !v)} /></div>;
+}
+
 // 에이전트 탭에서 이어 간 작업 공간이 보낸 요청의 표시(서비스 봇 v2 PR 7). 채널의 작업 공간 패널에서도 같은 기록에 보여요.
 export const deskSent = () => coreT('ai.chat.deskSent');
 export const PersonalReplyShare = createContext(null);
@@ -225,6 +232,7 @@ const AiEntry = memo(function AiEntry({ e: entry, api, channel, working, last, u
   const [copied, runCopy] = useCopy(1200);
   const sid = e.streamId || e.id;
 
+  if (e.type === 'me' && e.compact) return <CompactEntry e={e} />;
   if (e.type === 'me') {
     return (
       <>

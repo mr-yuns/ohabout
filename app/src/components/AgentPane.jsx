@@ -59,7 +59,8 @@ function QuoteFold({ icon: Glyph, label, text, open, onToggle, tip = '', classNa
 }
 
 /** 구분 줄(대화 요약 뒤 이어 감·앞부분 생략): 원문이 있으면 누르면 보여요 */
-function Rule({ label, body = '', open = false, onToggle }) {
+// 지난 대화 화면(AiChat.jsx)의 대화 요약 줄도 이 부품을 같이 써요(같은 모양·문구·펼치기).
+export function Rule({ label, body = '', open = false, onToggle }) {
   if (!body) return <div className="agent-rule"><span>{label}</span></div>;
   return (
     <div className="agent-rule-wrap">

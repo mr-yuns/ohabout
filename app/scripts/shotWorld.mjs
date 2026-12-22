@@ -152,10 +152,13 @@ export function fixMemoTimes(db) {
 // 이 Mac 의 에이전트 작업(화면 촬영에서 에이전트 목록에 보이게 하는 지어낸 세션). ago 는 NOW 로부터 분 단위.
 // SHOT_LONG=1: 긴 기록을 보이는 줄만 그리는 모습(PR 5)을 찍으려는 때만 아주 긴 세션 하나를 더합니다.
 export const LONG_TITLE = '긴 기록 살펴보기';
+export const COMPACT_TITLE = '장바구니 합계 고치고 이어서 시험';
 // SHOT_WIDE=1: 채널 작업 공간의 가짜 세션(shot-ws-1)이 에이전트 목록에도 있게 해서 [넓게 보기]가 열 줄을 찾게 합니다.
 export const SESSIONS = [
   ...(process.env.SHOT_WIDE ? [{ ai: 'claude', title: '배포 체크리스트 정리', cwd: '/Users/me/real-shop', ago: 5, fixedId: 'shot-ws-1' }] : []),
   ...(process.env.SHOT_LONG ? [{ ai: 'claude', title: LONG_TITLE, cwd: '/Users/me/real-shop', ago: 20 }] : []),
+  // SHOT_COMPACT: 대화 요약본(isCompactSummary)이 든 Claude 지난 대화(지난 대화 화면의 접힌 '기록을 요약하고 이어 감' 줄 촬영용)
+  ...(process.env.SHOT_COMPACT ? [{ ai: 'claude', title: COMPACT_TITLE, cwd: '/Users/me/real-shop', ago: 2 }] : []),
   // ago: NOW 로부터 분. pin: 고정, arch: 보관, ask: 첫 요청 글. 에이전트 8종(Claude·Codex 는 가짜 목록, 그 밖은 ACP 라 이 Mac 의 solo 저장 파일에 미리 써 둠: harness.writeSoloStore)
   { ai: 'codex', title: 'cart.js 의 total 계산을 수량 기준으로 고치기', cwd: '/Users/me/real-shop', ago: 74 },
   { ai: 'claude', title: '결제 모듈 캐시 비우는 순서 정리', cwd: '/Users/me/real-shop', ago: 153, pin: true },
@@ -562,6 +565,19 @@ export function claudeTranscript(session, sid) {
         { content: '체크리스트 파일 쓰기', status: 'pending', activeForm: '체크리스트 파일 쓰는 중' }] } }], ago + 6),
       claudeResult(sid, 3, 't3', 'Todos have been modified successfully', ago + 6),
       claudeAsk(sid, 3, [{ type: 'text', text: '체크리스트 초안을 정리했어요. 롤백 담당은 박서준 님으로 적고, 결제 회귀 시험은 통과로 표시했어요.' }], ago + 5),
+    ];
+  }
+  if (session.title === COMPACT_TITLE) {
+    const ago = session.ago;
+    // 대화 요약본: Claude Code 가 쓰는 줄과 같은 표시(isCompactSummary, SDK 는 is_meta 도 붙임)
+    const summary = { ...claudeUser(sid, 2, 'This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\n1. 장바구니 합계를 가격 × 수량으로 고쳤어요(cart.js).\n2. 단위 시험 12개가 통과했어요.\n3. 남은 일: 결제 화면의 합계 표시 확인.', ago + 6), isCompactSummary: true, is_meta: true };
+    return [
+      claudeUser(sid, 1, '장바구니 합계가 수량을 곱하지 않아요. cart.js 를 고쳐 줘.', ago + 10),
+      claudeAsk(sid, 1, [{ type: 'text', text: 'cart.js 의 합계를 가격 × 수량으로 고쳤어요. 단위 시험 12개가 통과했어요.' }], ago + 8),
+      summary,
+      claudeAsk(sid, 2, [{ type: 'text', text: '이어서 결제 화면의 합계 표시를 확인했어요. 수량 2개일 때 24,000원으로 맞게 보여요.' }], ago + 5),
+      claudeUser(sid, 3, '좋아요, 고마워요.', ago + 3),
+      claudeAsk(sid, 3, [{ type: 'text', text: '네, 더 볼 곳이 있으면 알려 주세요.' }], ago + 2),
     ];
   }
   if (session.title === LONG_TITLE) {
