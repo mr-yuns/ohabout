@@ -1,7 +1,7 @@
 // 통합 검색창 막대(lib/busyBar.js) 검토 뒤 고친 것을 실제 React 로 그려 확인해요(작은 가짜 DOM, agentPaneRace.test.mjs 와 같은 틀).
 // - 숨은 채 마운트된 에이전트 목록은 목록을 읽지 않으니 위 막대에 표를 올리지 않아요(막대가 멈추지 않고 흐르던 결함).
 // - 위 막대가 없는 창(따로 띄운 창)은 목록 머리 아래 예전 막대를 그려요.
-// - ⌘K 에서 늦게 온 작업 기록 결과가 위에 끼어도 고른 줄은 그대로예요.
+// - ⌘K 에서 늦게 온 작업 기록 결과가 고른 줄 위에 끼어도 고른 줄은 그대로예요(기록으로만 맞은 작업은 이름으로 맞은 작업 뒤, 서비스 봇 묶음 위에 붙어요).
 // - 따로 띄운 창에서도 ⌘K 로 작업을 찾아 열 수 있고, Home 이 아직 없을 때 맡긴 자리 옮김은 Home 이 마운트될 때 가져가요.
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -175,6 +175,42 @@ test('⌘K: 늦게 온 작업 기록 결과가 끼어도 ↓ 로 고른 줄이 �
   assert.match(on(), /결제 정리 2/, '고른 줄은 그대로');
   await act(async () => propsOf(input).onKeyDown({ key: 'Enter', preventDefault() {}, nativeEvent: {} }));
   assert.deepEqual(picked, ['k-c']);
+  await view.unmount();
+});
+
+test('⌘K 전체: 늦게 온 작업 기록 결과가 고른 줄(아래 서비스 봇 줄) 위에 끼어도 고른 줄이 그대로예요', async () => {
+  mod.resetBusyBar();
+  const rows = [
+    { key: 'k-a', name: '배포 체크리스트', cwd: '/w/shop', ai: 'claude', at: Date.now() },
+    { key: 'k-b', name: '결제 정리', cwd: '/w/shop', ai: 'claude', at: Date.now() },
+  ];
+  let answer = null;
+  window.room = {
+    soloList: async () => ({ rows }),
+    soloContentSearch: (q) => new Promise((resolve) => { answer = () => resolve({ hits: [{ key: 'k-a', entryId: 'e1', snippet: `${q} 재시도` }], busy: false, done: true }); }),
+    askStatus: async () => null, searchStatus: async () => null, onEvent: () => () => {}, searchMessages: async () => ({ hits: [] }),
+  };
+  const bots = [{ id: 7, name: '결제 봇', handle: 'pay' }];
+  const picked = [];
+  const view = await mount(React.createElement(mod.SearchPalette, { rooms: [], space: null, onClose() {}, onOpen() {}, onAgent: (row) => picked.push(row.key), bots, onBot: (id) => picked.push(`bot:${id}`) }));
+  await act(async () => { await sleep(0); });
+  const input = find(view.container, (x) => x.tagName === 'INPUT');
+  await act(async () => propsOf(input).onChange({ target: { value: '결제' } }));
+  const on = () => find(view.container, (x) => x.tagName === 'BUTTON' && hasClass('palette-item')(x) && hasClass('on')(x))?.textContent || '';
+  for (let i = 0; i < 6 && !/결제 봇/.test(on()); i += 1) await act(async () => propsOf(input).onKeyDown({ key: 'ArrowDown', preventDefault() {}, nativeEvent: {} }));
+  assert.match(on(), /결제 봇/, '아래 서비스 봇 줄을 골랐어요');
+  const before = findAll(view.container, (x) => x.tagName === 'BUTTON' && hasClass('palette-item')(x)).map((x) => x.textContent);
+  await act(async () => { await sleep(300); }); // 기록 찾기(250ms 뒤 부름)
+  assert.ok(answer, '이름으로 맞는 작업이 있으면 작업 기록도 찾아요');
+  await act(async () => { answer(); await sleep(0); });
+  const titles = findAll(view.container, (x) => x.tagName === 'BUTTON' && hasClass('palette-item')(x)).map((x) => x.textContent);
+  const at = (list) => list.findIndex((x) => /결제 봇/.test(x));
+  assert.ok(titles.some((x) => /배포 체크리스트/.test(x)), '기록으로 맞은 작업이 끼었어요');
+  assert.ok(titles.findIndex((x) => /배포 체크리스트/.test(x)) < at(titles), '고른 줄 위에');
+  assert.equal(at(titles), at(before) + 1, '고른 줄의 자리가 한 칸 밀렸어요');
+  assert.match(on(), /결제 봇/, '고른 줄은 그대로');
+  await act(async () => propsOf(input).onKeyDown({ key: 'Enter', preventDefault() {}, nativeEvent: {} }));
+  assert.deepEqual(picked, ['bot:7']);
   await view.unmount();
 });
 

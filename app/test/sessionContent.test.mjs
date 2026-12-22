@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { entryTexts, snippetOf, SNIPPET_LEAD, SessionContentIndex } from '../electron/sessionContent.mjs';
-import { claudeHistory, claudeHiddenIds } from '../electron/soloSessions.mjs';
+import { claudeHistory, compactIds } from '../electron/soloSessions.mjs';
 import { SoloRunner } from '../electron/soloRunner.mjs';
 import { readKoSource } from './koSource.mjs';
 
@@ -150,37 +150,37 @@ test('색인: 세션 수·전체 글자 상한, 읽지 못한 세션은 건너�
   assert.equal(idx.find('단어').length, 1); // 최근 2개만, bad 는 건너뜀
 });
 
-// SDK getSessionMessages 가 돌려주는 모양(0.3.336): 요약본은 isCompactSummary·is_meta, 메타 메시지(스킬 본문 등)는 is_meta
+// SDK getSessionMessages 가 돌려주는 모양(0.3.336): 스킬 본문 같은 메타 메시지는 SDK 가 이미 돌려주지 않아요.
+// 남는 메타 메시지는 사람이 보낸 channel·voice-call·slack-ping 등(origin 으로 남김)이고 is_meta: true 가 붙어요. 요약본은 isCompactSummary·is_meta.
 const claudeFixture = () => [
   { type: 'user', uuid: 'u1', message: { content: '카탈로그 화면 고쳐 줘' } },
   { type: 'assistant', uuid: 'a1', message: { content: [{ type: 'text', text: '고쳤어요' }] } },
   { type: 'user', uuid: 'u2', isCompactSummary: true, is_meta: true, message: { content: 'This session is being continued from a previous conversation that ran out of context. 결제 모듈 요약' } },
-  { type: 'user', uuid: 'u3', is_meta: true, message: { content: [{ type: 'text', text: 'Base directory for this skill: /x\n\n결제 스킬 본문' }] } },
-  { type: 'user', uuid: 'u4', isMeta: true, message: { content: '결제 원본 메타 줄' } },
+  { type: 'user', uuid: 'u3', is_meta: true, origin: { kind: 'voice-call' }, message: { content: '음성으로 말한 결제 얘기' } },
+  { type: 'user', uuid: 'u4', is_meta: true, origin: { kind: 'channel' }, message: { content: '채널에서 보낸 배포 얘기' } },
   { type: 'user', uuid: 'u5', message: { content: '이어서 결제 화면도' } },
   { type: 'assistant', uuid: 'a5', message: { content: [{ type: 'text', text: '결제 화면을 바꿨어요' }] } },
 ];
 
-test('숨은 Claude 내 말(요약본·메타 메시지)의 번호: 글이 아니라 표시로 알아봐요', () => {
-  assert.deepEqual([...claudeHiddenIds(claudeFixture())], ['h-u2', 'h-u3', 'h-u4']);
-  assert.deepEqual([...claudeHiddenIds([{ type: 'assistant', uuid: 'x', is_meta: true }, { type: 'user', uuid: 'y', message: { content: 'This session is being continued from a previous conversation' } }])], []);
+test('Claude 요약본 번호: 글이 아니라 isCompactSummary 표시로 알아보고, is_meta 만 붙은 줄(사람이 보낸 channel·음성 메시지)은 두어요', () => {
+  assert.deepEqual([...compactIds(claudeFixture())], ['h-u2']);
+  assert.deepEqual([...compactIds([{ type: 'assistant', uuid: 'x', isCompactSummary: true }, { type: 'user', uuid: 'y', message: { content: 'This session is being continued from a previous conversation' } }])], []);
 });
 
-test('색인: Claude 대화 요약본·메타 메시지는 빼고(지난 대화 보기는 그대로), 진짜 내 말·답은 찾아요', async () => {
+test('색인: Claude 대화 요약본만 빼고(지난 대화 보기는 그대로), 진짜 내 말·답과 channel·음성 메시지는 찾아요', async () => {
   const messages = claudeFixture();
-  // 지난 대화 보기 변환은 바꾸지 않아요(요약본·메타 메시지도 내 말 줄로 남음)
+  // 지난 대화 보기 변환은 바꾸지 않아요(요약본도 내 말 줄로 남음)
   assert.ok(claudeHistory(messages).some((e) => e.id === 'h-u2' && e.type === 'me'));
   const solo = new SoloRunner({ aiOk: {}, emit: () => {} }, { api: { claudeMessages: async () => messages } });
   const entries = await solo.content.read('claude', 's1', '/w');
   const texts = entryTexts(entries);
-  assert.deepEqual(texts.map((x) => x.id), ['h-u1', 'h-a1', 'h-u5', 'h-a5'], '요약본·메타 메시지(h-u2·h-u3·h-u4)는 색인하지 않음');
-  assert.ok(texts.some((x) => x.text === '이어서 결제 화면도'));
+  assert.deepEqual(texts.map((x) => x.id), ['h-u1', 'h-a1', 'h-u3', 'h-u4', 'h-u5', 'h-a5'], '요약본(h-u2)만 색인하지 않음');
   const idx = new SessionContentIndex({ delayMs: 0, read: async () => entries });
   idx.sync([{ key: 'solo:claude:s1', ai: 'claude', id: 's1', at: 1 }]);
   await idx.running;
-  assert.deepEqual(idx.find('요약').length, 0);
-  assert.deepEqual(idx.find('스킬 본문').length, 0);
-  assert.equal(idx.find('결제')[0].entryId, 'h-u5');
+  assert.deepEqual(idx.find('모듈 요약'), []);
+  assert.equal(idx.find('결제')[0].entryId, 'h-u3');
+  assert.equal(idx.find('배포 얘기')[0].entryId, 'h-u4');
 });
 
 test('색인: Codex 는 thread/read 의 내 말(userMessage)을 그대로 써요(주입 메시지는 그 안에 없음)', async () => {
@@ -192,6 +192,28 @@ test('색인: Codex 는 thread/read 의 내 말(userMessage)을 그대로 써요
   const solo = new SoloRunner({ aiOk: {}, emit: () => {} }, { api: { codexAllTurns: async () => turns } });
   const texts = entryTexts(await solo.content.read('codex', 'th', '/w'));
   assert.deepEqual(texts.map((x) => x.text), ['카탈로그 정리해 줘', '정리했어요']);
+});
+
+test('맞는 구절: 이모지(두 칸짜리 글자)를 반으로 자르지 않아요', () => {
+  const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+  const a = 'a' + '😀'.repeat(20) + 'b카탈로그';
+  const s1 = snippetOf(a, a.indexOf('카탈'), 2);
+  assert.ok(!lone.test(s1), s1);
+  assert.ok(s1.includes('카탈'));
+  const b = '카탈' + 'x'.repeat(87) + '😀😀😀';
+  const s2 = snippetOf(b, 0, 2);
+  assert.ok(!lone.test(s2), s2);
+  for (let k = 0; k < 6; k += 1) { const c = '😀'.repeat(k) + '가'.repeat(7) + '카탈' + '😀'.repeat(60); const s3 = snippetOf(c, c.indexOf('카탈'), 2); assert.ok(!lone.test(s3), `${k}: ${s3}`); }
+});
+
+test('찾기: 소문자로 바꾸면 길이가 바뀌는 글자(İ)가 앞에 있어도 구절에 맞은 낱말이 보여요', async () => {
+  const text = 'İ'.repeat(20) + ' 다음에 카탈로그 정리';
+  assert.notEqual(text.toLowerCase().length, text.length);
+  const idx = new SessionContentIndex({ delayMs: 0, read: async () => [{ id: 'e1', type: 'me', text }] });
+  idx.sync([{ key: 'k', ai: 'claude', id: 'x', at: 1 }]);
+  await idx.running;
+  const hit = idx.find('카탈')[0];
+  assert.equal(hit.snippet, '…다음에 카탈로그 정리');
 });
 
 test('찾기: NFD 로 적힌 글도 찾은 구절의 자리가 어긋나지 않아요', async () => {
@@ -217,7 +239,7 @@ test('연결: 홈 실행부가 색인을 지우는 때(로그아웃·삭제), IP
   // 대화 내용 찾기는 ⌘K 의 '에이전트 작업' 묶음(2026-12-21 소유자: 목록 위 찾기 칸 없음): 찾은 구절을 보이고, 누르면 그 자리로
   const pal = readKoSource(new URL('../src/dialogs/SearchPalette.jsx', import.meta.url), 'utf8');
   assert.match(pal, /const run = \(\) => window\.room\.soloContentSearch\(cq\)\.then\(/);
-  assert.match(pal, /<span className="palette-snippet">\{highlight\(hit\.snippet \|\| '', query\)\}<\/span>/);
+  assert.match(pal, /<span className="palette-snippet">\{highlight\(hit\.snippet \|\| '', String\(query \|\| ''\)\.replace\(\/\\s\+\/g, ' '\)\)\}<\/span>/); // 구절처럼 빈칸을 한 칸으로 줄여 강조
   assert.match(pal, /onAgent\?\.\(it\.row, it\.hit \? \{ key: it\.row\.key, entryId: it\.hit\.entryId, query, n: Date\.now\(\) \} : null\)/);
   const home = readKoSource(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
   assert.match(home, /useEffect\(\(\) => homeJump\?\.attach\(setJump\), \[homeJump\]\);/);

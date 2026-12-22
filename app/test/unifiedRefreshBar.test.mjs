@@ -139,7 +139,7 @@ test('⌘K 묶음 차례: AI에게 묻기 → 채널 → 다이렉트 메시지 
   assert.match(pal, /else if \(it\.type === 'bot'\) onBot\?\.\(it\.b\.id\);/);
   // 같은 줄 문법: 제목만 맞으면 채널 줄처럼 한 줄 + 오른쪽 흐린 글, 내용으로 맞으면 메시지 줄처럼 두 줄(찾은 구절)
   assert.match(pal, /className=\{`palette-item\$\{hit \? ' two' : ''\}/);
-  assert.match(pal, /<span className="palette-snippet">\{highlight\(hit\.snippet \|\| '', query\)\}<\/span>/);
+  assert.match(pal, /<span className="palette-snippet">\{highlight\(hit\.snippet \|\| '', String\(query \|\| ''\)\.replace\(\/\\s\+\/g, ' '\)\)\}<\/span>/);
   assert.match(pal, /<span className="palette-face" aria-hidden="true"><SvcAvatar bot=\{b\} size=\{26\} \/><\/span>/);
   // 줄 아래 흐린 글은 '플랫폼 · 폴더 이름'(folderName 은 { name, path } 라 이름만)
   assert.match(pal, /const meta = \[agentNameOf\(historyAgent\(row\)\), folderName\(row\.cwd\)\.name\]\.filter\(Boolean\)\.join\(' · '\);/);

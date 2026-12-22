@@ -244,11 +244,13 @@ function claudeTaskResults(messages) {
 }
 
 /**
- * 사람이 쓰지 않은 Claude 내 말 메시지의 기록 줄 번호(h-<uuid>): 대화 요약본(isCompactSummary)과 자동으로 넣은 메타 메시지(스킬 본문 등).
- * SDK getSessionMessages(0.3.336 에서 확인)는 원본의 isMeta·isCompactSummary·isVisibleInTranscriptOnly 를 is_meta: true 로 넘기고,
- * 요약본에는 isCompactSummary: true 도 붙여요(원본 줄을 직접 읽으면 isMeta). 글로는 알아보지 않아요. 내용 찾기 색인에서 빼는 데 써요.
+ * Claude 이어 쓰기 요약문 줄의 번호(기록 줄 번호 h-<uuid>): 대화가 길어 요약하고 이어 갈 때 Claude Code 가 쓰는 내 말 줄에는
+ * isCompactSummary: true 가 붙어요(보조 에이전트 기록 파일과 SDK getSessionMessages 0.3.336 에서 확인, 글 "This session is being continued…").
+ * 글로는 알아보지 않아요. 보조 에이전트 화면(ai/agentLog.mjs)은 이 줄을 접힌 구분 줄로 그리고, 내용 찾기 색인(soloRunner.mjs)은 이 줄을 빼요.
+ * is_meta 로는 거르지 않아요: SDK 는 스킬 본문 같은 메타 메시지를 이미 돌려주지 않고(origin 이 channel·voice-call·slack-ping·observer·peer 인 것만 남김),
+ * 남은 메타 메시지와 요약본에 is_meta: true 를 붙여요. 그 남은 줄(사람이 보낸 channel·음성 메시지 등)은 지난 대화 화면에 보이니 찾기에도 남겨요.
  */
-export const claudeHiddenIds = (messages) => new Set((messages || []).filter((m) => m?.type === 'user' && typeof m.uuid === 'string' && (m.isCompactSummary === true || m.is_meta === true || m.isMeta === true)).map((m) => `h-${m.uuid}`));
+export const compactIds = (messages) => new Set((messages || []).filter((m) => m?.type === 'user' && m.isCompactSummary === true && typeof m.uuid === 'string').map((m) => `h-${m.uuid}`));
 
 /**
  * Claude 세션의 메시지(getSessionMessages) → 기록 줄. cutAt(ms) 뒤의 메시지는 뺍니다(이번 실행에서 ohabout으로 주고받은 것은 ohabout 이 따로 들고 있음).

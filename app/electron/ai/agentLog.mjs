@@ -7,7 +7,7 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { projectDirName } from '../sessionFiles.mjs';
-import { claudeHistory, codexHistory } from '../soloSessions.mjs';
+import { claudeHistory, codexHistory, compactIds } from '../soloSessions.mjs';
 import { t } from '../../core/i18n/index.mjs';
 
 export const AGENT_TAIL_BYTES = 3 * 1024 * 1024; // 한 번에 읽는 끝쪽 크기
@@ -260,11 +260,8 @@ export function agentFromEntries(entries, { live = false, pending = null, max = 
   return { prompt, items: cut ? items.slice(-max) : items, result, ...(cut ? { more: true, dropped: items.length - max } : {}) };
 }
 
-/**
- * Claude 이어 쓰기 요약문 줄의 번호(기록 줄 번호 h-<uuid>): 대화가 길어 요약하고 이어 갈 때 Claude Code 가 쓰는 내 말 줄에는
- * isCompactSummary: true 가 붙어요(보조 에이전트 기록 파일에서 확인, 글 "This session is being continued…"). 글로는 알아보지 않아요.
- */
-export const compactIds = (messages) => new Set((messages || []).filter((m) => m?.type === 'user' && m.isCompactSummary === true && typeof m.uuid === 'string').map((m) => `h-${m.uuid}`));
+// Claude 이어 쓰기 요약문 줄의 번호는 soloSessions.mjs 의 compactIds 를 같이 써요(내용 찾기 색인도 같은 것으로 요약본을 빼요).
+export { compactIds };
 
 /**
  * Claude 보조 에이전트 하나를 읽어요. → { agentId, agentType, title, model, finished, prompt, items, result, cut, rev } 또는 null
