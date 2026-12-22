@@ -124,7 +124,8 @@ test('AgentStatus: 입력칸 위 한 줄(누르면 목록 팝오버), 끝나면 
   const html = draw('ko', React.createElement(m.AgentStatus, { tasks: live, scope: 'k', canStop: true, onOpen() {} }));
   assert.match(html, /class="ai-status run"/);
   assert.match(html, /aria-expanded="false" aria-haspopup="dialog"/);
-  assert.match(html, /ai-status-dot run"/, '점은 멈춰 있음(계속 움직이는 표시는 loading.css 의 넷뿐)');
+  assert.match(html, /<i class="spin sm work" aria-hidden="true">[\s\S]*<\/i><span class="ai-status-text">/, '도는 백그라운드 작업도 O 고리(점 대신)');
+  assert.doesNotMatch(html, /ai-status-dot/);
   assert.match(html, /보조 에이전트 1개 도는 중<\/span><span class="ai-status-piece"> · 마지막 활동 방금/);
   assert.match(html, /aria-live="polite"/);
   assert.doesNotMatch(html, /ai-status-pop/, '목록은 눌러야 떠요');
@@ -138,12 +139,22 @@ test('AgentStatus: 입력칸 위 한 줄(누르면 목록 팝오버), 끝나면 
   const dim = draw('ko', React.createElement(m.AgentStatus, { tasks: done, scope: 'k2', since: now - 600e3, onOpen() {} }));
   assert.match(dim, /class="ai-status done"/);
   assert.match(dim, /보조 에이전트 1개 끝남/);
+  assert.match(dim, /ai-status-dot done"/, '끝남·실패·기다림은 멈춘 점 그대로');
+  assert.doesNotMatch(dim, /class="spin/);
+  const need = draw('ko', React.createElement(m.AgentStatus, { tasks: [{ ...live[0], state: 'waiting' }], scope: 'k4', onOpen() {} }));
+  assert.match(need, /ai-status-dot wait"/);
+  assert.doesNotMatch(need, /class="spin/);
   assert.match(dim, /aria-label="닫기"/);
   assert.doesNotMatch(draw('ko', React.createElement(m.AgentStatus, { tasks: done, scope: 'k3', since: now, onOpen() {} })), /ai-status"/, '내 다음 말 뒤에는 사라짐');
   // 지금 차례가 돌면 그 글이 앞에 서요(보조 에이전트 수는 그 꼬리)
   const turn = draw('ko', React.createElement(m.AgentStatus, { live: React.createElement('span', { className: 'live-time' }, '작업 중 · 5초'), tasks: live, scope: 'k', onOpen() {} }));
   assert.match(turn, /<span class="ai-status-text"><span class="live-time">작업 중 · 5초<\/span><\/span>/);
   assert.doesNotMatch(turn, /ai-status-dot/);
+  assert.equal((turn.match(/class="spin sm work"/g) || []).length, 1, '일하는 내내 맨 앞에 O 고리');
+  // 1초마다 바뀌는 글은 화면 읽기 알림 자리(role=status)가 아님, 기다림 글은 멈춘 글이라 그대로 알림
+  const alone = (waiting) => draw('ko', React.createElement(m.AgentStatus, { live: React.createElement('span', null, 'x'), waiting, tasks: [], scope: 'k5' }));
+  assert.match(alone(false), /<div class="ai-status-line static"><i class="spin sm work"/);
+  assert.match(alone(true), /<div class="ai-status-line static" role="status"><span class="ai-status-text">/, '기다리는 동안은 고리 없음');
 });
 
 test('기록 속 보조 AI 줄: 차례가 끝나도 작업판이 돌고 있다고 하면 "돌고 있음 · 경과"와 점, 한도면 "한도로 멈춤"', () => {

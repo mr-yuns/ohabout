@@ -13,7 +13,7 @@ import { shownTarget } from '../lib/aiParts.js';
 import { agentFlow, agentView, findAgentPart, firstLine, partLists, shortAgentType, stateLook } from '../lib/agentDetail.js';
 import { openReviewPane } from '../lib/review.js';
 import { goAgentTurn } from '../lib/agentPane.js';
-import { ChangedFiles, Fold, MemoMarkdown, PartList, ReviewOpen } from './AiParts.jsx';
+import { ChangedFiles, Fold, MemoMarkdown, PartList, ReviewOpen, StatusMark } from './AiParts.jsx';
 import './agentPane.css';
 
 export const AGENT_POLL_MS = 2000;
@@ -59,7 +59,8 @@ function QuoteFold({ icon: Glyph, label, text, open, onToggle, tip = '', classNa
 }
 
 /** 구분 줄(대화 요약 뒤 이어 감·앞부분 생략): 원문이 있으면 누르면 보여요 */
-function Rule({ label, body = '', open = false, onToggle }) {
+// 지난 대화 화면(AiChat.jsx)의 대화 요약 줄도 이 부품을 같이 써요(같은 모양·문구·펼치기).
+export function Rule({ label, body = '', open = false, onToggle }) {
   if (!body) return <div className="agent-rule"><span>{label}</span></div>;
   return (
     <div className="agent-rule-wrap">
@@ -131,7 +132,7 @@ export default function AgentPane({ api, scopeKey, request, entries, liveParts =
     if (b.kind === 'message') return <QuoteFold key={b.id} className="said" icon={Icon.Mail} label={t('ai.agentLog.messageLabel')} text={b.text} open={opened.has(b.id)} onToggle={() => toggle(b.id)} />;
     return (
       <Fold key={b.id} k={`${sid}:${b.id}`} initial={b.open} className="part-run agent-steps" head={<>
-        {b.running ? <WorkSpin label={t('ai.parts.working')} /> : <Icon.Layers size={14} className="part-dim part-kind" />}
+        <StatusMark status={b.running ? 'running' : 'done'} kind="run" />
         <span className="part-label" title={b.text}>{b.label}</span>
         {b.target && <span className="part-target" title={b.target}>{shownTarget(b.target)}</span>}
         {b.tail.map((x) => <span key={x.status} className={`part-state ${x.status}`}>{x.text}</span>)}

@@ -1753,6 +1753,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
       if (method === 'item/completed' && params.item?.type === 'exitedReviewMode' && typeof params.item.review === 'string' && params.item.review.trim()) text = params.item.review;
       // 계획 모드의 계획(실험 API): 끝난 plan 항목이 기준(조각을 이은 글은 다를 수 있음)
       if (method === 'item/plan/delta') sayProgress(onProgress, 'agents.progress.writingPlan');
+      if (method === 'item/completed' && params.item?.type === 'plan') sayText(onProgress, ''); // 다 썼으면 진행 줄의 "계획을 쓰는 중"을 지워요
       if (method === 'item/completed' && params.item?.type === 'plan' && typeof params.item.text === 'string' && params.item.text.trim()) planText = params.item.text;
       if (method === 'turn/started') { turnId = params.turn?.id || turnId; clearTimeout(goalTimer); }
       if (method === 'thread/goal/updated' && params.goal) { goalNow = params.goal; goalSeen = true; }

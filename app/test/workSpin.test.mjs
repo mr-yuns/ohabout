@@ -56,9 +56,13 @@ test('AI가 일하는 중 자리는 모두 O 고리, 사람이 누른 처리 중
   // 서비스 봇 실행 중(카드 머리·대화 기다림 줄·목록·머리·홈 줄)도 폰 진행 카드와 같은 O 고리
   assert.equal(all.filter(([, s]) => /<i className="spin" aria-hidden="true" \/>/.test(s)).map(([f]) => f).filter((f) => /^(Message|ServiceBot)/.test(f)).length, 0);
   for (const f of ['Message', 'ServiceBotChat', 'ServiceBots', 'ServiceBotHome']) assert.match(read(`../src/components/${f}.jsx`), /<WorkSpin size="md" \/>/, f);
-  for (const f of ['AiTaskCard', 'SessionInfo', 'AiParts', 'FlowBar', 'FlowPanel', 'Game', 'HomeBoard', 'InfoPanel', 'Room', 'SessionDesk', 'Sidebar', 'StatusLine', 'WorkspacePanel']) {
+  for (const f of ['AgentStatus', 'AiTaskCard', 'SessionInfo', 'FlowBar', 'FlowPanel', 'Game', 'HomeBoard', 'InfoPanel', 'Room', 'SessionDesk', 'Sidebar', 'StatusLine', 'WorkspacePanel']) {
     assert.match(read(`../src/components/${f}.jsx`), /<WorkSpin( label=(\{[^}]*\}|"[^"]*"))? \/>/, f);
   }
+  // 대화 안 도구 줄에는 고리가 없어요(2026-12-22 소유자 결정): 도는 고리는 입력칸 위 상태 줄과 보조 에이전트 상세의 머리 알약·'지금 하는 일' 줄에만
+  assert.doesNotMatch(read('../src/components/AiParts.jsx'), /WorkSpin/);
+  assert.equal((read('../src/components/AgentPane.jsx').match(/<WorkSpin/g) || []).length, 2);
+  assert.doesNotMatch(readFileSync(new URL('../../mobile/src/ui/AiSteps.jsx', import.meta.url), 'utf8'), /Spin/);
   const phone = ['Game', 'RoomDetails'].map((f) => readFileSync(new URL(`../../mobile/src/ui/${f}.jsx`, import.meta.url), 'utf8'));
   for (const s of phone) { assert.doesNotMatch(s, /spin sm accent/); assert.match(s, /<WorkSpin \/>/); }
   assert.match(readFileSync(new URL('../../mobile/src/ui/parts.jsx', import.meta.url), 'utf8'), /if \(accent\) return <WorkSpin size=\{small \? 'md' : 'lg'\} label=\{label\} role="status" \/>;/);

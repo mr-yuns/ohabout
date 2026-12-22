@@ -52,7 +52,7 @@ export function folderCounts(rows, folders, real = (p) => { try { return realpat
   for (const row of rows) if (row.cwd && !row.archived) counts.set(keyOf(row.cwd), (counts.get(keyOf(row.cwd)) || 0) + 1);
   return Object.fromEntries(folders.map((f) => [f, counts.get(keyOf(f)) || 0]));
 }
-import { SessionSource, sessionRows, claudeHistory, codexHistory, acpRows } from './soloSessions.mjs';
+import { SessionSource, sessionRows, claudeHistory, compactIds, codexHistory, acpRows } from './soloSessions.mjs';
 import { isAcpPlatform, platformName, shortAiName } from './agentPlatforms.mjs';
 import { SessionContentIndex } from './sessionContent.mjs';
 import { actionRows, scopeRows } from './soloRange.mjs';
@@ -233,8 +233,16 @@ export class SoloRunner {
     this.source = api ? new SessionSource({ api, connected: localAgentAllowed, available: (ai) => this.orch.aiOk[ai] !== false, onChange: () => this.orch.emit('soloList') }) : null;
     this.slots = new Slots(() => SOLO_CONCURRENT);
     // 세션 내용 찾기(#5b): 지난 대화 보기와 같은 읽기로 이 Mac 메모리에만 색인합니다(sessionContent.mjs).
+    // Claude 의 대화 요약본(사람이 쓰지 않은 내 말, compactIds)은 빼요. Codex 는 thread/read 가 내 말(userMessage)에 AGENTS.md 안내·
+    // <environment_context>·스킬 본문을 넣지 않아 그대로 써요(0.177.4 에서 확인).
     this.content = api ? new SessionContentIndex({
-      read: async (ai, id, cwd) => (isAcpPlatform(ai) ? (this.chats?.read(chatKey(ai, id)) || []) : ai === 'claude' ? claudeHistory(await api.claudeMessages(id, cwd)) : codexHistory(api.codexAllTurns ? await api.codexAllTurns(id) : (await api.codexTurns(id, { limit: 100 }))?.turns || [], { cwd })),
+      read: async (ai, id, cwd) => {
+        if (isAcpPlatform(ai)) return this.chats?.read(chatKey(ai, id)) || [];
+        if (ai !== 'claude') return codexHistory(api.codexAllTurns ? await api.codexAllTurns(id) : (await api.codexTurns(id, { limit: 100 }))?.turns || [], { cwd });
+        const messages = await api.claudeMessages(id, cwd);
+        const hidden = compactIds(messages);
+        return claudeHistory(messages).filter((e) => !hidden.has(e.id));
+      },
     }) : null;
     this.gen = 0; // 로그아웃·내 자료 삭제 때 올림(그 전에 시작한 실행이 끝나며 정보를 다시 쓰지 않게)
     this.joined = null; // 내가 참여한 채널 번호들(setJoined). 모르면 null

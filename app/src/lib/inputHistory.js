@@ -6,7 +6,7 @@
 export function myPrompts(entries, limit = 500) {
   const out = [];
   for (const e of entries || []) {
-    if (e?.type !== 'me') continue;
+    if (e?.type !== 'me' || e.compact) continue; // 대화 요약본(compact)은 내가 쓴 요청이 아님
     const t = String(e.text || '').trim();
     if (!t || out[out.length - 1] === t) continue;
     out.push(t);

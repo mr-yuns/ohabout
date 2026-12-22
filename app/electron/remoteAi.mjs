@@ -550,6 +550,8 @@ export function slimEntry(e, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET } = {
     ...(Array.isArray(e.files) && e.files.length ? { files: e.files.slice(0, 20).map((f) => ({ name: str(f?.name, 200), image: !!f?.image })) } : {}),
     // Codex 앱의 예약 실행이 보낸 요청(내 말 줄): 폰도 Mac 처럼 "예약 실행이 보냄"을 붙여요.
     ...(e.type === 'me' && e.scheduled === true ? { scheduled: true } : {}),
+    // 대화 요약본(Claude 이어 쓰기 요약문): 폰도 Mac 처럼 접힌 구분 줄로 그려요. 옛 폰은 모르는 칸이라 지금처럼 말풍선으로 보여요.
+    ...(e.type === 'me' && e.compact === true ? { compact: true } : {}),
     // 알릴 내용 없이 끝난 Codex 자동화의 답 줄: 폰이 자기 언어로 그 한 줄을 그려요(글은 옛 폰을 위해 Mac 언어로 함께 보냄).
     ...(e.type === 'ai' && e.quiet === true ? { quiet: true } : {}),
     // ! 셸 줄(OhAbout 셸 모드·Claude Code 기록의 ! 명령): 폰도 Mac 처럼 명령·출력·끝난 모양을 그려요(예전에는 빈 알림 줄로 보였음).
@@ -1637,7 +1639,7 @@ export class RemoteAi {
   }
 
   activity(scope, activity) {
-    this.toWatchers(scope, 'activity', { activity: activity ? { label: str(activity.label, 200), progress: str(activity.progress, 200) } : null });
+    this.toWatchers(scope, 'activity', { activity: activity ? { label: str(activity.label, 200), progress: str(activity.progress, 200), ...(activity.why ? { why: str(activity.why, 40) } : {}) } : null });
   }
 
   /** 기록에 줄이 생김(답·오류·내 말): 진행이 끝난 뒤의 줄이 늦게 닿지 않게 묶어 둔 조각을 먼저 보냅니다. */

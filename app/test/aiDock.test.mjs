@@ -212,11 +212,35 @@ test('성공한 차례의 접은 줄은 중간 실패 수를 흐리게, 실패·
   assert.match(phone, /\.ai-work:not\(\.failed\) \.ai-work-head \.ai-step-state:is\(\.error, \.denied\) \{ color: var\(--sub\); \}/);
 });
 
+test('상태 줄: 일하는 내내 O 고리와 지금 하는 일, 승인을 기다리면 고리 없음, 보조 에이전트만 돌면 꼬리의 수를 겹쳐 쓰지 않음', () => {
+  const at = (parts, extra = {}, activity = { label: '처리하는 중' }, locale = 'ko') => {
+    const live = { on: true, streamId: 's9', startedAt: Date.now() - 36e3, parts, queue: [], ...extra };
+    const html = draw(locale, React.createElement(m.AiChat, chat({ working: true, activity, live })));
+    const line = /<(div|button)[^>]*class="ai-status-line[\s\S]*?<\/\1>/.exec(html)?.[0] || '';
+    return { spin: (line.match(/class="spin sm work"/g) || []).length, shimmer: /ai-shimmer/.test(line), text: line.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '') };
+  };
+  const run = (id, group, extra = {}) => ({ id, kind: 'tool', tool: 'x', group, status: 'running', label: 'x', target: 'y', ...extra });
+  const tasks = [1, 2, 3].map((n) => ({ id: `a${n}`, kind: 'agent', state: 'running', fg: true, title: `일 ${n}`, startedAt: Date.now(), lastAt: Date.now() }));
+  assert.deepEqual(at([]), { spin: 1, shimmer: false, text: '준비하는 중 · 36초' }, '첫 조각 전에도 같은 시계');
+  assert.equal(at([], { extra: { tasks } }).text, '준비하는 중 · 36초 · 보조 에이전트 3개', '꼬리도 같게');
+  assert.match(at([], { startedAt: Date.now() - 300e3 }).text, /^준비하는 중 · 5분 .*소식이 없어요/);
+  assert.equal(at([], { startedAt: 0 }).text, '준비하는 중', '시작을 모르면 시간 없이');
+  assert.deepEqual(at([run('a', 'command'), run('b', 'command')]), { spin: 1, shimmer: false, text: '명령 2개를 실행하는 중 · 36초' });
+  assert.equal(at([run('a', 'agent')], { extra: { tasks } }).text, '보조 에이전트 3개가 일하는 중 · 36초');
+  assert.equal(at([run('a', 'agent'), run('b', 'read')], { extra: { tasks } }).text, '파일을 읽는 중 · 36초 · 보조 에이전트 3개');
+  assert.equal(at([run('a', 'agent'), run('b', 'read')], { extra: { tasks } }, undefined, 'en').text, 'Reading files · 36s · 3 agents');
+  assert.equal(at([run('a', 'command', { status: 'done' })]).text, '작업 중 · 36초');
+  assert.equal(at([run('a', 'command')], {}, { label: '질문을 조사하는 중', why: 'question' }).text, '질문을 조사하는 중 · 36초', '종류가 있는 일의 글은 그대로');
+  const wait = at([run('a', 'command'), { id: 'p', kind: 'approval', approvalId: 77, tool: 'Bash', summary: 'x', state: 'pending' }]);
+  assert.equal(wait.spin, 0, '사람을 기다리는 동안은 고리 없음');
+  assert.doesNotMatch(wait.text, /실행하는 중/);
+});
+
 test('중지는 상용 앱처럼 입력칸의 보내기 자리: 일하는 중 빈 입력칸이면 ■ 중지, 글이 있으면 ↑, 상태 줄에는 [중지]가 없음(최종 검토 S4)', () => {
   const live = { on: true, streamId: 's1', startedAt: Date.now() - 5000, parts: [{ id: 'c', kind: 'tool', group: 'command', status: 'running', label: 'x', target: 'npm test' }], queue: [] };
   const html = draw('ko', React.createElement(m.AiChat, chat({ working: true, activity: { text: 'x' }, live })));
   assert.match(html, /<button type="button" class="send stop" aria-label="중지"[^>]*><span class="stop-square" aria-hidden="true"><\/span><\/button>/);
-  assert.match(html, /class="ai-status"><span class="sr-only" aria-live="polite"><\/span><div class="ai-status-line static" role="status"><span class="ai-status-text"><span class="live-time">작업 중 · 5초<\/span><\/span><\/div><\/div>/, '상태 줄은 시계만');
+  assert.match(html, /class="ai-status"><span class="sr-only" aria-live="polite"><\/span><div class="ai-status-line static"><i class="spin sm work" aria-hidden="true">(?:<b [^>]*><\/b>){6}<\/i><span class="ai-status-text"><span class="live-time">명령을 실행하는 중 · 5초<\/span><\/span><\/div><\/div>/, '상태 줄은 O 고리와 지금 하는 일·시계만');
   assert.ok(html.indexOf('class="ai-status"') > html.indexOf('class="ai-composer-wrap"') && html.indexOf('class="ai-status"') < html.indexOf('class="composer-wrap"'), '상태 줄은 기록 밖 입력칸 바로 위 한 자리(설계 agent-activity P2)');
   assert.ok(draw('en', React.createElement(m.AiChat, chat({ working: true, activity: { text: 'x' }, live }))).includes('class="send stop" aria-label="Stop"'));
   const idle = draw('ko', React.createElement(m.AiChat, chat()));

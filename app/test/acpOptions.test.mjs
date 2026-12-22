@@ -363,10 +363,10 @@ test('보내기 전 목록 받기(prepare): 세션을 열고 고른 값을 쓴 �
   } finally { pool.closeAll(); }
 });
 
-test('조종 줄 한 줄: 첫 조각 전에는 반짝 글씨로 "준비하는 중"(단계가 있으면 그 단계), 조각이 생기면 정지 글', () => {
-  assert.deepEqual(liveLine({ label: '처리하는 중' }, true), { text: '준비하는 중', shimmer: true });
-  assert.deepEqual(liveLine({ label: '처리하는 중', progress: '파일을 읽고 있어요' }, true), { text: '파일을 읽는 중', shimmer: true });
-  assert.deepEqual(liveLine({ label: '처리하는 중' }, false), { text: '처리하는 중', shimmer: false });
+test('조종 줄 한 줄: 첫 조각 전에는 "준비하는 중"(단계가 있으면 그 단계), 조각이 생기면 요청·단계의 글', () => {
+  assert.deepEqual(liveLine({ label: '처리하는 중' }, true), { text: '준비하는 중', first: true });
+  assert.deepEqual(liveLine({ label: '처리하는 중', progress: '파일을 읽고 있어요' }, true), { text: '파일을 읽는 중', first: true });
+  assert.deepEqual(liveLine({ label: '처리하는 중' }, false), { text: '처리하는 중', first: false });
 });
 
 test('서버의 채널 AI 검사는 앱의 ACP 플랫폼 id 를 모두 받음(id 형식으로 검사, parityPlatforms.test.mjs 에 모든 플랫폼)', () => {

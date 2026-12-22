@@ -52,10 +52,11 @@ import { AgentStatus } from './AgentStatus.jsx';
 import { LimitWaitCard } from './LimitWaitCard.jsx';
 import { onRevealSettled } from '../lib/pacedReveal.js';
 import { anchorDelta } from '../lib/liveRows.js';
+import { doingLabel, useDoing } from '../lib/aiDoing.js';
 import { LIVE_STATES, ago, autoNote, bgSummary, cleanBoard, clock as limitClock, foldBgEdits, hasRunningCommand, quietFor, span } from '../lib/aiTasks.js';
 import ReviewPane from './ReviewPane.jsx';
 import { openReviewPane, useReviewPane } from '../lib/review.js';
-import AgentPane from './AgentPane.jsx';
+import AgentPane, { Rule } from './AgentPane.jsx';
 import { agentRefOfTask, openAgentPane, useAgentPane, useAgentTurn } from '../lib/agentPane.js';
 import { autoNoteAgent } from '../lib/agentDetail.js';
 import { fitChips, modeShortKey } from '../lib/chipFit.js';
@@ -204,6 +205,15 @@ function ChannelContext({ info, dm = null }) {
   </details>;
 }
 
+// 대화 요약본(Claude 이어 쓰기 요약문, 내 말 줄의 compact): 말풍선 대신 보조 에이전트 화면과 같은 접힌 구분 줄. 누르면 요약 원문을 펼쳐요.
+function CompactEntry({ e }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const text = String(e.text || '').trim();
+  // 펼친 요약 원문은 고르고 복사할 수 있게(selectable). Rule 자체는 보조 에이전트 화면과 같은 그대로예요.
+  return <div className="ai-compact-line"><Rule label={t('ai.agentLog.compacted')} body={text ? <span className="selectable">{text}</span> : ''} open={open} onToggle={() => setOpen((v) => !v)} /></div>;
+}
+
 // 에이전트 탭에서 이어 간 작업 공간이 보낸 요청의 표시(서비스 봇 v2 PR 7). 채널의 작업 공간 패널에서도 같은 기록에 보여요.
 export const deskSent = () => coreT('ai.chat.deskSent');
 export const PersonalReplyShare = createContext(null);
@@ -225,6 +235,7 @@ const AiEntry = memo(function AiEntry({ e: entry, api, channel, working, last, u
   const [copied, runCopy] = useCopy(1200);
   const sid = e.streamId || e.id;
 
+  if (e.type === 'me' && e.compact) return <CompactEntry e={e} />;
   if (e.type === 'me') {
     return (
       <>
@@ -1019,11 +1030,11 @@ export function ViewMenuItems({ close, onToast }) {
   );
 }
 
-// 일하는 중 줄의 시계("작업 중 · 1분 03초"): 1초마다 이 글만 다시 그립니다(기록은 다시 그리지 않음). 일이 끝나면 이 부품이 사라져 시계도 멈춥니다.
-// label: "작업 중" 대신 앞에 둘 글(질문 조사·요약처럼 종류가 있는 일) · bare: 앞 글 없이 " · 12초"만(반짝 글씨 뒤에 붙임)
-// tail(now): 시계 뒤에 붙일 조각(보조 에이전트 수·소식 없음, 같은 1초 시계로 다시 그림) → { pieces, quiet }.
+// 일하는 중 줄의 시계("명령 2개를 실행하는 중 · 1분 03초"): 1초마다 이 글만 다시 그립니다(기록은 다시 그리지 않음). 일이 끝나면 이 부품이 사라져 시계도 멈춥니다.
+// 앞 글은 진행 조각에서 정한 지금 하는 일(lib/aiDoing.js), 모르면 "작업 중" · label: 그 대신 앞에 둘 글(첫 조각 전 "준비하는 중", 질문 조사·요약처럼 종류가 있는 일) · tip: 그 글의 풍선말
+// tail(now, counted): 시계 뒤에 붙일 조각(보조 에이전트 수·소식 없음, 같은 1초 시계로 다시 그림) → { pieces, quiet }. counted 면 앞 글이 이미 보조 에이전트를 세어요.
 // 조각은 따로 그려 상태 줄이 좁으면 뒤 조각부터 통째로 빠져요(설계 agent-activity P8).
-function LiveClock({ since, label = '', bare = false, tail = null }) {
+function LiveClock({ since, label = '', tip = '', parts, agents = 0, progress = '', tail = null }) {
   const { t } = useT();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -1031,10 +1042,12 @@ function LiveClock({ since, label = '', bare = false, tail = null }) {
     return () => clearInterval(id);
   }, []);
   const time = elapsedText(now - since);
-  const more = tail ? tail(now) : null;
+  const doing = useDoing(parts, { agents, progress });
+  const said = label || doingLabel(doing);
+  const more = tail ? tail(now, !label && doing.kind === 'agent' && doing.n > 0) : null;
   return (
     <>
-      <span className={`live-time${more?.quiet ? ' quiet' : ''}`} title={more?.quiet ? t('ai.live.quietTip') : undefined}>{bare ? t('ai.live.after', { time }) : label ? t('ai.live.doing', { label, time }) : t('ai.live.working', { time })}</span>
+      <span className={`live-time${more?.quiet ? ' quiet' : ''}`} title={more?.quiet ? t('ai.live.quietTip') : tip || undefined}>{said ? t('ai.live.doing', { label: said, time }) : t('ai.live.working', { time })}</span>
       {(more?.pieces || []).map((p, i) => <span key={i} className={`ai-status-piece${more.quiet ? ' quiet' : ''}`}>{` · ${p}`}</span>)}
     </>
   );
@@ -1395,7 +1408,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   // 입력칸 위 상태 줄의 목록 팝오버(대화 안 "‘X’ 끝남" 줄도 열어요) · 끝남 글은 내 마지막 말 뒤에 끝난 작업만(다음 요청을 보내면 사라져요)
   const [tasksOpen, setTasksOpen] = useState(false);
   const openTasks = useMemo(() => (board.length ? () => setTasksOpen(true) : null), [board.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
-  const lastMeAt = useMemo(() => { for (let i = entries.length - 1; i >= 0; i--) if (entries[i].type === 'me') return Date.parse(entries[i].at || '') || 0; return 0; }, [entries]);
+  const lastMeAt = useMemo(() => { for (let i = entries.length - 1; i >= 0; i--) if (entries[i].type === 'me' && !entries[i].compact) return Date.parse(entries[i].at || '') || 0; return 0; }, [entries]); // 대화 요약본은 내 요청이 아님
   const limitWait = live.extra?.wait && typeof live.extra.wait === 'object' ? live.extra.wait : null; // 한도 뒤 이어 가기 기다림(limitWait.mjs)
   // 차례가 돌지 않는데 작업판이 없으면(빈 판은 지워져 와요·앱을 다시 켬) 도는 작업이 없는 것: 기록 속 '돌고 있음' 줄이 영원히 남지 않게 빈 판으로 봐요.
   const idle = !live.streamId;
@@ -1404,10 +1417,10 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   const runningAgents = board.some((x) => x.kind === 'agent') ? board.filter((x) => x.kind === 'agent' && LIVE_STATES.has(x.state)).length : live.parts.filter((p) => p.kind === 'tool' && p.group === 'agent' && p.status === 'running').length;
   const boardLastAt = Math.max(0, ...board.filter((x) => LIVE_STATES.has(x.state)).map((x) => Number(x.lastAt) || 0));
   // 상태 줄 꼬리: "보조 에이전트 2개", 3분 넘게 아무 소식이 없으면 "4분째 소식이 없어요 · 마지막 활동 4분 전"(승인 기다림·도는 명령은 빼고)
-  const clockTail = (now) => {
+  const clockTail = (now, counted = false) => {
     const lastAt = Math.max(Number(live.heardAt) || 0, Number(live.startedAt) || 0, boardLastAt);
     const quiet = quietFor({ working: true, lastAt, now, waiting: pendingApproval || dock.length > 0, runningCommand: hasRunningCommand(live.parts) });
-    const pieces = [runningAgents > 0 && t('ai.live.agents', { n: runningAgents }), quiet > 0 && t('ai.live.quiet', { t: span(quiet), ago: ago(lastAt, now) })].filter(Boolean);
+    const pieces = [runningAgents > 0 && !counted && t('ai.live.agents', { n: runningAgents }), quiet > 0 && t('ai.live.quiet', { t: span(quiet), ago: ago(lastAt, now) })].filter(Boolean);
     return pieces.length ? { pieces, quiet: quiet > 0 } : null;
   };
   // Codex 백그라운드 터미널(실험 API): 이 대화가 열려 있는 동안 한 번 읽으면 Mac 이 작업판으로 이어 받아 도는 동안 5초마다 다시 읽어요(orchestrator.terminalBoard).
@@ -1936,18 +1949,19 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     try { await api.goal?.('clear'); onToast(t('ai.chat.goalCleared')); } catch (e) { onToast(e.message, null, 'error'); }
   }
 
-  // 지금 차례의 글(입력칸 위 상태 줄 하나의 앞부분, 설계 agent-activity P2). 진행 칸이 아직 비었으면(답의 첫 조각 전) 이 글이 곧 표시라 반짝 글씨로,
-  // 진행 칸이 생기면 "작업 중 · 1분 03초"(1초마다 이 글만 다시 그림)와 꼬리(보조 에이전트 수·소식 없음). 승인을 기다리는 동안은 시계 없는 정지 글이고,
+  // 지금 차례의 글(입력칸 위 상태 줄 하나의 앞부분, 설계 agent-activity P2). 앞의 O 고리는 상태 줄이 그려요(반짝 글씨는 쓰지 않음).
+  // 진행 칸이 아직 비었으면(답의 첫 조각 전) "준비하는 중 · 8초", 생기면 "명령 2개를 실행하는 중 · 1분 03초"(1초마다 이 글만 다시 그림)와 꼬리(보조 에이전트 수·소식 없음). 시작 시각을 모르면 시간 없이 글만 둬요. 승인을 기다리는 동안은 시계 없는 정지 글이고,
   // 승인 칸에 카드가 있으면 그 카드와 기록 한 줄이 곧 표시라 글을 두지 않아요(같은 기다림을 세 번 보이지 않게, 최종 검토 M1).
   // 예전에는 이 줄이 기록 맨 끝(live-line)에 있었고, 작업판은 입력칸 위에 따로 있었어요. 중지는 입력칸의 보내기 자리 하나(입력칸이 없는 대화만 이 줄에).
-  const liveText = activity ? (() => {
-    const l = liveLine(activity, streaming && !live.parts.length && !orphanApprovals.length);
-    const waiting = !l.shimmer && (WAITING.test(l.text) || pendingApproval);
-    if (waiting) return dock.length ? null : <span className="live-wait-text"><Icon.Clock size={13} className="live-wait" />{WAITING.test(l.text) ? l.text : t('ai.parts.awaiting')}</span>;
+  const liveNow = activity ? liveLine(activity, streaming && !live.parts.length && !orphanApprovals.length) : null;
+  const liveWaiting = !!liveNow && !liveNow.first && (WAITING.test(liveNow.text) || pendingApproval);
+  const liveText = liveNow ? (() => {
+    if (liveWaiting) return dock.length ? null : <span className="live-wait-text"><Icon.Clock size={13} className="live-wait" />{WAITING.test(liveNow.text) ? liveNow.text : t('ai.parts.awaiting')}</span>;
     const since = streaming && live.startedAt ? live.startedAt : 0;
-    if (l.shimmer) return <><Shimmer title={activity.progress || undefined} text={l.text} />{since > 0 && live.parts.length > 0 && <LiveClock key={live.streamId} since={since} bare tail={clockTail} />}</>; // 첫 칸이 오기 전에는 시계를 붙이지 않음(움직이는 표시는 하나)
-    // 내 요청의 차례는 "작업 중", 질문 조사·요약처럼 종류가 있는 일은 그 일의 글을 앞에 둡니다(activity.why).
-    return since > 0 && live.parts.length ? <LiveClock key={live.streamId} since={since} label={activity.why ? l.text : ''} tail={clockTail} /> : <span>{l.text}</span>;
+    const tip = (liveNow.first && activity.progress) || '';
+    if (!since) return <span title={tip || undefined}>{liveNow.text}</span>;
+    // 내 요청의 차례는 지금 하는 일, 질문 조사·요약처럼 종류가 있는 일은 그 일의 글을 앞에 둡니다(activity.why).
+    return <LiveClock key={live.streamId} since={since} label={liveNow.first || activity.why ? liveNow.text : ''} tip={tip} parts={live.parts} agents={runningAgents} progress={activity.progress} tail={clockTail} />;
   })() : null;
   const statusStop = composer && activity ? <Tip text={t('ai.chat.stopTip')} kbd={AI_SHORTCUT.stop}>{(id) => <BusyButton className="btn sm" aria-describedby={id} onClick={() => api.stop().catch(() => {})}><Icon.Stop size={11} />{t('ai.chat.stop')}</BusyButton>}</Tip> : null;
   return (
@@ -2040,7 +2054,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
         {/* 한도 기다림이 있으면 작업판 자리에 기다림 카드(설계 4.6). 그때도 도는 작업이 있으면 작업판을 함께 둡니다. */}
         {limitWait && <LimitWaitCard wait={limitWait} onAction={(a) => api.limitAction?.(a)} onToast={onToast} />}
         {/* 상태 줄 하나(설계 agent-activity P2): 지금 차례 + 백그라운드 작업판. 한도 기다림 카드가 있으면 도는 작업이 있을 때만 작업판을 함께 셉니다. */}
-        <AgentStatus live={liveText} tasks={!limitWait || limitWait.state === 'running' || board.some((x) => LIVE_STATES.has(x.state) && !x.fg) ? board : NO_TASKS} scope={scopeKey} since={lastMeAt}
+        <AgentStatus live={liveText} waiting={liveWaiting} tasks={!limitWait || limitWait.state === 'running' || board.some((x) => LIVE_STATES.has(x.state) && !x.fg) ? board : NO_TASKS} scope={scopeKey} since={lastMeAt}
           open={tasksOpen} onOpen={setTasksOpen} canStop={!!api.stopTask} onStop={(x) => Promise.resolve(api.stopTask?.(x.id)).catch((e) => onToast(e.message, null, 'error'))} onGoTurn={(x) => { setTasksOpen(false); goTurn(x); }} onDetail={api?.agentLog ? (x) => { setTasksOpen(false); openAgent(agentRefOfTask(x)); } : null} resetAt={limitWait?.resetAt || 0} stop={statusStop} />
         {top}
         {composer}

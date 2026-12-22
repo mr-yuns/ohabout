@@ -77,3 +77,31 @@ test('폰: 명령 없이 출력만 온 셸 줄은 빈 "!" 말풍선 없이 출�
   const css = readFileSync(new URL('../src/mobile.css', import.meta.url), 'utf8');
   assert.match(css, /\.ai-row\.ai-shell \.ai-meta \{ align-self: flex-start; \}/);
 });
+
+test('폰: 대화 요약본 줄(내 말 줄의 compact)은 말풍선 대신 보조 에이전트 화면과 같은 접힌 구분 줄로, 옛 줄은 그대로 말풍선', () => {
+  // Mac 의 claudeHistory 가 isCompactSummary 메시지에 붙이는 표시(app/test/soloSessions.test.mjs 가 확인)를 slimEntry 가 그대로 넘겨요
+  const e = slimEntry({ id: 'h-u2', type: 'me', compact: true, text: 'This session is being continued from a previous conversation. 요약 원문', history: true, turnRef: 'u2' });
+  assert.equal(e.compact, true);
+  assert.equal(e.id, 'h-u2');
+  const html = renderToStaticMarkup(React.createElement(parts.AiEntry, { e, ai: 'claude', me: null }));
+  assert.match(html, /class="ai-compact-line"/);
+  assert.match(html, /class="agent-detail-rule"[^>]*aria-expanded="false"/);
+  assert.match(html, /기록을 요약하고 이어 감/);
+  assert.doesNotMatch(html, /ai-bubble|요약 원문/, '접힌 채로 시작(원문은 펼쳐야 보임)');
+  assert.equal(slimEntry({ id: 'h-u3', type: 'me', text: '보통 말' }).compact, undefined);
+  const plain = renderToStaticMarkup(React.createElement(parts.AiEntry, { e: { id: 'h-u3', type: 'me', text: '보통 말' }, ai: 'claude', me: null }));
+  assert.match(plain, /ai-bubble/);
+  const css = readFileSync(new URL('../src/mobile.css', import.meta.url), 'utf8');
+  assert.match(css, /\.ai-compact-line \{ padding:/);
+});
+
+test('폰: 긴 대화 요약본은 Mac 이 상한에서 자르면 잘림 표시(cut)가 함께 와요', () => {
+  const long = 'This session is being continued. ' + '가'.repeat(25000);
+  const e = slimEntry({ id: 'h-u2', type: 'me', compact: true, text: long });
+  assert.equal(e.compact, true);
+  assert.equal(e.cut, true);
+  assert.equal(e.text.length, 20000);
+  // 접힌 채로는 원문과 잘림 표시가 보이지 않아요(펼친 본문의 표시는 app/test/soloSessions.test.mjs 가 화면 코드로 확인)
+  const html = renderToStaticMarkup(React.createElement(parts.AiEntry, { e, ai: 'claude', me: null }));
+  assert.doesNotMatch(html, /ai-cut|ai-bubble/);
+});

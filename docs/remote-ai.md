@@ -141,7 +141,7 @@ Mac 입력칸의 ⌘Enter(지금 보내기)와 같은 실행부를 폰도 써요
 | ev | data |
 |---|---|
 | `stream` | `{ scope, items:[{ streamId, begin:true, kind } | { streamId, changes:[조각] } | { streamId, end:true }] }` 150ms 씩 묶음 |
-| `activity` | `{ scope, activity:{ label, progress }|null }` |
+| `activity` | `{ scope, activity:{ label, progress, why? }|null }` why: 질문 조사·요약처럼 종류가 있는 일(폰이 상태 줄 앞에 그 일의 글을 둠). 옛 Mac 은 보내지 않고 옛 폰은 무시해요 |
 | `entry` | `{ scope, entry:기록 줄 }` — 답(`ai`)·오류(`error`)·내 말(`me`, 일하는 중 끼워 넣은 말은 `steered:true`)이 기록에 생김. 진행이 끝난 뒤의 답은 `end` 다음에 옴 |
 | `error` | `{ scope, message }` |
 | `queue` | `{ scope, queued, queueSteer?, queueNext? }` — 대기 요청이 바뀜(수, 첫 요청을 지금 끼워 넣을 수 있는지와 그 번호, 4.1). 글·첨부는 싣지 않아요. `solo.watch`·`room.watch` 의 답에도 같은 칸. 옛 폰은 `EVENTS` 로 걸러 받지 않아요 |

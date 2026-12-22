@@ -10,11 +10,11 @@ test('보기 방식 메뉴 항목은 여럿 중 하나를 고르는 메뉴 항�
   assert.match(chat, /<MenuItem key=\{m\} radio checked=\{view === m\}/);
 });
 
-test('일하는 중 시계의 글은 사전 키로(label · time, 반짝 글씨 뒤의 · time)', () => {
+test('일하는 중 시계의 글은 사전 키로(지금 하는 일 · time, 모르면 작업 중), 종류가 있는 일(activity.why)은 그 글', () => {
   const chat = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
-  assert.match(chat, /t\('ai\.live\.after', \{ time \}\)/);
-  assert.match(chat, /t\('ai\.live\.doing', \{ label, time \}\)/);
-  assert.match(chat, /since > 0 && live\.parts\.length > 0 && <LiveClock key=\{live\.streamId\} since=\{since\} bare tail=\{clockTail\} \/>/);
+  assert.match(chat, /const said = label \|\| doingLabel\(doing\);/);
+  assert.match(chat, /said \? t\('ai\.live\.doing', \{ label: said, time \}\) : t\('ai\.live\.working', \{ time \}\)/);
+  assert.match(chat, /<LiveClock key=\{live\.streamId\} since=\{since\} label=\{liveNow\.first \|\| activity\.why \? liveNow\.text : ''\}/);
 });
 
 test('보기 방식 구획은 ⋯ 메뉴 맨 위(긴 메뉴에서 잘리지 않게), 항목 글은 아이콘 항목과 같은 자리(최종 검토 S3)', () => {

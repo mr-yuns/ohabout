@@ -10,7 +10,8 @@ export const PAL_AGENT_SCOPED = 8; // 범위 칩('에이전트 작업')을 단 �
 
 /**
  * '에이전트 작업' 묶음. rows: 이 Mac 의 작업 목록(최근 것이 앞), contentHits: 대화 내용으로 맞은 작업(Map 키 → { entryId, snippet }).
- * 이름·폴더·채널 이름으로 맞거나(filterSessions, 한 글자부터) 대화 내용으로 맞은 작업(두 글자부터)을 목록 차례대로 돌려줘요.
+ * 이름·폴더·채널 이름으로 맞은 작업(filterSessions, 한 글자부터)을 먼저, 대화 내용으로만 맞은 작업(두 글자부터)을 그 뒤에 두고,
+ * 두 묶음 안은 목록 차례(최근 것이 앞) 그대로 돌려줘요.
  * 입력 전에는 보관하지 않은 최근 작업 idle 개만.
  * @returns {{ hits: Array<{ row: object, hit: object|null }>, extra: number }}
  */
@@ -18,7 +19,8 @@ export function agentGroup(rows = [], { query = '', contentHits = null, max = PA
   const q = String(query || '').trim();
   if (!q) return { hits: rows.filter((r) => !r.archived).slice(0, idle).map((row) => ({ row, hit: null })), extra: 0 };
   const named = new Set(filterSessions(rows, { query: q }).map((r) => r.key));
-  const all = rows.filter((r) => named.has(r.key) || contentHits?.has(r.key)).map((row) => ({ row, hit: contentHits?.get(row.key) || null }));
+  const pick = (r) => ({ row: r, hit: contentHits?.get(r.key) || null });
+  const all = [...rows.filter((r) => named.has(r.key)).map(pick), ...rows.filter((r) => !named.has(r.key) && contentHits?.has(r.key)).map(pick)];
   return { hits: all.slice(0, max), extra: Math.max(0, all.length - max) };
 }
 

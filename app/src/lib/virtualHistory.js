@@ -8,12 +8,15 @@ import { layout, sliceRows, visibleRange } from './virtualList.js';
 export const VIRTUAL_MIN = 120;
 /** 줄 사이 간격 어림값(.ai-log-inner 의 --turn-gap). 실제 값은 그린 뒤 잽니다. */
 export const UNIT_GAP = 22;
+/** 접힌 대화 요약 줄의 높이 어림값(agentPane.css 의 .agent-rule min-height) */
+export const COMPACT_LINE = 24;
 /** 보이는 높이 위아래로 더 그릴 높이(px) */
 export const OVERSCAN = 900;
 
 /** 줄 높이 어림값(재기 전): 내 글·AI 답 길이에 따라. unit 이라 간격을 더해 둡니다. */
 export function estimateEntry(e) {
   const len = String(e?.text || '').length;
+  if (e?.type === 'me' && e.compact) return COMPACT_LINE + UNIT_GAP; // 대화 요약본: 접힌 구분 줄 한 줄(펼치면 그린 뒤 잼)
   if (e?.type === 'me') return 48 + Math.min(12, Math.ceil(len / 70)) * 26 + UNIT_GAP;
   if (e?.type === 'ai') return 96 + Math.min(40, Math.ceil(len / 80)) * 26 + UNIT_GAP;
   return 56 + UNIT_GAP;
