@@ -208,7 +208,9 @@ function ChannelContext({ info, dm = null }) {
 function CompactEntry({ e }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
-  return <div className="ai-compact-line"><Rule label={t('ai.agentLog.compacted')} body={String(e.text || '').trim()} open={open} onToggle={() => setOpen((v) => !v)} /></div>;
+  const text = String(e.text || '').trim();
+  // 펼친 요약 원문은 고르고 복사할 수 있게(selectable). Rule 자체는 보조 에이전트 화면과 같은 그대로예요.
+  return <div className="ai-compact-line"><Rule label={t('ai.agentLog.compacted')} body={text ? <span className="selectable">{text}</span> : ''} open={open} onToggle={() => setOpen((v) => !v)} /></div>;
 }
 
 // 에이전트 탭에서 이어 간 작업 공간이 보낸 요청의 표시(서비스 봇 v2 PR 7). 채널의 작업 공간 패널에서도 같은 기록에 보여요.
@@ -1403,7 +1405,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   // 입력칸 위 상태 줄의 목록 팝오버(대화 안 "‘X’ 끝남" 줄도 열어요) · 끝남 글은 내 마지막 말 뒤에 끝난 작업만(다음 요청을 보내면 사라져요)
   const [tasksOpen, setTasksOpen] = useState(false);
   const openTasks = useMemo(() => (board.length ? () => setTasksOpen(true) : null), [board.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
-  const lastMeAt = useMemo(() => { for (let i = entries.length - 1; i >= 0; i--) if (entries[i].type === 'me') return Date.parse(entries[i].at || '') || 0; return 0; }, [entries]);
+  const lastMeAt = useMemo(() => { for (let i = entries.length - 1; i >= 0; i--) if (entries[i].type === 'me' && !entries[i].compact) return Date.parse(entries[i].at || '') || 0; return 0; }, [entries]); // 대화 요약본은 내 요청이 아님
   const limitWait = live.extra?.wait && typeof live.extra.wait === 'object' ? live.extra.wait : null; // 한도 뒤 이어 가기 기다림(limitWait.mjs)
   // 차례가 돌지 않는데 작업판이 없으면(빈 판은 지워져 와요·앱을 다시 켬) 도는 작업이 없는 것: 기록 속 '돌고 있음' 줄이 영원히 남지 않게 빈 판으로 봐요.
   const idle = !live.streamId;

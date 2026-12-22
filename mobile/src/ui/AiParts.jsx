@@ -294,7 +294,10 @@ function Work({ e, ai, me, mode, answer }) {
 function CompactEntry({ e }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
-  return <div className="ai-compact-line"><Rule label={t('ai.agentLog.compacted')} body={String(e.text || '').trim()} open={open} onToggle={() => setOpen((v) => !v)} /></div>;
+  const text = String(e.text || '').trim();
+  // 펼친 요약 원문은 고르고 복사할 수 있게(selectable). Mac 이 글을 상한에서 잘라 보냈으면(cut) 내 말 말풍선처럼 끝에 '…앞부분만 보여요'.
+  const body = text ? <><span className="selectable">{text}</span>{e.cut ? <span className="ai-cut">{t('mobile.aiParts.cut')}</span> : null}</> : '';
+  return <div className="ai-compact-line"><Rule label={t('ai.agentLog.compacted')} body={body} open={open} onToggle={() => setOpen((v) => !v)} /></div>;
 }
 
 /** 기록 한 줄: 내 말은 오른쪽 말풍선, AI 답은 카드, 오류는 빨간 카드, 세션·셸 알림은 가운데 작은 줄, 대화 요약본은 접힌 구분 줄 */
@@ -794,7 +797,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   // 입력칸 위 상태 줄의 작업 시트(대화 안 "‘X’ 끝남" 줄도 열어요) · 끝남 글은 내 마지막 말 뒤에 끝난 작업만
   const [tasksOpen, setTasksOpen] = useState(false);
   const openTasks = useMemo(() => (s.extra.tasks.length ? () => setTasksOpen(true) : null), [s.extra.tasks.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
-  const lastMeAt = useMemo(() => { for (let i = s.entries.length - 1; i >= 0; i--) if (s.entries[i].type === 'me') return Date.parse(s.entries[i].at || '') || 0; return 0; }, [s.entries]);
+  const lastMeAt = useMemo(() => { for (let i = s.entries.length - 1; i >= 0; i--) if (s.entries[i].type === 'me' && !s.entries[i].compact) return Date.parse(s.entries[i].at || '') || 0; return 0; }, [s.entries]); // 대화 요약본은 내 요청이 아님
   const approvals = useContext(ApprovalContext);
   const dock = useDock(approvals, scope, s.live.parts); // 기다리는 승인·질문·계획은 입력칸 위 칸에 모음
   const scroller = useRef(null);

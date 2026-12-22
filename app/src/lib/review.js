@@ -38,7 +38,7 @@ export function turnFiles(entries, live = null) {
   }
   for (let i = (entries?.length || 0) - 1; i >= 0; i--) {
     const e = entries[i];
-    if (e?.type === 'me') break; // 마지막 내 말 뒤의 답만(그 앞 차례는 이번 차례가 아님)
+    if (e?.type === 'me' && !e.compact) break; // 마지막 내 말 뒤의 답만(그 앞 차례는 이번 차례가 아님). 대화 요약본은 차례의 경계가 아님
     if (e?.type !== 'ai') continue;
     const c = changedFiles(e.parts || [], e.changed || []);
     if (c.files.length) return c.files.map(shownTurn);

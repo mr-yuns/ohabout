@@ -94,3 +94,14 @@ test('폰: 대화 요약본 줄(내 말 줄의 compact)은 말풍선 대신 보�
   const css = readFileSync(new URL('../src/mobile.css', import.meta.url), 'utf8');
   assert.match(css, /\.ai-compact-line \{ padding:/);
 });
+
+test('폰: 긴 대화 요약본은 Mac 이 상한에서 자르면 잘림 표시(cut)가 함께 와요', () => {
+  const long = 'This session is being continued. ' + '가'.repeat(25000);
+  const e = slimEntry({ id: 'h-u2', type: 'me', compact: true, text: long });
+  assert.equal(e.compact, true);
+  assert.equal(e.cut, true);
+  assert.equal(e.text.length, 20000);
+  // 접힌 채로는 원문과 잘림 표시가 보이지 않아요(펼친 본문의 표시는 app/test/soloSessions.test.mjs 가 화면 코드로 확인)
+  const html = renderToStaticMarkup(React.createElement(parts.AiEntry, { e, ai: 'claude', me: null }));
+  assert.doesNotMatch(html, /ai-cut|ai-bubble/);
+});

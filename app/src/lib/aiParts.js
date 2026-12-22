@@ -263,6 +263,7 @@ export function entryTook(entries) {
   let mine = 0;
   (entries || []).forEach((e, i) => {
     const at = Date.parse(e?.at || '') || 0;
+    if (e?.type === 'me' && e.compact) return; // 대화 요약본은 내 말이 아니라 걸린 시간을 재는 시작점이 아님
     if (e?.type === 'me') { mine = at; return; }
     if (e?.type !== 'ai' && e?.type !== 'error') return;
     // 스스로 이어 온 답·요약 줄은 내 말에서 비롯한 차례가 아니라 시각으로 세지 않고, 내 말 뒤 첫 답만 세어 그 뒤 줄에 시간이 번지지 않게 합니다.

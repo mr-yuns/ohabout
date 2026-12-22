@@ -181,10 +181,43 @@ test('지난 대화 화면: 요약본 줄은 보조 에이전트 화면의 접�
   const chat = read('../src/components/AiChat.jsx');
   assert.match(chat, /import AgentPane, \{ Rule \} from '\.\/AgentPane\.jsx';/);
   assert.match(chat, /if \(e\.type === 'me' && e\.compact\) return <CompactEntry e=\{e\} \/>;\n  if \(e\.type === 'me'\) \{/);
-  assert.match(chat, /<Rule label=\{t\('ai\.agentLog\.compacted'\)\} body=\{String\(e\.text \|\| ''\)\.trim\(\)\} open=\{open\}/);
+  assert.match(chat, /<Rule label=\{t\('ai\.agentLog\.compacted'\)\} body=\{text \? <span className="selectable">\{text\}<\/span> : ''\} open=\{open\}/);
   assert.match(read('../src/components/AgentPane.jsx'), /export function Rule\(\{ label, body = '', open = false, onToggle \}\)/);
   assert.match(read('../src/styles.css'), /\.ai-entry-box\[data-kind="me"\] > \.ai-compact-line \{ align-self: stretch; \}/);
   assert.match(read('../electron/remoteAi.mjs'), /e\.type === 'me' && e\.compact === true \? \{ compact: true \}/);
+});
+
+test('대화 요약본 줄은 ↑ 입력 기록·이번 차례 파일·걸린 시간·높이 어림에서 내 말로 세지 않아요', async () => {
+  const { myPrompts } = await import('../src/lib/inputHistory.js');
+  const { turnFiles } = await import('../src/lib/review.js');
+  const { entryTook } = await import('../src/lib/aiParts.js');
+  const { estimateEntry, COMPACT_LINE, UNIT_GAP } = await import('../src/lib/virtualHistory.js');
+  const summary = { id: 'h-u2', type: 'me', compact: true, text: 'This session is being continued from a previous conversation. '.repeat(40), at: '2026-01-01T00:10:00.000Z' };
+  // ↑ 입력 기록: 요약 원문이 지난 요청으로 들어오지 않음
+  assert.deepEqual(myPrompts([{ id: 'h-u1', type: 'me', text: '고쳐 줘' }, summary, { id: 'h-u3', type: 'me', text: '고마워요' }]), ['고쳐 줘', '고마워요']);
+  // 이번 차례 파일: 요약본 앞의 답(같은 차례에서 고친 파일)까지 이어서 봐요
+  const diff = { id: 'd1', kind: 'diff', status: 'done', file: 'cart.js', path: '/w/cart.js', added: 2, removed: 1 };
+  const turn = [{ id: 'h-u1', type: 'me', text: '고쳐 줘' }, { id: 'h-a1', type: 'ai', text: '고치는 중', parts: [diff] }, summary, { id: 'h-a2', type: 'ai', text: '이어서 확인했어요', parts: [] }];
+  assert.deepEqual(turnFiles(turn).map((f) => f.file), ['cart.js']);
+  assert.deepEqual(turnFiles([...turn, { id: 'h-u3', type: 'me', text: '다음' }]), [], '진짜 내 말은 그대로 경계');
+  // 걸린 시간: 요약본 시각부터 재지 않고, 진짜 내 말부터
+  const took = entryTook([{ id: 'h-u1', type: 'me', text: 'a', at: '2026-01-01T00:00:00.000Z' }, summary, { id: 'h-a2', type: 'ai', text: 'b', at: '2026-01-01T00:12:00.000Z' }]);
+  assert.deepEqual(took, [0, 0, 12 * 60e3]);
+  // 높이 어림: 긴 요약 원문이어도 접힌 줄 한 줄
+  assert.equal(estimateEntry(summary), COMPACT_LINE + UNIT_GAP);
+  assert.ok(estimateEntry({ ...summary, compact: undefined }) > COMPACT_LINE + UNIT_GAP);
+});
+
+test('요약 줄: 펼친 원문은 고를 수 있고(Mac·폰), 지금 일하는 표시의 시작 시각(lastMeAt)은 요약본에서 재지 않아요', () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const chat = read('../src/components/AiChat.jsx');
+  assert.match(chat, /body=\{text \? <span className="selectable">\{text\}<\/span> : ''\}/);
+  assert.match(chat, /entries\[i\]\.type === 'me' && !entries\[i\]\.compact\) return Date\.parse/);
+  const phone = read('../../mobile/src/ui/AiParts.jsx');
+  assert.match(phone, /<span className="selectable">\{text\}<\/span>\{e\.cut \? <span className="ai-cut">\{t\('mobile\.aiParts\.cut'\)\}<\/span> : null\}/);
+  assert.match(phone, /s\.entries\[i\]\.type === 'me' && !s\.entries\[i\]\.compact\) return Date\.parse/);
+  // 보조 에이전트 화면의 Rule 은 그대로(본문 칸에 selectable 을 더하지 않음)
+  assert.match(read('../src/components/AgentPane.jsx'), /\{open && <div className="agent-quote-body">\{body\}<\/div>\}/);
 });
 
 test('Claude 지난 대화: 이번 실행에서 ohabout으로 주고받은 뒤(cutAt)의 메시지는 뺍니다', () => {
