@@ -652,15 +652,16 @@ test('진행 칸: 실시간 글·생각 중·도구 한 줄·할 일·승인 대
       ai: 'claude', me: { name: '김하늘' }, activity: { label: '명령을 실행하는 중', progress: '2/3' },
       live: { on: true, parts: [{ id: 'p', kind: 'text', text: '**1+1** 은' }, { id: 't1', kind: 'tool', group: 'read', label: '파일 읽기', target: 'a.js', status: 'done' }, { id: 't2', kind: 'tool', group: 'command', label: '명령 실행', target: 'npm test', status: 'running' }, { id: 'td', kind: 'todo', items: [{ text: '읽기', status: 'done' }, { text: '고치기', status: 'in_progress' }] }, { id: 'ap', kind: 'approval', approvalId: 9, tool: 'Bash', summary: 'touch a.txt', state: 'pending' }] },
     }));
-    // 2026-11 불러오기 표시 통일: 진행 칸에서 움직이는 표시는 하나만(docs/design/principles.md 8절). 머리의 숨 쉬는 점 "답하는 중" 알약은
-    // 지웠고(흐르는 글이 곧 표시), 실행 중인 도구가 있으면 그 줄의 강조색 스피너만 돌아요. 할 일 진행 중은 정지 점이에요.
+    // 2026-11 불러오기 표시 통일: 도는 고리는 입력칸 위 상태 줄에만 있어요(docs/design/principles.md 8절). 머리의 숨 쉬는 점 "답하는 중" 알약은
+    // 지웠고(흐르는 글이 곧 표시), 실행 중인 도구 줄은 멈춘 종류 아이콘이에요. 할 일 진행 중은 정지 점이에요.
     assert.doesNotMatch(live, /답하는 중|ai-pulse/);
     assert.match(live, /<b>1\+1<\/b> 은/);
     // 최종 검토 G4: 승인을 기다리는 동안 도구는 멈춰 나를 기다리므로 스피너 대신 멈춘 시계(Mac 과 같음). 그래서 이 칸에는 도는 표시가 없어요.
     assert.equal([...live.matchAll(/class="spin /g)].length, 0, '승인 대기 중에는 도는 표시 없음');
     assert.match(live, /class="ai-kind ai-tool-wait"[^>]*aria-label="승인 기다리는 중"/);
     const running = renderToStaticMarkup(React.createElement(LiveCard, { ai: 'claude', live: { on: true, parts: [{ id: 't2', kind: 'tool', group: 'command', label: '명령 실행', target: 'npm test', status: 'running' }] }, activity: null }));
-    assert.equal([...running.matchAll(/class="spin /g)].length, 1, '도는 표시는 실행 중인 도구 줄 하나');
+    assert.doesNotMatch(running, /class="spin |ai-shimmer/, '도구 줄에는 도는 고리가 없음(상태 줄 하나에만)');
+    assert.match(running, /<svg[^>]*class="ai-kind"[^>]*role="img"[^>]*aria-label="하는 중"|<svg[^>]*aria-label="하는 중"[^>]*class="ai-kind"/, '화면 읽기 프로그램에는 하는 중');
     // 할 일은 입력칸 위 줄(TodoStrip)이 맡아 진행 칸 안에는 없어요.
     assert.doesNotMatch(live, /ai-todo/);
     // 도구 한 줄은 Mac 의 접은 줄과 같은 요약(runSummary): 하는 중이면 "지금 하는 일 · 대상"
@@ -821,12 +822,19 @@ test('일하는 중: 단계가 온 차례대로, 글은 중간에 끼어 보이�
     assert.doesNotMatch(html, /ai-head|class="ai-mark"/, '답에는 이름·로고 줄이 없음(P5)');
     assert.match(renderToStaticMarkup(React.createElement(LiveText, { since: Date.now() - 63_000, parts })), /명령을 실행하는 중 · 1분 03초/);
     assert.match(renderToStaticMarkup(React.createElement(LiveText, { since: Date.now() - 63_000, parts: [tl('r1', 'read')] })), /작업 중 · 1분 03초/, '다음 신호 전의 틈');
-    assert.equal(renderToStaticMarkup(React.createElement(LiveText, { since: Date.now(), activity: { label: '처리하는 중' } })), '<span>준비하는 중</span>', '첫 조각 전에는 시계 없음(Mac 과 같음)');
+    assert.equal(renderToStaticMarkup(React.createElement(LiveText, { since: Date.now() - 8000, activity: { label: '처리하는 중' } })), '<span class="live-time">준비하는 중 · 8초</span>', '첫 조각 전에도 같은 시계(Mac 과 같음)');
+    // 종류가 있는 일(activity.why, 새 Mac)은 그 글이 앞. 옛 Mac 은 why 를 보내지 않아 하는 일로
+    const why = (activity) => renderToStaticMarkup(React.createElement(LiveText, { since: Date.now() - 8000, parts, activity }));
+    assert.match(why({ label: '질문을 조사하고 있어요', progress: '', why: 'question' }), />질문을 조사하는 중 · 8초/);
+    assert.match(why({ label: '질문을 조사하고 있어요', progress: '' }), />명령을 실행하는 중 · 8초/);
     assert.doesNotMatch(html, /멈추기/, '멈추기는 입력칸의 것 하나뿐');
     assert.match(html, /앞의 단계 2개는 숨겼어요/);
-    assert.equal([...html.matchAll(/class="spin /g)].length, 1, '움직이는 표시는 실행 중인 줄 하나');
+    assert.doesNotMatch(html, /class="spin /, '도는 고리는 상태 줄에만');
     assert.match(renderToStaticMarkup(React.createElement(LiveText, { since: 0, waiting: true })), /승인 기다리는 중/);
-    assert.equal(renderToStaticMarkup(React.createElement(LiveText, { since: 0 })), '', '시작을 모르면 시계 없음');
+    const asking = [tl('c2', 'command', 'running'), { id: 'q', kind: 'question', state: 'asking' }];
+    assert.match(renderToStaticMarkup(React.createElement(LiveText, { since: Date.now(), waiting: true, parts: asking })), /답 기다리는 중/, '질문은 답을 기다림');
+    assert.doesNotMatch(renderToStaticMarkup(React.createElement(LiveCard, { ai: 'claude', live: { on: true, parts: asking }, activity: { label: '작업 중' } })), /ai-shimmer|class="spin /, '질문을 기다리는 동안 반짝임도 고리도 없음');
+    assert.equal(renderToStaticMarkup(React.createElement(LiveText, { since: 0 })), '<span>준비하는 중</span>', '시작을 모르면 시간 없이 글만');
     // 할 일 줄: "할 일 1/3 · 지금 하는 일"
     const strip = renderToStaticMarkup(React.createElement(TodoStrip, { parts: [{ id: 'td', kind: 'todo', items: [{ text: '찾기', status: 'done' }, { text: '고치기', status: 'running' }, { text: '시험', status: 'pending' }] }] }));
     assert.match(strip, /할 일 1\/3 · 고치기/);
@@ -1067,4 +1075,42 @@ test('에이전트 답: 길게 누르기 시트 없음(B7), 멈춘 답도 쓴 �
   assert.doesNotMatch(src, /useLongPress|setMenu|navigator\.share/, '복사 줄과 겹치던 길게 누르기 시트는 뺐어요');
   assert.match(src, /<div className="ai-card">/);
   assert.doesNotMatch(src, /macOffPlaceholder/, 'Mac 꺼짐은 띠 하나(입력칸 안내 글 없음)');
+});
+
+test('폰 대화 화면: 상태 줄·진행 칸·승인 칸이 같은 "기다림"을 보고(승인·질문), 답의 시작·끝만 숨은 자리에서 알림', async (ctx) => {
+  const src = readFileSync(new URL('../src/ui/AiParts.jsx', import.meta.url), 'utf8');
+  assert.match(src, /const liveWaiting = dock\.list\.length > 0 \|\| waitsForMe\(s\.live\.parts\);/);
+  assert.match(src, /const liveShown = s\.live\.on && !\(liveWaiting && dock\.list\.length > 0\);/);
+  assert.match(src, /<LiveCard [^\n]*strip=\{liveShown\} waiting=\{liveWaiting\}/);
+  assert.match(src, /<StatusStrip live=[^\n]*waiting=\{liveWaiting\}/);
+  assert.match(src, /<p className="sr-only" aria-live="polite">\{liveNote\}<\/p>/);
+  // 상태 줄 위아래에 구분선이 없음(2026-12-22 소유자 결정). 다른 화면의 입력칸 윗선은 그대로
+  const css = readFileSync(new URL('../src/mobile.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css.match(/\n\.ai-task-strip \{[^}]*\}/)[0], /border/);
+  assert.match(css, /\.ai-task-strip \+ \.ai-composer \{ border-top-color: transparent; \}/);
+
+  const doc = { nodeType: 9, addEventListener() {}, removeEventListener() {} };
+  const box = { nodeType: 1, nodeName: 'DIV', tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: doc, addEventListener() {}, removeEventListener() {}, textContent: '' };
+  const view = { document: doc, HTMLIFrameElement: class {}, addEventListener() {}, removeEventListener() {} };
+  doc.defaultView = view;
+  await screens(async (load) => {
+    const { useLiveNote } = await load('/src/ui/AiParts.jsx');
+    const { act } = React;
+    const before = { window: globalThis.window, document: globalThis.document, IS_REACT_ACT_ENVIRONMENT: globalThis.IS_REACT_ACT_ENVIRONMENT };
+    Object.assign(globalThis, { window: view, document: doc, IS_REACT_ACT_ENVIRONMENT: true });
+    ctx.after(() => { for (const [k, v] of Object.entries(before)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; } });
+    const { createRoot } = await import('react-dom/client');
+    const root = createRoot(box);
+    let note = null;
+    const Probe = (p) => { note = useLiveNote(p.scope, p.on, p.loading); return null; };
+    const at = async (scope, on, loading = false) => { await act(async () => root.render(React.createElement(Probe, { scope, on, loading }))); return note; };
+    assert.equal(await at('a', false, true), '');
+    assert.equal(await at('a', true, true), '');
+    assert.equal(await at('a', true), '', '처음 열 때 이미 도는 답은 알리지 않음');
+    assert.equal(await at('a', false), '답을 다 썼어요.');
+    assert.equal(await at('a', true), '답을 쓰고 있어요.');
+    assert.equal(await at('b', false), '', '다른 대화로 바꾼 것은 알리지 않음');
+    assert.equal(await at('b', false), '');
+    await act(async () => root.unmount());
+  });
 });

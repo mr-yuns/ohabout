@@ -1,7 +1,7 @@
 // 입력칸 위 상태 줄의 "지금 하는 일"(lib/aiDoing.js): 조각 → 글(ko·en), 틈에서 늦게 돌아가기, 조각으로 안 보이는 단계
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOLD_MS, WRITE_MS, doingLabel, doingOf, doingStep } from '../src/lib/aiDoing.js';
+import { HOLD_MS, WRITE_MS, doingLabel, doingOf, doingStep, useDoing, waitsForMe } from '../src/lib/aiDoing.js';
 import { liveFeed } from '../electron/ai/feed.mjs';
 import { updateTranslator } from '../electron/ai/acp.mjs';
 import { setLocale, t } from '../core/i18n/index.mjs';
@@ -11,6 +11,8 @@ const tool = (group, status = 'running', extra = {}) => ({ id: `t${++seq}`, kind
 const say = (parts, opt) => doingLabel(doingOf(parts, opt));
 const inEn = (fn) => { setLocale('en'); try { return fn(); } finally { setLocale('ko'); } };
 setLocale('ko');
+/** 시각마다 조각을 넣어 보이는 글을 차례로 */
+const play = (steps) => { let cur = null; return steps.map(([now, parts, opt]) => { cur = doingStep(cur, parts, { ...opt, now }); return doingLabel(cur.shown); }); };
 
 test('도구 하나·여럿·섞임: 가장 늦게 시작한 종류의 글, 그 종류가 둘 이상이면 개수, 끝난 것은 세지 않음', () => {
   assert.equal(say([tool('command')]), '명령을 실행하는 중');
@@ -23,17 +25,39 @@ test('도구 하나·여럿·섞임: 가장 늦게 시작한 종류의 글, 그 
   assert.equal(say([{ id: 'd1', kind: 'diff', file: 'a.js', status: 'running' }]), '파일을 고치는 중');
   assert.equal(say([{ id: 'd:0', kind: 'diff', status: 'running' }, { id: 'd:1', kind: 'diff', status: 'running' }]), '파일 2개를 고치는 중', 'Codex 의 여러 파일 고치기');
   assert.equal(say([tool('other')]), '도구를 사용하는 중', '모르는 묶음은 대화 줄과 같은 글');
-  assert.equal(say([tool('read'), { id: 'x', kind: 'text', text: '읽는 동안 쓰는 글' }]), '파일을 읽는 중', '도는 도구가 글보다 먼저');
 });
 
 test('새 문구는 종류마다 ko·en 이 있고 영어는 단수·복수가 맞음', () => {
-  for (const kind of ['read', 'search', 'command', 'edit', 'web', 'mcp', 'agent', 'hook', 'imageView', 'imageGen']) {
+  for (const kind of ['read', 'command', 'edit', 'mcp', 'agent', 'hook', 'imageView', 'imageGen']) {
     assert.match(doingLabel({ kind, n: 3 }), /3.*는 중$/, kind);
     const [one, many] = inEn(() => [t(`ai.live.many.${kind}`, { n: 1 }), doingLabel({ kind, n: 3 })]);
     assert.match(many, /\b3\b/);
     assert.match(one, /\b1\b/);
-    assert.doesNotMatch(one, /(files|commands|tools|agents|hooks|images|searches)\b/, one);
+    assert.doesNotMatch(one, /(files|commands|tools|agents|hooks|images)\b/, one);
   }
+  // 찾기·웹은 개수를 세지 않아요
+  for (const n of [1, 4]) assert.deepEqual(['search', 'web'].map((kind) => doingLabel({ kind, n })), ['코드를 찾는 중', '웹을 찾는 중']);
+});
+
+test('끝나지 않은 도구 뒤에 시작한 생각·답 글이 먼저 보이고, 글이 멎으면 도는 도구로 돌아감', () => {
+  const server = tool('command'); // 개발 서버처럼 끝나지 않는 명령
+  const agent = tool('agent');
+  const k = { id: 'k', kind: 'thinking', text: '음', done: false };
+  const x = (text) => ({ id: 'x', kind: 'text', text });
+  assert.equal(say([server, k]), '생각하는 중');
+  assert.equal(say([agent, x('답')], { agents: 1 }), '답을 쓰는 중', '백그라운드 보조 에이전트가 도는 동안');
+  assert.equal(say([server, x('볼게요'), tool('read')]), '파일을 읽는 중', '글보다 늦게 시작한 도구');
+  assert.equal(say([server, { ...k, done: true }]), '명령을 실행하는 중', '끝난 생각');
+  assert.deepEqual(play([[0, [server]], [100, [server, k]], [900, [server, { ...k, done: true }, x('가')]], [2000, [server, k, x('가나')]], [2000 + WRITE_MS, [server, k, x('가나')]], [6000, [server, k, x('가나다')]]]),
+    ['명령을 실행하는 중', '생각하는 중', '답을 쓰는 중', '답을 쓰는 중', '명령을 실행하는 중', '답을 쓰는 중']);
+  assert.equal(doingStep(doingStep(null, [server, x('가')], { now: 0 }), [server, x('가')], { now: WRITE_MS }).wakeAt, 0, '돌아간 뒤에는 다시 볼 때가 없음');
+});
+
+test('사람의 답을 기다리는지: 승인 요청과 질문(폰 상태 줄·진행 칸이 함께 써요)', () => {
+  assert.equal(waitsForMe([tool('command'), { id: 'a', kind: 'approval', state: 'pending' }]), true);
+  assert.equal(waitsForMe([{ id: 'q', kind: 'question', state: 'asking' }]), true);
+  assert.equal(waitsForMe([{ id: 'a', kind: 'approval', state: 'once' }, { id: 'q', kind: 'question', state: 'answered' }, tool('command')]), false);
+  for (const none of [[], null, undefined, [null]]) assert.equal(waitsForMe(none), false);
 });
 
 test('보조 에이전트: 그것만 돌면 화면이 세는 수로, 다른 도구와 함께면 그 도구가 앞, 그 안의 일은 본 차례로 세지 않음', () => {
@@ -82,9 +106,6 @@ test('ACP 가 보내는 모양도 같은 코드로: 읽기 → 고치기(도구 
   assert.equal(now(), '답을 쓰는 중');
 });
 
-/** 시각마다 조각을 넣어 보이는 글을 차례로 */
-const play = (steps) => { let cur = null; return steps.map(([now, parts, opt]) => { cur = doingStep(cur, parts, { ...opt, now }); return doingLabel(cur.shown); }); };
-
 test('새 일은 바로, "작업 중"으로 돌아가는 것만 잠깐 늦게(그 사이 새 일이 오면 깜빡이지 않음)', () => {
   const run = tool('command');
   const done = { ...run, status: 'done' };
@@ -117,6 +138,51 @@ test('조각으로 안 보이는 단계: 기록 요약·검토·다시 시도만
   const retry = { progress: t('notes.local.status.retryingN', { n: 2 }) };
   assert.deepEqual(play([[0, gap], [1000, gap, retry], [5000, [...gap], retry], [6000, [...gap, tool('read', 'done')], retry], [6000 + HOLD_MS, [...gap, tool('read', 'done')], retry]]).slice(0, 4),
     ['', '다시 시도하는 중 · 2번째', '다시 시도하는 중 · 2번째', '다시 시도하는 중 · 2번째']);
-  const seen = [...gap, tool('read', 'done')];
-  assert.equal(play([[0, gap, retry], [1000, seen, retry], [1000 + HOLD_MS, seen, retry]]).at(-1), '');
+  // 화면을 열 때 이미 있던 글은 끝난 다시 시도일 수 있어 쓰지 않음
+  assert.deepEqual(play([[0, gap, retry], [1000, gap, retry]]), ['', '']);
+});
+
+test('계획 쓰기(Codex item/plan/delta): 실행부가 끝나면 지우므로 그동안만, 앞의 생각·도구보다 먼저, 새 조각이 오면 그 일', () => {
+  const plan = { progress: t('agents.progress.writingPlan') };
+  const k = { id: 'k', kind: 'thinking', text: '음', done: false };
+  const read = tool('read');
+  assert.deepEqual(play([[0, [k]], [100, [k], plan], [9000, [k], plan], [9100, [k, read], plan], [9200, [k, read]]]),
+    ['생각하는 중', '계획을 쓰는 중', '계획을 쓰는 중', '파일을 읽는 중', '파일을 읽는 중']);
+  assert.deepEqual(play([[0, [], plan], [100, [], { progress: '' }], [100 + HOLD_MS, [], { progress: '' }]]), ['계획을 쓰는 중', '계획을 쓰는 중', '']);
+  assert.equal(inEn(() => play([[0, [], plan]])[0]), 'Writing the plan');
+  assert.equal(play([[0, [{ id: 'a', kind: 'approval', state: 'pending' }], plan]])[0], '', '승인을 기다리는 동안은 아님');
+});
+
+test('useDoing: 늦춘 때가 되면 스스로 다시 그리고, 화면이 닫히면 타이머를 남기지 않음', async (ctx) => {
+  const doc = { nodeType: 9, addEventListener() {}, removeEventListener() {} };
+  const box = { nodeType: 1, nodeName: 'DIV', tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: doc, addEventListener() {}, removeEventListener() {}, textContent: '' };
+  const view = { document: doc, HTMLIFrameElement: class {}, addEventListener() {}, removeEventListener() {} };
+  doc.defaultView = view;
+  const before = { window: globalThis.window, document: globalThis.document, IS_REACT_ACT_ENVIRONMENT: globalThis.IS_REACT_ACT_ENVIRONMENT };
+  Object.assign(globalThis, { window: view, document: doc, IS_REACT_ACT_ENVIRONMENT: true });
+  ctx.after(() => { for (const [k, v] of Object.entries(before)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; } });
+  const { default: React, act } = await import('react');
+  const { createRoot } = await import('react-dom/client');
+  ctx.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const waits = new Set();
+  const set = globalThis.setTimeout, clear = globalThis.clearTimeout;
+  globalThis.setTimeout = (fn, ms) => { const id = set(() => { waits.delete(id); fn(); }, ms); waits.add(id); return id; };
+  globalThis.clearTimeout = (id) => { waits.delete(id); clear(id); };
+  ctx.after(() => { globalThis.setTimeout = set; globalThis.clearTimeout = clear; });
+  const seen = [];
+  const Line = ({ parts }) => { seen.push(doingLabel(useDoing(parts))); return null; };
+  const root = createRoot(box);
+  const draw = (parts) => act(async () => root.render(React.createElement(Line, { parts })));
+  const run = tool('command');
+  await draw([run]);
+  assert.equal(waits.size, 0, '도는 동안은 타이머가 없음');
+  await draw([{ ...run, status: 'done' }]);
+  assert.equal(seen.at(-1), '명령을 실행하는 중');
+  assert.equal(waits.size, 1);
+  await act(async () => ctx.mock.timers.tick(HOLD_MS + 10));
+  assert.equal(seen.at(-1), '', '새 조각이 없어도 스스로 돌아감');
+  await draw([{ id: 'x', kind: 'text', text: '가' }]);
+  assert.equal(waits.size, 1, '글이 멎는지 볼 타이머');
+  await act(async () => root.unmount());
+  assert.equal(waits.size, 0, '닫히면 치움');
 });

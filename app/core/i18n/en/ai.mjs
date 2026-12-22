@@ -80,12 +80,10 @@ export default {
   live: {
     working: 'Working · {time}',
     doing: '{label} · {time}',
-    many: { // Two or more of the same kind at once (one uses group.now). Sub-agents always show the count
+    many: { // Two or more of the same kind at once (one uses group.now). Code and web searches always use group.now; sub-agents always show the count
       read: (p, h) => h.plural(p.n, { one: 'Reading # file', other: 'Reading # files' }),
-      search: (p, h) => h.plural(p.n, { one: 'Running # code search', other: 'Running # code searches' }),
       command: (p, h) => h.plural(p.n, { one: 'Running # command', other: 'Running # commands' }),
       edit: (p, h) => h.plural(p.n, { one: 'Editing # file', other: 'Editing # files' }),
-      web: (p, h) => h.plural(p.n, { one: 'Running # web search', other: 'Running # web searches' }),
       mcp: (p, h) => h.plural(p.n, { one: 'Using # tool', other: 'Using # tools' }),
       agent: (p, h) => h.plural(p.n, { one: '# sub-agent working', other: '# sub-agents working' }),
       hook: (p, h) => h.plural(p.n, { one: 'Running # hook', other: 'Running # hooks' }),

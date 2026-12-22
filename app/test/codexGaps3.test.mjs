@@ -58,8 +58,12 @@ function runScript(body, env = {}) {
 test('계획 모드(#9): plan 협업 모드로 보내고 계획 항목을 승인 카드로 묻고, 승인하면 보통 모드로 이어서 진행·승인 방식을 돌려줌', () => {
   const { out, sent } = runScript(`
     const asked = [];
-    const r = await codex.runCodex({ mode: 'chat', cwd: work, prompt: '계획 세워 줘', system: '', model: 'gpt-x', aiOptions: { collab: 'plan', approval: 'read-only' }, askApproval: async (req) => { asked.push({ kind: req.kind, detail: req.detail, choices: req.planChoices.map((c) => c[0]) }); return 'plan-acceptEdits'; } });
-    return { text: r.text, access: r.access, codexMode: r.codexMode, asked };`);
+    const progress = [];
+    const r = await codex.runCodex({ onProgress: (p) => progress.push(p), mode: 'chat', cwd: work, prompt: '계획 세워 줘', system: '', model: 'gpt-x', aiOptions: { collab: 'plan', approval: 'read-only' }, askApproval: async (req) => { asked.push({ kind: req.kind, detail: req.detail, choices: req.planChoices.map((c) => c[0]) }); return 'plan-acceptEdits'; } });
+    return { text: r.text, access: r.access, codexMode: r.codexMode, asked, progress };`);
+  const plan = out.progress.findIndex((p) => /계획을 쓰고 있어요|Writing the plan/.test(p?.text ?? p));
+  assert.ok(plan >= 0);
+  assert.equal(out.progress[plan + 1]?.text ?? out.progress[plan + 1], '', '계획을 다 쓰면 진행 글을 지움(상태 줄의 "계획을 쓰는 중")');
   assert.deepEqual(sent.map((t) => t.collab?.mode || null), ['plan', 'default']);
   assert.equal(sent[0].collab.settings.model, 'gpt-x');
   // "자동"을 골랐으면 이어지는 진행 차례부터 자동 프리셋(작업 폴더 쓰기·필요할 때 묻기)

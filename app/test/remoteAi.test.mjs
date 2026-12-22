@@ -181,12 +181,13 @@ test('스트리밍: 보는 폰에만, 글 조각은 이어 붙여 묶고 생각 
   t.r.live('claude:k1', { streamId: 's1', seq: 4, changes: [{ id: 'p1', part: { id: 'p1', kind: 'text' }, from: 5, add: '!' }] });
   t.r.live('claude:other', { streamId: 'zz', seq: 1, begin: true });
   assert.equal(t.events('stream').length, 0, '묶는 동안은 보내지 않음');
-  t.r.activity('claude:k1', { label: '답 쓰는 중', progress: '' });
+  t.r.activity('claude:k1', { label: '질문을 조사하는 중', progress: '', why: 'question', workspace: '/secret' });
   t.r.live('claude:k1', { streamId: 's1', seq: 5, end: true });
   t.r.entry('claude:k1', { id: 'a1', type: 'ai', text: '안녕하세요!', at: 'now', parts: [{ secret: 1 }] });
   t.r.error('claude:k1', '한도에 닿았어요');
   const evs = t.events().map((e) => e.ev);
   assert.deepEqual(evs, ['activity', 'stream', 'entry', 'error']);
+  assert.deepEqual(t.events('activity')[0].activity, { label: '질문을 조사하는 중', progress: '', why: 'question' }, '종류(why)까지만');
   const stream = t.events('stream')[0];
   assert.equal(stream.to, PHONE);
   assert.deepEqual(stream.scope, { kind: 'solo', key: 'claude:k1' });

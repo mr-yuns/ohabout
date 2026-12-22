@@ -12,7 +12,7 @@ import {
   APPROVAL_STATE, STATUS_LABEL, countsSummary, dockIndex, dockedGroup, dockedWaitKind, dockedWaitText, dockParts, dockStep, elapsedText, groupLabel, groupParts, groupStatus, nestParts, runParts, runSummary,
   shownTarget, thinkingLabel, todoLabel, todoStrip, toolMeta, turnFold, workLabel,
 } from '@app/lib/aiParts.js';
-import { Icon, Spinner, haptic } from './parts.jsx';
+import { Icon, haptic } from './parts.jsx';
 import { AgentOpen } from './agentOpen.js';
 import { agentRefOf } from '@app/lib/agentPane.js';
 import { ApprovalCard, ApprovalContext } from './Approvals.jsx';
@@ -59,19 +59,20 @@ const Steps = createContext({ ai: '', scope: null, textAs: 'quiet', verbose: fal
 // 입력칸 위 승인 칸에 올라가 있는 요청 번호들({ ids: Set, focus(id) }): 말풍선 안에는 그 자리의 한 줄만 남기고, 누르면 승인 칸으로 갑니다.
 const Docked = createContext(null);
 
-// 끝난 줄의 표시: 초록 체크 대신 흐린 종류 아이콘(Mac 과 같은 표)
+// 줄 앞의 표시: 끝난 줄도 도는 줄도 흐린 종류 아이콘(Mac 과 같은 표). 도는 표시(O 고리)는 입력칸 위 상태 줄 하나에만 둬요(2026-12-22 소유자 결정).
 const KIND_ICON = { read: Icon.Doc, search: Icon.Search, command: Icon.Terminal, web: Icon.Globe, mcp: Icon.Plug, agent: Icon.Bot, hook: Icon.Bolt, imageView: Icon.Image, imageGen: Icon.Image, edit: Icon.Edit, run: Icon.Layers };
 
 function Mark({ status, kind = '' }) {
   const { t } = useT();
   const { awaiting } = useContext(Steps);
   if (status === 'running' && awaiting) return <Icon.Clock size={14} className="ai-kind ai-tool-wait" role="img" aria-hidden={false} aria-label={t('ai.parts.awaiting')} />;
-  if (status === 'running') return <Spinner small accent />;
   if (status === 'error') return <Icon.Close size={14} className="ai-tool-bad" />;
   if (status === 'denied') return <Icon.Shield size={14} className="ai-tool-bad" />;
   if (status === 'stopped') return <Icon.Info size={14} className="ai-kind" />;
   const Kind = KIND_ICON[kind] || Icon.Tool;
-  return <Kind size={14} className="ai-kind" />;
+  // 도는 줄은 모양이 끝난 줄과 같아서 화면 읽기 프로그램에는 "하는 중"을 읽어 줘요(Mac 과 같음)
+  const working = status === 'running' ? { role: 'img', 'aria-hidden': false, 'aria-label': t('ai.parts.working') } : {};
+  return <Kind size={14} className="ai-kind" {...working} />;
 }
 
 const imageCount = (p) => (Array.isArray(p.images) ? p.images.length : Number(p.images) || 0);
@@ -176,7 +177,7 @@ function DiffRow({ p }) {
       {states(p)}
     </>
   );
-  return <Step className={p.sub ? 'sub' : ''} mark={live ? <Mark status={p.status} /> : <Icon.Edit size={14} className="ai-kind" />} label={p.created ? t('mobile.aiState.fileCreate') : t('chat.approval.tools.edit')} target={p.file} tail={tail} />;
+  return <Step className={p.sub ? 'sub' : ''} mark={live ? <Mark status={p.status} kind="edit" /> : <Icon.Edit size={14} className="ai-kind" />} label={p.created ? t('mobile.aiState.fileCreate') : t('chat.approval.tools.edit')} target={p.file} tail={tail} />;
 }
 
 function GroupRow({ g }) {
@@ -396,7 +397,7 @@ export function AgentSteps({ parts, ai = '', me = null }) {
 
 /**
  * 보조 에이전트 상세의 한 일 묶음 한 줄(Mac AgentPane 과 같은 글, @app/lib/agentDetail.js agentFlow 의 steps):
- * "명령 3개 실행함 · 생각 2번 ›", 하는 중이면 O 고리와 그 일. 펼치면 지금 단계 줄(AgentSteps 와 같은 모양) 그대로.
+ * "명령 3개 실행함 · 생각 2번 ›", 하는 중이면 그 일(고리는 상세 머리 알약과 '지금 하는 일' 줄에만). 펼치면 지금 단계 줄(AgentSteps 와 같은 모양) 그대로.
  */
 export function AgentStepsFold({ b, me = null }) {
   const ctx = useMemo(() => ({ ai: '', scope: null, textAs: 'md', verbose: true, awaiting: false, me, streamingId: '' }), [me]);
@@ -404,7 +405,7 @@ export function AgentStepsFold({ b, me = null }) {
   const tail = b.tail.map((x) => <span key={x.status} className={`ai-step-state ${x.status}`}>{x.text}</span>);
   return (
     <Steps.Provider value={ctx}>
-      <Step open={b.open} className="agent-steps" mark={b.running ? <Mark status="running" /> : <Icon.Layers size={14} className="ai-kind" />} label={b.label} target={shownTarget(b.target)} tail={tail}
+      <Step open={b.open} className="agent-steps" mark={<Mark status={b.running ? 'running' : 'done'} kind="run" />} label={b.label} target={shownTarget(b.target)} tail={tail}
         kids={<PartList parts={b.parts} grouped={false} />} />
     </Steps.Provider>
   );
@@ -418,8 +419,9 @@ export function LiveParts({ parts, on, ai = '', scope = null, me = null, awaitin
 
 // ---------- 일하는 중 줄과 입력칸 위 칸
 
-/** "명령 2개를 실행하는 중 · 1분 03초"(모르면 "작업 중"): 1초마다 이 글만 다시 그립니다. 일이 끝나면 이 줄이 사라져 시계도 멈춰요. */
-function LiveClock({ since, parts = [], progress = '' }) {
+/** "명령 2개를 실행하는 중 · 1분 03초"(모르면 "작업 중"): 1초마다 이 글만 다시 그립니다. 일이 끝나면 이 줄이 사라져 시계도 멈춰요.
+ * label: 그 대신 앞에 둘 글(첫 조각 전 "준비하는 중", 질문 조사처럼 종류가 있는 일). Mac 의 LiveClock 과 같아요. */
+function LiveClock({ since, label = '', parts = [], progress = '' }) {
   const { t } = useT();
   const board = useContext(Board);
   const [now, setNow] = useState(() => Date.now());
@@ -439,10 +441,10 @@ function LiveClock({ since, parts = [], progress = '' }) {
   const quiet = quietFor({ working: true, lastAt, now, runningCommand: hasRunningCommand(parts) });
   const agents = board.agents || parts.filter((p) => p.kind === 'tool' && p.group === 'agent' && p.status === 'running').length; // 작업판이 없으면(Codex) 도는 보조 AI 줄
   const doing = useDoing(parts, { agents, progress });
-  const said = doingLabel(doing);
+  const said = label || doingLabel(doing);
   const time = elapsedText(now - since);
   // 조각은 따로 그려 상태 줄이 좁으면 뒤 조각부터 통째로 빠져요(설계 agent-activity P8). 앞 글이 이미 보조 에이전트를 세면 꼬리의 수는 빼요.
-  const more = [agents > 0 && !(doing.kind === 'agent' && doing.n > 0) && t('ai.live.agents', { n: agents }), quiet > 0 && t('ai.live.quiet', { t: span(quiet), ago: ago(lastAt, now) })].filter(Boolean);
+  const more = [agents > 0 && (label || doing.kind !== 'agent' || !doing.n) && t('ai.live.agents', { n: agents }), quiet > 0 && t('ai.live.quiet', { t: span(quiet), ago: ago(lastAt, now) })].filter(Boolean);
   return (
     <>
       <span ref={self} className={`live-time${quiet > 0 ? ' quiet' : ''}`}>{said ? t('ai.live.doing', { label: said, time }) : t('ai.live.working', { time })}</span>
@@ -452,16 +454,18 @@ function LiveClock({ since, parts = [], progress = '' }) {
 }
 
 /**
- * 일하는 중 글(입력칸 위 상태 줄의 앞부분): 시계와 꼬리. 답의 첫 조각이 오기 전에는 시계 없이 "준비하는 중"(Mac 과 같음). 승인을 기다리는 동안은 시계 없이 "승인 기다리는 중"(시간은 흐르지 않게 보임).
+ * 일하는 중 글(입력칸 위 상태 줄의 앞부분): 시계와 꼬리. 답의 첫 조각이 오기 전에는 "준비하는 중 · 8초", 시작을 모르면 시간 없이 글만(Mac 과 같음).
+ * 승인·질문의 답을 기다리는 동안(waiting)은 시계 없이 "승인 기다리는 중"·"답 기다리는 중"(시간은 흐르지 않게 보임).
  * 입력칸 위 승인 칸에 카드가 있으면 그 카드와 기록 한 줄이 곧 표시라 글을 두지 않아요(Mac 과 같게, 최종 검토 M1). 둘 것이 없으면 null.
- * dockIds: 승인 칸에 올라간 요청 번호들(useDock 의 ctx.ids) · activity: 실행부가 알린 진행
+ * dockIds: 승인 칸에 올라간 요청 번호들(useDock 의 ctx.ids) · activity: 실행부가 알린 진행({ label, progress, why }, 옛 Mac 은 why 없음)
  */
 export function LiveText({ since, waiting = false, parts = [], dockIds = null, activity = null }) {
   const { t } = useT();
-  if (!since && !waiting) return null;
   if (waiting && dockIds?.size) return null;
-  if (waiting) return <span className="live-wait-text"><Icon.Clock size={14} className="ai-tool-wait" />{t('ai.parts.awaiting')}</span>;
-  return parts.length ? <LiveClock since={since} parts={parts} progress={activity?.progress} /> : <span>{liveLine(activity, true).text}</span>;
+  if (waiting) return <span className="live-wait-text"><Icon.Clock size={14} className="ai-tool-wait" />{t(parts.some((p) => p.kind === 'question' && p.state === 'asking') ? 'ai.dock.waitingAskBare' : 'ai.parts.awaiting')}</span>;
+  const now = liveLine(activity, !parts.length);
+  if (!since) return <span>{now.text}</span>;
+  return <LiveClock since={since} label={now.first || activity?.why ? now.text : ''} parts={parts} progress={activity?.progress} />;
 }
 
 /** 일하는 중 입력칸 위의 할 일 줄: "할 일 3/7 · 시험 돌리기 ⌄", 누르면 목록이 펼쳐집니다. */

@@ -132,8 +132,8 @@ test('5 도구 묶음: 멈춤·거절·실패를 따로 세고, 멈춘 묶음은
   const parts = read('src/components/AiParts.jsx');
   assert.match(parts, /const status = groupStatus\(g\);/);
   assert.match(parts, /className="part-group" head=\{<>\n\s*<StatusMark status=\{status\} kind=\{g\.group\} \/>/);
-  // 끝난 줄은 초록 체크 대신 흐린 종류 아이콘(설계 D: Claude·Codex 앱처럼 끝난 일은 조용히)
-  assert.match(parts, /return <Kind size=\{14\} className="part-dim part-kind" \/>;/);
+  // 끝난 줄도 도는 줄도 흐린 종류 아이콘(설계 D: Claude·Codex 앱처럼 조용히, 도는 고리는 입력칸 위 상태 줄 하나에만)
+  assert.match(parts, /return <Kind size=\{14\} className="part-dim part-kind" \{\.\.\.working\} \/>;/);
 });
 
 test('6 텍스트 미리보기: BOM(UTF-8·UTF-16LE·BE)을 먼저 보고, UTF-8 이 아니면 EUC-KR(CP949)로 읽고 알림', async () => {
@@ -202,6 +202,6 @@ test('11 승인 창의 "뒤에 N건": 이어서 가운데에 뜰 것만 셈 · �
   assert.equal(approvalsAfter(list, { currentId: 10, aiShown: false, dismissed: new Set([2]) }), 1);
   assert.equal(approvalPlacement(list, { currentId: 10, aiShown: false }).modal, a);
   assert.match(read('src/App.jsx'), /const moreApprovals = approvalsAfter\(windowRequests, placeOpts\);/);
-  // 2026-12-21 일하는 중 O 고리: 실행 중 도구 줄은 <WorkSpin/>(.spin.sm.work), 화면 읽기는 그대로 "하는 중"
-  assert.match(read('src/components/AiParts.jsx'), /<WorkSpin label="하는 중" \/>/);
+  // 실행 중 도구 줄은 멈춘 종류 아이콘이지만(2026-12-22) 화면 읽기는 그대로 "하는 중"
+  assert.match(read('src/components/AiParts.jsx'), /status === 'running' \? \{ role: 'img', 'aria-hidden': false, 'aria-label': (t\('ai\.parts\.working'\)|'하는 중') \} : \{\}/);
 });

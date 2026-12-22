@@ -1031,10 +1031,10 @@ export function ViewMenuItems({ close, onToast }) {
 }
 
 // 일하는 중 줄의 시계("명령 2개를 실행하는 중 · 1분 03초"): 1초마다 이 글만 다시 그립니다(기록은 다시 그리지 않음). 일이 끝나면 이 부품이 사라져 시계도 멈춥니다.
-// 앞 글은 진행 조각에서 정한 지금 하는 일(lib/aiDoing.js), 모르면 "작업 중" · label: 그 대신 앞에 둘 글(질문 조사·요약처럼 종류가 있는 일)
+// 앞 글은 진행 조각에서 정한 지금 하는 일(lib/aiDoing.js), 모르면 "작업 중" · label: 그 대신 앞에 둘 글(첫 조각 전 "준비하는 중", 질문 조사·요약처럼 종류가 있는 일) · tip: 그 글의 풍선말
 // tail(now, counted): 시계 뒤에 붙일 조각(보조 에이전트 수·소식 없음, 같은 1초 시계로 다시 그림) → { pieces, quiet }. counted 면 앞 글이 이미 보조 에이전트를 세어요.
 // 조각은 따로 그려 상태 줄이 좁으면 뒤 조각부터 통째로 빠져요(설계 agent-activity P8).
-function LiveClock({ since, label = '', parts, agents = 0, progress = '', tail = null }) {
+function LiveClock({ since, label = '', tip = '', parts, agents = 0, progress = '', tail = null }) {
   const { t } = useT();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -1047,7 +1047,7 @@ function LiveClock({ since, label = '', parts, agents = 0, progress = '', tail =
   const more = tail ? tail(now, !label && doing.kind === 'agent' && doing.n > 0) : null;
   return (
     <>
-      <span className={`live-time${more?.quiet ? ' quiet' : ''}`} title={more?.quiet ? t('ai.live.quietTip') : undefined}>{said ? t('ai.live.doing', { label: said, time }) : t('ai.live.working', { time })}</span>
+      <span className={`live-time${more?.quiet ? ' quiet' : ''}`} title={more?.quiet ? t('ai.live.quietTip') : tip || undefined}>{said ? t('ai.live.doing', { label: said, time }) : t('ai.live.working', { time })}</span>
       {(more?.pieces || []).map((p, i) => <span key={i} className={`ai-status-piece${more.quiet ? ' quiet' : ''}`}>{` · ${p}`}</span>)}
     </>
   );
@@ -1950,7 +1950,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   }
 
   // 지금 차례의 글(입력칸 위 상태 줄 하나의 앞부분, 설계 agent-activity P2). 앞의 O 고리는 상태 줄이 그려요(반짝 글씨는 쓰지 않음).
-  // 진행 칸이 아직 비었으면(답의 첫 조각 전) "준비하는 중", 생기면 "명령 2개를 실행하는 중 · 1분 03초"(1초마다 이 글만 다시 그림)와 꼬리(보조 에이전트 수·소식 없음). 승인을 기다리는 동안은 시계 없는 정지 글이고,
+  // 진행 칸이 아직 비었으면(답의 첫 조각 전) "준비하는 중 · 8초", 생기면 "명령 2개를 실행하는 중 · 1분 03초"(1초마다 이 글만 다시 그림)와 꼬리(보조 에이전트 수·소식 없음). 시작 시각을 모르면 시간 없이 글만 둬요. 승인을 기다리는 동안은 시계 없는 정지 글이고,
   // 승인 칸에 카드가 있으면 그 카드와 기록 한 줄이 곧 표시라 글을 두지 않아요(같은 기다림을 세 번 보이지 않게, 최종 검토 M1).
   // 예전에는 이 줄이 기록 맨 끝(live-line)에 있었고, 작업판은 입력칸 위에 따로 있었어요. 중지는 입력칸의 보내기 자리 하나(입력칸이 없는 대화만 이 줄에).
   const liveNow = activity ? liveLine(activity, streaming && !live.parts.length && !orphanApprovals.length) : null;
@@ -1958,9 +1958,10 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   const liveText = liveNow ? (() => {
     if (liveWaiting) return dock.length ? null : <span className="live-wait-text"><Icon.Clock size={13} className="live-wait" />{WAITING.test(liveNow.text) ? liveNow.text : t('ai.parts.awaiting')}</span>;
     const since = streaming && live.startedAt ? live.startedAt : 0;
-    if (liveNow.first || !since || !live.parts.length) return <span title={(liveNow.first && activity.progress) || undefined}>{liveNow.text}</span>;
+    const tip = (liveNow.first && activity.progress) || '';
+    if (!since) return <span title={tip || undefined}>{liveNow.text}</span>;
     // 내 요청의 차례는 지금 하는 일, 질문 조사·요약처럼 종류가 있는 일은 그 일의 글을 앞에 둡니다(activity.why).
-    return <LiveClock key={live.streamId} since={since} label={activity.why ? liveNow.text : ''} parts={live.parts} agents={runningAgents} progress={activity.progress} tail={clockTail} />;
+    return <LiveClock key={live.streamId} since={since} label={liveNow.first || activity.why ? liveNow.text : ''} tip={tip} parts={live.parts} agents={runningAgents} progress={activity.progress} tail={clockTail} />;
   })() : null;
   const statusStop = composer && activity ? <Tip text={t('ai.chat.stopTip')} kbd={AI_SHORTCUT.stop}>{(id) => <BusyButton className="btn sm" aria-describedby={id} onClick={() => api.stop().catch(() => {})}><Icon.Stop size={11} />{t('ai.chat.stop')}</BusyButton>}</Tip> : null;
   return (

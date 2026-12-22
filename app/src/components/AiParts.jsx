@@ -3,7 +3,7 @@
 // 같은 종류의 도구가 연달아 나오면 한 줄("파일 3개 읽음")로 묶고, 글 사이에 이어진 일은 다시 한 줄("명령 2개 실행함 · 파일 3개 읽음")로 접습니다(Orca 처럼).
 // 답 끝에는 바뀐 파일을 카드 하나("파일 N개 바뀜")로 모읍니다. 조각 객체가 같으면 다시 그리지 않습니다(memo).
 import React, { createContext, memo, useContext, useEffect, useRef, useState } from 'react';
-import { BusyButton, Modal, WorkSpin } from '../ui.jsx';
+import { BusyButton, Modal } from '../ui.jsx';
 import { Icon } from '../lib/icons.jsx';
 import { DockPager, DockPagerCtx } from './DockPager.jsx';
 import { ChoiceCard } from '../dialogs/ChoiceDialog.jsx';
@@ -73,7 +73,7 @@ function useOpen(key, initial = false) {
 // 기록 목록만 이 값을 줍니다. 지금 쓰는 중인 답은 늘 보통으로 그립니다(보기 방식과 상관없이 같은 모양).
 export const PartsView = createContext('normal');
 
-// 같은 답 안에 승인 카드가 떠 있으면 true: 그동안 도는 도구 줄은 실제로 멈춰 나를 기다리므로 스피너 대신 정지 시계로 그려요(원칙 8절 '승인 기다림: 정지').
+// 같은 답 안에 승인 카드가 떠 있으면 true: 그동안 도는 도구 줄은 실제로 멈춰 나를 기다리므로 정지 시계로 그려요(원칙 8절 '승인 기다림: 정지').
 const Awaiting = createContext(false);
 
 // 입력칸 위 승인 칸에 올라가 있는 승인 요청 번호들({ ids: Set, focus(id) }): 말풍선 안에는 그 자리의 한 줄만 남기고, 누르면 승인 칸으로 갑니다.
@@ -84,19 +84,20 @@ export const TaskBoardCtx = createContext(null);
 // 보조 에이전트 줄의 [자세히]가 상세 창을 여는 길(설계 agent-activity P4, lib/agentPane.js). 없으면 단추를 그리지 않아요.
 export const AgentOpen = createContext(null);
 
-// 끝난 줄의 표시: 초록 체크 대신 흐린 종류 아이콘(Claude·Codex 앱처럼 끝난 일은 조용히). 종류를 모르면 도구 아이콘.
+// 줄 앞의 표시: 끝난 줄도 도는 줄도 흐린 종류 아이콘(Claude·Codex 앱처럼 조용히). 종류를 모르면 도구 아이콘.
+// 도는 표시(O 고리)는 입력칸 위 상태 줄 하나에만 둬요(2026-12-22 소유자 결정, 원칙 8절).
 const KIND_ICON = { read: Icon.Doc, search: Icon.Search, command: Icon.Terminal, web: Icon.Globe, mcp: Icon.Plug, agent: Icon.Bot, hook: Icon.Bolt, imageView: Icon.Image, imageGen: Icon.Image, edit: Icon.Edit, run: Icon.Layers };
-function StatusMark({ status, kind = '' }) {
+export function StatusMark({ status, kind = '' }) {
   const { t } = useT();
   const awaiting = useContext(Awaiting);
   if (status === 'running' && awaiting) return <Icon.Clock size={14} className="part-dim" role="img" aria-hidden={false} aria-label={t('ai.parts.awaiting')} />;
-  // 도는 표시는 글자가 없어 role="img" 로 화면 읽기 프로그램이 "하는 중"을 읽게 합니다(<i> 에 aria-label 만 달면 읽지 않음).
-  if (status === 'running') return <WorkSpin label={t('ai.parts.working')} />;
   if (status === 'error') return <Icon.Close size={14} className="part-bad" />;
   if (status === 'denied') return <Icon.Shield size={14} className="part-bad" />;
   if (status === 'stopped') return <Icon.Info size={14} className="part-dim" />;
   const Kind = KIND_ICON[kind] || Icon.Tool;
-  return <Kind size={14} className="part-dim part-kind" />;
+  // 도는 줄은 모양이 끝난 줄과 같아서 화면 읽기 프로그램에는 "하는 중"을 읽어 줘요
+  const working = status === 'running' ? { role: 'img', 'aria-hidden': false, 'aria-label': t('ai.parts.working') } : {};
+  return <Kind size={14} className="part-dim part-kind" {...working} />;
 }
 
 // 펼치고 접는 한 줄. head 는 늘 보이는 요약, children 은 펼쳤을 때만 그립니다.
@@ -320,7 +321,7 @@ const DiffPart = memo(function DiffPart({ p, k }) {
   // 고친 내용도 닫힌 채 시작해요(자세히 보기는 묶지 않고 한 줄씩 보일 뿐, 줄마다 펼치지는 않음, 2026-12-16 소유자)
   return (
     <Fold k={k} match={useFound(p)} className="part-diff" extra={extra} head={<>
-      {p.status === 'running' || ['error', 'denied', 'stopped'].includes(p.status) ? <StatusMark status={p.status} /> : <Icon.Edit size={14} className="part-dim" />}
+      {p.status === 'running' || ['error', 'denied', 'stopped'].includes(p.status) ? <StatusMark status={p.status} kind="edit" /> : <Icon.Edit size={14} className="part-dim" />}
       <span className="part-label">{p.sub ? t('ai.parts.editedSub') : t('ai.parts.edited')}</span>
       <span className="part-target mono" title={p.file}>{p.file}</span>
       <DiffCount added={p.added} removed={p.removed} />

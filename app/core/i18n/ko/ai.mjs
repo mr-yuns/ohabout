@@ -80,12 +80,10 @@ export default {
   live: {
     working: '작업 중 · {time}',
     doing: '{label} · {time}',
-    many: { // 같은 일이 둘 이상 돌 때(하나면 group.now). 보조 에이전트는 하나여도 개수를 써요
+    many: { // 같은 일이 둘 이상 돌 때(하나면 group.now). 찾기·웹은 늘 group.now, 보조 에이전트는 하나여도 개수를 써요
       read: '파일 {n}개를 읽는 중',
-      search: '코드 {n}건을 찾는 중',
       command: '명령 {n}개를 실행하는 중',
       edit: '파일 {n}개를 고치는 중',
-      web: '웹 {n}건을 찾는 중',
       mcp: '도구 {n}개를 사용하는 중',
       agent: '보조 에이전트 {n}개가 일하는 중',
       hook: '훅 {n}개를 실행하는 중',

@@ -1639,7 +1639,7 @@ export class RemoteAi {
   }
 
   activity(scope, activity) {
-    this.toWatchers(scope, 'activity', { activity: activity ? { label: str(activity.label, 200), progress: str(activity.progress, 200) } : null });
+    this.toWatchers(scope, 'activity', { activity: activity ? { label: str(activity.label, 200), progress: str(activity.progress, 200), ...(activity.why ? { why: str(activity.why, 40) } : {}) } : null });
   }
 
   /** 기록에 줄이 생김(답·오류·내 말): 진행이 끝난 뒤의 줄이 늦게 닿지 않게 묶어 둔 조각을 먼저 보냅니다. */

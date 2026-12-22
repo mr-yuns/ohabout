@@ -158,7 +158,7 @@ test('AI 상태 줄은 O 고리와 글(반짝 글씨 없음), 진행 칸에 따�
   assert.match(chat, /const statusStop = composer && activity \? <Tip /, '중지는 입력칸이 없는 대화에서만 이 줄에');
   assert.match(chat, /<AgentStatus live=\{liveText\} waiting=\{liveWaiting\}[^\n]*\n[^\n]*stop=\{statusStop\} \/>/);
   // 진행 칸이 생긴 뒤의 조종 줄은 "명령을 실행하는 중 · 1분 03초"(1초마다 이 부품만 다시 그림), 승인을 기다리는 동안은 시계 없는 정지 글
-  assert.match(chat, /if \(liveNow\.first \|\| !since \|\| !live\.parts\.length\) return <span [^\n]*\n[^\n]*\n\s*return <LiveClock key=\{live\.streamId\} since=\{since\}/);
+  assert.match(chat, /if \(!since\) return <span [^\n]*\n[^\n]*\n\s*return <LiveClock key=\{live\.streamId\} since=\{since\}/, '첫 조각 앞뒤가 같은 시계(시간이 되돌아가지 않음)');
   assert.match(chat, /if \(liveWaiting\) return dock\.length \? null : <span className="live-wait-text"><Icon\.Clock size=\{13\} className="live-wait" \/>/, '승인 칸에 카드가 있으면 기다림 글을 되풀이하지 않음');
   assert.equal((chat.match(/'준비하는 중'|>준비하는 중<|text="준비하는 중"/g) || []).length, 1, '"준비하는 중"은 한 자리에만');
   assert.match(chat, /<Shimmer className="part-label" text="답을 쓰고 있어요" \/>/);

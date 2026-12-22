@@ -221,7 +221,10 @@ test('상태 줄: 일하는 내내 O 고리와 지금 하는 일, 승인을 기�
   };
   const run = (id, group, extra = {}) => ({ id, kind: 'tool', tool: 'x', group, status: 'running', label: 'x', target: 'y', ...extra });
   const tasks = [1, 2, 3].map((n) => ({ id: `a${n}`, kind: 'agent', state: 'running', fg: true, title: `일 ${n}`, startedAt: Date.now(), lastAt: Date.now() }));
-  assert.deepEqual(at([]), { spin: 1, shimmer: false, text: '준비하는 중' });
+  assert.deepEqual(at([]), { spin: 1, shimmer: false, text: '준비하는 중 · 36초' }, '첫 조각 전에도 같은 시계');
+  assert.equal(at([], { extra: { tasks } }).text, '준비하는 중 · 36초 · 보조 에이전트 3개', '꼬리도 같게');
+  assert.match(at([], { startedAt: Date.now() - 300e3 }).text, /^준비하는 중 · 5분 .*소식이 없어요/);
+  assert.equal(at([], { startedAt: 0 }).text, '준비하는 중', '시작을 모르면 시간 없이');
   assert.deepEqual(at([run('a', 'command'), run('b', 'command')]), { spin: 1, shimmer: false, text: '명령 2개를 실행하는 중 · 36초' });
   assert.equal(at([run('a', 'agent')], { extra: { tasks } }).text, '보조 에이전트 3개가 일하는 중 · 36초');
   assert.equal(at([run('a', 'agent'), run('b', 'read')], { extra: { tasks } }).text, '파일을 읽는 중 · 36초 · 보조 에이전트 3개');

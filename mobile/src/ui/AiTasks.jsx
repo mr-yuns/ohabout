@@ -47,7 +47,7 @@ export function StatusStrip({ live = null, waiting = false, tasks, skew = 0, sin
   const sheet = <TaskSheet open={open && rows > 0} onClose={() => onOpen?.(false)} view={view} now={now} onStop={onStop} toast={toast} />;
   if (!live && !pieces.length) return sheet;
   const doneOnly = !live && !view.live.length;
-  // 도는 차례의 글은 1초마다 바뀌어 role=status 로 두지 않아요(화면 읽기 프로그램이 매번 읽음, Mac 과 같음)
+  // 도는 차례의 글은 1초마다 바뀌어 role=status 로 두지 않아요(화면 읽기 프로그램이 매번 읽음, Mac 과 같음). 시작·끝은 AiChat 의 숨은 aria-live 자리(useLiveNote)가 알려요.
   const text = (
     <span className="ai-task-strip-text">
       {live}

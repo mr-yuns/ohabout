@@ -10,6 +10,7 @@ import { Markdown } from '@app/lib/markdown.jsx';
 import { activityLine, clock as clockOf } from '@app/lib/format.js';
 import { toWire } from '@app/lib/listInput.js';
 import { questionAnswer, QUESTION_STATE_LABEL, steerFits } from '@app/lib/aiParts.js';
+import { waitsForMe } from '@app/lib/aiDoing.js';
 import { useAiView } from '@app/lib/aiView.js';
 import { copyText } from '@app/lib/copy.js';
 import { awayFromBottom } from '@app/lib/toBottom.js';
@@ -453,20 +454,36 @@ function ToolImage({ r }) {
 }
 
 /**
+ * 화면 읽기 프로그램에 답의 시작과 끝만 한 번씩 알리는 글(Mac 의 streamNote 와 같은 문구). 처음 읽는 동안(loading)에 맞춰진 상태와
+ * 다른 대화로 바꾼 것은 알리지 않아요. → 숨은 aria-live 자리에 둘 글
+ */
+export function useLiveNote(scopeKey, on, loading) {
+  const { t } = useT();
+  const [note, setNote] = useState('');
+  const was = useRef(null);
+  useEffect(() => {
+    const prev = was.current;
+    was.current = loading ? null : { scopeKey, on };
+    if (!prev || loading || prev.scopeKey !== scopeKey) setNote('');
+    else if (on !== prev.on) setNote(t(on ? 'ai.chat.streamStart' : 'ai.chat.streamEnd'));
+  }, [scopeKey, on, loading, t]);
+  return note;
+}
+
+/**
  * 지금 진행 칸: 단계 줄을 온 차례대로(글·생각·도구·고친 파일·알림·승인 대기 한 줄).
- * 이 칸 안에서 움직이는 표시는 한 번에 하나만 둬요(Mac 과 같은 규칙, docs/design/principles.md 8절. 입력칸 위 상태 줄의 O 고리는 따로 늘 있어요):
- * ① 실행 중인 도구 줄이 있으면 그 줄의 O 고리만 ② 없고 생각 중이면 반짝 글씨 "생각하는 중"만
- * ③ 둘 다 아니면 맨 아래 진행 줄을 반짝 글씨로. strip: 상태 줄이 지금 하는 일을 보이면 이 진행 줄은 두지 않아요(Mac 과 같음).
+ * 이 칸 안에서 움직이는 표시는 한 번에 하나만 둬요(Mac 과 같은 규칙, docs/design/principles.md 8절). 도는 O 고리는 입력칸 위 상태 줄에만 있고 도구 줄은 멈춘 종류 아이콘이에요:
+ * ① 생각 중이면 반짝 글씨 "생각하는 중"만 ② 도는 도구도 생각도 없으면 맨 아래 진행 줄을 반짝 글씨로.
+ * strip: 상태 줄이 지금 하는 일을 보이면 이 진행 줄은 두지 않아요(Mac 과 같음). waiting: 사람의 답(승인·질문)을 기다리는 중인지(상태 줄과 같은 값).
  * 기다리는 승인 카드는 입력칸 위 승인 칸(AiDock)에 있고, 여기에는 그 자리의 한 줄만 남아요. 할 일은 입력칸 위 줄(TodoStrip)이 맡아요.
  */
-export function LiveCard({ ai, scope = null, live, activity, me, steered = null, strip = false, toast = null }) {
+export function LiveCard({ ai, scope = null, live, activity, me, steered = null, strip = false, waiting = waitsForMe(live.parts), toast = null }) {
   const { t } = useT();
   const parts = live.parts;
   // 이 차례에 끼워 넣은 내 말(steered): 그때까지 한 일 다음에 말풍선, 그 뒤의 일은 그 아래 카드에(Mac 과 같은 자리)
   const segs = liveSegments(parts, steered, { dropped: live.droppedIds }); // 자리가 받지 않은(앞에서 뺀) 조각이면 맨 앞
   const tail = segs.at(-1).parts;
   const hasText = parts.some((p) => p.kind === 'text' && !p.sub && p.text);
-  const waiting = parts.some((p) => p.kind === 'approval' && p.state === 'pending');
   const runningTool = parts.some((p) => (p.kind === 'tool' || p.kind === 'diff') && p.status === 'running');
   const thinking = !runningTool && !hasText && !waiting && parts.some((p) => p.kind === 'thinking' && !p.done); // 생각 줄 자체가 반짝이므로 진행 줄은 두지 않음
   if (!live.on && !parts.length && !activity) return null;
@@ -913,9 +930,10 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   // 할 일이 하나뿐인 정보 시트(작업 공간: '변경 사항 검토' 한 줄)는 ⋯ 대신 그 단추를 바로 둬요(U-124).
   const onlyReview = !info && !infoActions;
   const empty = !s.loading && !s.problem && !s.entries.length && !s.live.on && !s.live.parts.length;
-  // 상태 줄의 지금 차례 글: 일하는 중이면 시계, 승인을 기다리면 그 글(승인 칸에 카드가 있으면 카드가 곧 표시라 두지 않음, LiveText 와 같은 규칙)
-  const liveWaiting = s.live.parts.some((p) => p.kind === 'approval' && p.state === 'pending');
-  const liveShown = s.live.on && (!!s.live.since || liveWaiting) && !(liveWaiting && dock.ctx.ids.size);
+  // 상태 줄의 지금 차례 글: 일하는 중이면 시계, 승인·질문의 답을 기다리면 그 글(승인 칸에 카드가 있으면 카드가 곧 표시라 두지 않음, LiveText 와 같은 규칙)
+  const liveWaiting = dock.list.length > 0 || waitsForMe(s.live.parts);
+  const liveShown = s.live.on && !(liveWaiting && dock.list.length > 0);
+  const liveNote = useLiveNote(scopeKeyOf(scope), s.live.on, s.loading);
   return (
     <DockProvider value={dock.ctx}>
     <ReviewContext.Provider value={openReview}>
@@ -946,13 +964,14 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       {limit && warnLine(limit, limits?.warnAt) ? <LimitNote data={limits} ai={ai} className="ai-limit" onRefresh={refreshLimits} /> : null}
       {head}
       <div className="msg-area">
+        <p className="sr-only" aria-live="polite">{liveNote}</p>
         <div className="scroll messages ai-thread" ref={scroller} onScroll={onScroll} {...pull.bind}>
           {offline && !s.entries.length && !s.loading ? <p className="sec-empty">{t('mobile.aiHome.whenMacOn')}</p> : null}
           {s.loading && !offline ? <Skeleton rows={4} kind="messages" /> : null}
           {s.cursor ? <div className="older" aria-live="polite"><LoadingLine active={older} text={t('mobile.aiParts.older')} idle={<button type="button" className="link-btn" onClick={loadOlder}>{t('mobile.aiParts.olderIdle')}</button>} /></div> : null}
           {empty ? <div className="ai-intro">{intro}</div> : null}
           {rows.map((e) => <AiEntry key={e.id} e={e} ai={ai} me={me} onRetry={composeReady && !offline ? retry : null} onDrop={s.drop} extra={entryExtra} toast={toast} />)}
-          <LiveCard ai={ai} scope={scope} live={s.live} activity={s.activity} me={me} steered={steered} strip={liveShown} toast={toast} />
+          <LiveCard ai={ai} scope={scope} live={s.live} activity={s.activity} me={me} steered={steered} strip={liveShown} waiting={liveWaiting} toast={toast} />
           {s.notice ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {s.notice}</p> : null}
           {pull.indicator}
         </div>

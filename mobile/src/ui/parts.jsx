@@ -202,7 +202,7 @@ export function Busy({ onClick, children, className = 'btn', disabled = false, o
 
 /**
  * 도는 표시(공용 @app/loading.css 의 .spin 하나만 씀). small 은 글줄·단추·줄 끝(md 16px), 기본은 넓은 빈 자리(lg 22px).
- * accent 는 'AI가 일하는 중'(목록 줄·도구 줄)에만 써요: Mac 과 같은 O 고리(@app/ui/WorkSpin.jsx, loading.css F)로 그려요.
+ * accent 는 'AI가 일하는 중'(목록 줄·상태 글)에만 써요: Mac 과 같은 O 고리(@app/ui/WorkSpin.jsx, loading.css F)로 그려요.
  * label 이 있으면 혼자 뜻을 전하는 표시(role=status)예요.
  */
 export function Spinner({ small = false, accent = false, label = '' }) {
