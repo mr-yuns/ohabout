@@ -56,7 +56,7 @@ test('AI가 일하는 중 자리는 모두 O 고리, 사람이 누른 처리 중
   // 서비스 봇 실행 중(카드 머리·대화 기다림 줄·목록·머리·홈 줄)도 폰 진행 카드와 같은 O 고리
   assert.equal(all.filter(([, s]) => /<i className="spin" aria-hidden="true" \/>/.test(s)).map(([f]) => f).filter((f) => /^(Message|ServiceBot)/.test(f)).length, 0);
   for (const f of ['Message', 'ServiceBotChat', 'ServiceBots', 'ServiceBotHome']) assert.match(read(`../src/components/${f}.jsx`), /<WorkSpin size="md" \/>/, f);
-  for (const f of ['AiTaskCard', 'SessionInfo', 'AiParts', 'FlowBar', 'FlowPanel', 'Game', 'HomeBoard', 'InfoPanel', 'Room', 'SessionDesk', 'Sidebar', 'StatusLine', 'WorkspacePanel']) {
+  for (const f of ['AgentStatus', 'AiTaskCard', 'SessionInfo', 'AiParts', 'FlowBar', 'FlowPanel', 'Game', 'HomeBoard', 'InfoPanel', 'Room', 'SessionDesk', 'Sidebar', 'StatusLine', 'WorkspacePanel']) {
     assert.match(read(`../src/components/${f}.jsx`), /<WorkSpin( label=(\{[^}]*\}|"[^"]*"))? \/>/, f);
   }
   const phone = ['Game', 'RoomDetails'].map((f) => readFileSync(new URL(`../../mobile/src/ui/${f}.jsx`, import.meta.url), 'utf8'));

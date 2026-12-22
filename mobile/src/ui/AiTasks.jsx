@@ -1,13 +1,13 @@
 // 폰의 백그라운드 작업판과 한도 기다림 카드(설계 agent-visibility 3.5·4.6): Mac 의 AgentStatus·LimitWaitCard 와 같은 정보·같은 말.
-//   StatusStrip 입력칸 위 상태 줄 하나(높이 44, 설계 agent-activity P2): 지금 차례("작업 중 · 55초 · 보조 에이전트 3개")와 작업판
-//               ("● 보조 에이전트 3개 도는 중 · 마지막 활동 12초 전 ›", 다 끝나면 흐리게 "보조 에이전트 3개 끝남" + 닫기), 누르면 TaskSheet
+//   StatusStrip 입력칸 위 상태 줄 하나(높이 44, 설계 agent-activity P2): 지금 차례("명령 2개를 실행하는 중 · 55초 · 보조 에이전트 3개")와 작업판
+//               ("보조 에이전트 3개 도는 중 · 마지막 활동 12초 전 ›", 다 끝나면 흐리게 "보조 에이전트 3개 끝남" + 닫기), 누르면 TaskSheet. 일하는 동안은 맨 앞에 O 고리
 //   TaskSheet  줄 목록(이름 · 상태 · 경과, 둘째 줄 요약) → 줄을 누르면 그 작업의 상세(도구 수·마지막 활동·단계, 출력은 Mac 에서)
 //   LimitCard  떠 있는 카드(둥글기 20·안쪽 16, 단추 44): 언제 이어 가는지, [지금 취소]·[지금 다시 시도] 등
 // 글·계산은 @app/lib/aiTasks.js(Mac 과 같음). 시각은 Mac 시계라 skew(폰 − Mac)를 뺀 "Mac 의 지금"으로 셉니다.
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { LIVE_STATES, limitWaitText, stateWord, statusPieces, statusView, taskNote, taskTail } from '@app/lib/aiTasks.js';
-import { Icon, RetryButton, Sheet, errorText, haptic } from './parts.jsx';
+import { Icon, RetryButton, Sheet, WorkSpin, errorText, haptic } from './parts.jsx';
 import { AgentOpen } from './agentOpen.js';
 import { agentRefOfTask } from '@app/lib/agentPane.js';
 
@@ -30,11 +30,11 @@ export const TasksOpen = createContext(null);
 const dismissed = new Map(); // 범위 → 닫은(×) 끝난 줄 번호(화면을 다시 열어도 다시 뜨지 않게)
 
 /**
- * 입력칸 위 상태 줄 하나와 작업 시트. live: 지금 차례의 글(LiveText, 없으면 null) · tasks: Mac 이 보낸 작업판 · skew
+ * 입력칸 위 상태 줄 하나와 작업 시트. live: 지금 차례의 글(LiveText, 없으면 null) · waiting: 그 글이 사람을 기다리는 정지 글인지(고리 없음) · tasks: Mac 이 보낸 작업판 · skew
  * since: 내 마지막 말의 시각(Mac 시계, 이 뒤에 끝난 작업만 "끝남"으로) · scope: 닫은 줄 기억 · open·onOpen: 시트
  * onStop(task): 없으면(옛 Mac) [멈추기]를 숨김. 한 줄에 다 못 쓰면 뒤 조각부터 통째로 빠져요(P8).
  */
-export function StatusStrip({ live = null, tasks, skew = 0, since = 0, scope = '', open = false, onOpen, onStop = null, toast = null }) {
+export function StatusStrip({ live = null, waiting = false, tasks, skew = 0, since = 0, scope = '', open = false, onOpen, onStop = null, toast = null }) {
   const { t } = useT();
   const [, bump] = useState(0);
   if (!dismissed.has(scope)) dismissed.set(scope, new Set());
@@ -47,22 +47,23 @@ export function StatusStrip({ live = null, tasks, skew = 0, since = 0, scope = '
   const sheet = <TaskSheet open={open && rows > 0} onClose={() => onOpen?.(false)} view={view} now={now} onStop={onStop} toast={toast} />;
   if (!live && !pieces.length) return sheet;
   const doneOnly = !live && !view.live.length;
+  // 도는 차례의 글은 1초마다 바뀌어 role=status 로 두지 않아요(화면 읽기 프로그램이 매번 읽음, Mac 과 같음)
   const text = (
     <span className="ai-task-strip-text">
       {live}
       {!live && pieces.map((p, i) => <span key={i} className="ai-task-piece">{i ? ` · ${p}` : p}</span>)}
     </span>
   );
-  const dot = live ? null : <i className={`ai-task-dot ${tone}`} aria-hidden="true" />;
+  const mark = live ? (waiting ? null : <WorkSpin size="md" />) : tone === 'run' ? <WorkSpin size="md" /> : <i className={`ai-task-dot ${tone}`} aria-hidden="true" />;
   const cls = ['ai-task-strip', !live && tone].filter(Boolean).join(' ');
   return (
     <>
       <div className={cls}>
         {rows > 0 && onOpen ? (
           <button type="button" className="ai-task-strip-btn" aria-haspopup="dialog" aria-label={t('ai.tasks.openList')} onClick={() => { haptic('select'); onOpen(true); }}>
-            {dot}{text}<Icon.Right size={14} className="ai-task-chev" />
+            {mark}{text}<Icon.Right size={14} className="ai-task-chev" />
           </button>
-        ) : <div className="ai-task-strip-btn" role="status">{dot}{text}</div>}
+        ) : <div className="ai-task-strip-btn" role={live && !waiting ? undefined : 'status'}>{mark}{text}</div>}
         {doneOnly ? (
           <button type="button" className="ai-task-close" aria-label={t('ai.tasks.dismiss')} onClick={() => { haptic('light'); for (const x of view.done) gone.add(x.id); bump((n) => n + 1); }}><Icon.Close size={14} /></button>
         ) : null}

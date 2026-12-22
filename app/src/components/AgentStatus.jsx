@@ -1,10 +1,11 @@
-// 입력칸 바로 위 상태 줄 하나(설계 agent-activity P2): 지금 차례의 진행("작업 중 · 55초 · 보조 에이전트 3개")과 백그라운드 작업판
+// 입력칸 바로 위 상태 줄 하나(설계 agent-activity P2): 지금 차례의 진행("명령 2개를 실행하는 중 · 55초 · 보조 에이전트 3개")과 백그라운드 작업판
 // ("보조 에이전트 3개 도는 중 · 마지막 활동 8초 전", 다 끝나면 흐리게 "보조 에이전트 3개 끝남")을 한 줄로. 누르면 입력칸 위 팝오버에 목록이 떠요
 // (기록 칸을 밀어 올리지 않음). 목록에서 모두 멈추기·줄별 멈추기·닫기·최근 단계·시작한 차례로 가기를 그대로 해요.
-// 한 줄에 다 못 쓰면 뒤 조각부터 통째로 빠져요(P8, .ai-status-text 가 한 줄 높이로 넘친 조각을 숨김). 점은 멈춰 있고 글만 바뀌어요.
+// 한 줄에 다 못 쓰면 뒤 조각부터 통째로 빠져요(P8, .ai-status-text 가 한 줄 높이로 넘친 조각을 숨김).
+// 일하는 동안(차례·백그라운드 작업)은 맨 앞에 O 고리(WorkSpin), 끝남·실패·기다림은 멈춘 점이에요.
 // 자료는 범위 상태 extra.tasks(electron/ai/taskBoard.mjs), 모양 계산은 lib/aiTasks.js(폰과 같음).
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { IconButton } from '../ui.jsx';
+import { IconButton, WorkSpin } from '../ui.jsx';
 import { Icon } from '../lib/icons.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { shownTarget } from '../lib/aiParts.js';
@@ -29,11 +30,11 @@ function useNow(active, ms = TICK_MS) {
 }
 
 /**
- * live: 지금 차례의 글(LiveClock 등, 없으면 null) · tasks: 작업판(extra.tasks) · scope: 범위 키(닫은 줄 기억)
+ * live: 지금 차례의 글(LiveClock 등, 없으면 null) · waiting: 그 글이 사람을 기다리는 정지 글인지(고리 없음) · tasks: 작업판(extra.tasks) · scope: 범위 키(닫은 줄 기억)
  * since: 내 마지막 말의 시각(이 뒤에 끝난 작업만 "끝남"으로 셈) · open·onOpen(bool): 목록 팝오버(대화 안 끝남 줄도 열어요)
  * canStop·onStop(task)·onGoTurn(task)·resetAt: 목록 줄의 동작 · onDetail(task): 보조 에이전트 줄을 누르면 상세 창(설계 agent-activity P4) · stop: 입력칸 없는 대화의 [중지]
  */
-export const AgentStatus = memo(function AgentStatus({ live = null, tasks, scope, since = 0, open = false, onOpen, canStop = false, onStop, onGoTurn, onDetail = null, resetAt = 0, stop = null }) {
+export const AgentStatus = memo(function AgentStatus({ live = null, waiting = false, tasks, scope, since = 0, open = false, onOpen, canStop = false, onStop, onGoTurn, onDetail = null, resetAt = 0, stop = null }) {
   const { t } = useT();
   const [, bump] = useState(0);
   const dismissed = dismissedOf(scope);
@@ -70,21 +71,22 @@ export const AgentStatus = memo(function AgentStatus({ live = null, tasks, scope
   if (!shown && !stop) return sr;
   const canOpen = rows > 0 && !!onOpen;
   const doneOnly = !live && !view.live.length && pieces.length > 0;
+  // 도는 차례의 글은 1초마다 바뀌어 role=status 로 두지 않아요(화면 읽기 프로그램이 매번 읽음). 시작·끝은 AiChat 의 LiveNote 가 알려요.
   const text = (
     <span className="ai-status-text">
       {live}
       {!live && pieces.map((p, i) => <span key={i} className="ai-status-piece">{i ? ` · ${p}` : p}</span>)}
     </span>
   );
-  const dot = !live && pieces.length > 0 ? <i className={`ai-status-dot ${tone}`} aria-hidden="true" /> : null;
+  const mark = live ? (waiting ? null : <WorkSpin />) : !pieces.length ? null : tone === 'run' ? <WorkSpin /> : <i className={`ai-status-dot ${tone}`} aria-hidden="true" />;
   return (
     <div ref={box} className={['ai-status', !live && tone, open && 'open'].filter(Boolean).join(' ')}>
       {sr}
       {canOpen ? (
         <button type="button" className="ai-status-line" aria-expanded={open} aria-haspopup="dialog" title={t('ai.tasks.openList')} onClick={() => onOpen(!open)}>
-          {dot}{text}<span className="ai-status-chev"><Icon.Right size={12} /></span>
+          {mark}{text}<span className="ai-status-chev"><Icon.Right size={12} /></span>
         </button>
-      ) : <div className="ai-status-line static" role="status">{dot}{text}</div>}
+      ) : <div className="ai-status-line static" role={live && !waiting ? undefined : 'status'}>{mark}{text}</div>}
       {doneOnly && <IconButton className="sm" label={t('ai.tasks.dismiss')} onClick={() => { for (const x of view.done) dismissed.add(x.id); onOpen?.(false); bump((n) => n + 1); }}><Icon.Close size={12} /></IconButton>}
       {stop}
       {open && canOpen && (

@@ -453,13 +453,13 @@ function ToolImage({ r }) {
 }
 
 /**
- * 지금 진행 칸: 단계 줄을 온 차례대로(글·생각·도구·고친 파일·알림·승인 대기 한 줄), 일하는 중 줄("작업 중 · 1분 03초" + [중지]).
- * 움직이는 표시는 한 번에 하나만 둬요(Mac 과 같은 규칙, docs/design/principles.md 8절):
- * ① 실행 중인 도구 줄이 있으면 그 줄의 강조색 스피너만 ② 없고 생각 중이면 반짝 글씨 "생각하는 중"만
- * ③ 둘 다 아니면 맨 아래 진행 줄을 반짝 글씨로. 답 글이 흐르는 동안은 자라는 글이 곧 표시라 따로 두지 않아요.
+ * 지금 진행 칸: 단계 줄을 온 차례대로(글·생각·도구·고친 파일·알림·승인 대기 한 줄).
+ * 이 칸 안에서 움직이는 표시는 한 번에 하나만 둬요(Mac 과 같은 규칙, docs/design/principles.md 8절. 입력칸 위 상태 줄의 O 고리는 따로 늘 있어요):
+ * ① 실행 중인 도구 줄이 있으면 그 줄의 O 고리만 ② 없고 생각 중이면 반짝 글씨 "생각하는 중"만
+ * ③ 둘 다 아니면 맨 아래 진행 줄을 반짝 글씨로. strip: 상태 줄이 지금 하는 일을 보이면 이 진행 줄은 두지 않아요(Mac 과 같음).
  * 기다리는 승인 카드는 입력칸 위 승인 칸(AiDock)에 있고, 여기에는 그 자리의 한 줄만 남아요. 할 일은 입력칸 위 줄(TodoStrip)이 맡아요.
  */
-export function LiveCard({ ai, scope = null, live, activity, me, steered = null, toast = null }) {
+export function LiveCard({ ai, scope = null, live, activity, me, steered = null, strip = false, toast = null }) {
   const { t } = useT();
   const parts = live.parts;
   // 이 차례에 끼워 넣은 내 말(steered): 그때까지 한 일 다음에 말풍선, 그 뒤의 일은 그 아래 카드에(Mac 과 같은 자리)
@@ -487,7 +487,7 @@ export function LiveCard({ ai, scope = null, live, activity, me, steered = null,
         {parts.filter((p) => p.kind === 'question').map((q) => <QuestionCard key={q.id} p={q} />)}
         {/* 진행 줄은 한 단계만 "~하는 중"(엔진이 알린 단계가 있으면 그것만, 없으면 요청 이름). 두 문장을 이어 붙이지 않아요(G4).
             승인을 기다리는 동안은 승인 칸이 곧 표시라 반짝 글씨를 두지 않아요(한 자리에 표시 하나). */}
-        {activity && !runningTool && !thinking && !waiting ? <p className="ai-activity"><Shimmer text={activityLine(activity)} /></p> : null}
+        {activity && !strip && !runningTool && !thinking && !waiting ? <p className="ai-activity"><Shimmer text={activityLine(activity)} /></p> : null}
       </div>
     </div>
     </>
@@ -952,7 +952,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
           {s.cursor ? <div className="older" aria-live="polite"><LoadingLine active={older} text={t('mobile.aiParts.older')} idle={<button type="button" className="link-btn" onClick={loadOlder}>{t('mobile.aiParts.olderIdle')}</button>} /></div> : null}
           {empty ? <div className="ai-intro">{intro}</div> : null}
           {rows.map((e) => <AiEntry key={e.id} e={e} ai={ai} me={me} onRetry={composeReady && !offline ? retry : null} onDrop={s.drop} extra={entryExtra} toast={toast} />)}
-          <LiveCard ai={ai} scope={scope} live={s.live} activity={s.activity} me={me} steered={steered} toast={toast} />
+          <LiveCard ai={ai} scope={scope} live={s.live} activity={s.activity} me={me} steered={steered} strip={liveShown} toast={toast} />
           {s.notice ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {s.notice}</p> : null}
           {pull.indicator}
         </div>
@@ -963,7 +963,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       {/* 백그라운드 작업판과 한도 기다림(설계 agent-visibility 3.5·4.6): 한도 기다림이 있으면 그 카드가 작업판 자리(도는 작업이 있으면 함께) */}
       {s.extra.wait ? <LimitCard wait={s.extra.wait} skew={s.skew} onAction={s.noLimitAction ? null : (a) => s.limitAction(a)} toast={toast} /> : null}
       {/* 상태 줄 하나(설계 agent-activity P2): 지금 차례 + 백그라운드 작업판. 한도 기다림 카드가 있으면 도는 작업이 있을 때만 작업판을 함께 셉니다. */}
-      <StatusStrip live={liveShown ? <LiveText since={s.live.since} waiting={liveWaiting} parts={s.live.parts} dockIds={dock.ctx.ids} /> : null}
+      <StatusStrip live={liveShown ? <LiveText key={s.live.streamId} since={s.live.since} waiting={liveWaiting} parts={s.live.parts} dockIds={dock.ctx.ids} activity={s.activity} /> : null} waiting={liveWaiting}
         tasks={!s.extra.wait || s.extra.wait.state === 'running' || s.extra.tasks.some((x) => ['running', 'waiting', 'paused'].includes(x.state) && !x.fg) ? s.extra.tasks : NO_TASKS}
         skew={s.skew} since={lastMeAt} scope={typeof scope === 'object' ? JSON.stringify(scope) : String(scope)} open={tasksOpen} onOpen={setTasksOpen} onStop={s.noTaskStop ? null : (x) => s.stopTask(x.id)} toast={toast} />
       {(typeof composer === 'function' ? composer({ hasLog: s.entries.length > 0 }) : composer) || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} queueAction={queueAction} placeholder={shownPlaceholder} onSend={composerSend} onStop={s.stop} toast={toast} foot={composerFoot} chip={composerChip} limits={attach.limits} macSid={attach.sid} retryRef={composerRetry} onDropTag={s.dropTag} store={s.attachStore} />}

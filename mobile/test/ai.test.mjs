@@ -689,6 +689,9 @@ test('진행 칸: 실시간 글·생각 중·도구 한 줄·할 일·승인 대
     const plain = renderToStaticMarkup(React.createElement(LiveCard, { ai: 'claude', live: { on: true, parts: [] }, activity: { label: '처리하는 중' } }));
     assert.match(plain, /<span class="ai-shimmer">처리하는 중<span class="ai-shimmer-band"/);
     assert.doesNotMatch(working, /class="spin /);
+    // 입력칸 위 상태 줄이 지금 하는 일을 보이면(strip) 대화 안 진행 줄은 두지 않음: 고리와 반짝 글씨가 함께 움직이지 않게(Mac 과 같음)
+    const underStrip = renderToStaticMarkup(React.createElement(LiveCard, { ai: 'claude', strip: true, live: { on: true, parts: [] }, activity: { label: '처리하는 중' } }));
+    assert.doesNotMatch(underStrip, /ai-shimmer|ai-activity/);
     const think = renderToStaticMarkup(React.createElement(LiveCard, { ai: 'codex', live: { on: true, parts: [{ id: 'th', kind: 'thinking', done: false }] }, activity: { label: '생각하는 중' } }));
     assert.match(think, /<span class="ai-shimmer">생각하는 중<span class="ai-shimmer-band" aria-hidden="true" data-text="생각하는 중">/, '생각 중은 반짝 글씨 "생각하는 중"(말줄임표·기울임 없음)');
     assert.doesNotMatch(think, /ai-activity/, '생각하는 중 한 줄이 있으면 진행 줄은 숨김(반짝 글씨는 하나만)');
@@ -807,16 +810,18 @@ test('보기 방식: 보통은 접지 않고(이어진 일만 접음), 자세히
   });
 });
 
-test('일하는 중: 단계가 온 차례대로, 글은 중간에 끼어 보이고, 시계 글 "작업 중 · 1분 03초"는 입력칸 위 상태 줄에', async () => {
+test('일하는 중: 단계가 온 차례대로, 글은 중간에 끼어 보이고, 지금 하는 일과 시계("명령을 실행하는 중 · 1분 03초")는 입력칸 위 상태 줄에', async () => {
   await screens(async (load) => {
     const { LiveCard } = await load('/src/ui/AiParts.jsx');
     const { LiveText, TodoStrip } = await load('/src/ui/AiSteps.jsx');
     const parts = [{ id: 'x1', kind: 'text', text: '먼저 파일을 볼게요.' }, tl('r1', 'read'), tl('c1', 'command', 'running', { target: 'npm test' }), { id: 'td', kind: 'todo', items: [{ text: '고치기', status: 'running' }] }];
     const html = renderToStaticMarkup(React.createElement(LiveCard, { ai: 'claude', live: { on: true, parts, since: Date.now() - 63_000, dropped: 2 }, activity: null }));
     assert.ok(html.indexOf('먼저 파일을 볼게요') < html.indexOf('class="ai-step"'), '글 → 단계 줄 순서');
-    assert.doesNotMatch(html, /작업 중 · 1분 03초/, '시계는 답 칸이 아니라 입력칸 위 상태 줄 하나에(설계 agent-activity P2)');
+    assert.doesNotMatch(html, /1분 03초/, '시계는 답 칸이 아니라 입력칸 위 상태 줄 하나에(설계 agent-activity P2)');
     assert.doesNotMatch(html, /ai-head|class="ai-mark"/, '답에는 이름·로고 줄이 없음(P5)');
-    assert.match(renderToStaticMarkup(React.createElement(LiveText, { since: Date.now() - 63_000, parts })), /작업 중 · 1분 03초/);
+    assert.match(renderToStaticMarkup(React.createElement(LiveText, { since: Date.now() - 63_000, parts })), /명령을 실행하는 중 · 1분 03초/);
+    assert.match(renderToStaticMarkup(React.createElement(LiveText, { since: Date.now() - 63_000, parts: [tl('r1', 'read')] })), /작업 중 · 1분 03초/, '다음 신호 전의 틈');
+    assert.equal(renderToStaticMarkup(React.createElement(LiveText, { since: Date.now(), activity: { label: '처리하는 중' } })), '<span>준비하는 중</span>', '첫 조각 전에는 시계 없음(Mac 과 같음)');
     assert.doesNotMatch(html, /멈추기/, '멈추기는 입력칸의 것 하나뿐');
     assert.match(html, /앞의 단계 2개는 숨겼어요/);
     assert.equal([...html.matchAll(/class="spin /g)].length, 1, '움직이는 표시는 실행 중인 줄 하나');

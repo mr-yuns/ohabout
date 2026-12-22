@@ -260,13 +260,13 @@ export function activityLine(activity) {
   return doingText(activity?.progress || activity?.label) || t('chat.fmt.working2');
 }
 /**
- * 에이전트 대화의 조종 줄([중지] 옆) 글과 모양. 답의 첫 조각이 오기 전(empty)에는 이 줄이 그 대화의 유일한 '하는 중' 표시라 반짝 글씨로 두고,
+ * 에이전트 대화의 조종 줄(입력칸 위 상태 줄) 글. 답의 첫 조각이 오기 전(empty → first)에는 이 줄이 그 대화의 유일한 '하는 중' 표시이고,
  * 엔진이 알린 단계가 없으면 "준비하는 중"이라고 써요(요청 이름 "처리하는 중"과 빈 칸의 "준비하는 중"이 두 줄로 겹쳐 보이던 것을 하나로).
- * 조각이 생긴 뒤에는 정지 글로 지금 하는 일만 적어요. → { text, shimmer }
+ * 조각이 생긴 뒤의 "지금 하는 일"은 lib/aiDoing.js 가 조각으로 정해요(이 글은 질문 조사처럼 종류가 있는 일에만). → { text, first }
  */
 export function liveLine(activity, empty = false) {
-  if (empty) return { text: activity?.progress ? activityLine(activity) : t('chat.fmt.preparing'), shimmer: true };
-  return { text: activityLine(activity), shimmer: false };
+  if (empty) return { text: activity?.progress ? activityLine(activity) : t('chat.fmt.preparing'), first: true };
+  return { text: activityLine(activity), first: false };
 }
 
 // 이 Mac 에서 AI 를 쓸 수 있는지와, 못 쓸 때 무엇을 하면 되는지(text 는 칩에 들어가는 짧은 명사형, help 는 해요체 문장: docs/glossary.md '짧은 상태 표시')

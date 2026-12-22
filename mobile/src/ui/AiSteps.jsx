@@ -2,7 +2,7 @@
 //   · 계산은 모두 공용 순수 함수(@app/lib/aiParts.js: turnFold·groupParts·runParts·runSummary·workLabel·todoStrip·dockParts …)를 그대로 씁니다.
 //   TurnParts   끝난 차례: 간단히면 "작업함 · 3분 12초 ⌄"(눌러 단계 줄 열기) + 답 아래 밖에 둘 것, 보통·자세히는 접지 않음(자세히는 묶지 않고 모두)
 //   PartList    단계 줄 목록(도구 한 줄마다 종류 아이콘·이름·대상·상태·+/−, 같은 종류 묶음·이어진 일 접기). 일하는 중에도 같은 줄을 차례대로 그림
-//   LiveText    일하는 중 글 "작업 중 · 1분 03초"(1초마다 이 글만 다시 그림): 입력칸 위 상태 줄(AiTasks.jsx StatusStrip)의 앞부분
+//   LiveText    일하는 중 글 "명령을 실행하는 중 · 1분 03초"(지금 하는 일은 lib/aiDoing.js, 1초마다 이 글만 다시 그림): 입력칸 위 상태 줄(AiTasks.jsx StatusStrip)의 앞부분
 //   TodoStrip   일하는 중 입력칸 위의 할 일 줄 · AiDock 입력칸 위에 모은 기다리는 승인·질문·계획 카드
 import React, { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Markdown } from '@app/lib/markdown.jsx';
@@ -17,6 +17,8 @@ import { AgentOpen } from './agentOpen.js';
 import { agentRefOf } from '@app/lib/agentPane.js';
 import { ApprovalCard, ApprovalContext } from './Approvals.jsx';
 import { sameScope, toolName } from './aiState.js';
+import { doingLabel, useDoing } from '@app/lib/aiDoing.js';
+import { liveLine } from '@app/lib/format.js';
 import { LIVE_STATES, ago, hasRunningCommand, partTaskState, quietFor, span, stateWord } from '@app/lib/aiTasks.js';
 import { Shimmer } from '@app/ui/Shimmer.jsx';
 
@@ -416,8 +418,8 @@ export function LiveParts({ parts, on, ai = '', scope = null, me = null, awaitin
 
 // ---------- 일하는 중 줄과 입력칸 위 칸
 
-/** "작업 중 · 1분 03초": 1초마다 이 글만 다시 그립니다. 일이 끝나면 이 줄이 사라져 시계도 멈춰요. */
-function LiveClock({ since, parts = [] }) {
+/** "명령 2개를 실행하는 중 · 1분 03초"(모르면 "작업 중"): 1초마다 이 글만 다시 그립니다. 일이 끝나면 이 줄이 사라져 시계도 멈춰요. */
+function LiveClock({ since, parts = [], progress = '' }) {
   const { t } = useT();
   const board = useContext(Board);
   const [now, setNow] = useState(() => Date.now());
@@ -436,26 +438,30 @@ function LiveClock({ since, parts = [] }) {
   const lastAt = Math.max(Number(board.heardAt) || 0, Number(since) || 0, board.lastAt ? board.lastAt + board.skew : 0);
   const quiet = quietFor({ working: true, lastAt, now, runningCommand: hasRunningCommand(parts) });
   const agents = board.agents || parts.filter((p) => p.kind === 'tool' && p.group === 'agent' && p.status === 'running').length; // 작업판이 없으면(Codex) 도는 보조 AI 줄
-  // 조각은 따로 그려 상태 줄이 좁으면 뒤 조각부터 통째로 빠져요(설계 agent-activity P8)
-  const more = [agents > 0 && t('ai.live.agents', { n: agents }), quiet > 0 && t('ai.live.quiet', { t: span(quiet), ago: ago(lastAt, now) })].filter(Boolean);
+  const doing = useDoing(parts, { agents, progress });
+  const said = doingLabel(doing);
+  const time = elapsedText(now - since);
+  // 조각은 따로 그려 상태 줄이 좁으면 뒤 조각부터 통째로 빠져요(설계 agent-activity P8). 앞 글이 이미 보조 에이전트를 세면 꼬리의 수는 빼요.
+  const more = [agents > 0 && !(doing.kind === 'agent' && doing.n > 0) && t('ai.live.agents', { n: agents }), quiet > 0 && t('ai.live.quiet', { t: span(quiet), ago: ago(lastAt, now) })].filter(Boolean);
   return (
     <>
-      <span ref={self} className={`live-time${quiet > 0 ? ' quiet' : ''}`}>{t('ai.live.working', { time: elapsedText(now - since) })}</span>
+      <span ref={self} className={`live-time${quiet > 0 ? ' quiet' : ''}`}>{said ? t('ai.live.doing', { label: said, time }) : t('ai.live.working', { time })}</span>
       {more.map((x, i) => <span key={i} className={`ai-task-piece${quiet > 0 ? ' quiet' : ''}`}>{` · ${x}`}</span>)}
     </>
   );
 }
 
 /**
- * 일하는 중 글(입력칸 위 상태 줄의 앞부분): 시계와 꼬리. 승인을 기다리는 동안은 시계 없이 "승인 기다리는 중"(시간은 흐르지 않게 보임).
+ * 일하는 중 글(입력칸 위 상태 줄의 앞부분): 시계와 꼬리. 답의 첫 조각이 오기 전에는 시계 없이 "준비하는 중"(Mac 과 같음). 승인을 기다리는 동안은 시계 없이 "승인 기다리는 중"(시간은 흐르지 않게 보임).
  * 입력칸 위 승인 칸에 카드가 있으면 그 카드와 기록 한 줄이 곧 표시라 글을 두지 않아요(Mac 과 같게, 최종 검토 M1). 둘 것이 없으면 null.
- * dockIds: 승인 칸에 올라간 요청 번호들(useDock 의 ctx.ids)
+ * dockIds: 승인 칸에 올라간 요청 번호들(useDock 의 ctx.ids) · activity: 실행부가 알린 진행
  */
-export function LiveText({ since, waiting = false, parts = [], dockIds = null }) {
+export function LiveText({ since, waiting = false, parts = [], dockIds = null, activity = null }) {
   const { t } = useT();
   if (!since && !waiting) return null;
   if (waiting && dockIds?.size) return null;
-  return waiting ? <span className="live-wait-text"><Icon.Clock size={14} className="ai-tool-wait" />{t('ai.parts.awaiting')}</span> : <LiveClock since={since} parts={parts} />;
+  if (waiting) return <span className="live-wait-text"><Icon.Clock size={14} className="ai-tool-wait" />{t('ai.parts.awaiting')}</span>;
+  return parts.length ? <LiveClock since={since} parts={parts} progress={activity?.progress} /> : <span>{liveLine(activity, true).text}</span>;
 }
 
 /** 일하는 중 입력칸 위의 할 일 줄: "할 일 3/7 · 시험 돌리기 ⌄", 누르면 목록이 펼쳐집니다. */

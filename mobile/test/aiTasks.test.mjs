@@ -85,6 +85,22 @@ test('작업 줄·기다림 카드·기록 속 보조 AI 줄을 Mac 과 같은 �
     const turnStrip = draw('ko', React.createElement(StatusStrip, { live: React.createElement('span', { className: 'live-time' }, '작업 중 · 5초'), tasks: live, scope: 's', onOpen() {} }));
     assert.match(turnStrip, /<span class="ai-task-strip-text"><span class="live-time">작업 중 · 5초<\/span><\/span>/);
     assert.doesNotMatch(turnStrip, /ai-task-dot/);
+    assert.equal([...turnStrip.matchAll(/class="spin md work"/g)].length, 1, '일하는 내내 맨 앞에 O 고리');
+    const alone = (waiting) => draw('ko', React.createElement(StatusStrip, { live: React.createElement('span', null, 'x'), waiting, tasks: [], scope: 's5' }));
+    assert.match(alone(false), /<div class="ai-task-strip-btn"><i class="spin md work"/, '1초마다 바뀌는 글은 화면 읽기 알림 자리가 아님');
+    assert.match(alone(true), /<div class="ai-task-strip-btn" role="status"><span class="ai-task-strip-text">/, '기다리는 동안은 고리 없음');
+    // 차례가 끝난 뒤 백그라운드 작업이 도는 중도 점 대신 고리
+    const bg = draw('ko', React.createElement(StatusStrip, { tasks: [{ ...live[0], state: 'running' }], scope: 's6', onOpen() {} }));
+    assert.match(bg, /<i class="spin md work"/);
+    assert.doesNotMatch(bg, /ai-task-dot/);
+    // 보조 에이전트만 돌면 앞 글이 수를 말하고 꼬리는 빠짐, 다른 도구와 함께면 꼬리에
+    const { LiveText } = await load('/src/ui/AiSteps.jsx');
+    const agents = [1, 2, 3].map((n) => ({ id: `g${n}`, kind: 'agent', state: 'running', fg: true, title: `일 ${n}`, startedAt: now, lastAt: now, steps: [] }));
+    const tool = (id, group) => ({ id, kind: 'tool', tool: 'x', group, status: 'running' });
+    const said = (locale, parts) => draw(locale, React.createElement(TaskBoard, { tasks: agents, heardAt: now }, React.createElement(LiveText, { since: now - 80e3, parts }))).replace(/<[^>]+>/g, '');
+    assert.equal(said('ko', [tool('a', 'agent')]), '보조 에이전트 3개가 일하는 중 · 1분 20초');
+    assert.equal(said('ko', [tool('a', 'agent'), tool('b', 'command'), tool('c', 'command')]), '명령 2개를 실행하는 중 · 1분 20초 · 보조 에이전트 3개');
+    assert.equal(said('en', [tool('a', 'agent')]), '3 sub-agents working · 1m 20s');
     // 다 끝나면 흐린 "끝남" 줄과 닫기, 내 다음 말 뒤에는 사라짐
     const done = [{ ...live[0], state: 'done', endedAt: now - 30e3 }];
     const dim = draw('ko', React.createElement(StatusStrip, { tasks: done, since: now - 600e3, scope: 's2', onOpen() {} }));

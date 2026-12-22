@@ -876,7 +876,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .ai-todo-strip .part-todos { padding: 2px 0 8px; max-height: 220px; overflow-y: auto; }
 /* 입력칸 바로 위 상태 줄 하나(AgentStatus.jsx, 설계 agent-activity P2): 높이 32 한 줄, 지금 차례 + 백그라운드 작업판.
    한 줄에 다 못 쓰면 뒤 조각부터 통째로 다음 줄로 넘어가 숨어요(P8: flex-wrap + 한 줄 높이, 낱말 중간에서 자르지 않음).
-   누르면 입력칸 위 팝오버(기록을 밀어 올리지 않음). 점은 멈춰 있고(계속 움직이는 표시는 loading.css 의 넷뿐) 글만 바뀌어요. */
+   누르면 입력칸 위 팝오버(기록을 밀어 올리지 않음). 일하는 동안은 맨 앞에 O 고리(.spin.work), 끝남·실패·기다림은 멈춘 점이에요. */
 .ai-status { position: relative; display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
 .ai-status-line { display: flex; align-items: center; gap: var(--sp-2); flex: 1; min-width: 0; min-height: var(--h-md); padding: 0 var(--sp-2); border-radius: var(--r-ctl); font-size: var(--fs-meta); color: var(--sub); text-align: left; }
 button.ai-status-line:hover { background: var(--hover); }
@@ -889,7 +889,6 @@ button.ai-status-line:hover { background: var(--hover); }
 .ai-status.bad .ai-status-text { color: var(--danger-ink); }
 .ai-status-chev { flex: none; display: inline-flex; color: var(--muted); }
 .ai-status-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
-.ai-status-dot.run { background: var(--accent); }
 .ai-status-dot.wait, .ai-status-dot.limit { background: var(--warn); }
 .ai-status-dot.bad { background: var(--danger-ink); }
 .ai-status-pop { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--sp-1)); z-index: 20; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-pop, var(--shadow-soft)); padding: var(--sp-1); animation: menu-in .12s ease-out; }

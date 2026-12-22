@@ -1029,7 +1029,7 @@ html.kb-fit .ai-dock { max-height: calc((100dvh - var(--kb-fit, 0px)) * .35); }
 .ai-todo-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-todo-head > svg:last-child { color: var(--muted); flex: none; }
 .ai-todo-strip .ai-todo { margin: 0 0 8px; max-height: 30vh; overflow-y: auto; }
-/* 입력칸 위 상태 줄 하나(AiTasks.jsx StatusStrip, 설계 agent-activity P2): 지금 차례 + 작업판, 누르는 자리 44, 시트의 줄 목록(최소 52), 움직이는 표시 없음.
+/* 입력칸 위 상태 줄 하나(AiTasks.jsx StatusStrip, 설계 agent-activity P2): 지금 차례 + 작업판, 누르는 자리 44, 시트의 줄 목록(최소 52). 일하는 동안은 맨 앞에 O 고리(.spin.work), 끝남·실패·기다림은 멈춘 점.
    한 줄에 다 못 쓰면 뒤 조각부터 통째로 다음 줄로 넘어가 숨어요(P8: flex-wrap + 한 줄 높이, 낱말·자모 중간에서 자르지 않음). */
 .ai-task-strip { flex: none; display: flex; align-items: center; width: 100%; min-height: var(--tap); padding: 0 calc(var(--gut) + var(--right)) 0 calc(var(--gut) + var(--left)); border-top: 1px solid var(--line); background: var(--bg); color: var(--ink-2); font-size: var(--fs-sub); }
 .ai-task-strip-btn { display: flex; align-items: center; gap: var(--sp-2); flex: 1; min-width: 0; min-height: var(--tap); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
