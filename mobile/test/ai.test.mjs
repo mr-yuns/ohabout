@@ -1087,7 +1087,7 @@ test('폰 대화 화면: 상태 줄·진행 칸·승인 칸이 같은 "기다림
   // 상태 줄 위아래에 구분선이 없음(2026-12-22 소유자 결정). 다른 화면의 입력칸 윗선은 그대로
   const css = readFileSync(new URL('../src/mobile.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css.match(/\n\.ai-task-strip \{[^}]*\}/)[0], /border/);
-  assert.match(css, /\.ai-task-strip \+ \.ai-composer \{ border-top-color: transparent; \}/);
+  assert.match(css, /\.ai-task-strip \+ :is\(\.ai-composer, \.ws-open\) \{ border-top-color: transparent; \}/);
 
   const doc = { nodeType: 9, addEventListener() {}, removeEventListener() {} };
   const box = { nodeType: 1, nodeName: 'DIV', tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: doc, addEventListener() {}, removeEventListener() {}, textContent: '' };
