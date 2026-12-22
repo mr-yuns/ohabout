@@ -244,6 +244,13 @@ function claudeTaskResults(messages) {
 }
 
 /**
+ * 사람이 쓰지 않은 Claude 내 말 메시지의 기록 줄 번호(h-<uuid>): 대화 요약본(isCompactSummary)과 자동으로 넣은 메타 메시지(스킬 본문 등).
+ * SDK getSessionMessages(0.3.336 에서 확인)는 원본의 isMeta·isCompactSummary·isVisibleInTranscriptOnly 를 is_meta: true 로 넘기고,
+ * 요약본에는 isCompactSummary: true 도 붙여요(원본 줄을 직접 읽으면 isMeta). 글로는 알아보지 않아요. 내용 찾기 색인에서 빼는 데 써요.
+ */
+export const claudeHiddenIds = (messages) => new Set((messages || []).filter((m) => m?.type === 'user' && typeof m.uuid === 'string' && (m.isCompactSummary === true || m.is_meta === true || m.isMeta === true)).map((m) => `h-${m.uuid}`));
+
+/**
  * Claude 세션의 메시지(getSessionMessages) → 기록 줄. cutAt(ms) 뒤의 메시지는 뺍니다(이번 실행에서 ohabout으로 주고받은 것은 ohabout 이 따로 들고 있음).
  * 보조 AI 의 메시지(parent_tool_use_id)는 글을 섞지 않고 한 일만 남깁니다(실행 중의 표시와 같음).
  */

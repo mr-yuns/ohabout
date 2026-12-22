@@ -90,6 +90,7 @@ export function hitSnippet(m, q, t) {
 // AI에게 묻기를 쓸 수 있는지(window.room.askStatus): 열 때마다 새로 읽고, 직전 값을 남겨 둬 줄이 늦게 나타나며 아래가 밀리지 않게 해요.
 // 에이전트 작업·서비스 봇(2026-12-21 소유자: 목록 위 찾기 칸 대신 ⌘K 하나로, lib/paletteGroups.js):
 // - '에이전트 작업' 묶음은 이 Mac 의 작업을 이름·폴더로(한 글자부터), 대화 내용으로(두 글자부터, window.room.soloContentSearch) 찾아요. 누르면 그 작업을 열고
+//   이름·폴더로 맞은 작업이 먼저, 내용으로만 맞은 작업이 그 뒤예요. 찾은 구절은 맞은 낱말 앞 몇 글자부터 보이고(electron/sessionContent.mjs snippetOf) 맞은 낱말을 강조해요.
 //   내용으로 찾았으면 그 자리로 옮겨 가요(onAgent(row, jump)). 내용을 아직 읽는 중이면 입력 영역 아래 선에 막대가 흘러요(.pal-load, 위 막대와 같은 것).
 // - agentScope: 이어 가기(/resume)로 열면 입력칸 앞에 '에이전트 작업' 칩을 달고 그 묶음만 보여요(채널 칩과 같이 × 나 빈 칸 Backspace 로 전체로 넓힘).
 // - '서비스 봇' 묶음은 찾는 말이 있을 때만 이름·@핸들로 찾아요. 누르면 그 봇 화면으로 가요(onBot(id)).

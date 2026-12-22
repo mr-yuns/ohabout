@@ -144,7 +144,7 @@ test('위 막대가 없는 창(따로 띄운 창): 표를 올리지 않고 목�
   unhost();
 });
 
-test('⌘K: 늦게 온 작업 기록 결과가 위에 끼어도 ↓ 로 고른 줄이 그대로예요', async () => {
+test('⌘K: 늦게 온 작업 기록 결과가 끼어도 ↓ 로 고른 줄이 그대로예요(기록으로만 맞은 작업은 이름으로 맞은 작업 뒤에)', async () => {
   mod.resetBusyBar();
   const rows = [
     { key: 'k-a', name: '배포 체크리스트', cwd: '/w/shop', ai: 'claude', at: Date.now() },
@@ -170,7 +170,8 @@ test('⌘K: 늦게 온 작업 기록 결과가 위에 끼어도 ↓ 로 고른 �
   assert.ok(answer, '작업 범위에서는 작업 기록을 찾아요');
   await act(async () => { answer(); await sleep(0); });
   const titles = findAll(view.container, (x) => x.tagName === 'BUTTON' && hasClass('palette-item')(x)).map((x) => x.textContent);
-  assert.match(titles[0], /배포 체크리스트/, '기록으로 맞은 작업이 위에 끼었어요');
+  assert.equal(titles.length, 3, '기록으로 맞은 작업이 끼었어요');
+  assert.match(titles.at(-1), /배포 체크리스트/, '기록으로만 맞은 작업은 이름으로 맞은 작업 뒤에');
   assert.match(on(), /결제 정리 2/, '고른 줄은 그대로');
   await act(async () => propsOf(input).onKeyDown({ key: 'Enter', preventDefault() {}, nativeEvent: {} }));
   assert.deepEqual(picked, ['k-c']);

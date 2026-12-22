@@ -152,7 +152,7 @@ test('⌘K 묶음 차례: AI에게 묻기 → 채널 → 다이렉트 메시지 
   assert.match(app, /showDesk: \(\) => setPopoutDesk\(true\), goHome, setKey: setSoloKey, jumps: homeJumps/);
 });
 
-test('에이전트 작업 묶음: 입력 전 최근 몇 개(보관 제외), 이름·폴더로 한 글자부터, 대화 내용으로 맞은 작업은 찾은 구절과 함께, 넘치면 n개 더', () => {
+test('에이전트 작업 묶음: 입력 전 최근 몇 개(보관 제외), 이름·폴더로 한 글자부터, 대화 내용으로 맞은 작업은 찾은 구절과 함께 이름으로 맞은 작업 뒤에, 넘치면 n개 더', () => {
   const rows = Array.from({ length: 12 }, (_, i) => ({ key: `k${i}`, name: i % 2 ? `결제 정리 ${i}` : `배포 ${i}`, cwd: '/w/shop', ai: 'claude', archived: i === 0 }));
   const idle = agentGroup(rows);
   assert.equal(idle.hits.length, PAL_AGENT_IDLE);
@@ -161,7 +161,12 @@ test('에이전트 작업 묶음: 입력 전 최근 몇 개(보관 제외), 이�
   assert.equal(named.hits.length, 6);
   const content = new Map([['k2', { entryId: 'e1', snippet: '…결제 금액이…' }]]);
   const mixed = agentGroup(rows, { query: '결제', contentHits: content });
-  assert.deepEqual(mixed.hits.map((h) => h.row.key), ['k1', 'k2', 'k3', 'k5', 'k7', 'k9', 'k11'], '목록 차례대로, 내용으로만 맞은 줄도 섞임');
+  assert.deepEqual(mixed.hits.map((h) => h.row.key), ['k1', 'k3', 'k5', 'k7', 'k9', 'k11', 'k2'], '이름으로 맞은 줄이 먼저(목록 차례), 내용으로만 맞은 줄은 그 뒤');
+  // 이름과 내용 둘 다 맞은 줄은 이름 쪽 차례에 두고 찾은 구절을 함께 들고 있어요. 넘치면 내용으로만 맞은 줄부터 'n개 더'로 빠져요.
+  const both = agentGroup(rows, { query: '결제', contentHits: new Map([['k3', { entryId: 'e3', snippet: '…결제' }], ['k4', { entryId: 'e4', snippet: '…결제' }], ['k6', { entryId: 'e6', snippet: '…결제' }], ['k8', { entryId: 'e8', snippet: '…결제' }]]) });
+  assert.deepEqual(both.hits.map((h) => h.row.key), ['k1', 'k3', 'k5', 'k7', 'k9', 'k11', 'k4', 'k6']);
+  assert.equal(both.hits[1].hit.entryId, 'e3');
+  assert.equal(both.extra, 1);
   assert.equal(mixed.hits.find((h) => h.row.key === 'k2').hit.entryId, 'e1');
   const many = agentGroup(rows, { query: 'shop' });
   assert.equal(many.hits.length, PAL_GROUP_MAX);

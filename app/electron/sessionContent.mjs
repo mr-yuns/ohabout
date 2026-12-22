@@ -2,7 +2,8 @@
 // - 읽기: Claude 는 getSessionMessages, Codex 는 thread/read(모든 차례)를 지난 대화 보기와 같은 변환(soloSessions.mjs 의 claudeHistory·codexHistory)으로
 //   기록 줄로 바꾼 뒤 내 말·답 글만 둡니다. 토큰을 쓰지 않는 읽기이고, 서버로 보내지 않습니다.
 // - 보관: 메모리에만 둡니다(디스크에 평문을 남기지 않음, searchIndex.mjs 가 safeStorage 없을 때 메모리만 쓰는 것과 같은 방식). 앱을 다시 켜면 처음 찾을 때 다시 읽습니다.
-// - 찾기: 넣을 때 NFC·소문자 사본을 함께 두고, 찾을 때 세션마다 처음 맞는 자리 하나와 그 둘레의 한 줄을 돌려줍니다.
+// - 찾기: 넣을 때 NFC·소문자 사본을 함께 두고, 찾을 때 세션마다 처음 맞는 자리 하나와 그 둘레의 한 줄(맞은 낱말이 앞쪽에, snippetOf)을 돌려줍니다.
+// - 숨은 글: 사람이 쓰지 않은 Claude 내 말(대화 요약본·스킬 본문 같은 메타 메시지)은 읽는 쪽(soloRunner.mjs, claudeHiddenIds)에서 빼고 넘겨요.
 // - 상한·속도: 최근 세션부터 SESSIONS_MAX 개, 세션 하나에 CHARS_PER_SESSION 자, 모두 CHARS_TOTAL 자. 세션 하나를 읽은 뒤 delayMs 쉬어 다른 일을 막지 않습니다.
 // - 지우기: 로그아웃·내 자료 삭제 때 모두(clear), 세션 삭제 때 그 항목(remove). 시험: test/sessionContent.test.mjs
 import { isChatPlatform } from './agentPlatforms.mjs';
@@ -27,12 +28,20 @@ export function entryTexts(entries, max = CHARS_PER_SESSION) {
   return out;
 }
 
-/** 맞는 자리 둘레의 한 줄(순수 함수). 줄바꿈은 빈칸으로, 앞뒤는 낱말 경계 없이 width 안에서 자릅니다(줄임표를 붙이지 않음). */
+// 맞은 자리 앞에 남기는 글자 수: 좁은 목록(앞 20~30자)·⌘K(한글 약 45자)에서도 맞은 낱말이 앞쪽에 보이게 해요.
+export const SNIPPET_LEAD = 10;
+
+/**
+ * 맞는 자리 둘레의 한 줄(순수 함수). 맞은 자리 앞 SNIPPET_LEAD 자 안에서 낱말이 시작하는 곳(없으면 그 글자)부터 width 자를 잘라요.
+ * 줄바꿈은 빈칸으로, 앞을 잘랐으면 앞에, 뒤를 잘랐으면 뒤에 '…'를 붙여요.
+ */
 export function snippetOf(text, at, len, width = 90) {
   const s = String(text ?? '');
-  const pad = Math.max(0, Math.floor((width - len) / 2));
-  const start = Math.max(0, at - pad);
-  return s.slice(start, Math.min(s.length, start + Math.max(width, len))).replace(/\s+/g, ' ').trim();
+  let start = Math.max(0, at - SNIPPET_LEAD);
+  for (let i = start; i > 0 && i < at; i += 1) if (/\s/.test(s[i - 1]) && !/\s/.test(s[i])) { start = i; break; }
+  const end = Math.min(s.length, start + Math.max(width, at + len - start));
+  const body = s.slice(start, end).replace(/\s+/g, ' ').trim();
+  return (start > 0 ? '…' : '') + body + (end < s.length ? '…' : '');
 }
 
 export class SessionContentIndex {
@@ -88,7 +97,8 @@ export class SessionContentIndex {
           if (this.reading !== r) continue;
           const key = `${r.ai}:${r.id}`;
           const left = Math.max(0, this.limits.total - this.chars + (this.docs.get(key)?.chars || 0));
-          const rows = entryTexts(entries, Math.min(this.limits.perSession, left)).map((x) => ({ ...x, low: fold(x.text) }));
+          // 글을 NFC 로 바꿔 두어 찾은 자리(low 의 번호)와 구절을 자르는 자리(text 의 번호)가 어긋나지 않게 해요(Mac 파일 이름 등 NFD 글).
+          const rows = entryTexts(entries, Math.min(this.limits.perSession, left)).map((x) => { const text = x.text.normalize('NFC'); return { ...x, text, low: fold(text) }; });
           this.docs.set(key, { key: r.key, at: r.at || 0, rows, chars: rows.reduce((n, x) => n + x.text.length, 0) });
         } catch {
           // 읽지 못한 세션(지워짐·모양이 다름)은 건너뜁니다. 다음 목록 맞추기에서 다시 해 봅니다.

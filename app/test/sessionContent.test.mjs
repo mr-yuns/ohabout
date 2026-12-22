@@ -2,8 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { entryTexts, snippetOf, SessionContentIndex } from '../electron/sessionContent.mjs';
-import { claudeHistory } from '../electron/soloSessions.mjs';
+import { entryTexts, snippetOf, SNIPPET_LEAD, SessionContentIndex } from '../electron/sessionContent.mjs';
+import { claudeHistory, claudeHiddenIds } from '../electron/soloSessions.mjs';
+import { SoloRunner } from '../electron/soloRunner.mjs';
 import { readKoSource } from './koSource.mjs';
 
 test('기록 줄 → 찾을 글: 내 말과 답 글만, 상한까지', () => {
@@ -12,12 +13,43 @@ test('기록 줄 → 찾을 글: 내 말과 답 글만, 상한까지', () => {
   assert.deepEqual(entryTexts(entries, 3), [{ id: 'h-1', text: '빌드 ' }]);
 });
 
-test('맞는 구절: 둘레 한 줄, 줄바꿈은 빈칸, 줄임표 없음', () => {
+test('맞는 구절: 한 줄, 줄바꿈은 빈칸, 앞뒤를 잘랐으면 줄임표', () => {
   const text = `${'가'.repeat(100)}\n찾을말\n${'나'.repeat(100)}`;
   const s = snippetOf(text, 101, 3, 20);
   assert.ok(s.includes('찾을말'));
-  assert.ok(!s.includes('\n') && !s.includes('…'));
-  assert.ok(s.length <= 20);
+  assert.ok(!s.includes('\n'));
+  assert.ok(s.startsWith('…') && s.endsWith('…'));
+  assert.ok(s.length <= 20 + 2);
+});
+
+test('맞는 구절: 맞은 낱말은 앞쪽 몇 글자 안에(좁은 목록·⌘K 에서 잘리지 않게), 낱말 경계가 가까우면 거기서', () => {
+  const long = '오늘 작업은 여러 가지가 있었는데 그중에서 제품 카탈로그 화면을 다시 만들고 목록을 정리하는 일이 가장 컸어요. 나머지는 다음에 해요.';
+  const at = long.indexOf('카탈');
+  const s = snippetOf(long, at, 2);
+  assert.ok(s.startsWith('…'));
+  const shown = s.indexOf('카탈');
+  assert.ok(shown >= 1 && shown <= SNIPPET_LEAD + 1, `맞은 낱말이 ${shown} 번째`);
+  assert.equal(s, '…그중에서 제품 카탈로그 화면을 다시 만들고 목록을 정리하는 일이 가장 컸어요. 나머지는 다음에 해요.');
+  // 낱말 가운데서 맞아도 그 낱말이 시작하는 곳부터(앞 몇 글자 안이면)
+  const mid = '앞에 있는 긴 설명은 지나가고 신제품카탈로그 정리';
+  assert.equal(snippetOf(mid, mid.indexOf('카탈'), 2), '…지나가고 신제품카탈로그 정리');
+  // 빈칸 없는 긴 글이면 맞은 자리 앞 SNIPPET_LEAD 자부터
+  const plain = 'x'.repeat(50) + '카탈' + 'y'.repeat(5);
+  assert.equal(snippetOf(plain, 50, 2), '…' + 'x'.repeat(SNIPPET_LEAD) + '카탈' + 'y'.repeat(5));
+});
+
+test('맞는 구절: 짧은 글·글 처음·글 끝', () => {
+  assert.equal(snippetOf('카탈로그', 0, 2), '카탈로그'); // 짧은 글: 줄임표 없음
+  assert.equal(snippetOf('카탈로그 화면을 고쳐 줘', 0, 2), '카탈로그 화면을 고쳐 줘'); // 글 처음
+  const head = '카탈로그 ' + '내용 '.repeat(40);
+  const h = snippetOf(head, 0, 2);
+  assert.ok(h.startsWith('카탈로그') && h.endsWith('…')); // 처음이면 앞 줄임표 없음, 뒤를 잘랐으면 뒤 줄임표
+  const tail = '설명 '.repeat(40) + '마지막은 카탈';
+  const tl = snippetOf(tail, tail.length - 2, 2);
+  assert.ok(tl.startsWith('…') && tl.endsWith('마지막은 카탈'));
+  assert.ok(tl.indexOf('카탈') <= SNIPPET_LEAD + 1);
+  const short = '짧은 앞말 카탈';
+  assert.equal(snippetOf(short, short.indexOf('카탈'), 2), '짧은 앞말 카탈'); // 앞이 SNIPPET_LEAD 자 안이면 자르지 않음
 });
 
 const tick = () => new Promise((r) => setTimeout(r, 5));
@@ -116,6 +148,59 @@ test('색인: 세션 수·전체 글자 상한, 읽지 못한 세션은 건너�
   idx.sync([{ key: 'k1', ai: 'claude', id: 'one', at: 3 }, { key: 'k2', ai: 'claude', id: 'bad', at: 2 }, { key: 'k3', ai: 'claude', id: 'three', at: 1 }]);
   await idx.running;
   assert.equal(idx.find('단어').length, 1); // 최근 2개만, bad 는 건너뜀
+});
+
+// SDK getSessionMessages 가 돌려주는 모양(0.3.336): 요약본은 isCompactSummary·is_meta, 메타 메시지(스킬 본문 등)는 is_meta
+const claudeFixture = () => [
+  { type: 'user', uuid: 'u1', message: { content: '카탈로그 화면 고쳐 줘' } },
+  { type: 'assistant', uuid: 'a1', message: { content: [{ type: 'text', text: '고쳤어요' }] } },
+  { type: 'user', uuid: 'u2', isCompactSummary: true, is_meta: true, message: { content: 'This session is being continued from a previous conversation that ran out of context. 결제 모듈 요약' } },
+  { type: 'user', uuid: 'u3', is_meta: true, message: { content: [{ type: 'text', text: 'Base directory for this skill: /x\n\n결제 스킬 본문' }] } },
+  { type: 'user', uuid: 'u4', isMeta: true, message: { content: '결제 원본 메타 줄' } },
+  { type: 'user', uuid: 'u5', message: { content: '이어서 결제 화면도' } },
+  { type: 'assistant', uuid: 'a5', message: { content: [{ type: 'text', text: '결제 화면을 바꿨어요' }] } },
+];
+
+test('숨은 Claude 내 말(요약본·메타 메시지)의 번호: 글이 아니라 표시로 알아봐요', () => {
+  assert.deepEqual([...claudeHiddenIds(claudeFixture())], ['h-u2', 'h-u3', 'h-u4']);
+  assert.deepEqual([...claudeHiddenIds([{ type: 'assistant', uuid: 'x', is_meta: true }, { type: 'user', uuid: 'y', message: { content: 'This session is being continued from a previous conversation' } }])], []);
+});
+
+test('색인: Claude 대화 요약본·메타 메시지는 빼고(지난 대화 보기는 그대로), 진짜 내 말·답은 찾아요', async () => {
+  const messages = claudeFixture();
+  // 지난 대화 보기 변환은 바꾸지 않아요(요약본·메타 메시지도 내 말 줄로 남음)
+  assert.ok(claudeHistory(messages).some((e) => e.id === 'h-u2' && e.type === 'me'));
+  const solo = new SoloRunner({ aiOk: {}, emit: () => {} }, { api: { claudeMessages: async () => messages } });
+  const entries = await solo.content.read('claude', 's1', '/w');
+  const texts = entryTexts(entries);
+  assert.deepEqual(texts.map((x) => x.id), ['h-u1', 'h-a1', 'h-u5', 'h-a5'], '요약본·메타 메시지(h-u2·h-u3·h-u4)는 색인하지 않음');
+  assert.ok(texts.some((x) => x.text === '이어서 결제 화면도'));
+  const idx = new SessionContentIndex({ delayMs: 0, read: async () => entries });
+  idx.sync([{ key: 'solo:claude:s1', ai: 'claude', id: 's1', at: 1 }]);
+  await idx.running;
+  assert.deepEqual(idx.find('요약').length, 0);
+  assert.deepEqual(idx.find('스킬 본문').length, 0);
+  assert.equal(idx.find('결제')[0].entryId, 'h-u5');
+});
+
+test('색인: Codex 는 thread/read 의 내 말(userMessage)을 그대로 써요(주입 메시지는 그 안에 없음)', async () => {
+  const turns = [{ id: 't1', status: 'completed', items: [
+    { type: 'userMessage', id: 'i1', content: [{ type: 'text', text: '카탈로그 정리해 줘' }] },
+    { type: 'contextCompaction', id: 'c1' },
+    { type: 'agentMessage', id: 'i2', text: '정리했어요' },
+  ] }];
+  const solo = new SoloRunner({ aiOk: {}, emit: () => {} }, { api: { codexAllTurns: async () => turns } });
+  const texts = entryTexts(await solo.content.read('codex', 'th', '/w'));
+  assert.deepEqual(texts.map((x) => x.text), ['카탈로그 정리해 줘', '정리했어요']);
+});
+
+test('찾기: NFD 로 적힌 글도 찾은 구절의 자리가 어긋나지 않아요', async () => {
+  const text = '파일 ' + '가나다라마바사'.normalize('NFD').repeat(6) + ' 다음에 카탈로그';
+  const idx = new SessionContentIndex({ delayMs: 0, read: async () => [{ id: 'e1', type: 'me', text }] });
+  idx.sync([{ key: 'k', ai: 'claude', id: 'x', at: 1 }]);
+  await idx.running;
+  const hit = idx.find('카탈')[0];
+  assert.ok(hit.snippet.indexOf('카탈') <= SNIPPET_LEAD + 1, hit.snippet);
 });
 
 test('Claude 지난 대화 변환과 같은 번호(h-<uuid>)로 색인해 그 자리로 옮길 수 있음', () => {
