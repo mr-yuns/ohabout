@@ -1103,6 +1103,7 @@ button.ai-task-strip-btn:active { background: var(--press); }
 .agent-detail-rule > svg { flex: none; margin-left: -4px; }
 button.agent-detail-rule { min-height: var(--tap); }
 .agent-detail-rule-wrap > .agent-detail-quote-body { padding: var(--sp-3); border-radius: var(--r-md); background: var(--fill); }
+.agent-detail-quote-body .ai-cut { display: block; } /* 펼친 요약본 끝의 잘림 표시는 본문 뒤 한 줄로(말풍선과 같게) */
 .agent-detail-error { margin: 0 0 var(--sp-2); color: var(--danger-ink); font-size: var(--fs-sub); }
 .agent-detail-result { font-size: var(--fs-body); line-height: var(--lh-long); overflow-wrap: anywhere; }
 .agent-detail-files-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
