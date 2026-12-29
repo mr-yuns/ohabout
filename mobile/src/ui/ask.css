@@ -1,0 +1,102 @@
+/* AI에게 묻기 답 화면(Ask.jsx): 질문 말풍선 · 답(에이전트 이름·문단·목록·참고한 곳·단추) · 만드는 중 · 실패 · 아래 캡션과 이어서 묻기 칸 */
+.ak-screen { background: var(--tray-img), var(--tray); }
+.ak-body { padding: 16px calc(var(--right) + var(--gut)) 8px calc(var(--left) + var(--gut)); display: flex; flex-direction: column; gap: 16px; }
+.ak-q { display: flex; gap: 8px; align-items: flex-start; } /* 얼굴 24 + 8 = 답 글 시작(32)과 같은 줄 */
+.ak-q p { margin: 0; padding: 8px 12px; border-radius: var(--r-card) var(--r-card) var(--r-card) var(--r-xs); background: var(--accent-soft); font-size: var(--fs-base); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.ak-qav { flex: none; margin-top: 1px; }
+.ak-a { display: flex; flex-direction: column; gap: 12px; padding: 0 0 8px 32px; font-size: var(--fs-base); line-height: var(--lh-long); }
+.ak-ah { display: flex; align-items: center; gap: 8px; margin-left: -32px; }
+.ak-ah b { font-weight: 600; font-size: var(--fs-md); }
+.ak-ah small { color: var(--sub); font-size: var(--fs-sm); display: inline-flex; align-items: center; gap: 8px; }
+.ak-ag { width: 24px; height: 24px; display: grid; place-items: center; flex: none; border-radius: var(--r-ctl); background: var(--chip); }
+.ak-a p:not(.msg-body p) { margin: 0; overflow-wrap: anywhere; }
+.ak-a > .msg-body { font-size: inherit; line-height: inherit; } /* 답: 채팅 글과 같은 부품(코드 블록·링크·표) */
+.ak-a ul:not(.msg-body ul) { margin: 0; padding-left: max(16px, 1.3em); display: flex; flex-direction: column; gap: 4px; }
+.ak-a li::marker { color: var(--muted); }
+.ak-sh { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); font-weight: 600; color: var(--sub); margin-top: 4px; }
+.ak-sh span { background: var(--chip); border-radius: var(--r-pill); padding: 0 8px; font-weight: 500; font-size: var(--fs-sm); }
+.ak-srcs { display: flex; flex-direction: column; gap: 4px; }
+.ak-src { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; text-align: left; padding: 8px 12px; border-radius: var(--r-ctl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); }
+.ak-src:active { background: var(--chip); }
+/* 사용 안내 줄: 폰에서는 누를 수 없어요 */
+.ak-src.static:active { background: var(--surface); }
+.ak-src .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ak-src b { font-weight: 500; font-size: var(--fs-base); }
+.ak-src small { color: var(--sub); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ak-src > svg:last-child { flex: none; color: var(--muted); }
+.ak-sic { width: 22px; height: 22px; display: grid; place-items: center; flex: none; color: var(--sub); }
+.ak-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.ak-acts.ak-icons { gap: 0; margin-left: -10px; color: var(--sub); } /* 아이콘 두 개(B9): 누름 자리 44, 첫 아이콘을 글 줄에 맞춰요 */
+.ak-sk { display: block; height: 11px; border-radius: var(--r-xs); background: var(--chip); }
+.ak-err p, .ak-note p { color: var(--sub); }
+.ak-eic { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--danger) 14%, var(--bg)); color: var(--danger); }
+/* 무엇을 보내는지 자세히(.help-fold): 안내의 요약 아래와 답 아래에서 같은 목록 */
+.ak-tail > .ak-more { margin: -8px 0; } /* 누름 자리 44 의 위아래 여백만큼 글과 단추에 붙여요 */
+.ak-more section { margin-bottom: 12px; }
+.ak-more section > b { display: block; margin-bottom: 4px; font-weight: 600; color: var(--ink-2); }
+.ak-more ul { line-height: var(--lh-body); overflow-wrap: anywhere; }
+.ak-more li::marker { color: var(--muted); }
+.ak-foot { flex: none; border-top: .5px solid var(--sep); }
+.ak-body { overflow-anchor: none; } /* 안내를 읽던 자리는 ask.js showLatest 가 지켜요 */
+/* 처음 안내의 단추는 글이 길거나 펼쳐도 늘 아래 끝에 붙어 보여요. 뒤로 지나가는 글은 바탕색으로 흐려요.
+   '자세히' 줄은 접혀 있는 동안 단추와 함께 붙어 있어, 큰 글씨에서 본문이 길어도 있는 줄 알 수 있어요 */
+.ak-body:has(+ .ak-foot[hidden]) { padding-bottom: 0; }
+.ak-tail, .ak-tail > .ak-acts { position: sticky; bottom: 0; background: linear-gradient(to bottom, transparent, var(--tray) 12px); }
+.ak-tail:has(> .ak-more[open]) { position: static; background: none; }
+/* 화면 끝까지 덮어요: 글 폭만 덮으면 큰 글씨에서 뒤로 지나가는 목록의 점이 옆으로 나와요 */
+.ak-tail { margin: -8px calc(-1 * var(--gut)) 0; padding: 8px var(--gut) 0; }
+.ak-tail > .ak-acts { margin: 0 calc(-1 * var(--gut)); padding: 12px var(--gut) max(16px, calc(var(--bottom) + 8px)); }
+/* 아래에 글이 더 있으면(ask.js markMore) 마지막 줄을 흐려 이어진다는 것을 보여요. 줄 사이에서 딱 잘리면 끝난 것처럼 보였어요 */
+.ak-body[data-more] .ak-tail:not(:has(> .ak-more[open])), .ak-body[data-more] .ak-more[open] + .ak-acts { background: var(--tray); }
+.ak-body[data-more] .ak-tail:not(:has(> .ak-more[open]))::before, .ak-body[data-more] .ak-more[open] + .ak-acts::before { content: ''; position: absolute; inset: auto 0 100%; height: 1.6em; background: linear-gradient(to bottom, transparent, var(--tray)); pointer-events: none; }
+.ak-note { padding-bottom: 0; }
+.ak-note b:focus { outline: none; }
+.ak-cap { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px var(--gut) 0; font-size: var(--fs-sm); color: var(--sub); }
+.ak-cap > svg { color: var(--muted); flex: none; }
+/* 이어 묻기: 방 입력칸과 같은 카드(ui/composer.css .composer-card). 바깥 여백도 방 입력칸(mobile.css .composer)과 같아요 */
+.ak-form { margin: 0; padding: 8px calc(12px + var(--right)) calc(.4rem + var(--bottom)) calc(12px + var(--left)); }
+html.kb-fit .ak-form { padding-bottom: 8px; } /* 키보드가 홈 막대 자리를 덮으면 그 여백은 뺍니다(대화방 입력칸과 같음) */
+.ak-share { list-style: none; margin: 0; padding: 0; }
+.ak-share-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 4px; border: 0; background: none; color: var(--ink); font-size: var(--fs-lg); text-align: left; }
+.ak-confirm { display: flex; flex-direction: column; gap: 12px; }
+.ak-preview { margin: 0; padding: 12px 12px; max-height: 240px; overflow-y: auto; border-radius: var(--r-md); background: var(--field); color: var(--ink); font-size: var(--fs-base); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .ak-sk { animation: none; } }
+/* 크기: 답 화면은 한 화면에 들어가는 촘촘한 줄(참고한 곳 13/12, 단추 36, 얼굴 24) */
+.ak-qav .avatar { width: 24px; height: 24px; font-size: var(--fs-sm); }
+.ak-ag { width: 24px; height: 24px; background: none; }
+.ak-src { padding: 8px 12px; }
+.ak-src b { font-size: var(--fs-md); }
+.ak-src small { font-size: var(--fs-sm); }
+.ak-a .ak-sk { height: 11px; }
+.ak-screen > .bar { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; } /* 머리줄은 따뜻한 바탕이 그대로 비쳐요 */
+.ak-handoff { width: 100%; min-height: 160px; padding: 12px 12px; border-radius: var(--r-md); background: var(--field); color: var(--ink); font-size: var(--fs-base); line-height: var(--lh-body); resize: none; }
+
+/* 대신 해 주기 카드(Ask.jsx Cards): Mac 의 카드(.ak-card)와 같은 여백·테두리, 폰에서는 누를 수 없는 보기용 */
+.ak-cards { display: flex; flex-direction: column; gap: 8px; }
+.ak-card { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.ak-card.static { pointer-events: none; }
+.ak-card-kind { font-size: var(--fs-sm); font-weight: 600; color: var(--accent-ink); }
+.ak-a p.ak-card-sum { color: var(--ink); }
+.ak-a p.ak-card-note { color: var(--sub); font-size: var(--fs-md); }
+
+/* 2026-12 다듬기(DP-24): 채널·에이전트 화면과 같은 자리. 내 말은 오른쪽 말풍선, 답은 카드 없이 본문 폭 */
+.ak-body { gap: 20px; }
+.ak-q { justify-content: flex-end; }
+.ak-q p { max-width: 78%; padding: 8px 12px; border-radius: var(--r-lg) var(--r-lg) var(--r-xs) var(--r-lg); }
+.ak-a { padding-left: 0; }
+.ak-ah { margin-left: 0; }
+.ak-srcs { gap: 0; }
+.ak-src { position: relative; min-height: 56px; padding: 8px 0; border-radius: 0; background: none; box-shadow: none; }
+.ak-src + .ak-src::before { content: ''; position: absolute; top: 0; right: 0; left: 44px; border-top: .5px solid var(--sep); }
+.ak-src > .avatar, .ak-src > .ak-sic { flex: none; width: 32px; height: 32px; border-radius: var(--r-xs); }
+.ak-src > .ak-sic { background: var(--chip); }
+.ak-src:active { background: var(--press); }
+.ak-src b { font-size: var(--fs-base); }
+.ak-src small { font-size: var(--fs-md); }
+.ak-sh { font-size: var(--fs-md); }
+.ak-sh span { padding: 0; background: none; font-size: var(--fs-md); font-weight: 500; }
+.ak-do { gap: 8px; }
+.ak-do button { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface); color: var(--ink-2); font: 500 var(--fs-sub)/1 var(--font); white-space: nowrap; }
+.ak-do button::after { content: ''; position: absolute; inset: -7px 0; }
+.ak-do button:active { background: var(--press); }
+.ak-do svg { flex: none; }

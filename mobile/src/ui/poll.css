@@ -1,0 +1,11 @@
+/* 투표 카드·만들기 시트에서 폰만 다른 것(Poll.jsx). 모양은 @app/components/pollParts.css */
+.poll-who-box { padding: 4px 0 16px; }
+.poll-form { display: flex; flex-direction: column; gap: 20px; padding: 4px 0 8px; }
+.poll-form .field { gap: 8px; }
+.poll-form .field-label { margin: 0; }
+.poll-form .switch-row { padding-inline: 0; }
+/* 마감 고르기: 채널 거르기 칩(.chat-chip)과 같은 모양(32 알약, 고르면 검정 채움, 누르는 자리 44) */
+.poll-form .poll-chips { gap: 12px 8px; }
+.poll-form .poll-chip { position: relative; min-height: var(--h-chip); padding: 2px var(--sp-3); border: 0; border-radius: var(--r-pill); background: var(--fill); color: var(--sub); font-size: var(--fs-sub); font-weight: 500; transition: background-color var(--dur-fast), color var(--dur-fast); }
+.poll-form .poll-chip::after { content: ''; position: absolute; inset: -6px -2px; }
+.poll-form .poll-chip.on { background: var(--ink); color: var(--bg); font-weight: 600; }

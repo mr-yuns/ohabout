@@ -1,0 +1,42 @@
+.workspace-consent { min-width: 0; overflow-wrap: anywhere; }
+/* 설정 › 에이전트에 보내는 자료(Mac): 고르는 줄 하나, 허용 상자 하나 */
+.consent-bar { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; }
+.page.settings .set-body .set-rows.consent-board { margin-top: 0; }
+.consent-bar > .select { flex: 0 1 200px; width: 200px; }
+/* 플랫폼 줄: 그림과 이름, 고른 것 하나만 옅은 강조 바탕 */
+.consent-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0 0 -8px; --slide-bg: var(--accent-bg); --slide-shadow: none; --slide-radius: var(--r-ctl); } /* 고른 플랫폼의 바탕 하나가 미끄러짐(ui/slide.jsx) */
+.consent-tab { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 var(--sp-3) 0 var(--sp-2); border: 0; border-radius: var(--r-ctl); background: none; font: inherit; font-size: var(--fs-ui); color: var(--ink-2); cursor: pointer; transition: background-color var(--dur-fast), color var(--dur-fast); }
+@media (hover: hover) { .consent-tab:hover:not(:disabled) { background: var(--hover); } }
+.consent-tab.on { background: var(--accent-bg); color: var(--accent-ink); font-weight: 600; }
+.consent-group { margin-top: 20px; }
+.consent-group > h4 { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: var(--fs-ui); font-weight: 600; line-height: var(--lh-ui); }
+.consent-group > h4 > span { font-weight: 400; font-size: var(--fs-meta); color: var(--sub); }
+.consent-lines > .consent-use, .consent-lines > .consent-room { width: 100%; min-height: 44px; border-bottom: 1px solid var(--line-soft); }
+.consent-lines > .consent-use { color: var(--ink); }
+.consent-room { display: flex; align-items: center; gap: 4px; padding: 0; background: none; border: 0; font: inherit; font-size: var(--fs-ui); color: var(--ink); text-align: left; cursor: pointer; }
+.consent-room > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.consent-room > .val { flex: none; margin-left: auto; padding-left: 12px; font-size: var(--fs-meta); color: var(--sub); }
+.consent-room > .val.differs { color: var(--ink-2); font-weight: 500; }
+.consent-room > svg { flex: none; margin-left: 4px; color: var(--muted); }
+@media (hover: hover) { .consent-room:hover > svg { color: var(--ink); } }
+.consent-lines > .consent-uses { border-bottom: 1px solid var(--line-soft); }
+.consent-rest { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-ui); color: var(--sub); cursor: pointer; }
+@media (hover: hover) { .consent-rest:hover { color: var(--ink); } }
+.workspace-consent > .set-row-desc { margin-top: 12px; }
+.consent-hash { color: var(--sub); }
+.consent-note { flex: none; margin-left: auto; font-size: var(--fs-meta); color: var(--sub); }
+.consent-uses { display: flex; flex-direction: column; padding: 0 0 0 16px; }
+.consent-use { display: flex; align-items: center; gap: 12px; min-height: 32px; font-size: var(--fs-ui); color: var(--ink-2); }
+.consent-use > span:first-child { flex: 1; min-width: 0; }
+.consent-end { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; } /* 펼친 채널의 끝: [전체와 같게]가 있으면 바꾸지 못했다는 글은 그 오른쪽, 없으면 왼쪽(space-between). 글이 없어도 높이가 같아요 */
+.consent-end > .error-line:has(> .fail-row-box) { flex: 1; }
+.consent-end > .link-btn { margin-left: -8px; } /* 글자가 위 줄과 같은 선에서 시작하게(단추의 안쪽 여백만큼) */
+/* 바꾸지 못했다는 글의 자리: 스위치 묶음 아래 빈 사이에 얹어서, 글이 나타나고 사라져도 아무 줄도 움직이지 않아요 */
+.consent-slot { display: flex; align-items: center; height: 32px; margin-bottom: -32px; }
+.consent-slot > .error-line { flex: 1; min-width: 0; }
+.consent-whole { padding-bottom: 12px; }
+/* 설정 화면은 묶음 사이를 화면이 띄워요(gap): 안쪽 여백은 두지 않아요 */
+.set-body > .workspace-consent > :is(.consent-group, .consent-tabs, .consent-bar, .set-row-desc) { margin-top: 0; }
+.set-body > .workspace-consent > .consent-tabs { margin-top: calc(-1 * var(--sp-3)); }
+.set-body > .workspace-consent > .consent-whole { padding-bottom: 8px; }
+.set-body > .consent-slot { margin-block: -24px; }

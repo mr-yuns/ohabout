@@ -1,0 +1,38 @@
+[
+  {
+    "name": "m.auth.recovery.rejected",
+    "size": [
+      320,
+      568
+    ],
+    "theme": "light",
+    "auth": true,
+    "steps": [
+      {
+        "clickCss": ".m-lblrow .m-link"
+      },
+      {
+        "fill": [
+          "input[type=email]",
+          "invalid-code-test@example.com"
+        ]
+      },
+      {
+        "clickCss": "form button[type=submit]"
+      },
+      {
+        "fill": [
+          "input[autocomplete=one-time-code]",
+          "87654321"
+        ]
+      },
+      {
+        "has": "[role=alert]"
+      },
+      {
+        "eval": "(()=>{const f=document.querySelector('.code-field'); if(!f || f.value || f.getAttribute('aria-invalid')!=='true')throw Error('invalid recovery code left user at '+document.querySelector('main h1')?.textContent);return {heading:document.querySelector('h1').textContent,error:document.querySelector('[role=alert]').textContent};})()",
+        "print": true
+      }
+    ]
+  }
+]

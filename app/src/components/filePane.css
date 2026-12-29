@@ -1,0 +1,39 @@
+/* 오른쪽 칸(보조 에이전트·파일)의 같은 머리 한 줄과 파일 칸(FilePane.jsx). 값은 확정 시안(design/agent-progress/v3/v3.css). 틀은 작업 정보 칸(sinfo, home.css) */
+.sinfo:is(.agent-pane, .file-pane) { width: var(--pane-w, 404px); }
+.sinfo:is(.agent-pane, .file-pane).sinfo-dock { min-width: 360px; max-width: calc(100% - 360px); } /* 창이 딱 최소일 때 대화 본문을 360 아래로 누르지 않게 이 칸이 먼저 줄어요(lib/sessionInfo.js SOLO_MIN·SIDE_PANE_W, 변경 사항 칸과 같음) */
+.sinfo:is(.agent-pane, .file-pane).sinfo-overlay { width: min(var(--pane-w, 404px), 92%); }
+.sinfo:is(.agent-pane, .file-pane) > .sinfo-scroll { padding: 18px 20px 24px; animation: pane-in var(--dur) var(--ease-out); }
+@keyframes pane-in { from { opacity: 0; transform: translateX(10px); } }
+@media (prefers-reduced-motion: reduce) { .sinfo:is(.agent-pane, .file-pane) > .sinfo-scroll { animation: none; } }
+.sinfo-head.pane-head { height: var(--head-h); gap: 4px; padding: 0 10px 0 20px; border-bottom-color: var(--line); }
+.sinfo-head.pane-head.back { padding-left: 10px; }
+/* 그 파일을 어떻게 승인했는지([되돌리기]까지): 이름 바로 아래 한 줄 */
+.file-asked { flex: none; padding: 8px 20px; border-bottom: 1px solid var(--line-soft); }
+.file-asked > .part-asked { margin: 0; }
+.pane-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-time { flex: none; margin-right: 4px; font-size: var(--fs-meta); color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pane-time.bad { color: var(--danger-ink); }
+.pane-time.warn { color: var(--warn-ink); }
+.pane-stop i { width: 10px; height: 10px; border-radius: 2.5px; background: currentColor; }
+.pane-seg { flex: none; display: inline-flex; margin-right: 4px; border-radius: 10px; background: var(--chip); }
+.pane-seg button { height: 24px; margin: 2px; padding: 0 8px; border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--sub); }
+.pane-seg button:where(:not(:first-child)) { margin-left: 0; }
+.pane-seg button[aria-pressed="true"] { background: var(--bg); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+
+.file-doc .ai-text.chat-prose { font-size: var(--fs-body); }
+.file-doc .ai-text.chat-prose h1 { font-size: 19px; }
+.file-doc .ai-text.chat-prose h2 { font-size: 15px; }
+.file-doc .ai-text.chat-prose > :is(h1, h2):where(:not(:first-child)) { margin-top: 22px; }
+::highlight(file-new) { background-color: var(--ok-bg); }
+.sinfo.file-pane > .file-pane-body:is(.k-code, .k-diff) { padding: 10px 0 24px; }
+.file-pane-body .preview-code { min-height: 0; padding: 0; background: none; }
+.file-pane-body .pv-row.fresh { background: var(--ok-bg); }
+.file-pane-body .pv-row.mark { background: var(--warn-bg); }
+.file-pane-body .preview-text { margin: 0; padding: 0 20px; background: none; }
+.file-pane-body .diff-view { margin: 0; border: 0; border-radius: 0; background: none; max-height: none; }
+.file-image { display: block; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: #fff; overflow: hidden; cursor: zoom-in; }
+.file-image img { display: block; width: 100%; height: auto; }
+.file-pages { display: flex; flex-direction: column; gap: 12px; }
+.file-pages img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--r-card); background: #fff; }
+.file-pane-body .preview-empty { min-height: 200px; }
+.file-pane-body > .hint { margin: 8px 0 0; color: var(--sub); }

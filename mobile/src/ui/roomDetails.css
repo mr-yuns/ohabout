@@ -1,0 +1,128 @@
+.room-details-trigger {
+  display: flex; /* inline-flex 면 글줄 맞춤 때문에 얼굴이 있는 다이렉트 메시지 머리만 1px 높아져요 */
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+}
+
+.bar-title:has(> h1 > .room-details-trigger) { padding: 3px 0; } /* 누르는 칸 44 + 3 + 3: 에이전트·서비스 봇 대화의 두 줄 머리와 같은 높이 */
+.room-details-trigger:active { background: var(--press); }
+.room-details-trigger:focus-visible { outline-offset: -2px; }
+
+.room-details-trigger-title { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.room-details-trigger-title svg { flex: none; color: var(--sub); }
+.room-details-trigger-name, .room-details-trigger-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.room-details-trigger-sub { max-width: 100%; font-size: var(--fs-xs); font-weight: 400; line-height: var(--lh-body); color: var(--sub); letter-spacing: normal; }
+
+.room-details-prefs { border-block: 1px solid var(--line); }
+.room-details-prefs .switch-row { padding-inline: 4px; }
+.room-details-members .sheet-person > svg { flex: none; color: var(--sub); }
+/* 내 줄: 오른쪽에 [역할 바꾸기] */
+.room-details-members li.has-role { display: flex; align-items: center; gap: var(--sp-2); }
+.room-details-members li.has-role .sheet-person { flex: 1; min-width: 0; }
+.room-details-members li.has-role > .btn { flex: none; }
+/* 큰 글씨: 단추가 이름을 밀어내 내 이름이 사라졌어요. 한 줄에 다 들어가지 않으면 단추가 다음 줄 오른쪽 끝으로 */
+.large-text .room-details-members li.has-role { flex-wrap: wrap; row-gap: 0; }
+.large-text .room-details-members li.has-role > .sheet-person { flex-basis: 9rem; }
+.large-text .room-details-members li.has-role > .btn { margin-left: auto; }
+/* 맨 위 [사람 초대]: 얼굴 자리에 사람 더하기 그림 */
+.rd-invite { color: var(--accent-ink); font-size: var(--fs-lg); }
+.rd-invite-i { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 2.5rem; height: 2.5rem; border: 1px solid var(--line-strong); border-radius: 50%; }
+.large-text .rd-invite-i { width: min(2.5rem, 13vw); height: min(2.5rem, 13vw); }
+/* 화면 하나를 채우는 목록이라 얼굴 40(작은 시트의 사람 줄은 36), 선은 글이 시작하는 곳부터 */
+.room-details-members .rows.sheet-people > li + li::before { left: calc(4px + 2.5rem + 12px); }
+.large-text .room-details-members .rows.sheet-people > li + li::before { left: calc(4px + min(2.5rem, 13vw) + 12px); }
+/* 구성원의 봇: 이름 옆 플랫폼 그림 하나. 지금 부를 수 없으면 흐리게(글은 화면 읽기와 프로필에) */
+.rd-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rd-name .sheet-person-name { min-width: 0; }
+.rd-bot { flex: none; display: grid; opacity: .4; filter: grayscale(1); }
+.rd-bot:is(.online, .busy) { opacity: 1; filter: none; }
+
+/* 초대하기 시트(RoomInvite.jsx) */
+.invite-head { min-width: 0; flex: 1; }
+.invite-sub { margin: 2px 0 0; color: var(--sub); font-size: var(--fs-md); }
+.invite-foot { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 8px; margin: 12px calc(-1 * var(--sp-2)) 0; padding: 12px var(--sp-2) calc(12px + var(--bottom)); border-top: .5px solid var(--sep); background: var(--surface); color: var(--sub); font-size: var(--fs-base); }
+.invite-picked { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.invite-pane { display: flex; flex-direction: column; gap: 12px; }
+.invite-pane .sheet-note { margin: 0; text-align: left; } /* 왼쪽에 맞춘 칸과 제목 사이라 설명도 왼쪽 */
+.invite-field { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-md); color: var(--sub); }
+.invite-field input { min-height: 48px; padding: 0 12px; border: 1px solid var(--field-edge); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font-size: var(--fs-input); } /* 입력칸 하나(48·12·테두리 --field-line·16) */
+.invite-h { margin: 8px 0 0; font-size: var(--fs-md); font-weight: 600; color: var(--sub); }
+.invite-all-in { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px 0; text-align: center; color: var(--sub); font-size: var(--fs-md); }
+.invite-all-in p { margin: 0; max-width: 280px; }
+.invite-links { margin: 0; padding: 0; list-style: none; }
+.invite-link { display: flex; align-items: center; gap: 8px; padding: 12px 0; border-top: .5px solid var(--sep); }
+.invite-link-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.invite-link-mail { font-size: var(--fs-base); overflow-wrap: anywhere; }
+.invite-link-text small { color: var(--sub); font-size: var(--fs-sm); }
+.browse-rows .btn { flex: none; min-width: 4rem; } /* [참여]처럼 짧은 말도 동그라미가 아니라 알약으로 */
+/* 초대하기는 정보 시트를 대신해 한 장 가득(아래 단추 줄이 시트 맨 아래에 붙음) */
+.sheet:has(.invite-head) { height: calc(100% - var(--top) - 12px); max-height: none; }
+.sheet:has(.invite-head) .sheet-items { flex: 1; }
+.sheet:has(.invite-head) .invite-foot { margin-top: auto; }
+.sheet:has(.invite-head) .sheet-items { display: flex; flex-direction: column; }
+/* 초대 사람 줄은 카드로 묶고 찾기 칸은 시트 폭을 채워요 */
+.sheet:has(.invite-head) .search { margin: 0 0 12px; width: 100%; }
+/* 흰 시트 위 카드는 다른 흰 카드처럼 가는 선으로 나눠요: 회색 채움(--chip)은 흰 바탕에서 '고른 줄'처럼 보였어요 */
+.sheet:has(.invite-head) .pick-rows { margin: 0; padding: 0; list-style: none; background: var(--surface); border: 1px solid var(--rim); border-radius: var(--r-lg); overflow: hidden; }
+.sheet:has(.invite-head) .pick-box { max-height: none; overflow: visible; margin: 0; border: 0; background: transparent; }
+
+/* 정보 화면(PushedScreen) 머리: 그림 56 + 이름 + 한 줄, 그 아래 설명. 모두 왼쪽 맞춤 */
+.ri-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--sp-3); padding: var(--sp-2) 0; }
+.ri-head h2 { margin: 0; font-size: var(--fs-xl); font-weight: 600; line-height: var(--lh-tight); letter-spacing: -.012em; overflow-wrap: anywhere; }
+.ri-head-text p { margin: 4px 0 0; color: var(--sub); font-size: var(--fs-md); }
+.ri-about { grid-column: 1 / -1; margin: var(--sp-3) 0 0; color: var(--ink); font-size: var(--fs-body); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 구성원 카드의 얼굴 줄: 끝은 사람 초대. 얼굴이 글자를 따라 커져서(2.25rem) 누르는 자리(보통 글자에서 44)도 함께 커지고,
+   보이는 얼굴 수는 화면 폭과 줄 너비에 맞춰 줄여 초대가 잘리지 않게 해요(S2M-12) */
+.ri-faces { container-type: inline-size; display: flex; align-items: center; padding: 0 var(--sp-3) var(--sp-3); }
+.ri-face { flex: none; display: grid; place-items: center; width: max(44px, calc(2.25rem + 5.75px)); height: max(44px, calc(2.25rem + 5.75px)); padding: 0; border: 0; border-radius: 50%; background: none; }
+.ri-face:active { background: var(--press); }
+.ri-face.add > span { display: grid; place-items: center; width: max(36px, calc(2.25rem - 2.25px)); height: max(36px, calc(2.25rem - 2.25px)); border: 1px solid var(--line-strong); border-radius: 50%; color: var(--ink); }
+.ri-face .avatar.md { width: 2.25rem; height: 2.25rem; font-size: var(--fs-base); } /* 이 줄은 글자를 따라 커지고 수를 줄여요 */
+@media (max-width: 367px) { .ri-face:not(.add):nth-child(n + 6) { display: none; } }
+@media (max-width: 323px) { .ri-face:not(.add):nth-child(n + 5) { display: none; } }
+/* 일곱 칸(얼굴 여섯과 초대)부터 한 칸씩: 칸 너비 × 칸 수보다 좁으면 얼굴 하나를 빼요 */
+@container (max-width: calc(15.75rem + 40px)) { .ri-face:not(.add):nth-child(n + 6) { display: none; } }
+@container (max-width: calc(13.5rem + 34px)) { .ri-face:not(.add):nth-child(n + 5) { display: none; } }
+@container (max-width: calc(11.25rem + 28.5px)) { .ri-face:not(.add):nth-child(n + 4) { display: none; } }
+@container (max-width: calc(9rem + 23px)) { .ri-face:not(.add):nth-child(n + 3) { display: none; } }
+@container (max-width: calc(6.75rem + 17px)) { .ri-face:not(.add):nth-child(n + 2) { display: none; } }
+/* 최근 사진 네 장: 제목 줄 바로 아래, 카드 안쪽 여백에 맞춤 */
+.ri-photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 0 var(--sp-4) var(--sp-4); }
+.ri-photos .shelf-photo { border-radius: var(--r-ctl); }
+
+/* 글라스 시안(PhoneChannel 방 정보 시트): 조작 줄 묶음(.room-details-prefs)마다 진한 유리 카드 한 장, 묶음 머리글(h3)·설명은 늘 카드 밖(점검 PX-015).
+   내 봇 설정은 채널 정보가 아니라 방 머리글의 내 봇 시트(botSetup.css)에 있어요. */
+.room-details-prefs { margin: var(--sp-4) 0; border: 1px solid var(--rim); border-radius: var(--r-panel); overflow: hidden; box-shadow: var(--hi), var(--shadow-glass);
+  background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong)); }
+/* 카드 안 줄은 스위치든 누르는 줄이든 같은 안쪽 여백 */
+.room-details-prefs :is(.switch-row, .nav-row) { padding-inline: 16px; }
+/* 줄 사이 선: 설정 묶음과 같은 0.5px 선, 그 줄의 글이 시작하는 자리부터(아이콘 줄 58 · 글만 있는 줄 16). 카드 끝까지 긋는 1px 선은 설정 카드와 달라 보였어요 */
+.room-details-prefs > :is(.switch-row, .nav-row, .ri-photos) + :is(.switch-row, .nav-row)::before { content: ''; position: absolute; top: 0; right: 0; left: 58px; border-top: .5px solid var(--sep); pointer-events: none; }
+.room-details-prefs > :is(.switch-row, .nav-row, .ri-photos) + :is(.switch-row, .nav-row):not(:has(> .nav-icon, > .nav-lead, > .avatar))::before { left: 16px; }
+/* 내 역할(Mac 채널 정보 MyRoleRow): 구성원 제목과 같은 작은 회색 제목 + 도움말 한 줄 + 채널 만들기 화면과 같은 역할 칩 */
+.room-details-role h3 { margin: 12px 4px 4px; color: var(--sub); font-size: var(--fs-md); }
+.room-details-role-help { margin: 0 0 8px; color: var(--sub); font-size: var(--fs-md); }
+.room-details-role .role-chips { padding: 4px 0 8px; }
+.role-chip.dashed { display: inline-flex; align-items: center; gap: 4px; border: 1px dashed var(--line-strong); background: none; }
+.role-chip:disabled { opacity: .55; }
+.role-own { display: flex; gap: 8px; padding: 4px 0 8px; }
+.role-own-input { flex: 1; min-width: 0; min-height: 48px; padding: 0 var(--sp-3); border-color: var(--accent); border-radius: var(--r-ctl); font-size: var(--fs-input); }
+/* 이 채널의 스레드 */
+.room-details-threads .nav-row { min-height: 3.4rem; padding: 8px 0; }
+.room-details-threads .nav-row + .nav-row { border-top: .5px solid var(--line); }
+.room-details-threads .nav-row > svg { flex: none; color: var(--sub); }
+.room-details-threads .nav-title.act { color: var(--accent); } /* 가는 줄이 아니라 하는 일([공지 다시 보이기])은 iOS 목록처럼 강조색 */
+.room-details-threads .nav-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* 원글 첫 줄은 두 줄까지 */
+.invite-seg { margin: 0 0 var(--sp-3); }
+.large-text .ri-face.add svg { width: 1.1rem; height: 1.1rem; }

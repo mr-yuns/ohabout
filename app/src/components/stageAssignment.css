@@ -1,0 +1,26 @@
+.stage-assignment { display: grid; gap: 8px; min-width: 0; font-size: var(--fs-meta); overflow-wrap: anywhere; }
+.stage-assignment p { margin: 0; }
+.stage-assignment-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.stage-assignment-row:empty { display: none; }
+.stage-owner { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; font-size: var(--fs-ui); }
+.stage-owner-label { flex: none; color: var(--sub); }
+.stage-owner-value { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 28px; color: var(--ink); font-size: var(--fs-ui); }
+button.stage-owner-value { margin-right: -8px; padding: 0 8px; border-radius: var(--r-chip); }
+button.stage-owner-value:hover, button.stage-owner-value[aria-expanded="true"] { background: var(--hover); }
+.stage-owner-value > span:not(.avatar) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage-owner-value > svg { flex: none; color: var(--muted); }
+.stage-ask { display: grid; gap: 12px; margin: 4px 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-card); }
+.stage-ask strong { font-size: var(--fs-ui); line-height: var(--lh-ui); }
+.stage-ask-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--ink-2); }
+.stage-ask-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.stage-handoff summary { display: flex; align-items: center; justify-content: space-between; min-height: 28px; list-style: none; cursor: pointer; color: var(--sub); font-size: var(--fs-ui); }
+.stage-handoff summary:hover { color: var(--ink); }
+.stage-handoff summary::-webkit-details-marker { display: none; }
+.stage-handoff summary svg { color: var(--muted); }
+.stage-handoff[open] summary svg { transform: rotate(180deg); }
+.stage-handoff .hint { margin: 4px 0 8px; }
+.stage-handoff ul { padding-left: 16px; margin: 4px 0 8px; }
+.stage-handoff .link-btn { white-space: normal; text-align: start; overflow-wrap: anywhere; }
+.advance-next { margin-top: 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--fs-meta); color: var(--sub); }
+.advance-next .hint { flex: 1 0 100%; margin: 0; }
+.advance-carry { display: flex; flex: 1 0 100%; align-items: center; justify-content: space-between; gap: 12px; color: var(--ink-2); }

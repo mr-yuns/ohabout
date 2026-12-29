@@ -1,0 +1,61 @@
+// alerts (한국어)
+
+export default {
+  bell: {
+    title: '알림',
+    titleCount: '알림 · 안 읽은 알림 {n}',
+    readAllBusy: '읽음으로 표시하는 중',
+    filter: '거르기',
+    all: '모두',
+    unreadOnly: '안 읽은 것만',
+  },
+  list: {
+    newDot: '새 알림',
+    emptyTitle: '처리할 일이 없어요',
+    newReplies: (p, h) => `새 답글 ${h.number(p.shown)}`,
+    agents: '에이전트',
+    agentNewReply: '{subject} 새 답변을 남겼어요',
+  },
+  read: {
+    partial: '{done}개만 읽음으로 표시했어요. {failed}개는 표시하지 못했어요.',
+    failed: '읽음으로 표시하지 못했어요.',
+  },
+  sources: {
+    loadFailed: '스레드를 불러오지 못했어요.',
+    hideFailed: '스레드를 목록에서 숨기지 못했어요.',
+  },
+  attention: {
+    approvals: '승인을 기다리는 요청이 있어요.',
+    updateFailed: '업데이트하지 못했어요.',
+    turn: '내 차례가 있어요.',
+    keyAsks: '메시지 보기 요청이 있어요.',
+    pendingUsers: '기다리는 가입 신청이 있어요.',
+    unread: '안 읽은 메시지가 있어요.',
+    updating: '업데이트하고 있어요.',
+    newVersion: '새 버전이 있어요.',
+    whatsNew: '새로운 기능 소개가 있어요.',
+  },
+  notice: {
+    passwordReset: '관리자가 비밀번호를 재설정했어요. 받은 임시 비밀번호로 로그인해 주세요.',
+    passwordChanged: '다른 기기에서 비밀번호를 바꿔 로그아웃됐어요.',
+    passwordRecovered: '비밀번호를 새로 정해서 로그아웃됐어요.',
+    notMe: '내가 한 일이 아니에요',
+    deviceRemoved: '다른 기기에서 이 Mac을 로그아웃했어요.',
+    disabled: '관리자가 이 계정의 사용을 중지했어요. 관리자에게 문의해 주세요.',
+    disabledOther: '{name} 계정은 관리자가 사용을 중지했어요.',
+    accountDeletedOther: '{name} 계정은 삭제됐어요.',
+    expired: '로그인한 지 오래되어 로그아웃됐어요.',
+    accountDeleted: '계정 삭제 요청으로 로그인이 끝났어요.',
+    deletionRemoved: '계정이 삭제됐어요.',
+    deletionUnconfirmed: '계정 삭제 결과를 확인하고 있어요.',
+    deletionNotReceived: '계정 삭제 요청이 접수되지 않았어요. 삭제하려면 로그인한 뒤 다시 요청해 주세요.',
+    deletionProcessing: '계정을 삭제하고 있어요.',
+    locked: '다시 로그인해 주세요.',
+  },
+  newMessage: {
+    keywordFrom: (p) => `${p.owner} 메시지에 ‘${p.keyword}’ 키워드가 있어요.`,
+    keyword: '새 메시지에 ‘{keyword}’ 키워드가 있어요.',
+    from: (p) => `${p.subject} 새 메시지를 보냈어요.`,
+    plain: '새 메시지가 왔어요.',
+  },
+};

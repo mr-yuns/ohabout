@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="94" height="22" viewBox="0 0 94 22" role="img">
+  <title>agents · ACP</title>
+  <clipPath id="corners"><rect width="94" height="22" rx="4"/></clipPath>
+  <g clip-path="url(#corners)">
+    <path fill="#45484d" d="M0 0h54v22H0z"/>
+    <path fill="#28354a" d="M54 0h40v22H54z"/>
+  </g>
+  <g fill="#fff" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="11">
+    <text x="27" y="15">agents</text>
+    <text x="74" y="15">ACP</text>
+  </g>
+</svg>

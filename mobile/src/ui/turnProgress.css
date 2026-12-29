@@ -1,0 +1,59 @@
+/* 폰의 진행 화면(TurnProgress.jsx): 접은 한 줄·펼친 목록·할 일 카드. 값은 확정 시안(design/agent-progress/v3, 시안-4)과 같고 색·글자는 앱 토큰만 써요. 누르는 줄은 44 이상. */
+.turn-fold { min-width: 0; }
+.turn-fold-line { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: var(--tap); padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-sub); color: var(--sub); text-align: left; }
+.turn-fold-line:not(.plain):active, .turn-all:active, .turn-stop-all:active { opacity: .6; }
+.turn-fold-line svg { flex: none; }
+.turn-fold-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.turn-steps { list-style: none; margin: 0 0 var(--sp-3); padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--surface); }
+.turn-steps > li + li { border-top: .5px solid var(--sep); }
+.turn-step-line { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 46px; padding: 0 14px; border: 0; background: none; font: inherit; font-size: var(--fs-sub); color: var(--ink-2); text-align: left; }
+.turn-step-line.plain, .turn-fold-line.plain { margin: 0; }
+.turn-step-line:not(.plain):active, .turn-agent-line:active { background: var(--press); }
+.turn-step-line > svg { flex: none; color: var(--sub); opacity: .6; }
+.turn-step-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turn-step-sub { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); }
+.turn-step-bad { flex: none; color: var(--danger-ink); }
+.turn-step-why { margin: -6px 14px 12px; color: var(--sub); font-size: var(--fs-sub); overflow-wrap: anywhere; } /* 실패한 까닭 */
+.turn-step-end { flex: none; margin-left: auto; padding-left: var(--sp-1); font-size: var(--fs-caption); color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.turn-board { margin: var(--sp-2) calc(var(--gut) + var(--right)) var(--sp-2) calc(var(--gut) + var(--left)); padding: 14px var(--sp-4) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
+.turn-board-head { display: flex; align-items: center; gap: 10px; min-height: 1.5rem; margin-bottom: 6px; font-size: var(--fs-sub); }
+.turn-board-head b { font-weight: 600; }
+.turn-bar { display: flex; gap: 3px; margin-left: auto; }
+.turn-bar i { width: 18px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--done-w, 0%), var(--line-strong) var(--done-w, 0%)); }
+.turn-bar i.done { --done-w: 100%; }
+.turn-bar i.running { --done-w: 50%; }
+.turn-bar i.whole { width: 96px; --done-w: calc(var(--done) * 100%); }
+.turn-count { font-size: var(--fs-caption); color: var(--sub); font-variant-numeric: tabular-nums; }
+.turn-todos { list-style: none; margin: 0; padding: 0; }
+.turn-todos > li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: var(--sp-3); align-items: start; padding: var(--sp-2) 0; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--sub); }
+.turn-todos > li.running { color: var(--ink); font-weight: 500; }
+.turn-todos > li.done > :is(.turn-dot, .turn-todo-text) { opacity: .78; }
+.turn-todos > .turn-todos-rest { display: block; padding: 0 0 0 30px; }
+.turn-todo-text { min-width: 0; overflow-wrap: anywhere; }
+.turn-dot { display: grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; margin-top: calc((1em * 1.45 - 18px) / 2); border-radius: 50%; border: 1.5px dashed color-mix(in srgb, var(--sub) 45%, var(--bg)); }
+.done > .turn-dot { border: 0; background: color-mix(in srgb, var(--sub) 78%, var(--bg)); color: var(--bg); }
+.running > .turn-dot { border: 1.5px solid var(--accent); }
+.running > .turn-dot::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+/* 보이는 글은 줄 높이 그대로 두고 누르는 자리만 44 로 넓혀요 */
+.turn-stop-all { position: relative; flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 0 2px; border: 0; background: none; font: inherit; font-size: var(--fs-sub); font-weight: 400; line-height: inherit; color: var(--sub); }
+.turn-stop-all:disabled { opacity: .45; } /* Mac 이 끊긴 동안 */
+.turn-stop-all::after { content: ''; position: absolute; inset: 50% -8px auto; height: var(--tap); transform: translateY(-50%); }
+.turn-board-sub { display: flex; align-items: center; gap: 10px; margin-top: var(--sp-2); padding-top: 10px; border-top: .5px solid var(--sep); font-size: var(--fs-sub); }
+.turn-board-sub b { font-weight: 600; }
+
+.turn-agents { list-style: none; margin: 0; padding: 0; min-width: 0; font-weight: 400; }
+.turn-todos .turn-agents { grid-column: 2 / -1; margin: 6px 0 2px; padding-left: var(--sp-3); border-left: 2px solid var(--accent-line); }
+.turn-agent { display: flex; align-items: center; min-width: 0; }
+.turn-agent.kid { padding-left: var(--sp-3); }
+.turn-agent-line { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 52px; padding: 4px 0; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; }
+.turn-agent-line > svg { flex: none; color: var(--sub); opacity: .6; }
+.turn-agent-text { flex: 1; display: grid; min-width: 0; line-height: var(--lh-body); }
+.turn-agent-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sub); font-weight: 500; }
+.turn-agent-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); color: var(--sub); }
+.turn-time, .turn-agent-state { flex: none; font-size: var(--fs-caption); color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.turn-agent-state:is(.is-waiting, .is-limit, .is-paused) { color: var(--warn-ink); }
+.turn-agent.bad .turn-agent-state:not(.is-stopped) { color: var(--danger-ink); }
+.turn-dismiss { flex: none; display: grid; place-items: center; width: var(--tap); height: var(--tap); margin-right: -14px; padding: 0; border: 0; background: none; color: var(--sub); }
+.turn-all { min-height: var(--tap); padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-sub); font-weight: 400; color: var(--accent-ink); }

@@ -1,0 +1,6 @@
+/* 서버가 더 받지 않는 옛 앱의 업데이트 화면(components/UpdateNeed.jsx): 앱 켜기 화면(.au-bootc)의 틀에 글 한 줄과 단추 하나 */
+.au-need { width: min(384px, calc(100vw - 48px)); box-sizing: border-box; text-align: center; }
+.au-need p { margin: -4px 0 0; color: var(--sub); font-size: var(--fs-body); line-height: var(--lh-body); }
+.au-need p.au-need-bad { margin-top: 0; color: var(--danger-ink); }
+.au-need .btn { width: 100%; margin-top: 8px; justify-content: center; }
+.au-need-out { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; }

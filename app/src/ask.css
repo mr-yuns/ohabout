@@ -1,0 +1,88 @@
+/* AI에게 묻기 답 창(dialogs/AskPanel.jsx): 찾기 창(.palette)과 같은 자리·너비에서 이어 펼치고, 길면 안쪽(.ak-body)이 스크롤해요. 색·둥글기·그림자는 토큰만. */
+.overlay.top.pinned > .palette.ask-panel { max-height: min(max(640px, 72vh), calc(100% - 16px)); }
+.ask-panel { display: flex; flex-direction: column; }
+.ak-hd { display: flex; align-items: center; gap: 8px; padding: 12px 12px 12px 16px; font-size: var(--fs-body); border-bottom: 1px solid var(--line-soft); color: var(--ink); flex: none; }
+.ak-hd > svg { color: var(--accent-ink); }
+.ak-hd b { font-weight: 600; }
+.ak-hd .grow { flex: 1; }
+.ak-body { flex: 1; min-height: 120px; overflow-y: auto; padding: 16px 20px 6px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 12%, transparent) transparent; }
+.ak-q { display: flex; justify-content: flex-end; }
+/* 내 질문: 오른쪽, 얼굴 없이(에이전트 대화의 내 말풍선 .ai-me 와 같은 모양, iPhone 도 같음) */
+.ak-q p { max-width: 86%; margin: 0; padding: 8px 12px; border-radius: var(--r-card) var(--r-card) var(--r-chip) var(--r-card); background: var(--accent-soft); font-size: var(--fs-body); line-height: var(--lh-body); overflow-wrap: anywhere; user-select: text; }
+.ak-a { display: flex; flex-direction: column; gap: 10px; padding: 0 0 6px 34px; font-size: var(--fs-body); line-height: var(--lh-body); }
+.ak-ah { display: flex; align-items: center; gap: 8px; margin-left: -34px; }
+.ak-ag { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; background: var(--chip); }
+.ak-ah b { font-weight: 600; font-size: var(--fs-ui); }
+.ak-ah small { color: var(--sub); font-size: var(--fs-meta); display: inline-flex; align-items: center; gap: 6px; }
+.ak-a p:not(.msg-body p) { margin: 0; user-select: text; }
+.ak-a > .msg-body { font-size: inherit; line-height: inherit; user-select: text; } /* 답: 채팅 글과 같은 부품(코드 블록·링크·표) */
+.ak-a ul:not(.msg-body ul) { margin: 0; padding-left: 18px; list-style: disc; display: flex; flex-direction: column; gap: 4px; user-select: text; }
+.ak-a li::marker { color: var(--muted); }
+.ak-sh { display: flex; align-items: center; gap: 6px; font-size: var(--fs-meta); font-weight: 600; color: var(--sub); margin-top: 4px; }
+.ak-sh span { background: var(--chip); border-radius: var(--r-chrome); padding: 0 6px; font-weight: 500; font-size: var(--fs-meta); }
+.ak-srcs { display: flex; flex-direction: column; gap: 4px; }
+.ak-src { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; text-align: left; padding: 7px 10px; border-radius: var(--r-ctl); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); transition: background var(--dur-fast), transform var(--dur-press) var(--ease-soft); }
+.ak-src:hover { background: var(--chip); }
+.ak-src:active { transform: scale(.992); }
+/* 사용 안내 줄(여는 화면 없음): 누를 수 없으니 반응하지 않아요 */
+.ak-src.static:hover { background: var(--panel); }
+.ak-src.static:active { transform: none; }
+.ak-src .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ak-src b { font-weight: 500; font-size: var(--fs-ui); }
+.ak-src small { color: var(--sub); font-size: var(--fs-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ak-src > svg { color: var(--muted); flex: none; }
+.ak-sic { width: 22px; height: 22px; display: grid; place-items: center; flex: none; color: var(--sub); }
+.ak-acts { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.ak-sk { display: block; height: 11px; border-radius: var(--r-chip); }
+.ak-err p, .ak-note p { color: var(--sub); }
+.ak-eic { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--danger) 14%, var(--bg)); color: var(--danger); flex: none; }
+.ak-note > p { text-wrap: balance; } /* 두 줄이 되면 끝 낱말만 내려가지 않게 */
+/* 안내의 단추는 자세히를 펼쳐 길어져도 늘 아래 끝에 붙어 보여요(폰 ask.css 와 같음) */
+.ak-note { padding-bottom: 0; }
+.ak-note > .ak-acts { position: sticky; bottom: -6px; margin: 0 0 0 -6px; padding: 8px 0 8px 6px; }
+.ak-more[open] + .ak-acts { margin-top: -4px; padding-top: 18px; background: linear-gradient(to bottom, transparent, var(--surface) 14px); } /* 뒤로 지나가는 글이 단추에 닿지 않게 */
+:root[data-theme="dark"] .ak-more[open] + .ak-acts { background: linear-gradient(to bottom, transparent, var(--glass-strong-solid) 14px); } /* 어두운 창의 바탕(ui/glass.css .palette) */
+.ak-more { color: var(--sub); font-size: var(--fs-ui); line-height: var(--lh-body); }
+.ak-more > summary { display: flex; align-items: center; gap: 4px; width: fit-content; cursor: pointer; list-style: none; border-radius: var(--r-key); }
+.ak-more > summary::-webkit-details-marker { display: none; }
+.ak-more > summary:hover { color: var(--ink); }
+.ak-more > summary svg { flex: none; color: var(--muted); transition: transform var(--dur); }
+.ak-more[open] > summary svg { transform: rotate(90deg); }
+.ak-more section { margin-top: 10px; }
+.ak-more section > b { display: block; margin-bottom: 4px; font-weight: 600; color: var(--ink); }
+.ak-cap { display: flex; align-items: center; gap: 6px; margin: 0; padding: 6px 20px 10px; font-size: var(--fs-meta); color: var(--sub); flex: none; }
+.ak-cap svg { color: var(--muted); flex: none; }
+.ak-form { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px 14px; border-top: 1px solid var(--line-soft); flex: none; }
+.ak-form .input { flex: 1; } /* 입력 md(36·둥글기 10) 그대로 */
+.ak-form .send { margin-left: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+.ak-form .send:not(:disabled):hover { background: var(--accent-hover); }
+.ak-form .input:disabled { opacity: .5; }
+
+/* 찾기 창 안의 AI 줄(SearchPalette): 입력했을 때 맨 위 줄의 둘째 줄, 연결한 에이전트가 없을 때의 안내 */
+.palette-asksub { color: var(--sub); font-size: var(--fs-meta); font-weight: 400; }
+.overlay.top.pinned .palette-item:has(.palette-asksub) { min-height: 52px; }
+.palette-askno { display: flex; align-items: center; gap: 10px; margin: 2px 4px 6px; padding: 9px 10px; border-radius: var(--r-ctl); background: var(--panel); color: var(--sub); font-size: var(--fs-ui); box-shadow: inset 0 0 0 1px var(--line); }
+.palette-askno > svg { flex: none; }
+.palette-askno .grow { flex: 1; min-width: 0; }
+
+/* 대신 해 주기 카드(.ak-card): 서비스 봇 카드(.svc-rw-card)와 같은 여백·테두리·둥글기 */
+.ak-cards { display: flex; flex-direction: column; gap: 8px; }
+.ak-card { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
+.ak-card-kind { font-size: var(--fs-meta); font-weight: 600; color: var(--accent-ink); }
+.ak-a p.ak-card-sum { color: var(--ink); }
+.ak-card-acts { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; min-height: var(--h-md); }
+.ak-card-res { font-size: var(--fs-ui); color: var(--sub); }
+/* 끝난 카드: 결과 한 줄(› 를 누르면 하려던 일 전체) */
+.ak-card.over { padding: 6px 8px 6px 14px; }
+.ak-card-line { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.ak-card-line > details { flex: 1; min-width: 0; }
+.ak-card-line > .btn { flex: none; }
+.ak-card-line summary { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: var(--h-sm); list-style: none; cursor: pointer; font-size: var(--fs-ui); color: var(--sub); border-radius: var(--r-key); }
+.ak-card-line summary::-webkit-details-marker { display: none; }
+.ak-card-line summary > svg { flex: none; color: var(--muted); transition: transform var(--dur-fast); }
+.ak-card-line [open] > summary > svg { transform: rotate(90deg); }
+.ak-card-line summary > b { flex: none; font-weight: 500; color: var(--ink); }
+.ak-card-brief { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ak-card-line [open] > summary > .ak-card-brief { display: none; }
+.ak-card-line .ak-card-sum { margin: 2px 0 6px 19px; }
+.ak-a p.ak-card-err { color: var(--danger); font-size: var(--fs-ui); }

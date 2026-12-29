@@ -1,0 +1,5 @@
+{"t":"2026-01-01T00:00:00Z","person":null,"kind":"start","detail":"go"}
+{"t":"2026-01-01T00:00:05Z","person":"Mina","step":1,"screenKey":"k1","action":{"type":"click","ref":"c1","name":"시작"},"result":{"ok":true},"mood":4,"why":"step"}
+{"t":"2026-01-01T00:00:10Z","person":"Mina","step":2,"screenKey":"k2","action":{"type":"wait"},"result":{"ok":true},"mood":5,"why":"step","done":"satisfied"}
+{"t":"2026-01-01T00:00:06Z","person":"Joe","step":1,"screenKey":"j1","action":{"type":"click","ref":"c1","name":"Start"},"result":{"ok":true},"mood":4,"why":"step"}
+{"t":"2026-01-01T00:00:10Z","person":"Joe","step":2,"screenKey":"j2","action":{"type":"wait"},"result":{"ok":true},"mood":5,"why":"step","done":"satisfied"}

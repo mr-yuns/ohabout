@@ -1,0 +1,23 @@
+/* 메시지 보기 요청(components/ViewRequests.jsx, Mac·폰 공용). 흰 바탕과 가는 선만 써요. 폰의 글자 크기는 mobile.css 끝에 있어요. */
+.vr { display: flex; align-items: flex-start; gap: 12px; }
+.vr + .vr { display: flex; align-items: flex-start; gap: 12px; }
+.vr > .avatar, .vr-who > .avatar { flex: none; }
+.vr-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.vr-main > b { font-weight: 600; line-height: var(--lh-ui); color: var(--ink); overflow-wrap: anywhere; }
+.vr-main > small { margin-top: 2px; color: var(--sub); font-size: var(--fs-meta); overflow-wrap: anywhere; }
+.vr-more { align-self: flex-start; margin: 4px 0 0; padding: 4px 0; border: 0; background: none; color: var(--accent-ink); font: inherit; font-size: var(--fs-ui); font-weight: 500; }
+.vr-foot { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+.vr-foot > .btn { flex: none; margin-left: auto; }
+@media (hover: hover) { .vr-more:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.vr-list { list-style: none; margin: 10px 0 0; padding: 0; max-height: 228px; overflow-y: auto; border-block: 1px solid var(--line); }
+.vr-list li:where(:not(:first-child)) { border-top: 1px solid var(--line); }
+.vr-list label, .vr-room { display: flex; align-items: center; gap: 10px; min-height: 38px; font-size: var(--fs-ui); color: var(--ink); }
+.vr-list input { flex: none; margin-left: 2px; }
+.vr-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vr-list small { flex: none; margin-right: 2px; color: var(--sub); font-size: var(--fs-meta); }
+/* 확인 창: 누구인지 한 줄과 펼치는 목록 */
+.vr-ask { display: flex; flex-direction: column; margin-top: 6px; }
+.vr-who { display: flex; align-items: center; gap: 10px; }
+.vr-who > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.vr-who b { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vr-who small { color: var(--sub); font-size: var(--fs-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

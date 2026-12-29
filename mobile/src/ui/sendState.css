@@ -1,0 +1,28 @@
+/* 내 말풍선 왼쪽의 보내기 상태(SendState.jsx): 자리 폭은 늘 같아요(--send-w: 단추 28 둘 + 가운데 선). 보낸 시각도 이 폭 이상이라 보낸 뒤에도 글이 밀리지 않아요. */
+:root { --send-w: 57px; }
+.send-state { flex: none; align-self: flex-end; display: inline-flex; align-items: center; justify-content: flex-end; width: var(--send-w); height: 28px; }
+.send-state > .spin { margin-right: 2px; color: var(--muted); animation-delay: 0s; }
+.send-pill { display: inline-flex; height: 28px; border-radius: var(--r-pill); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.send-pill > button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; background: none; color: var(--danger-ink); }
+.send-pill > button + button { width: 29px; border-left: 1px solid var(--line); }
+/* 누르는 칸은 44: 두 단추가 맞닿은 쪽은 그대로 두고 바깥과 위아래로만 넓혀 서로 겹치지 않아요. */
+.send-pill > button::before { content: ''; position: absolute; inset: -8px -16px -8px 0; }
+.send-pill > .send-retry::before { inset: -8px 0 -8px -16px; }
+.send-pill > button:only-child::before { inset: -8px; }
+.send-pill > button:active { opacity: .5; }
+.send-pill > button:disabled { color: var(--muted); }
+/* 연결을 기다리는 글: ↻ 자리에 시계. 누르는 것이 아니라 회색이에요. */
+.send-wait { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; color: var(--muted); }
+.send-wait + .send-drop { width: 29px; border-left: 1px solid var(--line); }
+/* 동영상을 줄이는 중: 도는 표시 자리에 고리 | ✕. 실패가 아니라 회색이에요. */
+.send-pill.going { color: var(--sub); }
+.send-part { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; }
+.send-pill.going > .send-drop { width: 29px; border-left: 1px solid var(--line); color: inherit; }
+.send-pill.going > .send-drop::before { inset: -8px -16px -8px 0; }
+.send-note { margin: 4px 0 0; color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); overflow-wrap: anywhere; }
+
+:is(.mine-line, .own-line):has(> .files) > .send-state { margin-bottom: 2px; } /* 파일 묶음의 아래 여백 2 만큼 올려 파일 칸 아랫선에 */
+
+/* 내 글이 왼쪽 줄로 보이는 스레드: 글 오른쪽 끝에 같은 모양으로 붙어요(보낸 뒤에도 그 자리를 비워 둬 글이 다시 흐르지 않게). */
+.own-line { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
+.own-line > :first-child { min-width: 0; }

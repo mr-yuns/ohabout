@@ -1,0 +1,55 @@
+{
+  "kdf": {
+    "password": "correct horse battery staple",
+    "salt": "000102030405060708090a0b0c0d0e0f",
+    "N": 16384,
+    "loginKey": "RrdvXbTiu4kG-X6OSKhDfY1bhgSITOwDgjo_z60jwDM",
+    "unlockKey": "55d93b759acf84d4d2c96fe8f90106527fd592e3225d168bb1f4b28e0fc30e43"
+  },
+  "kdfKo": {
+    "password": "비밀번호는 열두 자 이상",
+    "salt": "ffeeddccbbaa99887766554433221100",
+    "N": 32768,
+    "loginKey": "qCsTS_oW3MVgDtvBCzUBec3jrxdlKgQOLyyAR9T6PZE",
+    "unlockKey": "739b4a0fe21158582d81ed8a2fbeabe13d205cd6ef04175c4acfdba6d77efedf"
+  },
+  "pairs": {
+    "alicePrivate": "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+    "alicePublic": "hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo",
+    "bobPrivate": "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb",
+    "bobPublic": "3p7bfXt9wbTTW2HC7OQ1Nz-DQ8hbeGdNrfx-FG-IK08"
+  },
+  "lock": {
+    "nonce": "404142434445464748494a4b",
+    "locked": "v1.QEFCQ0RFRkdISUpL.nxtpIBCIqcqDWCzKHsatZ6hnawzaubF-jjNw6KX5qIfvqwZt0isTVOzga-sHe89p"
+  },
+  "seal": {
+    "key": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+    "context": "room:7:v2",
+    "nonce": "404142434445464748494a4b",
+    "sealed": "v1.hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo.QEFCQ0RFRkdISUpL.dPtGh40mtVFnw_9QQIs9YAJ4dtRDsmFSRbf1Le0ltp2U4DpY1Bgf2lbEY6XbluuU"
+  },
+  "wrap": {
+    "spaceKey": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+    "context": "room:7:v2|space:3:v1",
+    "wrapped": "v1.QEFCQ0RFRkdISUpL.-esjZRfAmE1Q2PtSE4M1EkBSJQ3edPueCnKAaFLUBLSR4tmoP3u_CqoazNS6QFPY"
+  },
+  "text": {
+    "text": "안녕하세요, ohabout! 판정 부탁드려요.",
+    "about": {
+      "roomId": 7,
+      "kind": "chat",
+      "keyVersion": 2
+    },
+    "sealed": "v1.QEFCQ0RFRkdISUpL.LsE1atXjKJ7K3tSQadDFXjPh9eKXL9KqT955jPAGb5fq-Kme218gzd4L1iQ5PCl78Fqt1LKSx6LdEJN3jMQh4KU"
+  },
+  "bytes": {
+    "dataHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+    "about": {
+      "roomId": 7,
+      "kind": "file",
+      "keyVersion": 2
+    },
+    "blobHex": "404142434445464748494a4bc255bf825473c30c5a3b5a2389475f7d039f8f90e155b1c976e78e1b7cf7d11dea323d3d12f9870165be17afb1fd9dc0eea9db0389dfe6ca46ddf35b1a986a2e75a1eacb51667a45a2551b6f7ccf2828581571bde1e6aec419687ccb7c053a28b07377f1589ef9f88bf7963c6d286127bc329c25e2a8708efaabbc9001b213dc28c316be7a50f7c28977eec42526e88dcd959c16548dc8c3144f7d6fb56d157bbb00b69994015636d978ff10a6a4902269ac9e14099eff79111b9306441752a8627ea4e605d910bce86e59d36bfd8c7c0b3ee6e9426be2b767e4dfa881a4542ffa538fb97065efb561700ba2188652d9e112e32b79738fc91dbb9fd8706ebfb7345feddb959aa3ed38f2108f215b7af3"
+  }
+}

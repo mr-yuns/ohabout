@@ -1,0 +1,24 @@
+[
+  {
+    "name": "recovery-code-feedback",
+    "size": [960, 640],
+    "theme": "light",
+    "runner": "auth",
+    "steps": [
+      { "auth": { "mode": "recovery" } },
+      { "fill": ["#recovery-email", "demo@example.test"] },
+      { "clickCss": ".au-form button[type=submit]" },
+      { "has": "#recovery-code" },
+      { "fill": ["#recovery-code", "12345678"] },
+      { "has": ".code-input:not(.ok):not(.bad) #recovery-code" },
+      { "fill": ["#recovery-password", "LocalOnly-example-2026"] },
+      { "fill": ["#recovery-repeat", "LocalOnly-example-2026"] },
+      { "clickCss": ".au-form button[type=submit]" },
+      { "has": ".au-form [role=alert]" },
+      { "has": ".code-input.bad #recovery-code[aria-invalid=true][aria-describedby~='recovery-code-error']" },
+      { "has": "#recovery-code-error" },
+      { "fill": ["#recovery-code", "1234567"] },
+      { "has": ".code-input:not(.bad) #recovery-code:not([aria-invalid])[aria-describedby='recovery-code-help']" }
+    ]
+  }
+]

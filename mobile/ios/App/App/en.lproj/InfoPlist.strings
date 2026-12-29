@@ -1,0 +1,5 @@
+/* Permission prompts and app name shown by iOS (the system follows the device language, not the language chosen inside the app). */
+"NSCameraUsageDescription" = "The camera is used when you take a photo or video to send.";
+"NSMicrophoneUsageDescription" = "The microphone records sound when you take a video to send.";
+"NSPhotoLibraryUsageDescription" = "Your recent photos and videos appear when you tap +. Only the ones you choose are sent.";
+"NSPhotoLibraryAddUsageDescription" = "Photos and videos you choose to save from a chat are added to your photo library.";

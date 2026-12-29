@@ -1,0 +1,236 @@
+/* 대화방 게임(폰, ui/Game.jsx). Mac(app/src/styles.css 의 .game-*)과 같은 이름·문법: 머리 · 몸 · 발, 카드 안에 카드 없음.
+   폰은 둥글기 --r-lg(16)·안쪽 여백 16, 누르는 칸 44pt. 카드 폭은 화면 폭 − 좌우 16(글 칸 폭 그대로). */
+.game-card { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 16px 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); display: flex; flex-direction: column; gap: 12px; }
+.game-card.turn { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.game-card.preview { border-style: dashed; }
+.game-head { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.game-head-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.game-title { font-size: var(--fs-base); font-weight: 600; color: var(--ink); }
+/* 카드 ⋯(게임 메뉴 시트): 누르는 칸 44pt, 보이는 아이콘은 작게(Mac .game-more 와 같은 자리) */
+.game-more { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -10px -12px -10px -6px; border: 0; background: none; color: var(--sub); border-radius: var(--r-pill); }
+.game-more:active { background: var(--chip); }
+/* 기록 보기 시트: 판·목록이 시트 폭을 넘지 않게 */
+.game-record-sheet { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
+.game-record-sheet .omok-board { max-width: 100%; }
+.gs-step .gs-step-n { min-height: 0; font-size: var(--fs-input); } /* 16 보다 작으면 iOS 가 누를 때 화면을 확대해요 */
+.game-pill { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 24px; box-sizing: border-box; padding: 0 12px; line-height: 1.4; border-radius: var(--r-pill); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.game-pill.open { background: var(--accent-soft); color: var(--accent-ink); }
+.game-pill.running { background: var(--chip); color: var(--ink-2); }
+.game-pill.judging { padding: 0; background: none; color: var(--sub); font-weight: 500; }
+.game-pill.cancelled { background: var(--chip); color: var(--sub); }
+.game-ref { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); color: var(--sub); white-space: nowrap; }
+.game-ref b { color: var(--ink-2); font-weight: 500; }
+.game-body:empty { display: none; }
+.game-body { display: flex; flex-direction: column; min-width: 0; }
+/* 시작 전에 취소된 모집: 카드 대신 회색 한 줄 + ⋯(결정 44) */
+.game-gone { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 4px; font-size: var(--fs-md); color: var(--sub); }
+.game-gone > svg { flex: none; }
+.game-gone > span { min-width: 0; }
+.game-gone .game-more { margin: -10px 0 -10px -6px; }
+.game-line { margin: 0; font-size: var(--fs-md); color: var(--sub); }
+/* 진행하다 저절로 취소된 판의 까닭 한 줄(게임 몸 아래) */
+.game-body .game-cancel-why { margin-top: 8px; }
+.game-result { margin: 0; font-size: var(--fs-base); font-weight: 600; color: var(--ink); }
+.game-sk { display: flex; flex-direction: column; gap: 8px; }
+.game-sk .sk { height: 36px; border-radius: var(--r-md); }
+.game-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.game-row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 8px; }
+.game-row + .game-row { border-top: 1px solid var(--line-soft); }
+.game-row.win { background: var(--accent-soft); border-radius: var(--r-md); }
+.game-row.win + .game-row, .game-row + .game-row.win { border-top-color: transparent; }
+.game-row.out { opacity: .5; }
+.game-row-name { flex: 1; min-width: 0; font-size: var(--fs-base); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 폭이 좁거나 글자가 크면 주사위와 낸 손이 아래 줄로 내려가 이름을 자르지 않아요 */
+:is(.dice-rows, .rps-rows) .game-row { flex-wrap: wrap; row-gap: 4px; }
+:is(.dice-rows, .rps-rows) .game-row-name { flex-basis: 4em; }
+:is(.dice-rows, .rps-rows) .game-row-val { margin-left: auto; }
+@container (max-width: 15em) { .rps-rows .game-row, .rps-rows .game-row-val { column-gap: 6px; } }
+.game-row-name small { margin-left: 4px; font-size: var(--fs-sm); color: var(--sub); }
+.game-row-val { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-md); color: var(--sub); font-variant-numeric: tabular-nums; }
+.game-row-val b { min-width: 2ch; text-align: right; font-size: var(--fs-base); color: var(--ink); }
+.game-row .die { color: var(--ink-2); flex: none; }
+.die-empty { display: inline-block; box-sizing: border-box; border: 1.5px dashed var(--line-strong); border-radius: var(--r-sm); }
+.game-timer { display: flex; align-items: center; gap: 8px; }
+.game-timer-bar { flex: 1; border-radius: var(--r-pill); background: var(--chip); overflow: hidden; }
+.game-timer-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .25s linear; }
+.game-timer.warn .game-timer-bar i { background: var(--warn); }
+.game-timer-num { min-width: 30px; text-align: right; font-size: var(--fs-md); color: var(--sub); font-variant-numeric: tabular-nums; }
+.game-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: var(--fs-md); color: var(--sub); }
+.game-foot .grow, .game-head-row .grow { flex: 1; }
+/* 할 일 단추: 카드 폭 전체, 둘이면 반씩(주 단추가 오른쪽) */
+.game-acts { display: grid; gap: 8px; }
+.game-acts.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.game-acts.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.game-acts .btn { width: 100%; min-width: 0; min-height: var(--tap); padding-inline: 8px; }
+.game-foot .game-fair { position: relative; }
+.game-foot .game-fair::after { content: ''; position: absolute; inset: -14px -8px; }
+.game-faces { display: inline-flex; align-items: center; }
+.game-faces .avatar { box-shadow: 0 0 0 2px var(--surface); } /* 겹치지 않고 이어 붙여요(Mac 과 같음) */
+.game-faces-more { margin-left: 4px; font-size: var(--fs-sm); }
+.game-fair { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; color: var(--sub); white-space: nowrap; }
+.game-fair.verified { color: var(--ok-ink); font-weight: 500; }
+.game-fair.mismatch, .game-fair.unverified { color: var(--danger-ink); font-weight: 500; }
+.game-fair-box { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 16px; padding: 16px 16px; border-radius: var(--r-md); background: var(--field); }
+.game-fair-box b { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--ink); }
+.game-fair-box p { margin: 0; color: var(--ink-2); font-size: var(--fs-md); line-height: var(--lh-body); }
+.game-fair-box.ok b { color: var(--ok-ink); }
+.game-fair-box.bad { background: var(--danger-bg, var(--field)); }
+.game-fair-box.bad b { color: var(--danger-ink); }
+.game-fair-box.wait b { color: var(--sub); font-weight: 500; }
+.game-foot .btn .spin { margin-right: 2px; }
+/* 고르기 시트: 두 칸 격자, 묶음 제목은 시트 안 작은 제목 */
+.game-pick-group { display: flex; flex-direction: column; gap: 8px; padding: 12px 0 4px; } /* 왼쪽 선은 시트 제목과 같은 자리 */
+.game-pick-group + .game-pick-more { margin-top: 12px; }
+.game-pick-group h3 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--sub); }
+.game-pick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.game-tile { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 60px; padding: 12px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: inherit; font: inherit; text-align: left; }
+.game-tile:active:not(:disabled) { transform: scale(.98); }
+.game-tile.dim { opacity: .45; }
+.game-tile-icon { flex: none; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; color: var(--accent-ink); }
+.game-tile-text { display: flex; flex-direction: column; min-width: 0; }
+.game-tile-text b { font-size: var(--fs-base); font-weight: 600; color: var(--ink); }
+/* 인원·시간 줄은 좁은 칸에서 두 줄로 내려요("약 …"처럼 시간이 잘리지 않게) */
+.game-tile-text small { font-size: var(--fs-sm); color: var(--sub); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: keep-all; overflow-wrap: anywhere; }
+/* 아주 좁은 폰(320)에서는 두 칸에 글이 한두 글자씩 꺾여("가위바위/보") 아이콘을 글 위로 올려요 */
+@media (max-width: 359px) { .game-tile { flex-direction: column; align-items: flex-start; gap: 8px; } }
+/* 게임 설정 시트: 칸 사이 20, 이름표와 칸 사이 8. 왼쪽 선은 시트 제목과 같은 자리 하나 */
+.game-setup { display: flex; flex-direction: column; gap: 20px; padding: 0 0 12px; }
+.game-setup .gs-lead { font-size: var(--fs-md); }
+.gs-field, .gs-block { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.game-setup .field-label { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--sub); }
+.game-setup .field-label small, .game-setup .field-label .optional { margin-left: 6px; color: var(--sub); font-size: var(--fs-sm); font-weight: 400; }
+.game-setup .field-label .gs-count.over { color: var(--danger-ink); }
+.gs-title > label { font-size: var(--fs-md); font-weight: 600; color: var(--sub); }
+.gs-title > label .optional { margin-left: 6px; font-size: var(--fs-sm); font-weight: 400; }
+.game-setup .field-hint { margin: 0; font-size: var(--fs-md); color: var(--sub); line-height: var(--lh-ui); word-break: keep-all; }
+.game-setup .field-hint.game-items-bad { color: var(--danger-ink); }
+.gs-name { font-size: var(--fs-base); font-weight: 500; color: var(--ink); }
+.gs-switches .switch-row { padding-inline: 0; }
+.gs-switches .switch-row + .switch-row { border-top: .5px solid var(--line-soft); }
+.gs-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--tap); }
+.game-setup .gs-bot, .game-setup .gs-rest { min-height: 48px; padding-inline: 16px; }
+.game-setup .gs-bot b { font-size: var(--fs-base); }
+.game-setup .gs-rest { font-size: var(--fs-md); }
+.game-setup .gs-rest-list { padding-inline: 16px; }
+.game-setup .gs-add { min-height: 44px; margin: -8px 0 0; gap: 8px; font-size: var(--fs-base); }
+@media (prefers-reduced-motion: reduce) { .game-timer-bar i { transition: none; } .game-tile:active:not(:disabled) { transform: none; } }
+
+/* ── 바로 결정 네 게임의 몸(components/GameBodies.jsx, 폰과 같은 이름) */
+/* 돌림판: 원판(위쪽 삼각 표시) + 결과·회차 목록. 칸 바탕은 아바타 색(t0~t5)의 옅은 바탕을 돌려 쓰고 글자는 --ink */
+.wheel-body { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.wheel-dial { position: relative; flex: none; }
+.wheel-pointer { position: absolute; top: -4px; left: 50%; z-index: 1; transform: translateX(-50%); color: var(--ink); }
+.wheel-spin { width: 100%; height: 100%; transition: transform var(--dur-spin) var(--ease-out); }
+.wheel-spin svg { display: block; }
+/* 바로 보기: 원판이나 [바로 보기]를 누르면 움직임 없이 멈출 칸으로 */
+.wheel-spin.skip { transition: none; }
+.wheel-dial.skippable { cursor: pointer; }
+.wheel-skip { min-height: var(--tap, 44px); }
+.wheel-label { font-size: var(--fs-md); fill: var(--ink); }
+.wheel-label.on { font-weight: 600; }
+.wheel-win { stroke: var(--accent); stroke-width: 2.5; }
+.wheel-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+/* 도는 중의 세 줄과 숨긴 결과(.hold)를 한 자리에 겹쳐요: 결과가 더 길면 그만큼 미리 자리를 잡아요(Mac 과 같음) */
+.wheel-slot { display: grid; align-self: stretch; min-width: 0; }
+.wheel-slot > * { grid-area: 1 / 1; }
+.wheel-turn { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wheel-wait { margin: 0; font-size: var(--fs-lg); color: var(--muted); letter-spacing: 2px; }
+.wheel-result { display: flex; flex-direction: column; gap: 4px; min-width: 0; animation: m-fade var(--dur) var(--ease-out); }
+.wheel-result.hold { visibility: hidden; animation: none; }
+.wheel-result small { font-size: var(--fs-sm); color: var(--sub); }
+.wheel-result > b { font-size: var(--fs-title); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.wheel-rounds { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); color: var(--sub); }
+.wheel-rounds b { color: var(--ink-2); font-weight: 600; }
+/* 주사위 굴림(0.6초): 새로 굴린 눈만 */
+.die.rolled { animation: die-roll var(--dur-roll) var(--ease-out); }
+@keyframes die-roll { from { opacity: 0; transform: rotate(-200deg) scale(.6); } }
+/* 제비뽑기: 접힌 제비 격자, 뽑힌 칸은 이름 + 결과 */
+.lots-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.lots-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 4px; border-radius: var(--r-md); background: var(--field, var(--chip)); font-size: var(--fs-sm); color: var(--sub); }
+.lots-cell.folded { flex-direction: row; align-items: center; justify-content: center; gap: 4px; border: 1.5px dashed var(--line-strong); background: none; color: var(--muted); }
+@container (max-width: 12em) { .game-card .lots-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } } /* 320 + 큰 글씨: 이름이 "나…"로 줄지 않게 */
+.lots-cell.gone { background: none; border: 1px solid var(--line); } /* 뽑기 전에 나간 사람 몫 */
+.lots-cell.gone > b { color: var(--sub); font-weight: 500; }
+.lots-cell.win { background: var(--accent-soft); }
+.lots-cell.win > b { color: var(--accent-ink); }
+.lots-cell.fresh { animation: m-pop var(--dur-slow) var(--ease-out); }
+.lots-who { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.lots-who > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lots-cell > b { font-size: var(--fs-md); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lots-cell > small { font-size: var(--fs-xs); color: var(--sub); }
+/* 가위바위보: 냈는지 칩(무엇은 가림) · 손 세 칸 · 공개 줄 */
+.rps-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; }
+.rps-chip { display: inline-flex; align-items: center; gap: 8px; height: auto; min-height: 2.25rem; padding: 0 12px 0 4px; border-radius: var(--r-pill); background: var(--chip); font-size: var(--fs-sm); color: var(--ink); } /* rem: 큰 글자에서 얼굴과 함께 커져요 */
+.rps-chip small { color: var(--sub); font-size: var(--fs-xs); }
+/* 손 이름이 칸보다 길면(영어 "Scissors") 그 칸이 넓어지고, 그래도 모자라면 다음 줄로 */
+.rps-hands { display: flex; flex-wrap: wrap; gap: 8px; }
+.rps-hand { flex: 1 1 0; min-width: min-content; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 4px 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; transition: border-color var(--dur-fast), background var(--dur-fast); }
+.game-body:has(.rps-hands, .rps-rows, .lots-grid) { container-type: inline-size; }
+@container (max-width: 12em) { .rps-hand { font-size: var(--fs-sm); } } /* 320 + 큰 글씨 */
+@media (hover: hover) { .rps-hand:not(:disabled):hover { border-color: var(--accent); } }
+/* 폰은 누르는 동안만 표시해요(Mac 의 마우스 올림과 같은 자리) */
+:is(.rps-hand, .secret-vote, .word-choice):active:not(:disabled) { border-color: var(--accent); }
+:is(.gs-bot, .gs-rest, .gs-step button, .secret-night-row, .omok-rbtn, .marble-ranks li > button, .game-record-move):active:not(:disabled) { background: var(--press); }
+:is(.gs-rules-btn, .gs-add):active { text-decoration: underline; }
+.rps-hand.on { border: 2px solid var(--accent); padding: 8px 3px 4px; background: var(--accent-soft); color: var(--accent-ink); }
+.rps-hands { --slide-ring: inset 0 0 0 2px var(--accent); --slide-radius: var(--r-md); } /* 고른 손의 고리 하나가 미끄러져요(@app/ui/slide.jsx SlideGroup ring) */
+.rps-last { display: flex; flex-direction: column; gap: 4px; }
+.game-row.flip { animation: rps-flip var(--dur-slow) var(--ease-out); }
+@keyframes rps-flip { from { opacity: 0; transform: perspective(400px) rotateX(90deg); } }
+/* 설정 창: 돌림판 항목·사람 고르기·당첨 수 */
+.game-people { display: flex; flex-wrap: wrap; gap: 8px; }
+.game-person { display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--sub); font: inherit; cursor: pointer; }
+.game-person.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+.game-people { --slide-ring: inset 0 0 0 1px var(--accent); --slide-radius: var(--r-pill); } /* 고른 칸의 고리 하나가 미끄러져요(@app/ui/slide.jsx SlideGroup ring) */
+.wheel-body { flex-direction: column; gap: 16px; }
+.wheel-side, .wheel-turn { align-items: center; text-align: center; }
+.wheel-result { align-items: center; justify-content: center; min-height: 92px; }
+/* 도는 중의 세 줄(20 + 8 + 20 + 44)과 결과 칸의 높이가 같아야 멈출 때 카드가 뛰지 않아요. */
+.wheel-wait { line-height: 20px; }
+.wheel-skip { margin-top: -8px; }
+.wheel-result > b { font-size: var(--fs-hero); }
+.wheel-label { font-size: var(--fs-sm); }
+.lots-who { flex-direction: column; align-items: flex-start; gap: 4px; }
+.lots-who > span:last-child { max-width: 100%; }
+.rps-hand { min-height: 72px; }
+.game-items { width: 100%; box-sizing: border-box; min-height: 88px; resize: none; }
+.game-person { min-height: var(--tap); }
+:where(html[data-reduced-motion]) .wheel-spin { transition: none; }
+:where(html[data-reduced-motion]) :is(.die.rolled, .lots-cell.fresh, .game-row.flip) { animation: m-fade var(--dur) linear; }
+.game-setup textarea.game-items { padding: 12px 16px; }
+
+/* 오목 전체 화면 판(ui/OmokFull.jsx). 겹침 20: 앱 화면(5 이하) 위, 시트(30)·알림 줄(45) 아래라 [기권] 시트와 오류 알림이 판 위에 보여요. */
+.omok-full { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--bg); animation: viewer-in var(--dur) var(--ease-out) backwards;
+  padding: var(--top) var(--right) var(--bottom) var(--left); }
+.omok-full-top { flex: none; display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; align-items: center; gap: 8px; min-height: 52px; padding: 0 8px; border-bottom: 1px solid var(--line-soft); }
+.omok-full-icon { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--ink); border-radius: 50%; }
+.omok-full-text { justify-self: end; min-width: var(--tap); min-height: var(--tap); padding: 0 8px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--ink-2); font: inherit; font-size: var(--fs-base); white-space: nowrap; }
+.omok-full-title { min-width: 0; display: flex; flex-direction: column; text-align: center; }
+.omok-full-title b, .omok-full-title small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.omok-full-title b { font-size: var(--fs-lg); color: var(--ink); }
+.omok-full-title small { font-size: var(--fs-sm); color: var(--sub); font-variant-numeric: tabular-nums; }
+.omok-full-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; padding: 16px; overflow: auto; }
+.omok-full .omok-seat { min-height: 40px; }
+.omok-full-stage { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; gap: 16px; }
+.omok-zoom { flex: none; align-self: center; width: min(100%, calc(100dvh - 300px)); min-width: 240px; aspect-ratio: 1; overflow: hidden; border-radius: var(--r-md); touch-action: none; }
+.omok-zoom-in { width: 100%; height: 100%; transform-origin: 0 0; will-change: transform; }
+.omok-zoom .omok-board { width: 100%; height: 100%; }
+.omok-full-hint { margin: 0; min-height: 1.5em; text-align: center; font-size: var(--fs-md); color: var(--sub); } /* 글이 없을 때도 한 줄 자리를 비워 둬서 판이 움직이지 않아요 */
+.omok-full-actions { flex: none; display: flex; gap: 12px; box-sizing: border-box; min-height: 72px; padding: 8px 16px 12px; } /* 화면 맨 아래(DP-95). 단추가 없을 때도 자리를 비워 둬요 */
+.omok-full-actions .btn { flex: 1; gap: 8px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  /* 왼쪽 판, 오른쪽 두 사람·한 줄·단추 */
+  .omok-full { --omok-w: min(60vw, calc(100dvh - var(--top) - var(--bottom) - 90px)); }
+  .omok-full-body { display: grid; grid-template-columns: var(--omok-w) minmax(0, 1fr); align-content: start; }
+  .omok-full-stage { display: contents; }
+  .omok-zoom { grid-area: 1 / 1 / span 3; width: var(--omok-w); min-width: 0; }
+  .omok-full-actions { position: absolute; right: var(--right); bottom: var(--bottom); left: calc(var(--left) + var(--omok-w) + 16px); }
+}
+/* 카드 발의 글자 단추(오목 [무르기 요청]·[기권]·[수 다시 보기]) */
+.game-foot .btn.text { gap: 4px; }
+.game-foot .btn.text[aria-pressed="true"] { background: var(--accent-soft); }
+/* 설정 시트: 돌림판 칸 비중(항목 이름 + − n +, 누르는 칸 44pt) */
+.game-weights { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; }
+.game-weights li { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--line); }
+.game-weights li:last-child { border-bottom: 0; }
+.game-weight-name { flex: 1; min-width: 0; font-size: var(--fs-base); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

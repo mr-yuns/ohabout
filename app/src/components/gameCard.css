@@ -1,0 +1,51 @@
+/* 게임 카드의 공용 틀(gameCardParts.jsx). 크기는 두 앱의 글자·간격 토큰을 그대로 받아요. 색은 뽑힌 사람 줄과 할 일 단추에만 써요. */
+.game-head > .game-head-row { min-height: 24px; align-items: flex-start; }
+/* 게임 이름도 상태 알약도 자르지 않아요. 나란히 들어갈 자리가 모자라면 알약이 이름 아래로 내려가요(⋯ 은 이 줄 밖이라 제자리) */
+.game-head { container-type: inline-size; }
+.game-head-main { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-2); min-width: 0; }
+.game-kind { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: min-content; min-height: 24px; color: var(--sub); font-size: var(--fs-meta); font-weight: 500; }
+.game-kind > span { word-break: keep-all; line-height: var(--lh-tight, 1.25); }
+.game-head-main > .game-pill:not(.judging) { flex: 0 1 auto; justify-content: center; text-align: center; }
+@container (max-width: 15em) { .game-head-main > .game-pill:not(.judging) { min-width: 2.5em; padding-inline: var(--sp-2); font-size: var(--fs-caption); } } /* 320 폰: 한 줄에 더 들어가게 */
+.game-kind svg { flex: none; color: var(--accent-ink); }
+.game-title { flex: none; margin: 0; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; line-height: var(--lh-ui, 1.45); }
+.game-card .game-pill.ended { background: var(--chip); color: var(--sub); }
+.game-card .game-pill.turn { background: var(--warn-bg); color: var(--warn-ink); }
+.game-card .game-pill.paused { background: var(--chip); color: var(--ink-2); }
+.game-result { display: flex; align-items: center; gap: 10px; min-width: 0; line-height: var(--lh-ui, 1.45); }
+.game-result b { font-weight: 600; overflow-wrap: anywhere; }
+.game-result-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-ctl); background: var(--accent-soft); color: var(--accent-ink); }
+.game-body { gap: 10px; }
+.game-body > .word-body, .game-body > .secret-body { display: contents; }
+.game-body .word-entry, .game-body .word-seg, .game-body .word-paused { order: 2; }
+.game-body .game-timer { order: 1; }
+.game-body .secret-alive { order: 3; }
+.game-body .secret-acts { order: 4; } /* 누를 것은 늘 카드 맨 아래 */
+.game-timer-bar { height: 3px; }
+.game-foot:empty { display: none; }
+.game-foot .btn.sm:not(.text) { min-width: 72px; }
+.game-foot:has(.btn + .btn) .game-note { order: -1; flex: 1 0 100%; white-space: normal; }
+
+/* 가위바위보: 사람은 누르는 것이 아니라 테두리 없이 얼굴과 이름만(마피아의 .secret-alive 와 같은 줄). 낸 사람은 이름 옆에 체크 */
+.game-card .rps-chips { gap: 6px 14px; }
+.game-card .rps-chip { gap: 6px; max-width: 100%; height: auto; padding: 0; border-radius: 0; background: none; font-size: var(--fs-meta); color: var(--ink-2); }
+.rps-chip > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rps-chip small { flex: none; }
+.rps-chip svg { flex: none; color: var(--sub); }
+.rps-chip.done svg { color: var(--ok-ink); }
+.rps-chip.gone { color: var(--sub); }
+.rps-chip small { color: var(--sub); }
+.rps-mine { display: inline-flex; align-items: center; gap: 6px; }
+.rps-mine b { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-weight: 600; }
+.game-card .lots-grid { grid-template-columns: repeat(var(--lots, 4), minmax(0, 1fr)); grid-auto-rows: 1fr; }
+.game-foot .game-faces .avatar + .avatar { margin-left: 3px; } /* 이름 첫 글자가 가려지지 않게 */
+.lots-cell:not(.folded) { background: none; } /* 뽑은 것은 누르는 칸이 아니라 테두리를 두르지 않아요 */
+.lots-cell.win { background: var(--accent-soft) !important; }
+.game-tag { flex: none; margin-left: 6px; font-size: var(--fs-meta, var(--fs-sm)); color: var(--sub); }
+.game-tag.is-picked { color: var(--accent-ink); font-weight: 600; }
+
+/* 돌림판: 결과는 이름만 크게, 두 번째부터 지난 결과 */
+.wheel-by { margin: 0; font-size: var(--fs-meta); color: var(--sub); }
+.wheel-past { width: 100%; margin: 10px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line-soft); }
+.wheel-past h4 { margin: 0 0 4px; font-size: var(--fs-meta); font-weight: 500; color: var(--sub); }
+.wheel-past .wheel-rounds { margin: 0; gap: 4px; }

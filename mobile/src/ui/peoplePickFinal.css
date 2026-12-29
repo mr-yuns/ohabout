@@ -1,0 +1,8 @@
+/* 다이렉트 메시지 보내기(PeoplePick.jsx): 목록을 한 카드로 묶고 머리("함께할 수 있는 사람 n")와 아래 안내 글을 둡니다 */
+.pick-card { margin: 8px var(--gut) 0; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--rim); overflow: hidden; } /* 바탕 위 흰 묶음(16, 그림자 없음: 다른 목록 묶음과 같은 모양) */
+.pick-card-head { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 16px 16px 4px; font-size: var(--fs-md); font-weight: 500; color: var(--sub); }
+.pick-card-head b { font-weight: 400; }
+/* 이름 칸·고른 사람 칩 줄 바로 아래의 찾기 칸은 한 칸 띄워요(PA3b-02: 두 칸이 한 덩어리로 보였어요). 칸 사이 16, 칩 줄 아래 12 */
+.new-chat > .field + :is(.search, .rows.pick-rows) { margin-top: 16px; }
+.new-chat > .picked + .search, .new-chat > .pick-count + .search { margin-top: 8px; }
+/* r5: 흰 바탕 위 흰 카드는 가는 선(--rim)으로 보이게(선이 없으면 머리 글·얼굴이 까닭 없이 32 들어가 보였어요) */

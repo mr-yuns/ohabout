@@ -1,0 +1,29 @@
+/* 진행 단계 고치기(StageRows.jsx): 줄 높이 52, 번호 24 · 이름(정했으면 담당 역할) · 지금 · ≡(누르는 자리 50), 끝 줄은 [단계 추가] */
+.rs-stage-card { border: 1px solid var(--rim); border-radius: var(--r-panel); background: var(--surface); overflow: hidden; }
+.rs-stage-rows { list-style: none; margin: 0; padding: 0; }
+.rs-stage-rows > li { position: relative; display: flex; align-items: stretch; min-height: 52px; background: var(--surface); }
+.rs-stage-rows > li + li::before, .rs-stage-add::before { content: ''; position: absolute; top: 0; right: 0; left: 52px; border-top: .5px solid var(--sep); }
+.rs-stage-rows.dragging > li { transition: transform var(--dur-fast) var(--ease-soft); }
+.rs-stage-rows.dragging > li.lift { z-index: 1; transition: none; box-shadow: 0 4px 16px rgba(0, 0, 0, .14); will-change: transform; }
+.rs-stage-rows.settle > li.lift { transition: transform var(--dur-fast) var(--ease-soft); }
+.rs-stage-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0 var(--sp-2) var(--sp-4); border: 0; background: none; color: var(--ink); text-align: left; }
+.rs-stage-row:active { background: var(--press); }
+/* ≡ 는 iOS 목록처럼 줄 오른쪽 끝 */
+.rs-stage-grip { flex: none; display: grid; place-items: center; width: 50px; color: var(--muted); touch-action: none; cursor: grab; }
+.rs-stage-n { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 24px; height: 24px; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--sub); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rs-stage-n.now { border-color: transparent; background: var(--accent); color: var(--on-accent); }
+.rs-stage-name { font-size: var(--fs-body); overflow-wrap: anywhere; }
+.nav-sub.rs-stage-err { color: var(--danger-ink); }
+.rs-stage-now { flex: none; color: var(--accent-ink); font-size: var(--fs-md); }
+.rs-stage-add { position: relative; display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 52px; padding: 0 var(--sp-4) 0 19px; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-body); text-align: left; }
+.rs-stage-add > svg { flex: none; margin-right: 3px; }
+.rs-stage-add:active { background: var(--press); }
+.rs-stage-reset { align-self: flex-start; order: 9; min-height: var(--tap); padding: 0 var(--sp-4); border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-body); }
+.rs-stage-edit { display: flex; flex-direction: column; gap: var(--sp-5); padding-bottom: var(--sp-2); }
+.rs-stage-edit .role-chips { margin-top: 4px; }
+.rs-stage-del { align-self: flex-start; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--danger-ink); font-size: var(--fs-body); }
+.rs-stage-keep { margin: 0; min-height: var(--tap); display: flex; align-items: center; color: var(--sub); font-size: var(--fs-md); }
+/* 진행 단계 화면: 스위치 → 단계 → 제안 스위치 → 되돌리기 */
+.rs-stages { gap: var(--sp-5); }
+.rs-stages .rs-switches { border: 1px solid var(--rim); border-radius: var(--r-panel); }
+.rs-stages .switch-row { min-height: 52px; padding-inline: var(--sp-4); }

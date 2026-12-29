@@ -1,0 +1,14 @@
+/* 입력칸에 쓴 스킬·명령·MCP(ComposerToken.jsx, Mac·폰 함께): 입력칸 뒤 층에 같은 글을 그리고 그 자리만 그림과 강조색으로.
+   이름이 있는 동안 입력칸 글자는 투명(커서·고른 자리는 보임). 글꼴·줄바꿈은 ComposerToken 이 입력칸의 계산된 값을 옮겨요. */
+.token-field { position: relative; }
+.composer-token-layer { position: absolute; top: 0; left: 0; bottom: 0; box-sizing: border-box; overflow: hidden; color: var(--ink); pointer-events: none; }
+.token-field.has-token > textarea { position: relative; background: none; font-family: 'OhAbout Mark', var(--font); color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--ink); }
+.token-field.has-token > textarea::selection { color: transparent; background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.token-field.has-token > textarea::spelling-error, .token-field.has-token > textarea::grammar-error { text-decoration: none; } /* 이름 밑에 맞춤법 점선이 붙지 않게 */
+.composer-token { color: var(--accent-ink); }
+.token-pic { position: relative; font-family: 'OhAbout Mark', var(--font); }
+.token-pic > svg { position: absolute; left: .06em; top: 50%; width: 1.05em; height: 1.05em; transform: translateY(-50%); }
+/* 보낸 말풍선(SaidText): 이름은 줄 끝에서 통째로 넘어가고, "/"는 보이지 않게 두어 복사한 글에 남아요 */
+.composer-token.said { display: inline-block; max-width: 100%; text-indent: 0; }
+.said-pic { position: relative; display: inline-block; width: 1.25em; color: transparent; }
+.said-pic > svg { position: absolute; left: .06em; top: 50%; width: 1.05em; height: 1.05em; color: var(--accent-ink); transform: translateY(-50%); }

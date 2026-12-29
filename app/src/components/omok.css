@@ -1,0 +1,95 @@
+/* 오목 판·두 사람 줄·수 다시 보기(Mac·폰 같이 씀, components/Omok.jsx). 시안 mockups/index.html '4. 오목'의 색.
+   판 색은 이 파일의 토큰만 써요(밝은·어두운 화면). 카드 밖의 판(⋯ › 기록 보기, .game-record-omok)도 같은 토큰을 받아요. Mac 은 시스템 밝기(prefers-color-scheme), 폰은 <html data-theme> 를 따라요. */
+.omok-seats, .omok-wrap, .omok-replay, .omok-full, .game-record-omok {
+  --board: #f3ead6; --board-line: #b9a47c; --stone-b: #1c1c1a; --stone-b-line: rgba(255, 255, 255, .12); --stone-w: #ffffff; --stone-w-line: #a9a69e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.omok-seats, .omok-wrap, .omok-replay, .omok-full, .game-record-omok) {
+    --board: #806f50; --board-line: #4a4030; --stone-b: #0e0e0d; --stone-b-line: #a99b80; --stone-w: #ecebe6; --stone-w-line: #ecebe6; /* 검은 돌 3.96:1, 흰 돌 4.08:1(DP-90) */
+  }
+}
+:root[data-theme="dark"] :is(.omok-seats, .omok-wrap, .omok-replay, .omok-full, .game-record-omok) {
+  --board: #806f50; --board-line: #4a4030; --stone-b: #0e0e0d; --stone-b-line: #a99b80; --stone-w: #ecebe6; --stone-w-line: #ecebe6; /* 검은 돌 3.96:1, 흰 돌 4.08:1(DP-90) */
+}
+
+/* 두 사람 줄: 두 사람은 같은 폭, 남은 시간은 그 사이 정해진 폭. 차례가 바뀌어도 이름과 시간이 움직이지 않아요 */
+.omok-seats { --clock-w: calc(var(--fs-meta, var(--fs-sm)) * 2.4 + 12px); position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr) var(--clock-w) minmax(0, 1fr); }
+/* 차례인 사람부터 시간까지 한 덩어리로 덮는 옅은 바탕(누르는 칸이 아니라 테두리 없음). 차례가 바뀌면 옆으로 옮겨가요 */
+.omok-seats[data-on]::before { content: ''; position: absolute; z-index: -1; inset-block: 0; left: 0; width: calc(50% + var(--clock-w) / 2); border-radius: var(--r-ctl); background: var(--accent-soft); transition: transform var(--dur) var(--ease-soft); }
+.omok-seats[data-on="1"]::before { transform: translateX(calc(100% - var(--clock-w))); }
+.omok-seat { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 32px; box-sizing: border-box; padding: 6px 4px 6px 6px; border-radius: var(--r-ctl); font-size: var(--fs-ui); } /* 안쪽 4px: 상대 이름이 바탕 끝에 붙지 않게 */
+/* 초과·승은 이름 옆, 자리가 모자라면 이름 아래(이름을 줄이지 않게) */
+.omok-seat-text { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; min-width: 0; }
+.omok-seat-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+/* 차례이거나 이긴 이름만 굵게. 굵은 글의 폭을 늘 잡아 둬서 차례가 바뀌어도 이름 칸과 옆 글이 움직이지 않아요 */
+.omok-seat-name::after { content: attr(data-name); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
+.omok-seat:is(.on, .win) .omok-seat-name { font-weight: 600; }
+.omok-seat-side { flex: 0 1 auto; min-width: 0; font-size: var(--fs-caption); color: var(--sub); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; } /* 긴 낱말(영어 "Timeouts")은 칸 안에서 꺾어요. 꺾을 자리(Time-outs)는 사전에 있어요 */
+/* 오른쪽 사람은 돌이 바깥 끝에(점수판처럼) */
+.omok-seat:last-child { flex-direction: row-reverse; padding: 6px 6px 6px 4px; }
+.omok-seat:last-child .omok-seat-text { justify-content: flex-end; text-align: right; }
+.omok-clock { align-self: center; text-align: center; font-size: var(--fs-meta, var(--fs-sm)); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; } /* 차례는 바탕과 굵은 이름이 말해요. 숫자까지 파랗게 하지 않아요(다른 게임의 남은 시간 숫자처럼) */
+.omok-clock.warn { color: var(--warn-ink); }
+.omok-clock.wait { visibility: hidden; }
+/* 끝난 판: 시간 자리 없이 반씩. 이긴 사람 칸에 바탕과 "승"(다른 게임의 결과 줄과 같은 .game-tag) */
+.omok-seats.done { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6px; }
+.omok-seats.done .omok-seat { padding: 6px; }
+.omok-seat.win { background: var(--accent-soft); }
+.omok-seat .game-tag { margin: 0; }
+/* 320 폰 + 큰 글씨: 두 사람을 위아래로(이름이 "이…"로 줄지 않게). 시간은 오른쪽 끝, 차례인 사람의 줄에 있고 바탕은 그 줄 전체 */
+:is(.game-body, .omok-full-body):has(> .omok-seats) { container-type: inline-size; }
+@container (max-width: 10.8em) {
+  .omok-seats, .omok-seats.done { grid-template-columns: minmax(0, 1fr) var(--clock-w); }
+  .omok-seats[data-on]::before { content: none; }
+  .omok-seats > .omok-seat { grid-column: 1 / -1; grid-row: 1; flex-direction: row; padding: 6px; }
+  .omok-seats[data-on] > .omok-seat { padding-right: var(--clock-w); }
+  .omok-seats > .omok-seat:last-child { grid-row: 2; }
+  .omok-seat:last-child .omok-seat-text { justify-content: flex-start; text-align: left; }
+  .omok-seat.on { background: var(--accent-soft); }
+  .omok-seats > .omok-clock { grid-column: 2; grid-row: 1; z-index: 1; }
+  .omok-seats[data-on="1"] > .omok-clock { grid-row: 2; }
+}
+.omok-stone { flex: none; width: 14px; height: 14px; border-radius: 50%; }
+.omok-stone.b { background: var(--stone-b); box-shadow: inset 0 0 0 1px var(--stone-b-line); }
+.omok-stone.w { background: var(--stone-w); box-shadow: inset 0 0 0 1px var(--stone-w-line); }
+.omok-stone.none { background: none; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+
+/* 판 */
+.omok-wrap { display: flex; justify-content: center; }
+.omok-board { display: block; max-width: 100%; height: auto; user-select: none; -webkit-user-select: none; }
+.omok-wrap:not(.tap) .omok-board { width: min(336px, max(240px, 100vh - 420px)); } /* Mac 카드: 낮은 창에서도 두 사람 줄과 판이 한눈에(DM-74) */
+.omok-board.live { cursor: pointer; }
+.omok-board .bg { fill: var(--board); }
+.omok-board .ln { stroke: var(--board-line); stroke-width: 1; }
+.omok-board .hs { fill: var(--board-line); }
+.omok-board .sb { fill: var(--stone-b); }
+.omok-board .sw { fill: var(--stone-w); stroke: var(--stone-w-line); stroke-width: 1; }
+.omok-board .ghost { opacity: .45; pointer-events: none; }
+.omok-board .last { fill: none; stroke: var(--danger); stroke-width: 2; pointer-events: none; }
+.omok-board .winl { stroke: var(--accent); stroke-width: 4; stroke-linecap: round; opacity: .9; pointer-events: none; }
+.omok-board .cursor { fill: none; stroke: var(--accent); stroke-width: 2; pointer-events: none; }
+/* 마지막 수 놓기 140ms(design.md 1.8). 처음 그린 판은 움직이지 않아요(Omok.jsx useFreshStone). */
+.omok-board .fresh { animation: omok-place var(--dur-fast) var(--ease-out); }
+@keyframes omok-place { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+.omok-focus { border-radius: var(--r-ctl); outline: none; }
+.omok-focus:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.omok-open { display: block; padding: 0; border: 0; background: none; border-radius: var(--r-ctl); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.omok-note { text-align: left; }
+
+/* 수 다시 보기 */
+.omok-replay { display: flex; align-items: center; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: var(--r-ctl); }
+.omok-rbtn { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 32px; padding: 0 var(--sp-2); border: 0; border-radius: var(--r-chip); background: none; color: var(--ink-2); cursor: pointer; }
+@media (hover: hover) { .omok-rbtn:not(:disabled):hover { background: var(--hover, var(--press)); } }
+.omok-rbtn:disabled { opacity: .35; cursor: default; }
+.omok-rbtn[aria-pressed="true"] { color: var(--accent-ink); }
+.omok-rnum { min-width: 64px; text-align: center; font-size: var(--fs-meta); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.omok-replay .grow { flex: 1; }
+/* 폰: 한 줄(PA3c-04). 넘기기 단추가 폭을 나눠 갖고, 빠르기는 단추 하나 */
+.omok-replay.compact { gap: 0; padding: 0; border-width: 1px 0; border-radius: 0; }
+.omok-replay.compact .omok-rbtn { flex: 1 1 36px; min-width: 0; height: var(--tap, 32px); padding: 0; }
+.omok-replay.compact .omok-rnum { flex: 0 1 auto; min-width: 52px; white-space: nowrap; }
+.omok-replay.compact .grow { display: none; }
+
+@media (prefers-reduced-motion: reduce) { .omok-board .fresh { animation: none; } .omok-seats[data-on]::before { transition: none; } }
+:root[data-reduced-motion] .omok-board .fresh { animation: none; }
+:root[data-reduced-motion] .omok-seats[data-on]::before { transition: none; }

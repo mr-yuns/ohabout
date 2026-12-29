@@ -1,0 +1,2 @@
+{"t":"2026-01-01T00:00:00Z","person":null,"kind":"start","detail":"go"}
+{"t":"2026-01-01T00:00:05Z","person":"Mina","step":1,"screenKey":"k1","action":{"type":"click","ref":"c1","name":"시작"},"result":{"ok":true},"mood":3,"why":"step"}

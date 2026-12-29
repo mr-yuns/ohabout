@@ -1,0 +1,10 @@
+/* 에이전트 입력칸의 "/" 목록(SlashPicks.jsx): @ 목록(.mention-picks)과 같은 카드에, 파란 이름 아래 회색 설명 한 줄.
+   네 줄 남짓 보이고 나머지는 카드 안에서만 굴러요. --slash-room: 머리줄 아래까지 남은 높이 */
+.slash-picks { max-height: min(15.5rem, var(--slash-room, 15.5rem)); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.mention-picks.slash-picks button { flex-direction: column; align-items: stretch; justify-content: center; gap: 0; padding: 6px var(--sp-3); }
+.mention-picks.slash-picks :is(.pick-name, button > small) { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slash-picks .pick-name { color: var(--accent-ink); font-family: var(--mono); font-size: var(--fs-sub); }
+.slash-wait { display: grid; place-items: center; min-height: var(--tap); color: var(--sub); }
+/* 새 작업 시트: 아래 도구 줄 바로 위에 떠요 */
+.slash-seat { position: relative; z-index: 5; height: 0; margin-bottom: -8px; }
+.slash-seat > .slash-picks { left: 0; right: 0; bottom: 4px; }

@@ -1,0 +1,51 @@
+/* 게임 고르기·설정 화면의 작은 부품(GameSetupParts.jsx, Mac·폰 같이 씀). 누르는 칸은 폰의 --tap(44)이 있으면 그 값 */
+/* 고르기 창 위의 한 줄(세 판이 다 찼음) */
+.game-pick-more { margin: 0; color: var(--sub); font-size: var(--fs-meta); }
+.game-pick-say { margin: 0; padding: 8px 12px; border-radius: var(--r-ctl); background: var(--field, var(--chip)); color: var(--ink-2); font-size: var(--fs-meta); word-break: keep-all; }
+.game-items-bad { color: var(--danger-ink); }
+/* 무엇을 하는 게임인지 한 줄 + [규칙 보기](눌리는 높이는 글 줄보다 넉넉하게) */
+.gs-lead > p { margin: 0; color: var(--sub); line-height: var(--lh-body); word-break: keep-all; }
+.gs-rules-btn { position: relative; margin: 0 0 0 4px; padding: 0; border: 0; background: none; color: var(--accent-ink); font: inherit; cursor: pointer; white-space: nowrap; }
+.gs-rules-btn::after { content: ''; position: absolute; inset: calc((1.5em - var(--tap, 28px)) / 2) -8px; }
+@media (hover: hover) { .gs-rules-btn:hover { text-decoration: underline; } }
+.gs-rules { list-style: none; margin: 8px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 4px; color: var(--ink-2); line-height: var(--lh-body); }
+
+/* 심판·진행자: 묶음 하나에 줄만. 고른 줄은 오른쪽 체크로 */
+.gs-bots { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); overflow: hidden; }
+.gs-bot, .gs-rest { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap, 36px); padding: 4px 12px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.gs-bot + .gs-bot, .gs-rest, .gs-rest-list { border-top: 1px solid var(--line-soft); }
+.gs-bots > .gs-rest:first-child { border-top: 0; }
+.gs-bot > span { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; }
+.gs-bot b { font-weight: 500; font-size: var(--fs-ui); }
+.gs-bot.on b { font-weight: 600; }
+.gs-bot small { display: inline-flex; align-items: center; gap: 4px; color: var(--sub); font-size: var(--fs-meta); }
+.gs-bot > .gs-bot-mark { flex: none; display: grid; place-items: center; width: 16px; color: var(--accent-ink); }
+@media (hover: hover) { .gs-bot:hover:enabled, .gs-rest:hover { background: var(--panel); } }
+.gs-bot:focus-visible, .gs-rest:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.gs-bot:disabled { cursor: default; opacity: .55; }
+.gs-bot-none { margin: 0; padding: 12px; color: var(--ink-2); font-size: var(--fs-ui); line-height: var(--lh-body); }
+.gs-rest { color: var(--sub); font-size: var(--fs-meta); }
+.gs-rest > span { flex: 1; }
+.gs-rest-list { list-style: none; margin: 0; padding: 4px 12px; }
+.gs-rest-list li > span { min-width: 0; }
+.gs-rest-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; color: var(--sub); font-size: var(--fs-ui); }
+.gs-rest-list small { font-size: var(--fs-meta); }
+.gs-rest-list small.why { flex: none; }
+
+/* "+ 제목 붙이기": 늘 맨 끝 한 줄. 눌러야 칸이 열려요 */
+.modal:has(.gs-lead) .seg .seg-item { align-items: center; text-align: center; }
+.modal:has(.gs-lead) .seg .seg-top { justify-content: center; }
+.gs-add { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-height: var(--tap, 32px); margin: -4px 0; padding: 0; border: 0; background: none; color: var(--accent-ink); font: inherit; font-size: var(--fs-ui); cursor: pointer; }
+@media (hover: hover) { .gs-add:hover { text-decoration: underline; } }
+/* − 1 + */
+.gs-step, .game-switch-row > .gs-step { flex: none; display: inline-flex; flex-direction: row; align-items: center; gap: 0; border: 1px solid var(--line); border-radius: var(--r-chrome); background: var(--surface); }
+.gs-step button { display: grid; place-items: center; width: var(--tap, 32px); height: var(--tap, 32px); padding: 0; border: 0; border-radius: var(--r-chrome); background: none; color: var(--ink-2); cursor: pointer; }
+@media (hover: hover) { .gs-step button:hover:enabled { background: var(--panel); } }
+.gs-step button:disabled { opacity: .35; cursor: default; }
+.gs-step .gs-step-n { box-sizing: border-box; min-width: 24px; height: var(--tap, 24px); padding: 0; border: 0; border-radius: var(--r-chip); background: none; color: var(--ink); font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+.gs-step .gs-step-n:focus { outline: none; background: var(--accent-soft); }
+.game-person:disabled:not(.on) { opacity: .45; cursor: default; } /* 꽉 차서 더 고를 수 없음 */
+.game-people-none { flex: 1 0 100%; margin: 0; padding: 12px 0; text-align: center; color: var(--sub); font-size: var(--fs-meta); }
+.gs-count.over { color: var(--danger-ink); }
+.gs-count { margin-left: 6px; font-size: var(--fs-meta, var(--fs-sm)); font-weight: 400; color: var(--sub); font-variant-numeric: tabular-nums; }
+.modal-foot > .gs-back { margin-left: calc(-1 * var(--sp-3)); } /* 글자 단추의 글자가 위 글과 같은 왼쪽 선에 */

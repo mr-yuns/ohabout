@@ -1,0 +1,17 @@
+/* 로그인 화면에서 홈의 모양을 미리 한 번 그려 두는 견본(components/DrawAhead.jsx). 사람에게는 보이지 않아요. */
+.draw-ahead { position: fixed; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; opacity: .004; background: var(--bg); font-size: var(--fs-ui); }
+.draw-ahead i { position: absolute; display: block; box-sizing: border-box; font-style: normal; }
+/* 위 막대와 왼쪽 막대: 창 가장자리에 걸친 흐림과 그림자 */
+.da-bar { top: 8px; left: 96px; right: 8px; height: 46px; }
+.da-rail { top: 62px; bottom: 8px; left: 16px; width: 52px; }
+.da-bar, .da-rail { border-radius: var(--r-chrome); border: 1px solid var(--glass-line); background: var(--glass); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: var(--shadow-chrome); }
+/* 카드: 둥글게 잘린 칸 안에서 떠오르는 긴 층 */
+.da-panel { top: 100px; left: 280px; width: 380px; height: 700px; overflow: hidden; border-radius: var(--r-panel); border: 1px solid var(--rim); background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass), var(--glass)); box-shadow: var(--hi), var(--shadow-glass); opacity: .5; will-change: opacity; }
+.da-scroll { inset: 0; overflow: auto; }
+.da-tall { left: 0; width: 1200px; height: 1500px; will-change: transform, opacity; opacity: .5; }
+.da-mid { top: 0; transform: translateY(6.4px) scale(.99); }
+.da-grad { top: 140px; left: 280px; width: 380px; height: 40px; background: linear-gradient(90deg, var(--line), var(--bg) 20%, var(--line) 40%, var(--bg) 60%, var(--line) 80%, var(--bg)); }
+.da-text { top: 200px; left: 90px; width: 300px; height: 60px; overflow: hidden; border-radius: var(--r-ctl); }
+/* 읽지 않은 수 배지: 커지는 둥근 칸 안에서 떠오르는 숫자 */
+.da-badge { top: 130px; left: 44px; width: 16px; height: 16px; overflow: hidden; border-radius: var(--r-chrome); background: var(--badge); color: var(--badge-ink); font-size: var(--fs-caption); line-height: 16px; text-align: center; box-shadow: 0 0 0 2px var(--glass-solid); transform: scale(.7); opacity: .5; will-change: transform, opacity; }
+.da-num { inset: 0; transform: translateY(3.3px); opacity: .5; will-change: transform, opacity; }

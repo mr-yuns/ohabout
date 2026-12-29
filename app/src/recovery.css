@@ -1,0 +1,23 @@
+/* 비밀번호 재설정(Mac·폰 공용). 흰 바탕과 가는 선만, 색은 할 일에만. */
+.rec-picks { display: flex; flex-direction: column; gap: 10px; }
+.rec-pick { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px; border: 1px solid var(--line-strong); border-radius: var(--r-card); background: var(--surface); color: var(--ink); font: inherit; text-align: left; transition: border-color var(--dur-fast), background-color var(--dur-fast); }
+@media (hover: hover) { .rec-pick:hover:not(:disabled) { border-color: var(--accent); } }
+.rec-pick:active:not(:disabled) { background: var(--press, var(--hover)); }
+.rec-pick:disabled { opacity: .55; }
+.rec-pick > .i { flex: none; color: var(--sub); }
+.rec-pick:first-child > .i:first-child { color: var(--accent-ink); }
+.rec-pick-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.rec-pick b { font-size: var(--fs-body); font-weight: 600; line-height: var(--lh-ui); }
+.rec-pick small { font-size: var(--fs-ui); line-height: var(--lh-body); color: var(--sub); word-break: keep-all; text-wrap: pretty; }
+
+.rec-wait { display: flex; flex-direction: column; gap: 10px; }
+.rec-wait-line { display: flex; align-items: center; gap: 8px; font-size: var(--fs-body); line-height: var(--lh-ui); color: var(--ink); }
+.rec-left { margin-left: auto; color: var(--sub); font-size: var(--fs-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rec-bar { display: block; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.rec-bar > i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width var(--dur-slow) var(--ease-soft); }
+.rec-out { margin: 14px 0 0; font-size: var(--fs-ui); line-height: var(--lh-body); color: var(--sub); word-break: keep-all; }
+.rec-acts { display: flex; flex-direction: column; gap: 6px; }
+.rec-acts .btn { width: 100%; }
+
+/* 비밀번호가 바뀌어 로그아웃된 기기: 안내 아래 [내가 한 일이 아니에요] */
+.au-notme { align-self: flex-start; margin-top: -6px; }

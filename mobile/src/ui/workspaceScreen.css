@@ -1,0 +1,35 @@
+/* 작업 공간 화면(WorkspaceScreen.jsx, 확정 시안 23). 폴더·브랜치·크기·바뀐 파일은 ⋯ "작업 공간 정보"에 있어요 */
+/* 머리 아래 안내는 한 번에 하나, 한 줄 44 */
+.ws-line { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 calc(var(--gut) + var(--right)) 0 calc(var(--gut) + var(--left)); border-bottom: .5px solid var(--sep); color: var(--ink-2); font-size: var(--fs-md); line-height: var(--lh-body); }
+.ws-line > svg { flex: none; color: var(--sub); }
+.ws-line > p { flex: 1; min-width: 0; margin: 0; padding-block: var(--sp-2); overflow-wrap: anywhere; }
+.ws-line > .link-btn, .ws-line > .btn { flex: none; }
+.ws-line > .link-btn { min-height: var(--tap); padding: 0; }
+.ws-line > :is(.error-line, .fail-row-box) { flex: 1; margin: 0; }
+.ws-info-note { margin: 0; padding: var(--sp-2) 0; color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.ws-facts { margin: 0 calc(-1 * var(--sp-2)) var(--sp-3); }
+/* 닫은 작업 공간의 기록 아래, 입력칸 자리 */
+.ws-open { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3) calc(var(--gut) + var(--right)) calc(var(--sp-3) + env(safe-area-inset-bottom)) calc(var(--gut) + var(--left)); border-top: .5px solid var(--sep); }
+.ws-open-text { margin: 0; color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
+.ws-open-actions { display: flex; flex-direction: column; gap: var(--sp-2); }
+/* 빈 화면의 할 일: 주 단추 하나, 그 아래 글자 단추 */
+.empty-actions.ws-first { flex-direction: column; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-4); }
+.empty-actions.ws-first > .btn { min-width: 232px; max-width: 100%; }
+/* 답 아래 한 줄: 복사 · 이 답으로 할 일 */
+.ai-actions { flex-wrap: wrap; align-items: center; }
+.ai-act { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--tap); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-ctl); background: none; color: var(--sub); font: inherit; font-size: var(--fs-md); }
+.ai-act > svg { flex: none; }
+.ai-act:active { background: var(--press); }
+.ai-actions > .ai-handoff-box { flex: 1 1 100%; }
+/* 흐름 작업의 시작 줄(FlowStartBar): 가는 선 하나, 할 일 이름은 두 줄까지. Mac 작업 공간 패널·진행 현황과 같은 글·차례(@core/flowStart.mjs) */
+.flow-go { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; margin: var(--sp-2) calc(var(--gut) + var(--right)) var(--sp-2) calc(var(--gut) + var(--left)); padding: var(--sp-3) var(--sp-4) var(--sp-4); border: 1px solid var(--rim); border-radius: var(--r-panel); }
+.flow-go-text { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.flow-go-text small { color: var(--sub); font-size: var(--fs-md); }
+.flow-go-text b { font-size: var(--fs-body); font-weight: 600; line-height: var(--lh-body); }
+.flow-go-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.flow-go .hint { margin: 0; color: var(--sub); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.flow-go-actions { display: grid; grid-template-columns: repeat(2, minmax(auto, 1fr)); gap: var(--sp-2); }
+.flow-go-actions > .btn { min-height: var(--tap); padding-inline: var(--sp-3); white-space: nowrap; } /* 폭 320 영어에서도 한 줄 */
+.flow-go-actions > .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.flow-go-note { display: flex; flex-direction: column; gap: var(--sp-2); }
+.flow-go-note textarea { width: 100%; min-height: 72px; padding: var(--sp-2) var(--sp-3); font: inherit; resize: none; }

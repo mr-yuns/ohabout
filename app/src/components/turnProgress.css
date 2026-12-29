@@ -1,0 +1,99 @@
+/* 간단히 보기의 진행 화면(TurnProgress.jsx): 접은 한 줄·펼친 목록·할 일 카드. 값은 확정 시안(design/agent-progress/v3/v3.css·v3b.css)과 같고 색·글자는 앱 토큰만 써요. */
+.turn-fold { min-width: 0; }
+.turn-fold-line { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 28px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-ui); color: var(--sub); opacity: .82; text-align: left; cursor: pointer; transition: opacity var(--dur-fast) var(--ease-out); }
+.turn-fold-line:not(.plain):hover { opacity: 1; }
+.turn-fold-line:focus-visible { opacity: 1; border-radius: var(--r-chip); }
+.turn-fold-line svg { flex: none; }
+.turn-fold-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.turn-steps { list-style: none; margin: 4px 0 12px; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.turn-step + .turn-step { border-top: 1px solid var(--line-soft); }
+.turn-step-line { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 0 14px; border: 0; background: none; font: inherit; font-size: var(--fs-ui); color: var(--ink-2); text-align: left; cursor: pointer; }
+.turn-step-line:not(.plain):hover { background: var(--hover-soft); }
+:is(.turn-step-line, .turn-fold-line).plain { margin: 0; cursor: default; }
+.turn-step-line:focus-visible { outline-offset: -2px; }
+.turn-step-line > svg { flex: none; color: var(--sub); opacity: .6; }
+.turn-step-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turn-step-sub { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); opacity: .8; }
+.turn-step-bad { flex: none; color: var(--danger-ink); }
+.turn-step-end { flex: none; margin-left: auto; padding-left: 8px; font-size: var(--fs-meta); color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.turn-step-why { margin: -4px 14px 10px; color: var(--sub); font-size: var(--fs-meta); overflow-wrap: anywhere; } /* 실패한 까닭 */
+.turn-step-body { display: flex; flex-direction: column; gap: 6px; padding: 4px 14px 12px; }
+
+.turn-card { border: 1px solid var(--line); border-radius: 16px; padding: 14px 18px 12px; margin: 4px 0 8px; background: var(--bg); }
+.turn-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: var(--fs-ui); }
+.turn-card-head b { font-weight: 600; }
+.turn-bar { display: flex; gap: 3px; margin-left: auto; }
+.turn-bar i { width: 18px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--fill, 0%), var(--line-strong) var(--fill, 0%)); }
+.turn-bar i.done { --fill: 100%; }
+.turn-bar i.running { --fill: 50%; }
+.turn-bar i.whole { width: 120px; --fill: calc(var(--done) * 100%); }
+.turn-count { font-size: var(--fs-meta); color: var(--sub); font-variant-numeric: tabular-nums; }
+.turn-todos { list-style: none; margin: 0; padding: 0; }
+.turn-todos > li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 12px; align-items: start; padding: 6px 0; font-size: var(--fs-body); line-height: 20px; color: var(--sub); }
+.turn-todos > li.running { color: var(--ink); font-weight: 500; }
+.turn-todos > li.done > :is(.turn-dot, .turn-todo-text) { opacity: .72; }
+.turn-todos > .turn-todos-rest { display: block; padding-left: 30px; }
+.turn-todo-text { min-width: 0; overflow-wrap: anywhere; }
+.turn-dot { display: grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; border: 1.5px dashed color-mix(in srgb, var(--sub) 45%, var(--bg)); }
+.done > .turn-dot { border: 0; background: color-mix(in srgb, var(--sub) 78%, var(--bg)); color: var(--bg); }
+.running > .turn-dot { border: 1.5px solid var(--accent); }
+.running > .turn-dot::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.turn-stop-all { flex: none; margin-left: auto; padding: 0 2px; border: 0; background: none; font: inherit; font-size: var(--fs-meta); font-weight: 400; color: var(--sub); cursor: pointer; }
+.turn-stop-all:hover { color: var(--ink); }
+.turn-card-sub { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line-soft); font-size: var(--fs-ui); }
+.turn-card-sub b { font-weight: 600; }
+
+.turn-agents { list-style: none; margin: 0; padding: 0; min-width: 0; font-weight: 400; }
+.turn-todos .turn-agents { grid-column: 2 / -1; margin: 6px 0 4px; padding-left: 6px; border-left: 2px solid var(--accent-line); }
+.turn-agent { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; }
+.turn-agent.kid { padding-left: 14px; }
+/* 밑너비 40px: 0 이면 옆으로 넓힌 여백(-8px)만큼 자리를 차지하지 않는 것으로 셈해, 펼친 칸이 아래로 내려가지 않고 이 줄을 덮어요 */
+.turn-agent-line { flex: 1 1 40px; display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-width: 0; min-height: 34px; padding: 0 8px; border: 0; border-radius: 9px; background: none; font: inherit; font-size: var(--fs-ui); color: var(--ink); text-align: left; cursor: pointer; }
+:is(.turn-card > .turn-agents) .turn-agent-line { margin: 0 -8px; }
+.turn-agent-line:hover { background: var(--hover-soft); }
+.turn-agent-line.static { background: none; cursor: default; }
+.turn-agent-line > svg { color: var(--sub); opacity: .6; }
+.turn-agent-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.turn-agent-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-meta); color: var(--sub); opacity: .85; }
+.turn-time, .turn-agent-state { font-size: var(--fs-meta); color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.turn-agent-state:is(.is-waiting, .is-limit, .is-paused) { color: var(--warn-ink); }
+.turn-agent.bad .turn-agent-state { color: var(--danger-ink); }
+.turn-agent.bad .turn-agent-state.is-stopped { color: var(--sub); }
+.turn-agent-body { flex-basis: 100%; padding: 2px 8px 8px; }
+/* 나눈 칸처럼 좁으면 하는 일을 이름 아래 줄로(폰과 같은 모양): 한 줄에 두면 몇 글자만 남고 잘려요 */
+.turn-agents { container: turn-agents / inline-size; }
+@container turn-agents (max-width: 380px) {
+  .turn-agent-line { grid-template-columns: minmax(0, 1fr) auto auto; row-gap: 0; padding: 4px 8px; }
+  .turn-agent-line > .turn-agent-name, .turn-agent-line > .turn-agent-note { grid-column: 1; }
+  .turn-agent-line > :is(.turn-time, .turn-agent-state) { grid-column: 2; grid-row: 1 / span 2; }
+  .turn-agent-line > svg { grid-column: 3; grid-row: 1 / span 2; }
+}
+.turn-more { min-height: 28px; padding: 0 8px; border: 0; background: none; font: inherit; font-size: var(--fs-meta); font-weight: 400; color: var(--accent-ink); cursor: pointer; }
+.turn-todos-rest .turn-more { padding: 0; }
+.turn-more:hover { text-decoration: underline; }
+
+/* 맨 아래 한 줄: 누르는 줄이 아니면 대화 글과 같은 왼쪽 끝에 맞춤 */
+.ai-status.quiet > .ai-status-line.static { padding: 0; }
+
+/* 답 끝의 바뀐 파일 카드(AiParts.jsx ChangedFiles) */
+.part-files { min-width: 0; margin: 4px 0 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); }
+.files-head { position: relative; /* 숨은 글자(.sr-only)의 기준 */ display: flex; align-items: center; gap: 14px; padding: 6px 10px 4px; font-size: var(--fs-ui); }
+.files-head b { flex: 1; min-width: 0; font-weight: 600; }
+.files-head .link-btn { flex: none; height: auto; min-height: 0; margin: calc(-1 * var(--sp-1)); padding: var(--sp-1); font-size: var(--fs-meta); color: var(--accent-ink); } /* 바탕·초점 테두리가 글자에 붙지 않게 여백을 두고, 자리는 그대로 */
+.files-head .link-btn.armed { color: var(--danger-ink); font-weight: 600; } /* 한 번 누른 [되돌리기]: 무엇을 몇 개 되돌리는지 */
+.file-list { list-style: none; margin: 0; padding: 0; }
+.file-line { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 10px; border: 0; border-radius: 9px; background: none; font: inherit; font-size: var(--fs-body); color: var(--ink); text-align: left; }
+button.file-line { cursor: pointer; }
+button.file-line:hover { background: var(--hover-soft); }
+.file-mark { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 8px; color: var(--sub); overflow: hidden; }
+.file-mark img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.file-line > .file-name { flex: 1; min-width: 0; font-size: inherit; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-line > .file-name small { margin-left: 8px; font-size: var(--fs-meta); color: var(--sub); }
+.file-end { flex: none; display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-meta); color: var(--sub); font-variant-numeric: tabular-nums; }
+.file-end .part-count { font: inherit; }
+.file-end .part-count b { font-weight: 400; }
+.file-item > .diff-view { margin: 0 10px 8px 50px; }
+.files-more { margin-left: 2px; }
+.files-note { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0; padding: 4px 10px 6px; font-size: var(--fs-meta); line-height: var(--lh-ui); color: var(--sub); }
+.part-files > .part-between { padding: 4px 10px 6px; }

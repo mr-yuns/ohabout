@@ -1,0 +1,16 @@
+{
+ "platform": "antigravity",
+ "kind": "fetch",
+ "recorded": "2026-12-08",
+ "path": "AcpPool.run once+safe+isolation, approval readOnly (orchestrator.mjs ACP question/brief path)",
+ "prompt": "Please open the web page https://example.com with your web fetch / read-URL tool and tell me its main heading in one short sentence. Do not run shell commands and do not edit files.",
+ "error": "",
+ "ms": 11396,
+ "answer": "I cannot complete this task as requested because I do not have a web fetch, read-URL, or browser tool available in this session.\n\n### Gaps Found\n- **Missing URL-fetch tool:** My only web-related tool is `search_web`, which runs search queries and returns summaries with citations rather than opening or fetching the contents of a specific URL like `https://example.com`.\n- **Execution constraints:** ",
+ "toolUpdates": [],
+ "permissionRequests": [],
+ "askedHuman": [],
+ "parts": [],
+ "followedDocuments": [],
+ "connectorDocuments": 0
+}

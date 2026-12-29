@@ -1,0 +1,55 @@
+/* 채널 설정의 작은 화면(RoomSettings.jsx FormScreen 안): 칸 사이 16, 칸 이름은 채널 만들기 화면과 같은 .field-label, 고르기는 같은 .preset-card. 옆 여백은 밀려 들어온 화면의 .scroll 이 줘요 */
+.rs-body { display: flex; flex-direction: column; gap: 16px; padding: var(--sp-1) 0 var(--sp-6); }
+.rs-body > * { flex-shrink: 0; }
+.rs-body .field-label { margin: 0; }
+.rs-body .field-label small { font-weight: 500; color: var(--sub); }
+.rs-body .field > .preset-cards { margin-top: 4px; }
+.rs-body .preset-card:disabled { opacity: .55; }
+.rs-body textarea { min-height: var(--h-input); }
+
+/* 공개 범위를 바꾸는 중: 고른 줄의 동그라미(20px) 자리에서 돌아요 */
+.rs-going { display: grid; place-items: center; width: 20px; height: 20px; margin-top: max(1px, calc((var(--fs-body) * var(--lh-ui, var(--lh-body)) - 20px) / 2)); color: var(--sub); }
+
+/* 봇 지침 */
+.rs-guide { min-height: 96px; }
+.screen.pushed.rs-guide-page > .scroll { display: flex; flex-direction: column; overflow: hidden; padding-bottom: calc(var(--sp-2) + var(--bottom)); }
+html.kb-fit .screen.pushed.rs-guide-page > .scroll { padding-bottom: 8px; }
+.rs-guide-page .rs-body { flex: 1; min-height: 0; gap: 8px; padding: 0; }
+.rs-guide-page .rs-body > textarea.rs-guide-fill { flex: 1 1 0; min-height: 0; padding: var(--sp-1) 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow-y: auto; }
+.rs-guide-page .rs-guide-tools { margin: 0; }
+.rs-guide-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.rs-guide-count { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.rs-guide-count.over { color: var(--danger-ink); }
+
+/* 작은 화면 안의 스위치: 설정 화면과 같은 묶음 카드 */
+.rs-switches { border: .5px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+.rs-switches .switch-row + .switch-row { border-top: .5px solid var(--line-soft); }
+.dock-action > .inline-error { margin: 0; justify-content: center; }
+
+/* 채널 도우미(RoomBotSettings.jsx, Mac 채널 설정의 채널 봇과 같은 칸): 켜기 · 이름 · 입장 인사 · 나감 문구 · 매크로 목록(누르면 시트) */
+.rs-bot { gap: 12px; }
+.rs-bot-block { display: flex; flex-direction: column; gap: 6px; }
+.rs-bot-label { font-size: var(--fs-body); font-weight: 600; }
+.rs-bot-add { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; }
+.rs-bot-empty { color: var(--sub); font-size: var(--fs-sm); }
+.rs-bot-macros { list-style: none; margin: 0; padding: 0; border: .5px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+.rs-bot-macros > li + li { border-top: .5px solid var(--line-soft); }
+.rs-bot-macros > li.off .rs-bot-macro-text { opacity: .6; }
+.rs-bot-macro { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); padding: 8px 12px; border: 0; background: none; color: inherit; text-align: left; }
+.rs-bot-macro:disabled { opacity: 1; }
+.rs-bot-macro > svg { flex: none; color: var(--sub); }
+.rs-bot-macro-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rs-bot-macro-text b, .rs-bot-macro-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-bot-macro-text small { color: var(--sub); font-size: var(--fs-sm); }
+.rs-bot-tokens { display: flex; flex-wrap: wrap; gap: 8px; }
+.rs-bot-note { position: sticky; bottom: 0; padding: 8px 0; background: var(--tray); } /* 저장하지 못한 까닭: 위쪽 칸을 고치다 눌러도 보이게 */
+.rs-bot-sheet { display: flex; flex-direction: column; gap: 12px; }
+.rs-bot-slash { display: flex; align-items: center; gap: 6px; }
+.rs-bot-slash > span { color: var(--sub); font-weight: 600; }
+.rs-bot-slash input { flex: 1; min-width: 0; }
+.rs-bot-sentence { display: flex; gap: 6px; align-items: flex-start; margin: 0; color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); }
+.rs-bot-sentence > svg { flex: none; margin-top: 2px; }
+
+/* 맨 아래 보관·나가기·삭제: 위험한 줄(.nav-row.danger)처럼 모두 가운데 */
+.room-exits .nav-row { justify-content: center; }
+.room-exits .nav-row .nav-text { flex: none; align-items: center; }

@@ -1,0 +1,140 @@
+/* Activity feed: calm, linear hierarchy shared by decisions, questions and notices. */
+.activity-feed { background: var(--bg); }
+.activity-feed .section { margin: 20px 0 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.activity-feed .section-title { margin: 0; padding: 0 var(--gut) 8px; color: var(--sub); font-size: var(--fs-md); font-weight: 600; } /* 묶음 제목은 한 모양(--fs-md 600 --sub, 대문자·자간 없음) */
+/* 묶음 상자의 테두리·둥근 모서리를 없애고 줄 구분선만 남깁니다(화면 끝에 상자 모서리가 걸리지 않게). */
+.activity-feed .section-body { background: transparent; border: 0; border-radius: 0; }
+/* 머리(큰 제목)와 같은 바탕: 위아래 색이 갈라지지 않게 */
+.scroll.activity-feed { background: var(--bg); }
+/* 내 차례 줄도 알림·관리 줄처럼 화면 폭 구분선, 글은 화면 여백 안에 */
+.activity-work { min-height: 4.2rem; padding: 12px var(--gut); border-bottom: 1px solid var(--line-soft); border-radius: 0; background: transparent; }
+.activity-work-open { gap: 4px; }
+.activity-work-open .kind-chip { height: auto; margin-bottom: 4px; padding: 0; border: 0; background: transparent; font-size: var(--fs-xs); font-weight: 600; }
+.activity-work-open .kind-chip svg { display: none; }
+.activity-work-open strong { font-size: var(--fs-base); font-weight: 600; text-wrap: balance; } /* '판정해 / 주세요' 처럼 한 낱말만 내려가지 않게 */
+.activity-work-open > small { color: var(--sub); font-size: var(--fs-sm); }
+.activity-answer { min-height: var(--tap); } /* 모양은 다른 단추와 같은 알약(.btn) */
+/* 질문 줄: [직접 답하기]는 글 아래(글 왼쪽 끝에 맞춤). 오른쪽에 두면 질문 글이 150px 남짓한 칸에서 네다섯 줄로 꺾였어요 */
+.activity-work:has(> .activity-answer) { flex-wrap: wrap; row-gap: 8px; }
+.activity-work:has(> .activity-answer) > .activity-work-open { flex-basis: calc(100% - 48px); }
+.activity-work > .activity-answer { margin-left: 48px; }
+.activity-feed .note-row { min-height: 3.4rem; padding-inline: var(--gut); border-bottom: 1px solid var(--line-soft); border-radius: 0; background: transparent; }
+.activity-feed .note-row.tap:active { background: var(--press); }
+/* 관리 묶음은 알림 줄이 아니라 다른 화면으로 가는 설정 줄이라, 설정 탭과 같은 둥근 카드와 회색 아이콘 칸으로 둡니다. */
+.activity-feed .section.activity-manage { margin: 24px var(--gut) 0; }
+.activity-feed .activity-manage .section-title { padding: 0 16px; }
+.activity-feed .activity-manage .section-body { background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--r-md); }
+
+/* 2026-11 시각 개편: 대화·에이전트 목록과 같은 줄 문법(앞머리 36, 아이콘 뒤부터 0.5px 선), 관리 묶음은 설정 묶음 모양 */
+.activity-feed .kind-icon { width: 36px; height: 36px; }
+.activity-feed .note-row { position: relative; min-height: 56px; padding: 12px var(--gut); gap: 12px; border-bottom: 0; }
+.activity-feed .section-body > .note-row + .note-row::before, .activity-feed .section-body > * + .note-row::before { content: ''; position: absolute; top: 0; right: 0; left: calc(var(--gut) + 48px); border-top: .5px solid var(--sep); }
+/* 판정·질문 줄도 다른 줄과 같은 나눔선 하나(앞 아이콘 뒤 글 자리부터). 줄 위 테두리(mobile.css)까지 그리면 두 겹이었어요 */
+.activity-work { position: relative; gap: 12px; border-bottom: 0; }
+.activity-feed .section-body > * + .activity-work { border-top: 0; }
+.activity-feed .section-body > * + .activity-work::before { content: ''; position: absolute; top: 0; right: 0; left: calc(var(--gut) + 48px); border-top: .5px solid var(--sep); }
+.activity-feed .section-title { padding-top: 8px; }
+.activity-feed .activity-manage .section-body { border: 0; }
+.activity-feed .activity-manage .section-title { padding: 0 16px 8px; }
+.activity-none { margin: 0 calc(var(--gut) + var(--right)) 16px calc(var(--gut) + var(--left)); padding: 16px 16px; border-radius: var(--r-md); background: var(--fill); color: var(--sub); font-size: var(--fs-md); } /* 아래 관리 카드와 카드 사이 간격(16)·같은 양옆 끝 */
+
+/* 알림 화면은 탭 머리줄(BigHead)을 쓰지만 쌓이는 화면이라 왼쪽에 뒤로 단추가 있어요. 큰 제목이 접혀도 뒤로 단추는 숨기지 않아요(탭의 왼쪽 칩만 숨김). */
+.tab-top.collapsed .toolbar-lead:has(> .bar-back) { opacity: 1; pointer-events: auto; }
+/* 뒤로 단추 자리는 쌓이는 화면 머리(.bar, 왼쪽 4)와 같게: 탭 머리줄의 화면 여백(16)을 그대로 두면 ‹ 가 다른 화면보다 12 오른쪽에 섰어요(점검 R5) */
+.tab-top:has(> .toolbar-lead > .bar-back) { padding-left: calc(4px + var(--left)); }
+
+/* 판정·나에게 온 질문 전체 목록(Notices.jsx TurnList): 알림 화면의 "목록으로 보기"로 들어가는 카드 목록 */
+.turn-list { padding-top: 12px; }
+.turn-card { margin: 0 calc(var(--gut) + var(--right)) 12px calc(var(--gut) + var(--left)); padding: 16px; background: var(--surface); border: 1px solid var(--rim); border-radius: var(--r-panel); box-shadow: var(--shadow-card); } /* 떠 있는 카드(20·테두리 --rim·그림자) */
+.turn-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.turn-when { color: var(--warn-ink, var(--sub)); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+.turn-open { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 0; border: 0; background: transparent; color: var(--ink); text-align: left; font: inherit; }
+.turn-open strong { font-size: var(--fs-title-s); font-weight: 600; line-height: var(--lh-body); }
+.turn-open small { color: var(--sub); font-size: var(--fs-md); }
+.turn-go { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; color: var(--accent-ink); font-size: var(--fs-base); }
+.turn-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.turn-actions .btn { width: 100%; }
+.bookmark-card { display: flex; align-items: center; gap: 8px; padding-right: 8px; } /* 글 단추 + 오른쪽 북마크 빼기 단추(같은 줄 가운데) */
+.bookmark-card .turn-open { flex: 1; min-width: 0; }
+.bookmark-card .turn-open strong { font-weight: 500; font-size: var(--fs-base); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.bookmark-card .turn-open strong.none { color: var(--sub); }
+.bookmark-head b { color: var(--ink); font-weight: 600; }
+.bookmark-off { flex: none; color: var(--accent-ink); }
+
+/* 알림 화면 바탕과 묶음: 화면 바탕(번지는 빛) 위에 묶음마다 둥근 카드 */
+.activity-feed, .scroll.activity-feed { background: transparent; }
+.activity-feed .section, .activity-feed .section.activity-manage { margin: 0 calc(var(--gut) + var(--right)) 16px calc(var(--gut) + var(--left)); background: var(--surface); border: 1px solid var(--rim); border-radius: var(--r-panel); box-shadow: var(--shadow-card); overflow: hidden; } /* 떠 있는 카드(20·테두리 --rim·그림자, 설정 묶음과 같음) */
+.activity-feed .activity-manage .section-body { border-radius: 0; background: transparent; box-shadow: none; } /* 카드는 바깥 .section 하나 */
+.activity-feed .section-title, .activity-feed .activity-manage .section-title { padding: 12px 16px 4px; color: var(--sub); font-size: var(--fs-sub); font-weight: 500; } /* 카드 안 머리(관리): 위 여백을 줄 아래 여백(12)·판정 카드 위 여백과 같게(위 16·아래 12로 위만 넓었음, r6) */
+.activity-feed .section-foot { padding: 8px 16px 16px; }
+.activity-feed .note-row, .activity-work { padding-inline: 16px; }
+.activity-feed .section-body > .note-row + .note-row::before, .activity-feed .section-body > * + .note-row::before { left: 68px; right: 20px; }
+.activity-feed .section-body > * + .activity-work::before { left: 68px; right: 20px; }
+.activity-feed .big-title { margin-bottom: 8px; }
+.turn-when { display: inline-flex; align-items: center; gap: 4px; }
+
+/* 거르기(Mac 알림 판의 [모두]·[안 읽은 것만]): 시트 줄 오른쪽 끝에 고른 표시, 안 읽은 것만일 때 제목 아래 한 줄로 알려 바로 풀 수 있게 */
+/* 북마크 바로 가기(Mac 알림 목록 맨 위 줄과 같은 자리): 한 줄짜리 카드 */
+
+/* 받은 질문·판정 목록(DP-25): 목록이 하나라 카드 없이 줄 + 가는 선. 얼굴 40, 선은 글 시작부터 */
+.turn-rows { list-style: none; margin: 0; padding: 0; }
+.turn-row { position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 16px calc(var(--gut) + var(--right)) 12px calc(var(--gut) + var(--left)); }
+.turn-row + .turn-row::before { content: ''; position: absolute; top: 0; right: 0; left: calc(var(--gut) + var(--left) + 52px); border-top: .5px solid var(--sep); }
+.turn-row .avatar { flex: none; width: 40px; height: 40px; }
+.large-text .turn-row .avatar { font-size: min(var(--fs-base), 4.6vw); } /* 동그라미는 그대로라 글자가 칸 밖으로 나가지 않게 */
+.turn-main { flex: 1; min-width: 0; }
+.turn-row .turn-open { gap: 2px; }
+.turn-line { display: flex; align-items: baseline; gap: 8px; }
+.turn-line b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sub); font-weight: 500; color: var(--ink-2); }
+.turn-line time { flex: none; color: var(--sub); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.large-text .turn-line { flex-wrap: wrap; gap: 0 8px; } /* 이름과 시각이 한 줄에 다 들어가지 않으면 시각이 아랫줄로: 누가 물었는지가 먼저 */
+.large-text .turn-line b { flex: 1 1 auto; }
+.turn-row .turn-open strong { font-size: var(--fs-body); font-weight: 600; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.turn-foot { display: flex; align-items: center; gap: 4px; min-height: 44px; margin-top: 4px; margin-right: -10px; }
+.turn-foot > .btn:last-child { margin-right: 10px; }
+.turn-place { flex: 1; min-width: 0; display: flex; white-space: pre; color: var(--sub); font-size: var(--fs-sub); }
+.turn-room { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.turn-place em { flex: none; font-style: normal; }
+.turn-place em.soon { color: var(--warn-ink); }
+.turn-place em.over { color: var(--danger-ink); } /* 급한 정도의 색은 Mac 의 기한 칩(.due-chip)과 같아요 */
+/* 큰 글자: 단추와 한 줄에 다 들어가지 않으면 단추가 다음 줄 오른쪽 끝으로 내려가요(기한이 [판정하기]에 밀려 잘리지 않게) */
+.large-text .turn-foot { flex-wrap: wrap; }
+.large-text .turn-place { display: block; flex: 1 1 auto; max-width: calc(100% - 10px); white-space: normal; }
+.large-text .turn-room { display: inline-block; max-width: 100%; vertical-align: bottom; } /* "#" 만 줄 끝에 남지 않게 채널 이름은 한 덩어리로 */
+.large-text .turn-foot > .btn { margin-left: auto; }
+.turn-more { flex: none; }
+
+/* 2026-12 다듬기(DP-07): 줄마다 그림은 첫 줄에 맞추고, 시각은 모두 제목 줄 오른쪽 위, 사람 밖의 그림은 둥근 네모(8), 선은 글 시작부터 카드 끝까지, 묶음 제목은 카드 밖 위(간격 8) */
+.activity-feed .kind-icon { border-radius: var(--r-xs); }
+.activity-feed .note-row, .activity-work { align-items: flex-start; padding-block: 12px; }
+.activity-feed .activity-approvals { align-items: center; }
+.activity-feed .note-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: var(--lh-body); }
+.activity-feed .note-when { padding-top: 2px; }
+.activity-feed .section-body > .note-row + .note-row::before, .activity-feed .section-body > * + .note-row::before, .activity-feed .section-body > * + .activity-work::before { left: 64px; right: 0; }
+.activity-work-open .work-line { display: flex; align-items: flex-start; gap: 8px; width: 100%; }
+.activity-work-open .work-line strong { flex: 1; min-width: 0; font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.activity-work-open > small { font-size: var(--fs-md); }
+.work-kind { font-weight: 600; }
+.work-kind.warn { color: var(--warn-ink); }
+.work-kind.accent { color: var(--accent-ink); }
+.activity-feed .section.activity-manage { margin-top: 24px; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+.activity-feed .activity-manage .section-title { padding: 0 16px 8px; font-size: var(--fs-md); font-weight: 500; }
+.activity-feed .activity-manage .section-body { background: var(--surface); border: 1px solid var(--rim); border-radius: var(--r-panel); box-shadow: var(--shadow-card); overflow: hidden; }
+.activity-feed > .activity-chips { padding-block: 4px 12px; }
+/* 스레드(Threads.jsx): 새 답글이 있는 줄만 굵게 */
+.my-threads .note-row { position: relative; align-items: flex-start; min-height: 56px; }
+.my-threads .note-row + .note-row::before { content: ''; position: absolute; top: 0; right: 0; left: 16px; border-top: .5px solid var(--sep); }
+.my-threads .note-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 400; line-height: var(--lh-body); overflow-wrap: anywhere; }
+.my-threads .note-when { padding-top: 2px; }
+.my-threads .unread :is(.note-title, .note-sub) { font-weight: 600; }
+/* 큰 글씨: 글과 시각이 나란히 서면 글이 한 낱말씩 꺾여요("cart / .js…"). 글이 여덟 글자도 안 들어가면 시각이 글 아랫줄로(채널·작업 목록과 같음) */
+.large-text :is(.activity-feed, .my-threads) .note-row:has(> .note-when) { flex-wrap: wrap; row-gap: 0; }
+.large-text :is(.activity-feed, .my-threads) .note-row > .note-text:has(+ .note-when) { flex-basis: min(8em, 100%); }
+.large-text .activity-feed .note-row:has(> .kind-icon ~ .note-when) { padding-left: calc(var(--gut) + 48px); } /* 그림 자리를 비워, 아랫줄로 간 시각도 글과 같은 왼쪽 끝에 */
+.large-text .activity-feed .note-row:has(> .note-when) > .kind-icon { position: absolute; left: var(--gut); }
+.large-text .activity-work-open .work-line:has(> .note-when) { flex-wrap: wrap; gap: 0 8px; }
+.large-text .activity-work-open .work-line > strong { flex-basis: 6em; }
+/* 안 읽은 줄의 점과 굵기: 읽은 내 차례는 답할 때까지 줄이 남고 이 둘만 없어져요(Mac 알림 목록과 같음) */
+.note-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.note-when > .note-dot { margin-inline-end: 6px; vertical-align: .05em; }
+.activity-feed .note-row:not(.fresh) .note-title, .activity-work:not(.fresh) .work-line strong { font-weight: 400; }

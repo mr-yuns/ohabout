@@ -1,0 +1,3 @@
+.part-ring { display: block; }
+.part-ring circle { fill: none; stroke: currentColor; stroke-width: 3; opacity: .35; }
+.part-ring .on { stroke-linecap: round; opacity: 1; transform: rotate(-90deg); transform-origin: center; transition: stroke-dasharray var(--dur) linear; }

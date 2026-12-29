@@ -1,0 +1,8 @@
+/* 새 기기 로그인을 묻는 창·시트의 내용(components/DeviceAskBody.jsx, Mac·폰 공용). 흰 바탕과 가는 선만 써요. */
+.da { display: flex; flex-direction: column; gap: 14px; outline: none; }
+.da p { margin: 0; color: var(--ink-2); line-height: var(--lh-body); overflow-wrap: anywhere; text-wrap: pretty; } /* 끝 낱말만 다음 줄로 떨어지지 않게 */
+.da-dev { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-card); }
+.da-dev > svg { flex: none; color: var(--sub); }
+.da-dev > span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.da-dev b { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.da-dev small { color: var(--sub); font-size: var(--fs-meta); }

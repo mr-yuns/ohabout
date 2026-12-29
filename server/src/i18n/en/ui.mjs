@@ -1,0 +1,20 @@
+// 공용 화면 부품 문구(영어).
+export default {
+  discardAsk: 'Close?\nWhat you entered will be lost.',
+  keepWriting: 'Keep editing',
+  reject: 'Decline',
+  approve: 'Approve',
+  approveAll: 'Approve all',
+  approvedN: (p, h) => `Approved ${h.plural(p.n, { one: '# person', other: '# people' })}.`,
+  approvePartial: (p, h) => `Approved ${h.plural(p.n, { one: '# person', other: '# people' })}; ${h.plural(p.failed, { one: '# request', other: '# requests' })} failed.`,
+  approveAllAsk: 'Approve all {n} sign-up requests?',
+  select: 'Select',
+  optional: '(optional)',
+  busy: 'Working',
+  helpFor: '{label} help',
+  splitLabel: 'Resize side panel',
+  splitTip: 'Drag to resize · Double-click to reset',
+  crashTitle: 'Something went wrong',
+  crashReload: 'Refresh',
+  partError: "This part can't be shown",
+};

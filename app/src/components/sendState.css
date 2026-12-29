@@ -1,0 +1,26 @@
+/* 내 말풍선 왼쪽의 보내기 상태(SendState.jsx). --send-w: 단추 26 둘 + 가운데 선 */
+:root { --send-w: 53px; }
+.send-state { flex: none; align-self: flex-end; display: inline-flex; align-items: center; justify-content: flex-end; width: var(--send-w); height: 28px; will-change: transform; } /* will-change: 말풍선 크기가 소수점이라 이 자리도 소수점이에요. 따로 그려 아이콘 크기가 줄마다 반올림되지 않게(1배 화면에서 ✕ 굵기가 줄마다 달랐어요) */
+.send-state > .spin { margin-right: 2px; color: var(--muted); }
+.send-pill { display: inline-flex; height: 28px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.send-pill > * { display: inline-flex; }
+.send-pill > :where(:not(:first-child)) { border-left: 1px solid var(--line); }
+.send-pill .icon-btn, .send-wait { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 28px; padding: 0; border-radius: 999px; }
+.send-pill .icon-btn { color: var(--danger-ink); }
+.send-wait { color: var(--muted); }
+.send-pill.going .send-wait, .send-pill.going .icon-btn { color: var(--sub); } /* 동영상을 줄이는 중: 고리 | ✕. 실패가 아니라 회색이에요 */
+.send-note { margin: 4px 0 0; color: var(--sub); font-size: var(--fs-meta); overflow-wrap: anywhere; }
+
+/* 오른쪽 내 글: 말풍선 폭에 끼어들지 않게 말풍선 왼쪽 바깥에 띄우고 아랫선을 맞춰요. 좁은 칸에서도 들어갈 만큼은 늘 비워 둬요(얼굴 칸 40 + 이 자리 8). */
+.msg.mine > .msg-main { max-width: min(78%, 620px, calc(100% - 48px - var(--send-w))); }
+.msg.mine .mine-line { position: relative; }
+.msg.mine .mine-line > .send-state { position: absolute; right: calc(100% + 8px); bottom: 0; }
+.msg.mine .mine-line:has(> .attachments) > .send-state { bottom: 2px; } /* 파일 묶음의 아래 여백 2 만큼 올려 파일 칸 아랫선에 */
+/* 내 글이 왼쪽 줄로 보이는 스레드: 글 오른쪽 끝에 같은 모양으로 붙어요(보낸 뒤에도 그 자리를 비워 둬 글이 다시 흐르지 않게). */
+.own-line { display: flex; align-items: flex-end; column-gap: 8px; min-width: 0; }
+.own-line > :first-child { min-width: 0; }
+.own-line > .send-state { margin: -4px 0; } /* 글 한 줄(20)보다 큰 몫은 위아래로 넘겨, 줄 높이는 그대로 두고 마지막 글줄 가운데에 */
+/* 에이전트 대화에서 설정이 저장되는 대로 보낼 내 요청(AiChat.jsx waitingAsks): 채널의 내 글과 같은 자리에 */
+.ai-me-quotes:has(> .send-state), .ai-me-files:has(> .send-state) { position: relative; }
+.ai-me-wrap > .send-state, .ai-me-quotes > .send-state, .ai-me-files > .send-state { position: absolute; right: calc(100% + 8px); bottom: 0; }
+.ai-entry-box[data-kind="me"] > :has(> .send-state) { max-width: min(86%, calc(100% - var(--send-w) - 8px)); } /* 좁은 칸에서도 표시가 들어갈 만큼 */

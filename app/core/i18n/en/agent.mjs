@@ -1,0 +1,40 @@
+// agent (en).
+export default {
+  foot: {
+    connect: 'Connect agents',
+  },
+  files: {
+    notImage: "That isn't an image.",
+    image: 'Image',
+    fullOutput: 'Full output',
+  },
+  mcp: {
+    menuOf: '{name} menu',
+    needLogin: 'Sign-in needed',
+    loginBtn: 'Sign in',
+    lost: 'Disconnected',
+    checking: 'Checking',
+    none: 'No MCP servers connected.',
+    checkingShort: 'Checking',
+    reconnecting: 'Reconnecting',
+    reconnectBtn: 'Reconnect',
+    turnOn: 'Turn on {name}',
+    signIn: 'Sign in from the {name} app or a terminal.',
+    openTerminal: 'Open in terminal',
+    less: 'Show less',
+    more: 'Show {n} more',
+  },
+  import: {
+    title: 'Import earlier tasks',
+    desc: 'Continue tasks left in {name} on this Mac here.',
+    find: 'Search tasks',
+    reading: 'Reading the task list from {name}',
+    unsupported: "{name} doesn't provide a list of earlier tasks.",
+    empty: 'No tasks to import.',
+    noMatch: 'No tasks match "{query}".',
+    list: 'Earlier tasks from {name}',
+    importing: 'Importing',
+    done: 'Imported · Open',
+    go: 'Import',
+  },
+};

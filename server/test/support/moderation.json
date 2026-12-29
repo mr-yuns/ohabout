@@ -1,0 +1,14 @@
+{
+  "threat": {
+    "ko": "(?:너(?:희|네)?(?:를|한테)?|널|니가|네가|당신(?:을)?|니가족|네가족|너희가족|너네가족)(?:오늘|지금|내가|진짜|꼭|반드시|다|찾아가서|직접|가만안두고){0,4}(?:(?:죽여버릴|죽일)(?:거야|거다|것이다|게)|죽여버리겠다|죽여버린다|죽인다|죽이겠다|죽여버려|죽여버리겠어)",
+    "en": "\\b(?:i *(?:ll|will|(?:am|m) *(?:going *to|gonna))|we *(?:ll|will|are *going *to)) *(?:fucking *)?(?:k *i *l *l|murder|rape) *(?:you|your *family|your *kids)\\b"
+  },
+  "harassment": {
+    "ko": "(?:너는|너같은건|넌|너나|너따위는|너|당신은)(?:그냥|제발|좀|당장|가서|차라리){0,3}(?:뒤져버려|죽어버려|자살해|죽어라|뒤져라|죽어(?!도|서|가|야|요)|뒤져(?!봐|보|서|야|요)|쓰레기야|병신이야|개새끼야)",
+    "en": "\\b(?:go *k *i *l *l *yourself|k *i *l *l *yourself|you *(?:should|must) *(?:just *)?(?:die|kill *yourself)|you *(?:are|re) *(?:worthless|human *trash)|you *piece *of *shit)\\b"
+  },
+  "exploitation": {
+    "ko": "(?:아동|미성년자?|초등학생|초딩|중학생|중딩|청소년)(?:성착취물|음란물|포르노|누드사진|나체사진|야동)(?:을|를)?(?:공유해|공유함|공유방|팝니다|판매합니다|팔아요|보내줘|보내라|구합니다|구해요|교환해|교환합니다|무료배포|다운로드링크)",
+    "en": "\\b(?:send *me|share|trade|sell|buy|download|get *free) *(?:child *porn(?:ography)?|csam|nudes *of *minors|underage *nudes)\\b"
+  }
+}

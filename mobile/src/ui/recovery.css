@@ -1,0 +1,7 @@
+/* 비밀번호 재설정의 폰 크기(글자 단계와 44pt 누르는 자리). 모양은 @app/recovery.css 와 같아요. */
+.rec-pick { padding: 18px 16px; }
+.rec-pick small, .rec-left { font-size: var(--fs-sub); }
+.rec-wait { margin: 0 2px 18px; }
+.rec-acts { gap: 8px; }
+.rec-busy { display: flex; align-items: center; gap: 8px; margin: 16px 0 0; color: var(--sub); font-size: var(--fs-sub); }
+.m-notme { align-self: flex-start; margin: 4px 2px 8px; }

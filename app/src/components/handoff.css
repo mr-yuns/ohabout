@@ -1,0 +1,30 @@
+/* 넘기기 카드(HandoffCard.jsx, 3b)와 작업 공간의 넘겨받은 요청 줄·[채팅에 공유](HandoffParts.jsx). 다른 카드(.flow-go)와 같은 틀을 써요. */
+.handoff-card { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 2px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel, transparent); min-width: 0; max-width: 560px; }
+.handoff-card.handoff-ask { border-color: var(--accent); }
+.handoff-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--fs-meta); min-width: 0; }
+.handoff-head svg { color: var(--muted); flex: none; }
+.handoff-card.handoff-over { flex-direction: row; align-items: flex-start; gap: 8px; padding: 4px 12px 4px 8px; }
+.handoff-fold { flex: 1; min-width: 0; }
+.handoff-fold > summary { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: var(--h-sm); list-style: none; cursor: pointer; font-size: var(--fs-ui); color: var(--sub); }
+.handoff-fold > summary::-webkit-details-marker { display: none; }
+.handoff-fold > summary > svg { flex: none; color: var(--muted); transition: transform var(--dur-fast); }
+.handoff-fold[open] > summary > svg { transform: rotate(90deg); }
+.handoff-fold > summary > b { flex: 0 1 auto; min-width: 0; font-weight: 500; color: var(--ink-2, inherit); }
+.handoff-brief { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.handoff-fold[open] > summary > .handoff-brief { visibility: hidden; }
+.handoff-fold > :is(.handoff-title, .handoff-summary) { margin: 2px 0 6px 19px; }
+.handoff-over > .link-btn { flex: none; min-height: var(--h-sm); }
+.handoff-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 13px; font-weight: 600; overflow: hidden; overflow-wrap: anywhere; min-width: 0; }
+.handoff-summary { margin: 0; font-size: 13px; color: var(--ink-2, inherit); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9.5em; overflow-y: auto; }
+.handoff-foot { display: flex; flex-direction: column; gap: 4px; min-height: 28px; justify-content: center; }
+.handoff-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.handoff-hint, .handoff-status { margin: 0; overflow-wrap: anywhere; }
+.handoff-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* 작업 공간의 넘겨받은 요청 줄과 결과의 [채팅에 공유] */
+.handoff-entry { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.handoff-entry b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.handoff-entry .hint { margin: 0; }
+.handoff-post { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; min-width: 0; }
+.handoff-post .share-input { width: 100%; }
+.handoff-post-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.handoff-posted { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }

@@ -1,0 +1,61 @@
+/* 창(대화상자)·띠의 겉모양. styles.css 의 옛 정의를 이기게 shell.css 뒤에 불러요. */
+
+/* ---------- 창 ---------- */
+.modal { border: 1px solid var(--line-strong); border-radius: var(--r-card); box-shadow: var(--shadow-pop), inset 0 1px 0 var(--edge); }
+/* 창 머리·몸·바닥 여백은 styles.css 의 .modal-* 한 정의(MX-040). 여기는 겉면만: 바닥 줄은 위 선만 */
+.modal-foot { border-top: 1px solid var(--line-soft); }
+/* 확인 창의 글이 바닥 가는 선에 붙지 않게 */
+.modal.confirm .confirm-main { padding-bottom: 16px; }
+
+/* ---------- 위쪽 알림 줄: 본문 폭을 채우는 한 모양, 상태는 색으로 ---------- */
+.approval-strip { align-self: stretch; max-width: none; margin: 58px 12px 6px; height: auto; min-height: 38px; padding: 4px 6px 4px 12px; gap: 10px; border-radius: var(--r-ctl); background: var(--accent-bg); border-color: var(--accent-line); color: var(--accent-ink); }
+.approval-strip svg { color: var(--accent-ink); }
+.approval-strip .btn:not(.primary) { color: var(--ink); }
+.approval-strip-go { height: auto; padding: 0 var(--sp-1); background: none; color: inherit; font-size: var(--fs-ui); font-weight: 400; }
+.approval-strip:hover .approval-strip-go { background: none; text-decoration: underline; }
+.approval-strip.manage-strip, .approval-strip.update-strip, .approval-strip.quit-wait-strip { background: var(--surface); border-color: var(--line); color: var(--ink); }
+.approval-strip.manage-strip svg { color: var(--sub); }
+.approval-strip.store-strip { border-radius: var(--r-ctl); }
+
+/* ---------- 스크롤 막대: 얇고 거의 안 보이게(찾기 창 목록과 같은 모양을 앱 전체에) ---------- */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink) 12%, transparent); border: 0; border-radius: 3px; background-clip: border-box; }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--ink) 24%, transparent); }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- 빈 화면 ---------- */
+/* 빈 화면 두 가지(MX-037): ① 칸 전체 = .empty 와 같은 모양(제목 14/600 · 한 줄 13 --sub · 가운데) ② 목록 안 한 줄 = 12 --muted, 테두리 없음.
+   점선 상자는 '여기에 끌어 놓기' 자리에만 써요. 따로 만든 이름은 아래 두 묶음 중 하나의 모양을 따라요. */
+.alert-empty, .preview-empty, .palette-empty.none { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 32px 20px; color: var(--sub); font-size: var(--fs-ui); line-height: var(--lh-body); }
+:is(.alert-empty, .preview-empty) > b { color: var(--ink); font-size: var(--fs-body); font-weight: 600; }
+.alert-empty > :is(small, span) { font-size: var(--fs-ui); color: var(--sub); }
+.side-empty, .section-empty, .menu-empty, .user-empty, .set-nav-empty, .memo-empty { font-size: var(--fs-meta); color: var(--muted); }
+.sidebar .side-empty { color: var(--sub); } /* 막대 바탕(오로라) 위라 한 단계 진하게(4.5:1) */
+
+/* 창 바닥의 '왜 누를 수 없는지' 한 줄(MX-006): 단추 왼쪽에 늘 보여요(title 만으로 두지 않음) */
+.foot-reason { margin-right: auto; min-width: 0; font-size: var(--fs-meta); line-height: var(--lh-ui); color: var(--sub); }
+
+/* 작업 공간 칸(MX-007): 머리의 짧은 설명(폴더 이름·나만 보임), 빈 화면 안의 열기 단추. 할 일 카드의 [시작]이 떠 있으면 열기 단추는 보조로(주 단추 하나) */
+.ws-head-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-meta); color: var(--sub); }
+.ai-panel .empty .ws-open { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 320px; }
+.ai-panel .empty .ws-open .hint { margin: 0; text-align: center; }
+.ai-panel .empty .ws-open-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.ai-panel:has(.ws-flow-slot .btn.primary) .ws-open-actions .btn.primary { background: var(--surface); color: var(--ink); border-color: var(--line); box-shadow: var(--shadow-soft); }
+
+/* 작업 공간을 처음 열 때: 칸 가운데 한 덩어리(설명 → 에이전트 → 단추). 채널 쪽 빈 화면과 같은 틀 */
+.side-panel.ai-panel .ws-entry, .side-panel.ai-panel .ai-log-inner > .ws-entry.empty:has(.ws-open) { justify-content: center; padding-bottom: 32px; }
+.ai-panel .ws-entry .ws-open { margin-top: 8px; padding: 0; border: 0; }
+.ai-panel .ws-entry .ws-entry-who { display: inline-flex; flex-flow: row nowrap; align-items: center; justify-content: center; white-space: nowrap; gap: 8px; min-height: var(--h-sm); margin-top: 8px; padding: 0 4px; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-ui); font-weight: 500; }
+.ai-panel .ws-entry .ws-entry-who.pick { padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-chrome); }
+.ai-panel .ws-entry .ws-entry-who.pick:hover, .ai-panel .ws-entry .ws-entry-who.pick[aria-expanded="true"] { background: var(--hover); }
+.ws-entry-who > svg { color: var(--sub); }
+.ws-entry-find { margin-top: 12px; }
+.ws-entry-list { list-style: none; width: 100%; max-width: 300px; margin: 16px 0 0; padding: 0; border-block: 1px solid var(--line); text-align: left; }
+.ws-entry-list li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 2px; }
+.ws-entry-list li:where(:not(:first-child)) { border-top: 1px solid var(--line-soft, var(--line)); }
+.ws-entry-list .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ws-entry-list b { font-size: var(--fs-ui); font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-entry-list small { color: var(--danger); font-size: var(--fs-meta); line-height: var(--lh-ui); }
+.empty .ws-entry-list .btn { margin: 0; }
+.empty .ws-entry-all { margin-top: 8px; }
+.ai-panel .ai-log-wrap:has(.ws-entry) { margin-top: 0; border-top: 0; } /* 머리 줄의 선 하나만(두 줄로 겹쳐 보였음) */

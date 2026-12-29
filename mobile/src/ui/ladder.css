@@ -1,0 +1,4 @@
+/* 사다리 만들기 시트와 카드에서 폰만 다른 것(Ladder.jsx). 모양은 @app/components/ladderParts.css */
+.ladder-form { padding: 0 0 12px; }
+.ladder-form h4 { font-size: var(--fs-md); }
+.ladder-post { padding-inline: var(--sp-2); white-space: nowrap; } /* 320 너비에서도 한 줄 */

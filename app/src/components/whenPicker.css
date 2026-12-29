@@ -1,0 +1,25 @@
+/* "언제" 고르기(되풀이 일·봇의 자동 실행이 함께 씀) */
+.when { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.when-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; max-width: 100%; }
+.when-line .select.boxed { width: 112px; min-width: 0; }
+.time-field { position: relative; display: inline-flex; width: 132px; }
+.time-field .input { width: 100%; padding-right: 32px; font-variant-numeric: tabular-nums; }
+.time-field > button { position: absolute; right: 4px; top: 50%; translate: 0 -50%; width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-chip); color: var(--sub); }
+.time-field > button:hover { background: var(--hover); color: var(--ink); }
+.menu.time-menu { max-height: 188px; } /* 다섯 줄 반: 가장 작은 창(높이 640)에서 글씨가 커도 칸 아래로 열려 위의 요일·스위치를 가리지 않게 */
+.when-days { display: inline-flex; gap: 4px; }
+.when-days button { display: inline-flex; align-items: center; justify-content: center; padding: 0; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line-strong); font-size: var(--fs-meta); color: var(--sub); background: var(--surface); transition: background var(--dur-fast), color var(--dur-fast); }
+.when-days button:hover { background: var(--hover-soft); }
+.when-days button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.when-min { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-ui); color: var(--sub); }
+.when-min .input { width: 72px; }
+.when-next { margin: 0; font-size: var(--fs-meta); line-height: var(--lh-ui); color: var(--sub); }
+.when-next.bad { color: var(--danger-ink); }
+.routine-form { display: flex; flex-direction: column; gap: 22px; }
+.routine-q { display: block; margin-bottom: 8px; font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
+.routine-field { position: relative; }
+.routine-field textarea { display: block; }
+.routine-form .input.area { width: 100%; padding: var(--sp-2) var(--sp-3); line-height: var(--lh-body); resize: none; }
+.foot-left { margin-right: auto; }
+.when .when-next + .when-next { margin-top: -6px; }
+.when .seg > .seg-item { align-items: center; text-align: center; }

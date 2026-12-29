@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- hardened runtime 으로 서명할 때 Electron 이 쓰는 권한(scripts/code-sign.mjs). 공증은 hardened runtime 을 요구해요. -->
+<plist version="1.0">
+<dict>
+  <!-- V8 의 JIT -->
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <!-- 앱이 묶어 가는 네이티브 모듈(node-pty 등)을 불러오기 -->
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+</dict>
+</plist>

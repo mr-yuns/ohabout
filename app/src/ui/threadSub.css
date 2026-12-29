@@ -1,0 +1,4 @@
+/* [스레드] 줄의 아랫줄(components/ThreadSub.jsx, Mac·폰이 같이 씀): 한 줄. 이름과 채널이 길면 그쪽만 줄어요 */
+.thread-sub { display: flex; min-width: 0; }
+.thread-sub-from { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-sub-count { flex: none; white-space: pre; }

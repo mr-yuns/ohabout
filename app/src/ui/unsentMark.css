@@ -1,0 +1,11 @@
+/* 보내지 못한 글이 있다는 작은 빨간 느낌표(Mac·폰 대화 목록, 스레드 줄이 같이 씀. lib/unsentMarks.js).
+   말풍선 옆의 ↻ | ✕ 와 같은 빨강이에요. 누르는 것이 아니라 표시라 단추처럼 그리지 않아요. */
+.unsent-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--danger); color: var(--on-danger); font-size: 10px; font-style: normal; font-weight: 600; line-height: 1; }
+.thread-failed { display: inline-flex; align-items: center; gap: 4px; color: var(--danger-ink); font-weight: 600; white-space: nowrap; }
+.thread-when:has(+ .thread-failed) { margin-right: 4px; } /* 시각과 붙어 읽히지 않게 */
+/* [스레드] 목록의 아랫줄(ThreadSub.jsx): 이름과 채널이 줄어 한 줄에 서고, 그래도 좁으면(큰 글자) 다음 줄로 */
+.thread-sub:has(> .thread-failed) { flex-wrap: wrap; column-gap: 6px; }
+.thread-sub-from:has(+ .thread-failed) { flex: 1 1 6em; max-width: max-content; }
+.thread-sub > .thread-failed { min-width: 0; white-space: normal; }
+.thread-link:has(> .thread-failed) { flex-wrap: wrap; height: auto; max-width: 100%; text-align: left; } /* 좁은 칸에서는 다음 줄로 */
+.side-label .unsent-mark { margin-left: 4px; } /* 접은 묶음의 개수와 붙어 읽히지 않게 */

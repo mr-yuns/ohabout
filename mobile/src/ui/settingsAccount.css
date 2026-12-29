@@ -1,0 +1,49 @@
+/* 설정 › 계정(Me.jsx AccountPage): 큰 아바타(누르면 사진·색 시트) 아래 한 카드에 칸 넷, 저장은 머리 오른쪽 [저장] */
+.profile-hero { padding-top: 16px; padding-bottom: 16px; }
+.profile-hero .avatar.xl { width: 84px; height: 84px; font-size: var(--fs-hero); }
+.large-text .profile-hero .avatar.xl { font-size: min(var(--fs-hero), 10vw); } /* 84 안에 글자가 다 들어가게 */
+.account-card .field-label { font-size: var(--fs-sub); font-weight: 400; color: var(--ink); }
+.account-card .form-card > .btn { margin-top: 0; }
+.account-email { margin: 0; display: grid; gap: 8px; }
+.account-email dd { margin: 0; color: var(--sub); overflow-wrap: anywhere; user-select: text; }
+.account-card .field-hint { text-align: right; }
+/* display: flex 는 글자 얼굴에서 사진으로 바뀌어도 단추 높이가 그대로이게(글줄이면 사진 아래에 6px 이 남아 아래 카드가 내려갔어요) */
+/* 프로필 사진(Mac 설정 › 계정 set-prof-pic): 아바타를 누르면 사진 선택, 오른쪽 아래 카메라 표시. 아래 [사진 선택] [사진 삭제] */
+.profile-pic { position: relative; display: flex; border: 0; padding: 0; background: transparent; border-radius: 50%; min-width: var(--tap); min-height: var(--tap); }
+.profile-pic:active { opacity: .8; }
+.profile-pic-edit { position: absolute; right: -2px; bottom: -2px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow-soft); }
+.profile-hero .inline-error { margin: 0 16px; text-align: center; }
+:is(.account-card, .fb-form) .field-error { margin: -4px 0 0; color: var(--danger-ink); font-size: var(--fs-md); }
+/* 사진 위치 맞추기 시트(AccountPhoto.jsx, Mac .crop-frame 과 같은 둥근 틀) */
+.crop-frame { position: relative; overflow: hidden; margin: 4px auto 0; border-radius: var(--r-card); background: var(--chip); touch-action: none; }
+.crop-frame:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; } /* 바깥 글쇠판 */
+.crop-frame img { position: absolute; left: 0; top: 0; max-width: none; user-select: none; -webkit-user-select: none; pointer-events: none; }
+.crop-frame::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgba(0, 0, 0, .45); pointer-events: none; }
+.crop-zoom { display: flex; align-items: center; gap: 12px; margin: 16px auto 12px; max-width: 280px; min-height: var(--tap); font-size: var(--fs-md); color: var(--sub); padding: 0 16px; }
+.crop-zoom input[type=range] { flex: 1; accent-color: var(--accent); height: auto; }
+/* 줄 오른쪽에 할 일을 글로 보여 줘요(권한이 꺼진 폰의 [설정 열기]) */
+.nav-value .nav-act { color: var(--accent); }
+.nav-row:has(.nav-act.whole) { flex-wrap: wrap; row-gap: 0; } .nav-row:has(.nav-act.whole) > .nav-text { flex: 1 1 9em; } .nav-row > .nav-value:has(> .nav-act.whole) { flex: none; margin-left: auto; max-width: none; white-space: nowrap; } /* 하는 말([설정 열기])은 자르지 않아요: 큰 글씨에서 자리가 모자라면 아래로 */
+/* 이 폰의 계정: 지금 쓰는 계정 줄의 ✓ */
+.nav-row > .nav-check { flex: none; color: var(--accent); }
+/* 새 기기 로그인 요청 자리(프로필 카드 바로 아래): 없으면 빈 카드도 없음 */
+.device-asks:not(:has(> .section-body > *)) { display: none; }
+/* 머리 오른쪽 글자 단추 [저장](설정 › 계정 · 봇 별칭): 바뀐 것이 없으면 흐리게 */
+.bar-save { min-height: var(--tap); padding: 0 12px; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--fs-base); font-weight: 600; }
+.bar-save:disabled { color: var(--muted); }
+.bar-save:not(:disabled):active { opacity: .6; }
+/* 처리 중: 글자 자리는 그대로 두고 그 가운데에 점만(단추가 넓어지거나 점이 글자에 붙지 않게) */
+.bar-save[aria-busy="true"] { position: relative; color: transparent; }
+.bar-save[aria-busy="true"] > .spin { position: absolute; inset: 0; margin: auto; color: var(--sub); }
+.look-colors { padding: 12px 16px 4px; }
+/* 비밀번호 칸 + 오른쪽 보기 단추: 단추는 칸 안 오른쪽 끝 */
+.pw-in { position: relative; display: block; }
+.pw-in > input { width: 100%; padding-right: calc(var(--tap) + 4px); } .pw-in > input[aria-invalid="true"] { border-color: var(--danger); }
+.pw-in > .icon-btn { position: absolute; right: 2px; top: 50%; translate: 0 -50%; color: var(--sub); }
+/* 설정 › 봇 › 안전 실행: 설치하지 않은 에이전트는 한 줄로 접어요 */
+/* 접은 줄도 다른 줄과 같은 자리에서 시작해요: 설치되지 않은 것은 카드 안쪽 여백, 한 에이전트의 [자세히]는 그 이름 아래 */
+.iso-missing > summary { padding: 0 16px; border-top: .5px solid var(--sep); }
+.iso-raw { padding-left: 58px; }
+.iso-raw > summary { min-height: 32px; margin-top: -8px; }
+.iso-missing ul { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 0 16px 12px; list-style: none; color: var(--sub); font-size: var(--fs-md); }
+.iso-missing li { display: inline-flex; align-items: center; gap: 6px; }

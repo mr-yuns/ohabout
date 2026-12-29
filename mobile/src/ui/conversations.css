@@ -1,0 +1,99 @@
+/* 대화 표면. 목록과 메시지 입력은 같은 밀도와 경계를 공유합니다. */
+
+
+.chats-screen .seg.seg-n {
+  gap: 16px;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.chats-screen .seg.seg-n button {
+  position: relative;
+  min-height: var(--tap);
+  padding: 0;
+  border-radius: 0;
+  color: var(--sub);
+  font-weight: 600;
+}
+
+.chats-screen .seg.seg-n button.on {
+  color: var(--ink);
+  background: transparent;
+  box-shadow: none;
+}
+
+.chats-screen .seg.seg-n button.on::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+
+/* 대화방 글 줄(이름 줄·본문·날짜 선·반응·답장 머리)은 room.css 에 둡니다. 여기는 밀어서 답장만. */
+/* 왼쪽으로 밀어 답장(@app/lib/swipeReply.js): 세로 스크롤은 그대로 두고 가로 끌기만 받습니다(앱 화면은 핀치로 키우지 않음, index.html). 미는 동안 글이 손을 따라 왼쪽으로 가고,
+   줄 오른쪽 끝에 둥근 답장 아이콘이 커지며 나타납니다. 답장 지점을 넘으면(armed) 강조색, 놓으면 제자리로(back). 줄임 동작이면 글은 움직이지 않고 아이콘만. */
+.msg.swipeable { touch-action: pan-y pinch-zoom; } /* 밀어 답하기는 가로 끌기만 받고, 세로 스크롤·두 손가락 확대(코드·표)는 브라우저에 */
+.msg[data-swipe], .msg[data-swipe]:active { background: transparent; }
+.msg[data-swipe-prime] > :not(.swipe-reply), .msg[data-swipe] > :not(.swipe-reply) { will-change: transform; } /* 누르는 순간 따로 그려 두어 첫 움직임이 끊기지 않게 */
+.msg[data-swipe] > :not(.swipe-reply) { transform: translate3d(var(--swipe-x, 0px), 0, 0); }
+/* 놓으면 손을 뗀 빠르기에서 부드럽게 감속하며 제자리로(swipeReply.js SWIPE_TOUCH.backMs 와 같은 240ms) */
+.msg[data-swipe="back"] > :not(.swipe-reply) { transition: transform var(--dur) var(--ease-out); }
+/* 답장 아이콘: 미는 만큼 오른쪽에서 조금 따라 들어오며(16px → 0) 커지고 진해집니다 */
+.swipe-reply { position: absolute; top: 50%; right: var(--gut); z-index: 1; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); color: var(--sub); pointer-events: none; visibility: hidden; opacity: var(--swipe-p, 0); transform: translate3d(calc((1 - var(--swipe-p, 0)) * 16px), -50%, 0) scale(calc(.6 + .4 * var(--swipe-p, 0))); will-change: transform, opacity; }
+.msg[data-swipe] > .swipe-reply { visibility: visible; }
+.msg[data-swipe="armed"] > .swipe-reply { background: var(--accent); box-shadow: none; color: var(--on-accent); transform: translate3d(0, -50%, 0) scale(1.1); transition: transform var(--dur-fast) cubic-bezier(.34, 1.56, .64, 1), background-color var(--dur-fast), color var(--dur-fast); }
+.msg[data-swipe="back"] > .swipe-reply { transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-out); }
+.msg[data-swipe-grab], .msg[data-swipe-grab] * { -webkit-user-select: none !important; user-select: none !important; }
+/* 마우스·펜으로 미는 동안 나머지 화면을 덮는 투명한 막(@app/lib/dragVeil.js): 모든 요소에 거는 규칙 대신 이것 하나로 글자 고르기를 막아요 */
+.drag-veil { position: fixed; inset: 0; z-index: 2147483000; -webkit-user-select: none; user-select: none; }
+:where(html[data-reduced-motion]) .msg[data-swipe] > :not(.swipe-reply) { transform: none; transition: none; }
+:where(html[data-reduced-motion]) .msg[data-swipe] > .swipe-reply { transition: none; }
+
+
+
+@media (max-width: 360px) {
+  .chats-screen .seg.seg-n { gap: 8px; }
+}
+
+/* 붙여 둔 그림 타일 안의 그림: 사진 판·보낸 사진 묶음과 같이 칸에 꽉 차게(D-13 확정 시안). 통째로는 눌러서 봐요 */
+.up-preview {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* 줄인 그림(TileThumb.jsx)이 오면 빈 타일에 부드럽게 나타나요 */
+canvas.up-preview { opacity: 0; transition: opacity var(--dur) var(--ease-out); }
+canvas.up-preview[data-on] { opacity: 1; }
+.room-search-form { display: flex; align-items: flex-end; gap: 8px; padding: 4px 12px 12px; }
+.room-search-form .field { flex: 1; min-width: 0; }
+.room-search-form input { min-width: 0; }
+.room-search-form .btn { flex: none; }
+
+.room-search-hits { display: grid; list-style: none; padding: 0 12px; margin: 0; }
+.room-search-hits button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; width: 100%; min-height: var(--tap); padding: 12px 0; border: 0; border-top: 1px solid var(--line); text-align: start; background: transparent; color: var(--ink); }
+.room-search-hits button small { color: var(--sub); }
+.room-search-hits button span { grid-column: 1; overflow-wrap: anywhere; }
+.room-search-hits button svg { grid-area: 1 / 2 / 3 / 3; align-self: center; color: var(--sub); }
+.room-search-note { margin: 4px 12px; font-size: var(--fs-sm); color: var(--sub); }
+.room-search-note:empty { margin: 0; }
+.dm-unavailable { margin: 0; padding: 12px var(--gut) calc(.8rem + var(--bottom)); color: var(--sub); text-align: center; }
+
+/* 문장 다듬기 시트(PR-06): 다듬은 글 미리보기 상자 + [취소]·[이 글로 바꾸기] */
+.polish-preview { margin: 4px 16px 12px; padding: 12px 16px; border-radius: var(--r-md); background: var(--chip); color: var(--ink); font-size: var(--fs-base); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; }
+.polish-wait { display: flex; align-items: center; gap: 8px; }
+
+/* 보내지 못한 글이 있는 대화(Rooms.jsx): 미리보기 자리에 느낌표와 그 글. 느낌표는 첫 줄의 가운데 높이, 앞말만 빨강 */
+.room-preview.unsent { display: flex; align-items: flex-start; gap: 5px; }
+.room-preview.unsent > .unsent-mark { margin-top: calc((var(--unsent-fs, var(--fs-sub)) * var(--lh-body) - 14px) / 2); }
+.room-preview.unsent > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.home-screen .home-group .room-preview.unsent { --unsent-fs: var(--fs-md); }
+:is(.home-screen .home-group, .large-text) .room-preview.unsent > span { -webkit-line-clamp: 1; }
+.room-preview.unsent b { color: var(--danger-ink); font-weight: 600; }

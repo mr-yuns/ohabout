@@ -1,0 +1,4 @@
+/* 봇 기억(BotMemory.jsx): 줄을 누르면 고치는 시트, 왼쪽으로 밀면 삭제 */
+.bot-memory-list { margin: 0; padding: 0; list-style: none; }
+.bot-memory-li + .bot-memory-li { border-top: .5px solid var(--sep); }
+.bot-memory-row .nav-title { white-space: normal; overflow-wrap: anywhere; }

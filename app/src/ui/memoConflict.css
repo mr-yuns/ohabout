@@ -1,0 +1,7 @@
+/* 다른 기기에서 먼저 고친 메모(MemoConflict.jsx, Mac·폰 같이) */
+.memo-conflict { display: flex; flex-direction: column; gap: 8px; }
+.memo-conflict > p { margin: 0; font-size: var(--fs-meta); color: var(--ink); }
+.memo-conflict-other { padding: 8px 12px; border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--line); }
+.memo-conflict-other small { display: block; margin-bottom: 2px; font-size: var(--fs-caption); color: var(--sub); }
+.memo-conflict-other div { max-height: 10em; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.memo-conflict-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

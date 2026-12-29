@@ -1,0 +1,468 @@
+/* 공용 토큰: Mac 과 폰이 함께 읽는 색·그림자·둥글기·움직임.
+   색은 이 파일에서만 정의합니다(test/cssTokens.test.mjs 가 지킴). light-dark() 는 쓰지 않습니다(Safari 17.5 부터라 폰 iOS 16 이 못 읽음).
+   color-mix() 로 만든 값은 iOS 16.0·16.1 이 못 읽어서(16.2 부터), 맨 아래 @supports 블록이 같은 값을 고정색으로 다시 정합니다(기본 파랑 기준).
+   밝게 = :root, 어둡게 = :root[data-theme="dark"]. data-theme 은 화면(Mac main.jsx · 폰 ui/theme.js)이 붙입니다.
+   글자 크기·간격·단추 높이는 Mac 은 px, 폰은 rem 이라 각 styles.css · mobile.css 에 둡니다.
+   2026-12 글라스 개편(design/glass-redesign): 바탕은 차분한 단색(--tray, 로그인·처음 설정만 오로라 --aurora-img), 판은 유리 3단계(--glass-soft · --glass · --glass-strong),
+   2026-12 흰 바탕 개편: 밝게는 창 바탕도 판도 흰색이에요(흰 위에 흰). 판은 회색 바탕 대신 가는 선(--rim, 11%)과 옅은 그림자로, 고른 칸은 옅은 회색 채움(--tray-on · --glass-on)으로 나눠요.
+   글자는 ink/sub/muted, 어둡게는 중립 흑연색. 옛 이름(--tray · --glass · --glass-line · --edge 등)은 그대로 두고 새 값으로 이었어요. 새 이름 표는 COMPONENTS.md. */
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --panel: #f7f8fa;
+  --surface: #ffffff;
+  --side-bg: #eef0f3;
+  --side-line: rgba(20,28,48,.09);
+  --side-hover: rgba(20,28,48,.045);
+  --side-on: rgba(20,28,48,.075);
+  --line: rgba(20,28,48,.08);
+  --line-soft: rgba(20,28,48,.06);
+  --line-strong: rgba(20,28,48,.14);
+  --ink: #15181e;
+  --ink-2: #30343c;
+  --brand-edge: transparent;
+  --sub: #464b55;
+  --muted: #5d626b;
+  --hover: rgba(20,28,48,.045);
+  --active: rgba(20,28,48,.08);
+  --chip: #eef0f3;
+  --seg-on: #ffffff;
+  --accent: #2563d9;
+  --accent-ink: #1d50b5;
+  --ok: #12863d;
+  --ok-ink: #13693a;
+  --ok-bg: #e2f3e7;
+  --warn: #a26508;
+  --warn-ink: #8a4b08;
+  --warn-bg: #fcebd7;
+  --warn-fill: #df7a00; /* 채운 그림(점·막대·고리·숫자 바탕)만: 글자색 --warn·--warn-ink 는 대비 때문에 짙어 채우면 갈색으로 보여요. 흰 바탕 위 3:1. 위에 얹는 글자는 --on-warn */
+  --on-warn: #241600;
+  --danger: #c2402e;
+  --danger-ink: #a9341f;
+  --on-danger: #fff8f6;
+  --idle: #767b84;
+  --scrim: rgba(20,28,48,.24);
+  --badge: #d0343a;
+  --glass: rgba(255,255,255,.60); /* 유리 중간(막대·머리 줄·탭 막대·카드 틀) */
+  --glass-line: rgba(20,28,48,.11); /* 옛 이름: 유리 판의 얇은 테두리(--rim 과 같은 값) */
+  --edge: rgba(255,255,255,.95); /* 옛 이름: 유리 판 위쪽 안쪽 빛줄(--hi 의 색) */
+  --on-accent-line: rgba(255,255,255,.25); /* 주 단추·앱 마크 위쪽 안쪽 빛줄 */
+  --on-accent-line2: rgba(255,255,255,.2);
+  --btn-edge: rgba(0,0,0,.12);
+  --btn-drop: rgba(0,0,0,.16);
+  --shadow-auth: 0 1px 2px rgba(22,30,54,.06), 0 18px 48px -18px rgba(38,52,96,.30); /* 로그인 전 카드(오로라 빛 덩어리 위에 떠 있어 앱 안 유리 그림자보다 진함) */
+  /* 밝게 그림자는 푸른 기 없는 중립 회색으로 아주 옅게(흰 위에 흰: 판은 가는 선이 나누고 그림자는 겨우 보이는 정도). 입력창(--shadow-composer)·로그인 카드(--shadow-auth)만 예전 그대로 */
+  --shadow-chrome: 0 1px 2px rgba(0,0,0,.03), 0 4px 14px rgba(0,0,0,.05);
+  --shadow-card: 0 1px 2px rgba(0,0,0,.04), 0 4px 14px rgba(0,0,0,.04);
+  --shadow-thumb: 0 1px 2px rgba(0,0,0,.06), 0 2px 6px -1px rgba(0,0,0,.08);
+  --shadow-pop: 0 0 0 1px rgba(0,0,0,.05), 0 8px 16px -4px rgba(0,0,0,.07), 0 28px 56px -12px rgba(0,0,0,.16);
+  --shadow-menu: 0 1px 3px rgba(0,0,0,.06), 0 12px 32px -8px rgba(0,0,0,.14);
+  --shadow-soft: 0 1px 2px rgba(0,0,0,.05);
+  --t0-bg: #e4ecfc;
+  --t0-ink: #1f4fb0;
+  --t1-bg: #dff2e5;
+  --t1-ink: #1d6838;
+  --t2-bg: #fcebda;
+  --t2-ink: #91450b;
+  --t3-bg: #ede7fb;
+  --t3-ink: #5838a4;
+  --t4-bg: #fce4e1;
+  --t4-ink: #a02f28;
+  --t5-bg: #eceef2;
+  --t5-ink: #4a4f58;
+  /* 창 바탕 = 흰색 단색(--tray, --aurora-base 와 같은 값. 판·카드와 같은 흰색이라 판은 가는 선과 옅은 그림자로만 나뉨). 빛 덩어리(오로라 --aurora-img)는 지금 바탕으로 쓰는 화면이 없음(r7: 로그인·가입 화면도 흰 단색).
+     --tray-img 하나가 앱 안 모든 화면(Mac·폰)의 바탕 그림 스위치: none 이면 단색. 쓰는 곳은 background: var(--tray-img), var(--tray) */
+  --tray: #ffffff;
+  --tray-img: none;
+  /* 앱 안에서만 쓰는 이름: 위 값에서 같은 방향으로 이어 만듦 */
+  --hover-soft: rgba(20,28,48,.028);
+  --bg-hover: color-mix(in srgb, var(--bg), var(--ink) 5%);
+  --panel-hover-soft: color-mix(in srgb, var(--panel), var(--ink) 2.8%);
+  --rail-on: var(--side-on); /* 흰 바탕 위 고른 막대 단추: 흰 받침은 보이지 않아 옅은 회색 채움 */
+  --rail-on-ring: transparent;
+  /* 흰 바탕 위에서 고른 칸·가리킨 칸(밝게는 옅은 회색 채움, 판 그림자 없음 · 어둡게는 예전 그대로 카드색 받침과 가는 고리).
+     --tray-on: 창 바탕에 바로 놓인 목록 줄·묶음 칩 · --glass-on: 유리 판(막대·설정 목차) 위 고른 칸 · --glass-hover: 위 막대 유리 칸을 가리킬 때 */
+  --tray-on: var(--side-on);
+  --tray-on-shadow: none;
+  --glass-on: var(--side-on);
+  --glass-on-shadow: none;
+  --glass-hover: var(--side-hover);
+  --rail-on-closed: var(--side-bg);
+  --ai-pane-bg: var(--panel);
+  --sk-side-shine: rgba(255,255,255,.75);
+  --on-ink: #ffffff;
+  --found-bg: color-mix(in srgb, var(--accent) 13%, transparent);
+  --line-focus: #b8bdc6;
+  --danger-bg: #fce5e2;
+  --danger-hover: color-mix(in srgb, var(--danger) 88%, #000);
+  --code-bg: #f3f4f7;
+  --code-ink: #23262c;
+  --scroll: rgba(20,28,48,.16);
+  --shadow-composer: 0 1px 2px rgba(20,28,48,.04), 0 6px 18px rgba(20,28,48,.06);
+  --shadow-float: 0 1px 2px rgba(0,0,0,.06), 0 6px 18px rgba(0,0,0,.06);
+  --switch-off: #d0d4db;
+  --switch-off-flat: #868b94; /* 테두리 없는 폰 스위치의 꺼진 바탕(흰 바탕과 3:1) */
+  --violet: #7a4fc4;
+  /* 코드 강조·즐겨찾기 별 */
+  --tok-kw: #7a3e9d;
+  --tok-str: #1f6f4a;
+  --tok-com: #6b7079;
+  --tok-num: #a2501a;
+  --tok-prop: #2a51bd;
+  --star: #f5b301; /* 채운 별: 노랑(글자에는 쓰지 않아요) */
+  /* 설정 › 화면 강조색 견본: 실제 [data-accent] 채움 값과 같음 */
+  --sw-blue: #2563d9;
+  --sw-indigo: #3f4fc9;
+  --sw-violet: #7a4cd9;
+  --sw-pink: #c8378a;
+  --sw-red: #c9343a;
+  --sw-orange: #b8560b;
+  --sw-green: #13803f;
+  --sw-teal: #0e7c86;
+  --sw-mono: #4b5563;
+  --on-ok: #ffffff;
+  --accent-hover: color-mix(in srgb, var(--accent) 86%, var(--ink));
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  --accent-line: color-mix(in srgb, var(--accent) 36%, var(--bg));
+  --accent-bg: color-mix(in srgb, var(--accent) 6%, var(--bg));
+  --focus-ring: color-mix(in srgb, var(--accent) 22%, transparent);
+  --focus-line: var(--accent); /* 초점 받은 입력칸 테두리(어둡게는 밝은 강조색: 초점 고리 위에서도 3:1) */
+  --field-edge: var(--field-line); /* 막대·목록 칸 위 입력칸 경계: 앱 전체가 한 값(폰은 mobile.css 가 따로 정해요) */
+  --on-accent: #ffffff;
+  --badge-ink: #ffffff;
+
+  /* ---------- 유리(2026-12 글라스 개편) ----------
+     오로라 바탕색과 빛 덩어리 네 개(빙하 파랑 · 민트 · 살구 · 라일락). 덩어리 자리는 --aurora-img 하나로 정하고 어둡게는 색만 바꿔요. */
+  --aurora-base: #ffffff;
+  --aurora-1: #afc3f7;
+  --aurora-2: #bde5d6;
+  --aurora-3: #f5cfbf;
+  --aurora-4: #d6cbf5;
+  --aurora-img: radial-gradient(38% 48% at 10% 14%, var(--aurora-1), transparent 70%), radial-gradient(34% 44% at 88% 10%, var(--aurora-4), transparent 70%), radial-gradient(44% 54% at 80% 92%, var(--aurora-2), transparent 70%), radial-gradient(40% 50% at 22% 94%, var(--aurora-3), transparent 70%);
+  /* 유리 3단계: 글이 많을수록 진하게. 옅게(칩·hover·보조 단추) · 중간(--glass, 위) · 진하게(메시지·폼·설정 줄·팝오버) */
+  --glass-soft: rgba(255,255,255,.45);
+  --glass-strong: rgba(255,255,255,.86);
+  /* 투명도 줄이기·backdrop-filter 를 못 쓰는 곳의 불투명 대체(오로라 바탕색 위에 같은 유리를 섞은 색: 밝게는 흰 위 흰 유리라 모두 흰색) */
+  --glass-soft-solid: #ffffff;
+  --glass-solid: #ffffff;
+  --glass-strong-solid: #ffffff;
+  --glass-filter: blur(24px) saturate(170%);
+  /* 떠 있는 메뉴·말풍선·팝오버(.menu · .tip · .msg-actions · .palette)와 알림 판(.alerts-pop): 밝게는 불투명 흰색에 가는 선(--rim)·부드러운 그림자라
+     흰 바탕 위에서 뒤 글자가 비치지 않아요. 어둡게는 예전 그대로 유리(메뉴는 진한 유리, 알림 판은 중간 유리) + 흐림 */
+  --menu-bg: #ffffff;
+  --menu-filter: none;
+  --pop-bg: #ffffff;
+  --pop-filter: none;
+  --pop-shadow: var(--shadow-glass-pop);
+  --rim: rgba(20,28,48,.11); /* 판의 얇은 테두리 1px(밝게는 흰 바탕 위에서 1배 화면에도 또렷한 가는 회색 선: --side-line 9% 와 --line-strong 14% 사이, Claude iOS 의 선 굵기. 어둡게는 빛 테두리) */
+  --rim-solid: #ffffff; /* 배지·점 둘레를 판 색으로 끊는 고리 */
+  --hi: inset 0 1px 0 rgba(255,255,255,.95); /* 위쪽 안쪽 하이라이트 */
+  --sheen: rgba(255,255,255,.55); /* 윗면 광택(160도 선형, 42%까지) */
+  --shadow-glass: 0 1px 2px rgba(0,0,0,.04), 0 6px 20px -10px rgba(0,0,0,.10); /* 흰 바탕 위 판: 가는 선과 함께 겨우 보이게(중립 회색) */
+  --shadow-glass-pop: 0 1px 3px rgba(0,0,0,.06), 0 12px 32px -8px rgba(0,0,0,.14); /* 떠 있는 메뉴·팝오버·진한 유리 판: 가는 선 + 부드러운 그림자 */
+  --field-line: #8a8f98; /* 입력칸·인증번호 칸 경계: 앱 전체 한 값. 흰 바탕·옅은 판·진한 유리 위에서 3:1 을 넘는 가장 옅은 회색 */
+  --dot: #767b84; /* 새 글만 있음을 알리는 회색 점 */
+  --shine: rgba(255,255,255,.45); /* 주 단추 위를 훑는 빛 */
+  --accent-glow: color-mix(in srgb, var(--accent) 50%, transparent); /* 주 단추 아래 번지는 빛 */
+
+  /* 화면 글꼴은 기기의 기본 글꼴(Claude·Codex 앱과 같음, 2026-12-21 소유자 결정): Mac·iPhone 은 SF Pro + Apple SD Gothic Neo, Android 는 Roboto + Noto Sans CJK, Windows 는 Segoe UI + 맑은 고딕. 앱에 글꼴 파일을 넣지 않아요. */
+  --font: -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Segoe UI', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+  --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-soft: cubic-bezier(.25, .8, .25, 1);
+  --ease-in: cubic-bezier(.4, 0, .9, .6);
+  --spring: linear(0, 0.041, 0.14, 0.269, 0.408, 0.542, 0.662, 0.766, 0.85, 0.915, 0.963, 0.997, 1.019, 1.032, 1.037, 1.038, 1.036, 1.032, 1.026, 1.021, 1.016, 1.012, 1.008, 1.005, 1.003, 1.001, 1, 0.999, 1);
+  --spring-pop: linear(0, 0.07, 0.235, 0.44, 0.645, 0.822, 0.959, 1.052, 1.105, 1.125, 1.122, 1.104, 1.079, 1.053, 1.029, 1.01, 0.997, 0.988, 0.985, 0.984, 0.986, 0.989, 0.992, 0.995, 0.998, 1, 1.001, 1.002, 1);
+  --dur-spring: 420ms;
+  --dur-pop: 480ms;
+  /* 유리 개편 움직임(Mac·폰 같은 값). 넘침은 위 --spring 만 쓰고, 움직임 줄이기면 모두 멈춰요(ui/glass.css). */
+  --dur-rise: 450ms; /* 판 등장: 떠오름 */
+  --rise-step: 40ms; /* 판이 차례로 떠오르는 간격 */
+  --dur-pill: 500ms; /* 고른 것 위를 미끄러지는 액체 알약 */
+  --dur-dock: 280ms; /* 막대 단추 Dock 확대 */
+  --dock-scale: 1.2;
+  --dock-near: 1.08;
+  --dur-odometer: 600ms; /* 숫자 굴림(자리마다) */
+  --odometer-step: 60ms;
+  --dur-shine: 600ms; /* 주 단추 빛 훑기 */
+  --dur-draw: 500ms; /* 체크 그리기 */
+  --dur-shake: 400ms; /* 틀린 입력 흔들림 */
+  --dur-merge: 400ms; /* 인증번호 칸이 하나로 합쳐짐 */
+  --dur-aurora: 34s; /* 바탕 빛 덩어리가 한 번 오가는 시간 */
+  --dur-ring: 5s; /* 업데이트 단추 테두리 빛 한 바퀴 */
+  /* 쓰는 중인 AI 답에서 막 드러난 단어의 두 단계 불투명도(lib/pacedReveal.js, Mac·폰 같은 값): 드러내는 걸음(60ms)마다 1 → 2 → 맨 글.
+     움직임 줄이기면 쓰지 않아요(요소를 만들지 않음). 걸음 길이는 시계 박자라 JS(REVEAL.stepMs)에 있어요. */
+  --reveal-dim-1: .35;
+  --reveal-dim-2: .7;
+  --r-chrome: 999px;
+  --r-panel: 20px;
+  --r-card: 16px;
+  --r-ctl: 10px;
+  --r-chip: 6px;
+  --r-key: 4px;
+  /* 설정 › 화면의 밝기 견본(어느 밝기에서도 같은 모양) */
+  --swatch-light-bg: #ffffff; --swatch-light-side: #eef0f3; --swatch-light-line: rgba(20,28,48,.15);
+  --swatch-dark-bg: #14171d; --swatch-dark-side: #1b1e25; --swatch-dark-line: rgba(238,240,243,.15);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --tok-kw: #c79be6;
+  --tok-str: #8fcfa8;
+  --tok-com: #8c919a;
+  --tok-num: #e0a070;
+  --tok-prop: #9bb4f2;
+  --star: #e0b04a;
+  --bg: #14171d;
+  --panel: #171a20;
+  --surface: #1b1e25;
+  --side-bg: #1b1e25;
+  --side-line: rgba(238,240,243,.1);
+  --side-hover: rgba(238,240,243,.05);
+  --side-on: rgba(238,240,243,.09);
+  --line: rgba(238,240,243,.08);
+  --line-soft: rgba(238,240,243,.06);
+  --line-strong: rgba(238,240,243,.15);
+  --ink: #eef0f3;
+  --ink-2: #d5d9df;
+  --brand-edge: #606268;
+  --sub: #c0c5cd;
+  --muted: #a3a9b2;
+  --hover: rgba(238,240,243,.06);
+  --active: rgba(238,240,243,.1);
+  --chip: #262a32;
+  --seg-on: #3a3f4a; /* 고른 쪽이 길(--panel)과 창 바탕(--surface)보다 밝게 떠 보여요(iOS 와 같음) */
+  --accent: #276cee;
+  --accent-ink: #93b6f8;
+  --focus-line: var(--accent-ink);
+  --ok: #2fb463;
+  --ok-ink: #7fd39c;
+  --ok-bg: #1b3024;
+  --warn: #e0a440;
+  --warn-ink: #f0b27a;
+  --warn-bg: #3a2d1d;
+  --warn-fill: #e0a440;
+  --danger: #e8705a;
+  --danger-ink: #f08a7a;
+  --on-danger: #24110c;
+  --idle: #878d97;
+  --scrim: rgba(5,6,9,.55);
+  --badge: #cf3338;
+  --glass: rgba(24,27,34,.60);
+  --glass-line: rgba(255,255,255,.12);
+  --edge: rgba(255,255,255,.08);
+  --on-accent-line: rgba(255,255,255,.25);
+  --on-accent-line2: rgba(255,255,255,.2);
+  --btn-edge: rgba(0,0,0,.12);
+  --btn-drop: rgba(0,0,0,.16);
+  --shadow-auth: 0 1px 2px rgba(0,0,0,.4), 0 24px 60px -20px rgba(0,0,0,.7);
+  --shadow-chrome: 0 8px 24px rgba(0,0,0,.32);
+  --shadow-card: 0 8px 24px rgba(0,0,0,.36), 0 1px 2px rgba(0,0,0,.3);
+  --shadow-thumb: 0 1px 2px rgba(0,0,0,.5), 0 2px 6px -1px rgba(0,0,0,.3);
+  --shadow-pop: 0 0 0 1px rgba(238,240,243,.1), 0 8px 16px -4px rgba(0,0,0,.4), 0 32px 64px -12px rgba(0,0,0,.7);
+  --shadow-menu: 0 8px 28px rgba(0,0,0,.45), 0 1px 3px rgba(0,0,0,.3);
+  --shadow-soft: 0 1px 2px rgba(0,0,0,.28);
+  --t0-bg: #23314d;
+  --t0-ink: #a9bef0;
+  --t1-bg: #1f3a2a;
+  --t1-ink: #93d3a8;
+  --t2-bg: #45301c;
+  --t2-ink: #f0b27a;
+  --t3-bg: #33294d;
+  --t3-ink: #c3aef0;
+  --t4-bg: #4a2a2a;
+  --t4-ink: #f0a99a;
+  --t5-bg: #2b2f37;
+  --t5-ink: #c9ced6;
+  --tray: #0b0d12;
+  --hover-soft: rgba(238,240,243,.03);
+  --bg-hover: color-mix(in srgb, var(--bg), var(--ink) 6%);
+  --panel-hover-soft: color-mix(in srgb, var(--panel), var(--ink) 3%);
+  --rail-on: rgba(238,240,243,.1);
+  --rail-on-ring: rgba(238,240,243,.05);
+  --tray-on: var(--surface);
+  --tray-on-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line);
+  --glass-on: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid);
+  --glass-on-shadow: var(--hi), var(--shadow-glass-pop), 0 0 0 1px var(--rim);
+  --glass-hover: var(--surface);
+  --rail-on-closed: rgba(238,240,243,.07);
+  --sk-side-shine: rgba(238,240,243,.16);
+  --on-ink: #14171d;
+  --line-focus: #5f6570;
+  --danger-bg: #40221f;
+  --sw-blue: #276cee;
+  --sw-indigo: #5767e5;
+  --sw-violet: #8452f0;
+  --sw-pink: #d32a8d;
+  --sw-red: #d8343a;
+  --sw-orange: #ab5f16;
+  --sw-green: #1f834a;
+  --sw-teal: #127f8a;
+  --sw-mono: #6b7488;
+  --on-ok: #10231a;
+  --accent-soft: color-mix(in srgb, var(--accent) 20%, var(--bg)); /* 어두운 바탕에서는 12% 가 바탕과 거의 구별되지 않아 더 짙게 */
+  --danger-hover: color-mix(in srgb, var(--danger) 88%, #fff);
+  --code-bg: #191c22;
+  --code-ink: #e3e6eb;
+  --scroll: rgba(238,240,243,.16);
+  --shadow-composer: 0 1px 2px rgba(0,0,0,.26), 0 6px 18px rgba(0,0,0,.2);
+  --shadow-float: 0 1px 2px rgba(0,0,0,.3), 0 6px 18px rgba(0,0,0,.24);
+  --switch-off: #3f444d;
+  --switch-off-flat: #70767f;
+  --violet: #b08ef0;
+  --on-accent: #ffffff;
+  --badge-ink: #ffffff;
+  /* 유리: 어둡게는 중립 흑연색 */
+  --aurora-base: #0b0d12;
+  --aurora-1: #1d2d5e;
+  --aurora-2: #12443a;
+  --aurora-3: #4a2436;
+  --aurora-4: #2e2556;
+  --glass-soft: rgba(255,255,255,.07);
+  --glass-strong: rgba(20,23,29,.88);
+  --glass-soft-solid: #1c1e23;
+  --glass-solid: #13151c;
+  --glass-strong-solid: #13161c;
+  --menu-bg: var(--glass-strong);
+  --menu-filter: var(--glass-filter);
+  --pop-bg: var(--glass);
+  --pop-filter: blur(24px) saturate(1.4);
+  --pop-shadow: var(--shadow-chrome);
+  --rim: rgba(255,255,255,.12);
+  --rim-solid: #1e2129;
+  --hi: inset 0 1px 0 rgba(255,255,255,.08);
+  --sheen: rgba(255,255,255,.06);
+  --shadow-glass: 0 1px 2px rgba(0,0,0,.4), 0 24px 60px -20px rgba(0,0,0,.7);
+  --shadow-glass-pop: 0 1px 2px rgba(0,0,0,.5), 0 30px 70px -20px rgba(0,0,0,.8);
+  --field-line: #646a73;
+  --dot: #9095a0;
+  --shine: rgba(255,255,255,.22);
+}
+
+/* 창 뒤 비침(설정 › 화면, <html data-vibrancy="on">): 창 바탕(--tray, 로그인 화면은 --aurora-img 빛 덩어리도)만 반투명으로, 카드·목록·입력창은 불투명 그대로.
+   바탕 뒤에 흰·검은 바탕화면이 와도 글자(--ink · --sub · --muted)가 4.5:1 이상 남는 정도(밝게 95% · 어둡게 86%)로 test/contrast.test.mjs 가 봅니다. */
+:root[data-vibrancy="on"] { --tray: rgba(255,255,255,.95); --aurora-img: radial-gradient(38% 48% at 10% 14%, rgba(175,195,247,.95), transparent 70%), radial-gradient(34% 44% at 88% 10%, rgba(214,203,245,.95), transparent 70%), radial-gradient(44% 54% at 80% 92%, rgba(189,229,214,.95), transparent 70%), radial-gradient(40% 50% at 22% 94%, rgba(245,207,191,.95), transparent 70%); }
+:root[data-theme="dark"][data-vibrancy="on"] { --tray: rgba(11,13,18,.86); --aurora-img: radial-gradient(38% 48% at 10% 14%, rgba(29,45,94,.86), transparent 70%), radial-gradient(34% 44% at 88% 10%, rgba(46,37,86,.86), transparent 70%), radial-gradient(44% 54% at 80% 92%, rgba(18,68,58,.86), transparent 70%), radial-gradient(40% 50% at 22% 94%, rgba(74,36,54,.86), transparent 70%); }
+
+/* 투명도 줄이기(macOS·iOS 손쉬운 사용, 또는 화면이 <html data-transparency="reduce"> 를 붙였을 때): 유리 세 단계를 같은 자리의 불투명 색으로 바꾸고 흐림을 끕니다.
+   --glass 를 쓰는 옛 자리(막대·머리 줄·메뉴·탭 막대)도 함께 불투명해져요. */
+@media (prefers-reduced-transparency: reduce) {
+  :root, :root[data-theme="dark"] { --glass: var(--glass-solid); --glass-strong: var(--glass-strong-solid); --glass-soft: var(--glass-soft-solid); --glass-filter: none; --sheen: transparent; }
+}
+:root[data-transparency="reduce"], :root[data-theme="dark"][data-transparency="reduce"] { --glass: var(--glass-solid); --glass-strong: var(--glass-strong-solid); --glass-soft: var(--glass-soft-solid); --glass-filter: none; --sheen: transparent; }
+
+/* 강조색 9종(파랑은 :root 기본값, 시안 부품 모음의 9색 구성): 채움(--accent) · 글자로 쓸 때(--accent-ink, 카드·옅은 바탕 위 4.5:1 이상) · 채움 위 글자(--on-accent, 4.5:1 이상) 셋만 정하고 나머지는 위에서 섞어 만듦.
+   어둡게의 채움은 시안 색을 흰 글자가 4.5:1 이 되는 데까지만 낮췄고, 글자색은 시안 색을 카드 위 4.5:1 이 되게 올렸어요. */
+:root[data-accent="indigo"] { --accent: #3f4fc9; --accent-ink: #3f4fc9; --on-accent: #ffffff; }
+:root[data-accent="violet"] { --accent: #7a4cd9; --accent-ink: #7a4cd9; --on-accent: #ffffff; }
+:root[data-accent="pink"] { --accent: #c8378a; --accent-ink: #b8337e; --on-accent: #ffffff; }
+:root[data-accent="red"] { --accent: #c9343a; --accent-ink: #c13238; --on-accent: #ffffff; }
+:root[data-accent="orange"] { --accent: #b8560b; --accent-ink: #a9500b; --on-accent: #ffffff; }
+:root[data-accent="green"] { --accent: #13803f; --accent-ink: #11783b; --on-accent: #ffffff; }
+:root[data-accent="teal"] { --accent: #0e7c86; --accent-ink: #0e747c; --on-accent: #ffffff; }
+:root[data-accent="mono"] { --accent: #4b5563; --accent-ink: #4b5563; --on-accent: #ffffff; }
+:root[data-theme="dark"][data-accent="indigo"] { --accent: #5767e5; --accent-ink: #7c8bee; --on-accent: #ffffff; }
+:root[data-theme="dark"][data-accent="violet"] { --accent: #8452f0; --accent-ink: #9f7ff1; --on-accent: #ffffff; }
+:root[data-theme="dark"][data-accent="pink"] { --accent: #d32a8d; --accent-ink: #e262a9; --on-accent: #ffffff; }
+:root[data-theme="dark"][data-accent="red"] { --accent: #d8343a; --accent-ink: #e5686e; --on-accent: #ffffff; }
+:root[data-theme="dark"][data-accent="orange"] { --accent: #ab5f16; --accent-ink: #e0802e; --on-accent: #ffffff; }
+:root[data-theme="dark"][data-accent="green"] { --accent: #1f834a; --accent-ink: #28a75c; --on-accent: #ffffff; }
+:root[data-theme="dark"][data-accent="teal"] { --accent: #127f8a; --accent-ink: #1ba3ae; --on-accent: #ffffff; }
+:root[data-theme="dark"][data-accent="mono"] { --accent: #6b7488; --accent-ink: #8a93a0; --on-accent: #ffffff; }
+/* 직접 고른 색: 화면(core/accent.mjs applyAccent)이 <html> 에 --cx-*-l(밝게)·--cx-*-d(어둡게)를 꽂습니다. 아직 꽂지 않았으면 기본 파랑 */
+:root[data-accent="custom"] { --accent: var(--cx-accent-l, #2563d9); --accent-ink: var(--cx-ink-l, #1d50b5); --on-accent: var(--cx-on-l, #ffffff); }
+:root[data-theme="dark"][data-accent="custom"] { --accent: var(--cx-accent-d, #276cee); --accent-ink: var(--cx-ink-d, #93b6f8); --on-accent: var(--cx-on-d, #ffffff); }
+
+/* color-mix() 를 못 읽는 iOS 16.0·16.1 용: 위 color-mix 값과 같은 고정색을 강조색마다 다시 정함. test/accent.test.mjs · contrast.test.mjs 가 core/accent.mjs 의 계산과 같은 값인지 봅니다. */
+@supports not (color: color-mix(in srgb, red, red)) {
+  :root { --bg-hover: #f3f3f4; --panel-hover-soft: #f1f2f4; --danger-hover: #ab3828; --accent-hover: #2359bf; --accent-soft: #e5ecfa; --accent-line: #b1c7f1; --accent-bg: #f2f6fd; --focus-ring: rgba(37,99,217,0.22); --found-bg: rgba(37,99,217,0.13); --accent-glow: rgba(37,99,217,0.5); }
+  :root[data-accent="indigo"] { --accent-hover: #3947b1; --accent-soft: #e8eaf9; --accent-line: #bac0ec; --accent-bg: #f3f4fc; --focus-ring: rgba(63,79,201,0.22); --found-bg: rgba(63,79,201,0.13); --accent-glow: rgba(63,79,201,0.5); }
+  :root[data-accent="violet"] { --accent-hover: #6c45bf; --accent-soft: #efeafa; --accent-line: #cfbff1; --accent-bg: #f7f4fd; --focus-ring: rgba(122,76,217,0.22); --found-bg: rgba(122,76,217,0.13); --accent-glow: rgba(122,76,217,0.5); }
+  :root[data-accent="pink"] { --accent-hover: #af337b; --accent-soft: #f8e7f1; --accent-line: #ebb7d5; --accent-bg: #fcf3f8; --focus-ring: rgba(200,55,138,0.22); --found-bg: rgba(200,55,138,0.13); --accent-glow: rgba(200,55,138,0.5); }
+  :root[data-accent="red"] { --accent-hover: #b03036; --accent-soft: #f9e7e7; --accent-line: #ecb6b8; --accent-bg: #fcf3f3; --focus-ring: rgba(201,52,58,0.22); --found-bg: rgba(201,52,58,0.13); --accent-glow: rgba(201,52,58,0.5); }
+  :root[data-accent="orange"] { --accent-hover: #a14d0e; --accent-soft: #f6ebe2; --accent-line: #e5c2a7; --accent-bg: #fbf5f0; --focus-ring: rgba(184,86,11,0.22); --found-bg: rgba(184,86,11,0.13); --accent-glow: rgba(184,86,11,0.5); }
+  :root[data-accent="green"] { --accent-hover: #13713a; --accent-soft: #e3f0e8; --accent-line: #aad1ba; --accent-bg: #f1f7f3; --focus-ring: rgba(19,128,63,0.22); --found-bg: rgba(19,128,63,0.13); --accent-glow: rgba(19,128,63,0.5); }
+  :root[data-accent="teal"] { --accent-hover: #0f6e77; --accent-soft: #e2eff0; --accent-line: #a8d0d3; --accent-bg: #f1f7f8; --focus-ring: rgba(14,124,134,0.22); --found-bg: rgba(14,124,134,0.13); --accent-glow: rgba(14,124,134,0.5); }
+  :root[data-accent="mono"] { --accent-hover: #434c59; --accent-soft: #e9ebec; --accent-line: #bec2c7; --accent-bg: #f4f5f6; --focus-ring: rgba(75,85,99,0.22); --found-bg: rgba(75,85,99,0.13); --accent-glow: rgba(75,85,99,0.5); }
+  :root[data-accent="custom"] { --accent-hover: var(--cx-hover-l); --accent-soft: var(--cx-soft-l); --accent-line: var(--cx-line-l); --accent-bg: var(--cx-bg-l); --focus-ring: var(--cx-ring-l); --found-bg: var(--cx-found-l); }
+  :root[data-theme="dark"] { --bg-hover: #21242a; --panel-hover-soft: #1d2026; --danger-hover: #eb816e; --accent-hover: #437eef; --accent-soft: #182847; --accent-line: #1b3668; --accent-bg: #151c2a; --focus-ring: rgba(39,108,238,0.22); --found-bg: rgba(39,108,238,0.13); --accent-glow: rgba(39,108,238,0.5); }
+  :root[data-theme="dark"][data-accent="indigo"] { --accent-hover: #6c7ae7; --accent-soft: #212745; --accent-line: #2c3465; --accent-bg: #181c29; --focus-ring: rgba(87,103,229,0.22); --found-bg: rgba(87,103,229,0.13); --accent-glow: rgba(87,103,229,0.5); }
+  :root[data-theme="dark"][data-accent="violet"] { --accent-hover: #9368f0; --accent-soft: #2a2347; --accent-line: #3c2c69; --accent-bg: #1b1b2a; --focus-ring: rgba(132,82,240,0.22); --found-bg: rgba(132,82,240,0.13); --accent-glow: rgba(132,82,240,0.5); }
+  :root[data-theme="dark"][data-accent="pink"] { --accent-hover: #d7469b; --accent-soft: #3a1b33; --accent-line: #591e45; --accent-bg: #1f1824; --focus-ring: rgba(211,42,141,0.22); --found-bg: rgba(211,42,141,0.13); --accent-glow: rgba(211,42,141,0.5); }
+  :root[data-theme="dark"][data-accent="red"] { --accent-hover: #db4e54; --accent-soft: #3b1d23; --accent-line: #5b2127; --accent-bg: #20191f; --focus-ring: rgba(216,52,58,0.22); --found-bg: rgba(216,52,58,0.13); --accent-glow: rgba(216,52,58,0.5); }
+  :root[data-theme="dark"][data-accent="orange"] { --accent-hover: #b47335; --accent-soft: #32251c; --accent-line: #4a311a; --accent-bg: #1d1b1d; --focus-ring: rgba(171,95,22,0.22); --found-bg: rgba(171,95,22,0.13); --accent-glow: rgba(171,95,22,0.5); }
+  :root[data-theme="dark"][data-accent="green"] { --accent-hover: #3c9262; --accent-soft: #162d26; --accent-line: #183e2d; --accent-bg: #151d20; --focus-ring: rgba(31,131,74,0.22); --found-bg: rgba(31,131,74,0.13); --accent-glow: rgba(31,131,74,0.5); }
+  :root[data-theme="dark"][data-accent="teal"] { --accent-hover: #318f99; --accent-soft: #142c33; --accent-line: #133c44; --accent-bg: #141d24; --focus-ring: rgba(18,127,138,0.22); --found-bg: rgba(18,127,138,0.13); --accent-glow: rgba(18,127,138,0.5); }
+  :root[data-theme="dark"][data-accent="mono"] { --accent-hover: #7d8597; --accent-soft: #252a32; --accent-line: #333844; --accent-bg: #191d23; --focus-ring: rgba(107,116,136,0.22); --found-bg: rgba(107,116,136,0.13); --accent-glow: rgba(107,116,136,0.5); }
+  :root[data-theme="dark"][data-accent="custom"] { --accent-hover: var(--cx-hover-d); --accent-soft: var(--cx-soft-d); --accent-line: var(--cx-line-d); --accent-bg: var(--cx-bg-d); --focus-ring: var(--cx-ring-d); --found-bg: var(--cx-found-d); }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --line: #606771;
+    --line-soft: #717881;
+    --line-strong: #424952;
+    --field-line: #424952;
+    --rim: var(--line);
+    --sub: #292d34;
+    --muted: #38404b;
+  }
+  :root[data-theme="dark"] {
+    --line: #aeb6c2;
+    --line-soft: #929aa6;
+    --line-strong: #d8dce3;
+    --field-line: #d8dce3;
+    --rim: var(--line);
+    --sub: #eef0f3;
+    --muted: #d4dae2;
+  }
+}
+
+@media (forced-colors: active) {
+  :root, :root[data-theme="dark"] {
+    --line: CanvasText;
+    --line-soft: CanvasText;
+    --line-strong: CanvasText;
+    --field-line: ButtonText;
+    --rim: CanvasText;
+    --sub: CanvasText;
+    --muted: CanvasText;
+  }
+}
+
+/* 색 테마 입히기(설정 › 화면 › 색 입히기, 계정 theme.tint, <html data-tint="full">): 기본(포인트만)은 흰·검은 바탕에 단추·내 말풍선 같은 몇 곳만 강조색이고,
+   "앱 전체"를 고르면 고른 칸(목록 줄·막대·설정 목차)·창 바탕·유리 판·배경 빛까지 강조색이 은은하게 스며요. 글 읽는 바탕(--bg·카드·남의 말풍선)과
+   상태 색(경고·오류·성공)은 대비를 지키려고 그대로 둡니다. color-mix 가 없는 옛 iOS(16.0·16.1)는 포인트만 그대로 그려요. */
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  :root[data-tint="full"] {
+    --side-on: color-mix(in srgb, var(--accent) 12%, transparent);
+    --rail-on: var(--side-on); --tray-on: var(--side-on); --glass-on: var(--side-on);
+    --tray: color-mix(in srgb, var(--accent) 4%, #ffffff);
+    --glass: color-mix(in srgb, var(--accent) 6%, rgba(255,255,255,.60));
+    --glass-strong-solid: color-mix(in srgb, var(--accent) 3%, #ffffff);
+    --aurora-1: color-mix(in srgb, var(--accent) 38%, #ffffff);
+    --aurora-4: color-mix(in srgb, var(--accent) 22%, #ffffff);
+  }
+  :root[data-theme="dark"][data-tint="full"] {
+    --side-on: color-mix(in srgb, var(--accent) 24%, transparent);
+    --rail-on: var(--side-on); --tray-on: var(--side-on);
+    --glass-on: linear-gradient(160deg, var(--sheen), transparent 42%), color-mix(in srgb, var(--accent) 24%, var(--glass-strong-solid));
+    --tray: color-mix(in srgb, var(--accent) 8%, #0b0d12);
+    --glass: color-mix(in srgb, var(--accent) 10%, rgba(24,27,34,.60));
+    --glass-strong-solid: color-mix(in srgb, var(--accent) 6%, #13161c);
+    --aurora-1: color-mix(in srgb, var(--accent) 45%, #0b0d12);
+    --aurora-4: color-mix(in srgb, var(--accent) 28%, #0b0d12);
+  }
+  /* 창 뒤 비침과 함께: 반투명 정도(밝게 95% · 어둡게 86%)는 그대로 두고 색만 섞어요 */
+  :root[data-tint="full"][data-vibrancy="on"] { --tray: color-mix(in srgb, var(--accent) 4%, rgba(255,255,255,.95)); }
+  :root[data-theme="dark"][data-tint="full"][data-vibrancy="on"] { --tray: color-mix(in srgb, var(--accent) 8%, rgba(11,13,18,.86)); }
+  /* 투명도 줄이기는 앱 전체 색보다 앞서요: 유리는 불투명 색으로 */
+  :root[data-tint="full"][data-transparency="reduce"], :root[data-theme="dark"][data-tint="full"][data-transparency="reduce"] { --glass: var(--glass-solid); }
+  @media (prefers-reduced-transparency: reduce) {
+    :root[data-tint="full"], :root[data-theme="dark"][data-tint="full"] { --glass: var(--glass-solid); }
+  }
+  /* 작은 표시: 고른 줄·막대 현재 화면은 강조색 글자, 읽지 않은 글 수는 강조색 연한 바탕, 글 고르기 바탕·입력 커서도 강조색 */
+  :root[data-tint="full"] :is(.room-row.active, .rail-btn[aria-current="page"]) { color: var(--accent-ink); }
+  :root[data-tint="full"] .room-row.unread .badge { color: var(--accent-ink); background: var(--accent-soft); }
+  :root[data-tint="full"] ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+  :root[data-tint="full"] :is(textarea, input, [contenteditable="true"]) { caret-color: var(--accent); }
+}

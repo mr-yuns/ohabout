@@ -1,0 +1,48 @@
+# Pull requests are squash-merged, so the title becomes the commit message on main.
+# Titles must be English Conventional Commits: <type>(<scope>): <summary>.
+# Branches must be named <type>/<short-description>, and commit messages must not be in Korean (see CONTRIBUTING.md).
+# The same rules apply to everyone: maintainers, contributors and forks. Only Dependabot, which names its own branches, is exempt.
+name: PR conventions
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  pr-title:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check the title, branch name and commit messages
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          GH_TOKEN: ${{ github.token }}
+          COMMITS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
+        run: |
+          set -eu
+          TYPES='feat|fix|docs|refactor|test|perf|build|ci|chore|revert'
+          printf 'Title: %s\nBranch: %s\n' "$TITLE" "$BRANCH"
+          fail() { echo "::error title=PR conventions::$1 See CONTRIBUTING.md."; exit 1; }
+          bot=false; [ "$AUTHOR" = "dependabot[bot]" ] && bot=true
+
+          if printf '%s' "$TITLE" | LC_ALL=C grep -q '[^ -~]'; then fail "Write the title in English (ASCII) only."; fi
+          if [ "$bot" = false ] && [ "${#TITLE}" -gt 72 ]; then fail "Keep the title within 72 characters (now ${#TITLE})."; fi
+          printf '%s' "$TITLE" | grep -Eq "^($TYPES)(\([a-z0-9-]+\))?!?: [a-z0-9\`]" \
+            || fail "Start the title with a lowercase Conventional Commits type and summary, for example 'fix(server): limit push sender names to 40 characters'."
+          case "$TITLE" in *.) fail "Do not end the title with a period." ;; esac
+
+          if [ "$bot" = false ]; then
+            [ "${#BRANCH}" -le 50 ] || fail "Keep the branch name within 50 characters (now ${#BRANCH}). Push to a new branch and open the pull request again."
+            printf '%s' "$BRANCH" | grep -Eq "^($TYPES)/[a-z0-9]+(-[a-z0-9]+)*$" \
+              || fail "Name the branch <type>/<short-description> in lowercase words joined by hyphens, for example 'fix/push-sender-name'. Push to a new branch and open the pull request again."
+            MESSAGES=$(gh api --paginate "$COMMITS" --jq '.[].commit.message') || fail "Could not read the commit messages. Run this check again."
+            printf '%s\n' "$MESSAGES" | perl -CS -ne 'if (/\p{Hangul}/) { print "Korean: $_"; $bad = 1 } END { exit($bad ? 1 : 0) }' \
+              || fail "Write commit messages in English. Reword them with 'git rebase -i' and force-push the branch."
+          fi
+          echo "OK"

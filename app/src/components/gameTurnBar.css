@@ -1,0 +1,5 @@
+/* 입력칸 위 '내 차례' 한 줄 */
+.game-turn-bar { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap, 40px); padding: 0 14px; border: 0; border-top: 1px solid var(--line-soft); background: var(--bg); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.game-turn-bar svg { flex: none; color: var(--accent-ink); }
+.game-turn-bar b { flex: 1; min-width: 0; line-height: var(--lh-ui, 1.45); font-size: var(--fs-ui); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-turn-bar span { flex: none; color: var(--accent-ink); font-size: var(--fs-ui); font-weight: 600; }

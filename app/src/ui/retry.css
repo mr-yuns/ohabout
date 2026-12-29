@@ -1,0 +1,46 @@
+/* 다시 하기: 자리마다 모양이 하나(Mac ui.jsx·폰 mobile parts.jsx 의 LoadFail·FailRow·PictureRetry·RefreshButton·RetryButton 이 함께 써요).
+   그림과 글자를 함께 쓰지 않아요: 좁은 곳에는 ↻ 만, 넓은 곳에는 글자만. 크기(글자·누르는 칸)만 폰이 mobile.css 에서 바꿔요. */
+
+/* 글자만 있는 단추: 처리 중에는 글자 자리에 도는 표시만 겹쳐요. 글자를 지우지 않고 비치게만 해서 폭도 이름도 그대로예요. */
+.retry-btn { position: relative; }
+.retry-label { min-width: 0; }
+.retry-btn.busy > .retry-label { opacity: 0; }
+.retry-btn.busy > .spin { position: absolute; inset: 0; margin: auto; }
+
+/* 칸 전체: 가운데 한 줄 + 아래 글자 단추(App Store). 상자·아이콘 없음 */
+.load-fail { flex: 1; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px 20px; text-align: center; color: var(--sub); font-size: var(--fs-body); line-height: var(--lh-ui, 1.4); }
+.load-fail > p { margin: 0; max-width: 34ch; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+.load-fail > .load-fail-why { font-size: var(--fs-meta); }
+.load-fail-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+.load-fail-acts.off { opacity: 0; pointer-events: none; } /* 끊긴 동안: 자리와 초점만 지켜요 */
+
+/* 한 줄: 왼쪽 회색 글, 오른쪽 끝 ↻(iOS 설정·메일). 줄 전체가 한 단추라 올리면 줄이 함께 밝아져요. */
+.fail-row-box { display: block; min-width: 0; }
+.fail-row { display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; min-height: var(--fail-h, 32px); padding: 4px var(--fail-x, 8px); border: 0; border-radius: var(--r-ctl); background: none; color: var(--sub); font: inherit; font-size: var(--fs-ui); line-height: var(--lh-ui, 1.4); text-align: left; transition: background var(--dur-fast), color var(--dur-fast); }
+.fail-row-text { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.fail-row-icon { display: inline-flex; line-height: 0; }
+.fail-row-tip { flex: none; }
+.fail-row:disabled { opacity: .5; }
+.fail-row.off { cursor: default; }
+/* 말풍선처럼 폭이 글에 맞는 곳: ↻ 가 글 바로 뒤 */
+.fail-row-box:has(> .fail-row.fit) { display: inline-block; max-width: 100%; }
+.fail-row.fit { width: auto; max-width: 100%; }
+
+/* 쪽으로 받는 목록의 끝 줄(MoreRow): 받는 중과 못 받음이 같은 높이라 바뀔 때 튀지 않아요 */
+.more-row:not(.fail) { display: flex; align-items: center; box-sizing: border-box; min-height: var(--fail-h, 32px); padding: 4px var(--fail-x, 8px); color: var(--sub); font-size: var(--fs-meta); }
+
+/* 끊긴 동안 줄이 숨으면(FailRow) 감싼 상자의 틈도 남기지 않아요 */
+:is(.more-row, .error-line):empty { display: none; }
+
+/* 사진: 받기 전·뒤와 같은 칸 가운데 ↻(카카오톡·iMessage) */
+.picture-retry-tip { max-width: 100%; } /* 좁은 칸에서도 그림이 올 자리보다 넓어지지 않게 */
+.picture-retry { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 48px; min-height: 48px; max-width: 100%; padding: 0; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--hover-soft); color: var(--ink-2); }
+.picture-retry-disc { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); line-height: 0; transition: background var(--dur-fast); }
+
+@media (hover: hover) {
+  button.fail-row:not(:disabled, .busy, .off):hover { background: var(--hover-soft); color: var(--ink-2); }
+  .picture-retry:hover > .picture-retry-disc { background: color-mix(in srgb, var(--surface), var(--ink) 4%); }
+}
+/* 움직임을 줄인 화면: ↻ 가 멈춰 있으니 흐리게 해 처리 중임을 보여요 */
+@media (prefers-reduced-motion: reduce) { .fail-row.busy, .picture-retry[aria-busy] > .picture-retry-disc { opacity: .55; } }
+:where(html[data-reduced-motion]) :is(.fail-row.busy, .picture-retry[aria-busy] > .picture-retry-disc) { opacity: .55; }

@@ -1,0 +1,2 @@
+{"t":"2026-01-01T00:00:06Z","person":"Joe","roomId":"r1","stage":{"index":0,"label":"Plan"},"briefRuns":[],"planFailed":null,"paused":false,"stopped":false,"cards":{"briefConfirm":null,"plans":0,"results":0,"incoming":0,"confirming":0},"errors":[],"humanRetryBrief":0}
+{"t":"2026-01-01T00:00:23Z","person":"Joe","roomId":"r1","stage":{"index":0,"label":"Plan"},"briefRuns":[],"planFailed":null,"paused":false,"stopped":false,"cards":{"briefConfirm":null,"plans":1,"results":0,"incoming":0,"confirming":0},"errors":[],"humanRetryBrief":0}

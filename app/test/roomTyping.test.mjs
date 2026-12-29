@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRoomTyping } from '../src/lib/roomTyping.js';
+
+test('typing starts and stops locally, without heartbeat renders or stale expiry after reconnect', () => {
+  const timers = new Set(), calls = [];
+  const store = createRoomTyping({ later: cb => { timers.add(cb); return cb; }, cancel: cb => timers.delete(cb) });
+  const unsubscribe = store.subscribe(10, () => calls.push(store.snapshot(10)));
+  store.recordTyping(20, 1);
+  store.recordTyping(10, 2);
+  const [otherRoom, oldPulse] = timers;
+  const first = store.snapshot(10);
+  store.recordTyping(10, 2);
+  oldPulse();
+  assert.equal(timers.size, 2);
+  assert.equal(store.snapshot(10), first);
+  assert.equal(calls.length, 1);
+  store.recordTyping(10, 3);
+  const lastPulse = [...timers].at(-1);
+  store.stop(10, 2);
+  store.stop(10, 2);
+  assert.deepEqual(store.snapshot(10), [{userId: 3}]);
+  store.clear();
+  store.recordTyping(10, 3);
+  lastPulse(); otherRoom();
+  assert.deepEqual(store.snapshot(10), [{userId: 3}]);
+  const current = [...timers][0];
+  current();
+  assert.deepEqual(store.snapshot(10), []);
+  assert.equal(timers.size, 0);
+  assert.equal(calls.length, 6);
+  unsubscribe();
+  store.recordTyping(10, 4);
+  assert.equal(calls.length, 6);
+  store.clear();
+});

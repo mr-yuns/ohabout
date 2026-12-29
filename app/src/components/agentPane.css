@@ -1,0 +1,45 @@
+/* 보조 에이전트 칸(AgentPane.jsx). 값은 확정 시안(design/agent-progress/v3/v3.css), 머리와 틀은 filePane.css·home.css(sinfo). 폰은 mobile.css 의 .agent-detail-* 가 같은 차례예요. */
+.sinfo-scroll.agent-pane-scroll { display: flex; flex-direction: column; gap: 14px; }
+/* 받은 지시 카드 */
+.agent-ask { flex: none; border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; font-size: var(--fs-ui); line-height: var(--lh-body); color: var(--ink-2); }
+.agent-ask header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; font-size: var(--fs-meta); color: var(--sub); }
+.agent-ask header b { flex: none; font-weight: 600; }
+.agent-ask header span { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); }
+.agent-ask p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-ask p.clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.agent-ask footer { display: flex; gap: 14px; margin-top: 6px; }
+.agent-ask footer button { font-size: var(--fs-meta); color: var(--accent-ink); }
+.agent-ask footer button:hover { text-decoration: underline; }
+.agent-ask.bare { border: 0; padding: 0; }
+.agent-ask.bare header { margin: 0; }
+.agent-ask.bare header span { margin-left: 0; }
+/* 한 일: 대화처럼(글 · 회색 한 줄 · 구분 줄), 맨 아래에 지금 하는 일 */
+.agent-pane-flow { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.agent-pane-flow > .hint { margin: 0; color: var(--sub); font-size: var(--fs-meta); line-height: var(--lh-ui); }
+.agent-pane-flow .turn-steps { margin-bottom: 4px; }
+.agent-pane-flow .turn-fold-line .part-count { font: inherit; }
+.agent-pane-flow .turn-fold-line .part-count b { font-weight: 400; }
+.agent-doing { display: flex; align-items: center; gap: 10px; min-width: 0; margin: 0; font-size: var(--fs-ui); line-height: 24px; color: var(--ink-2); }
+.agent-doing > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-pane-sec > h3 { margin: 0 0 6px; color: var(--sub); font-size: var(--fs-meta); font-weight: 600; }
+.agent-pane-error { margin: 0 0 6px; color: var(--danger-ink); font-size: var(--fs-ui); }
+/* 뒤에 받은 말: 아이콘 + 이름 + 첫 줄, 누르면 전체 */
+.agent-quote-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; color: var(--sub); font-size: var(--fs-meta); line-height: var(--lh-ui); text-align: left; }
+.agent-quote-head:hover { color: var(--ink-2); }
+.agent-quote-head > svg { flex: none; }
+.agent-quote-label { flex: none; font-weight: 600; }
+.agent-quote-first { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-quote-head .part-caret { margin-left: auto; }
+.agent-quote-body { padding: 0 0 10px 22px; color: var(--ink-2); font-size: var(--fs-meta); line-height: var(--lh-ui); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 구분 줄(대화 요약 뒤 이어 감·앞부분 생략): 가운데 글, 양옆 가는 선 */
+.agent-rule { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 24px; color: var(--sub); font-size: var(--fs-caption); line-height: var(--lh-ui); }
+.agent-rule::before, .agent-rule::after { content: ''; flex: 1; height: 1px; background: var(--line-soft); }
+.agent-rule > span { flex: none; max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-rule > svg { flex: none; margin-left: -4px; }
+button.agent-rule { border-radius: var(--r-chip); }
+button.agent-rule:hover { color: var(--ink-2); }
+.agent-rule-wrap > .agent-quote-body { margin-top: 6px; padding: 8px 10px; border-radius: var(--r-chip); background: var(--chip); }
+/* 바닥의 메시지 칸 */
+.agent-say { flex: none; display: flex; align-items: flex-end; gap: 8px; margin: 0 14px 14px; padding: 7px 8px 7px 16px; min-height: 46px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--bg); }
+.agent-say:focus-within { border-color: var(--line-focus); }
+.agent-say textarea { flex: 1; min-width: 0; margin: 4px 0; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-ui); line-height: 22px; color: var(--ink); resize: none; outline: none; }

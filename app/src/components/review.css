@@ -1,0 +1,100 @@
+/* ---------- 변경 사항 창(ReviewPane.jsx): 작업 정보 칸과 같은 자리의 오른쪽 칸(dock·overlay), 채널 작업 공간에서는 넓게 덮는 시트(sheet) */
+.review { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; max-width: 72%; background: var(--bg); border-left: 1px solid var(--line); font-size: var(--fs-meta); }
+/* 나란히 놓일 때는 대화 칸이 읽을 만큼(420px) 남게 줄어들어요(SessionInfo 의 대화 최소 너비와 같은 생각). */
+.review.review-dock { min-width: 360px; max-width: calc(100% - 360px); } /* 대화 본문은 늘 360 이상(lib/sessionInfo.js SOLO_MIN) */
+.review.review-overlay { position: absolute; top: 0; right: 0; bottom: 0; z-index: 15; max-width: 92%; box-shadow: var(--shadow-pop); }
+.review.review-sheet { position: absolute; top: var(--head-h); right: 0; bottom: 0; left: 0; z-index: 16; max-width: none; border-left: 0; border-top: 1px solid var(--line); }
+.review > .split-handle.right { left: -4px; }
+.review { container-type: inline-size; container-name: review; }
+.review-head { height: var(--tab-h); flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 var(--head-pad); border-bottom: 1px solid var(--line-soft); }
+.review-sheet .review-head { height: 44px; }
+.review-head h2 { flex: none; font-size: var(--fs-body); font-weight: 600; white-space: nowrap; }
+.review-total { flex: none; color: var(--sub); font-size: var(--fs-meta); white-space: nowrap; }
+.review-head-tools { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.review-nav { flex: none; display: inline-flex; align-items: center; color: var(--sub); font-size: var(--fs-meta); }
+.review-at { margin-right: 4px; font-variant-numeric: tabular-nums; }
+.review-nav .flip { transform: scaleX(-1); }
+.review-scope { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: var(--r-ctl); color: var(--ink-2); font-size: var(--fs-meta); }
+.review-scope > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-scope > svg { flex: none; color: var(--sub); }
+.review-scope:hover, .review-scope[aria-expanded="true"] { background: var(--hover); }
+@container review (max-width: 480px) { .review-total { display: none; } }
+@container review (max-width: 400px) { .review-at { display: none; } .review-head { gap: 4px; } }
+.review-danger:not(:disabled):hover { color: var(--danger-ink); }
+.review-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 0 16px; }
+.review-scroll:has(> .review-empty) { display: flex; flex-direction: column; } /* 빈 안내는 칸 가운데 */
+.review-hint { margin: 6px 14px; color: var(--sub); line-height: var(--lh-ui); }
+.review-notgit { display: flex; gap: 6px; align-items: flex-start; color: var(--ink-2); }
+.review-notgit svg { flex: none; margin-top: 2px; color: var(--sub); }
+.review-group + .review-group { margin-top: 6px; }
+.review-folder { display: flex; align-items: center; gap: 6px; margin: 6px 14px 2px; color: var(--sub); font-size: var(--fs-caption); font-weight: 600; }
+
+/* 파일 한 줄(32px): 펼치기 · 이름 · 상태 · 오른쪽 끝 72px 에 +/−. 줄을 가리키거나 포커스가 오면 그 왼쪽에 [담기]와 ⋯ */
+/* 화면 밖 파일은 배치·그리기를 건너뛰어요: 200개를 모두 펼쳐도 굴림이 끊기지 않고, 칸 폭이 움직이는 동안(목록 여닫기) 안 보이는 머리 줄 200개를 장면마다 다시 놓지 않게.
+   머리 줄과 본문에 따로 걸어요. 파일 하나(.review-file)에 걸면 브라우저가 펼쳤을 때 잰 높이를 접은 뒤에도 써서, [모두 접기] 뒤에 줄 아래로 빈 자리가 남았어요. 본문은 접으면 요소가 없어져 잰 값도 함께 없어져요.
+   본문 높이는 줄 수로 짐작하고, 한 번 보인 뒤에는 잰 값 */
+.review-file { margin: 0 8px; border-radius: var(--r-chip); }
+.review-file + .review-file { margin-top: 2px; }
+.review-file-head { position: sticky; top: 0; z-index: 1; border-radius: var(--r-chip); background: var(--bg); content-visibility: auto; contain-intrinsic-size: auto 32px; overflow-clip-margin: 4px; }
+.review-file-btn { width: 100%; min-height: 32px; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: var(--r-chip); color: var(--ink-2); text-align: left; }
+.review-file-head:hover .review-file-btn { background: var(--hover); }
+.review-file-btn > svg { flex: none; color: var(--sub); }
+.review-path { flex: 0 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 6px; overflow: hidden; white-space: nowrap; font-size: var(--fs-ui); }
+.review-path b { flex: 0 1 auto; min-width: 40px; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--ink); }
+.review-path small { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--sub); font-size: var(--fs-caption); }
+.review-file.seen .review-path b { font-weight: 400; color: var(--sub); }
+.review-badge { flex: none; display: inline-flex; align-items: center; gap: 2px; color: var(--sub); font-size: var(--fs-caption); line-height: 18px; }
+.review-badge.added, .review-badge.seen { color: var(--ok-ink); }
+.review-badge.deleted { color: var(--danger-ink); }
+.review-count { flex: none; width: 72px; margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+.review-file-tools { position: absolute; top: 0; right: 84px; height: 32px; display: flex; align-items: center; gap: 2px; opacity: 0; pointer-events: none; }
+.review-file-tools .btn.sm { height: 24px; min-height: 24px; padding: 0 var(--sp-2); background: var(--bg); }
+.review-file-head:hover .review-file-tools, .review-file-head:focus-within .review-file-tools, .review-file-tools:has([aria-expanded="true"], [aria-busy]) { opacity: 1; pointer-events: auto; }
+.review-file-head:has(.review-file-tools):hover .review-path, .review-file-head:has(.review-file-tools):focus-within .review-path, .review-file-head:has(.review-file-tools :is([aria-expanded="true"], [aria-busy])) .review-path { max-width: calc(100% - 190px); }
+.review-file-body { padding: 2px 0 8px 18px; content-visibility: auto; contain-intrinsic-size: auto calc(var(--rows, 2) * 1.55em + var(--hunks, 0) * 40px); overflow-clip-margin: 4px; }
+.review-part + .review-part { margin-top: 6px; }
+.review-part-label { margin: 4px 0 2px; color: var(--sub); font-size: var(--fs-caption); font-weight: 600; }
+
+/* 묶음(hunk): 머리 줄(범위 · 함수 문맥 · 동작) + 줄 번호 있는 diff */
+.review-hunk { margin-top: 4px; border: 1px solid var(--line-soft); border-radius: var(--r-chip); overflow: hidden; background: var(--bg); }
+.review-hunk-head { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px 0 10px; border-bottom: 1px solid var(--line-soft); color: var(--sub); font-size: var(--fs-caption); }
+.review-hunk-tools { flex: none; display: inline-flex; opacity: 0; }
+.review-hunk:hover .review-hunk-tools, .review-hunk-tools:focus-within { opacity: 1; }
+.review-hunk-range { flex: none; }
+.review-hunk-ctx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-hunk-head .link-btn { font-size: var(--fs-caption); }
+.review-hunk .diff-view { margin: 0; border: 0; border-radius: 0; background: transparent; }
+/* 파일은 안쪽 스크롤 없이 다 보여요(도구 결과의 높이 제한 .part-pre 를 풀어요). 긴 파일은 앞부분과 [더 보기](lib/review.js rowsToShow) */
+.review .diff-view { max-height: none; overflow: visible; }
+.review .diff-block { content-visibility: auto; contain-intrinsic-size: auto calc(var(--n) * 1.55em); }
+.review-rest { margin-top: 4px; color: var(--accent-ink); }
+/* 새로 만들거나 바뀐 그림 */
+.review-image { display: block; max-width: 100%; margin-top: 4px; padding: 0; border: 1px solid var(--line-soft); border-radius: var(--r-chip); overflow: hidden; background: var(--chip); color: var(--sub); font-size: var(--fs-meta); cursor: zoom-in; }
+.review-image img { display: block; max-width: 100%; max-height: 420px; object-fit: contain; }
+.review-image > :not(img) { display: block; padding: 10px 14px; }
+
+/* 줄 의견: 줄을 가리키면(포커스해도) 줄 번호 칸 위에 + 단추 */
+.diff-view.commentable .diff-row { position: relative; }
+.diff-note-add { position: absolute; left: 2px; top: 1px; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-chip); background: var(--accent); color: var(--on-accent); opacity: 0; transition: opacity var(--dur-fast); }
+.diff-view.commentable .diff-row:hover .diff-note-add, .diff-note-add:focus-visible { opacity: 1; }
+.review-notes { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px 6px 12px; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); background: var(--bg); font-size: var(--fs-meta); line-height: var(--lh-ui); font-family: var(--font); white-space: normal; }
+.review-note { display: flex; align-items: flex-start; gap: 6px; padding: 4px 6px; border-radius: var(--r-chip); background: var(--chip); color: var(--ink); }
+.review-note > svg { flex: none; margin-top: 3px; color: var(--accent-ink); }
+.review-note-text { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.review-note .icon-btn { width: var(--h-xs); height: var(--h-xs); }
+.review-note-edit { display: flex; flex-direction: column; gap: 6px; }
+.review-note-edit textarea { width: 100%; min-height: 52px; resize: vertical; padding: 8px 8px; border: 1px solid var(--field-line); border-radius: var(--r-chip); background: var(--bg); color: var(--ink); font-family: inherit; font-size: var(--fs-meta); line-height: var(--lh-ui); }
+.review-note-edit textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); }
+.review-note-actions { display: flex; justify-content: flex-end; gap: 4px; }
+/* 지금 화면에 없는 줄에 쓰던 의견: 목록 맨 위에, 어느 줄인지와 함께 */
+.review-away { border-top: 0; gap: 10px; }
+.review-away-line { color: var(--sub); overflow-wrap: anywhere; }
+
+/* 보낼 의견 모음(창 아래) */
+.review-tray { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--bg); }
+.review-tray > svg { color: var(--accent-ink); }
+.review-tray-count { font-weight: 500; color: var(--ink); }
+.review-tray-off { flex: none; margin: 0; padding: 0 12px 8px; background: var(--bg); color: var(--sub); font-size: var(--fs-caption); text-align: right; } /* 꺼진 [보내기] 아래 까닭 한 줄(폰 .rv-tray-off 와 같음) */
+
+/* 바뀐 파일 카드의 [검토] */
+.files-head .link-btn.part-review { margin-right: 0; }

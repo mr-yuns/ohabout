@@ -1,0 +1,2 @@
+/* 내 봇 시트: 줄 모양(.bs-row·.bs-head·.bs-note·.bs-sep)은 입력칸 칩의 시트와 같은 부품(aiChip.css). 여기에는 시트 틀만 */
+.bot-setup { display: flex; flex-direction: column; }

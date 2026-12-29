@@ -1,0 +1,52 @@
+/* ＋ 단추의 사진 판(PhotoSheet.jsx, D-13 확정 시안 design/agent-progress/v3/phone4.css 의 값) */
+.sheet:has(> .sheet-items > .ps) { padding-inline: 0; }
+.sheet:has(> .sheet-items > .ps) > .sheet-heading { padding-inline: calc(var(--gut) + var(--left)) calc(var(--gut) + var(--right)); }
+.sheet.full:has(> .sheet-items > .ps.big) { padding-bottom: 0; }
+.ps-head { display: flex; align-items: center; gap: var(--sp-3); min-height: 36px; }
+.ps-head > .sheet-title { flex: 1; min-width: 0; }
+.sheet.full .ps-head + .sheet-cancel { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); } /* 확정 시안: 큰 목록도 오른쪽은 [보내기] 하나(닫기는 끌어 내리기·바깥 누르기) */
+/* 앨범 이름: 누르는 높이 44 */
+.ps-album { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; }
+.ps-album::after { content: ''; position: absolute; inset: -10px -8px; }
+.ps-album > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-album > svg { flex: none; color: var(--sub); }
+.ps-album-row > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-album-row > small { color: var(--sub); font-size: var(--fs-sub); font-variant-numeric: tabular-nums; }
+.ps-use { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 58px; height: 36px; padding: 0 15px; border: 0; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; transition: background-color var(--dur-fast), color var(--dur-fast); }
+.ps-use::after { content: ''; position: absolute; inset: -4px; }
+.ps-use.on { background: var(--accent); color: var(--on-accent); }
+.ps-use:not(:disabled):active { opacity: .85; }
+.large-text .ps-use { height: auto; min-height: 36px; padding-block: 6px; font-size: min(.9375rem, 7vw); line-height: 1.2; } /* 큰 글씨에서 바탕이 글자를 감싸게 */
+
+/* 사진 칸: 자리는 PhotoSheet 가 정해요(보이는 칸만 그림) */
+.ps-strip { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; padding: 2px 0 var(--sp-3); }
+.ps-strip::-webkit-scrollbar { display: none; }
+.ps-rail { position: relative; }
+.ps-grid { animation: ps-in var(--dur) var(--ease-soft); }
+@keyframes ps-in { from { opacity: 0; } }
+.ph { position: absolute; display: block; min-height: 0; padding: 0; border: 0; border-radius: var(--r-md); overflow: hidden; background: var(--chip); color: #fff; contain: strict; -webkit-touch-callout: none; }
+.ps-grid .ph { border-radius: 0; }
+.ph > img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform var(--dur-fast) var(--ease-out); }
+.ph:active > img { transform: scale(.97); }
+.ph-cam { display: grid; place-items: center; background: #5d6470; }
+.ph-cam:active, .ph-more:active { opacity: .8; }
+.ph-more { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--ink); font-size: var(--fs-sm); }
+.ph-n { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 1.5px solid #fff; border-radius: 50%; background: rgba(20, 24, 32, .22); font-size: var(--fs-caption); font-style: normal; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; box-shadow: 0 0 2px rgba(0, 0, 0, .3); }
+.ph.on > .ph-n { background: var(--accent); color: var(--on-accent); }
+.ph.on::after { content: ''; position: absolute; inset: 0; border: 3px solid var(--accent); border-radius: inherit; pointer-events: none; }
+.ph-time { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: var(--r-xs); background: rgba(0, 0, 0, .62); font-size: var(--fs-caption); font-style: normal; font-weight: 500; line-height: 1.5; font-variant-numeric: tabular-nums; }
+/* iCloud 에서 받는 중: 금방 끝나면 보이지 않게 조금 뒤에 나타나요 */
+.ph-ring, .ph-again { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .38); }
+.ph-ring { color: #fff; animation: ps-in var(--dur-fast) var(--ease-soft) var(--dur-slow) backwards; }
+.ps-none { position: absolute; display: flex; align-items: center; gap: var(--sp-2); right: var(--gut); margin: 0; color: var(--sub); font-size: var(--fs-md); }
+.ps-grid .ps-none { left: 0; right: 0; justify-content: center; }
+.ps-none > .fail-row-box { flex: 1; --fail-x: 0px; }
+.ps-grid .ps-none > .fail-row-box { --fail-x: var(--gut); }
+/* 사진을 볼 수 없음: 한 줄과 [설정 열기] */
+.ps-off { display: flex; align-items: center; gap: var(--sp-3); margin: 0; padding: 0 calc(var(--gut) + var(--right)) var(--sp-3) calc(var(--gut) + var(--left)); color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); text-wrap: pretty; }
+.ps-off > .btn { flex: none; margin-inline-start: auto; }
+
+/* 아래 줄: 묶음 사이 가는 선은 확정 시안대로 판 끝까지(사진 줄도 끝까지), 굵기와 색은 다른 시트(.sheet-sep)와 같게 */
+.ps .sheet-group { margin: 0; padding: 6px calc(4px + var(--right)) 6px calc(4px + var(--left)); border-top: 1px solid var(--line-soft); }
+.ps > .sheet-group:first-child { border-top: 0; padding-top: 0; }
+.ps .sheet-item { min-height: 50px; gap: 14px; padding: 0 12px; border-radius: var(--r-md); }

@@ -1,0 +1,131 @@
+/* 진행 단계 화면(StageFlow.jsx): 부탁 카드 → 끝난 단계 한 줄 → 지금 단계 카드 → 다음 단계 한 줄, 맨 아래 [다음 단계로 넘기기] */
+.stage-flow > .scroll { display: flex; flex-direction: column; }
+.stage-flow > .scroll > * { flex-shrink: 0; }
+.sf-ask, .sf-now { margin: var(--sp-2) 0 var(--sp-3); border: 1px solid var(--rim); border-radius: var(--r-panel); background: var(--surface); }
+.sf-ask { padding: var(--sp-4); }
+.sf-ask h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; line-height: var(--lh-tight); text-wrap: balance; }
+.sf-ask .switch-row { min-height: var(--tap); margin-top: var(--sp-2); padding-inline: 0; }
+.sf-ask .btn-row { gap: 12px; margin-top: var(--sp-3); }
+.sf-group-head { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--sub); font-size: var(--fs-md); text-align: left; }
+.sf-group-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sf-group-head > svg { flex: none; transition: transform var(--dur-fast) var(--ease-soft); }
+.sf-group-head > svg:first-child { color: var(--ok); }
+.sf-group-head > b { font-weight: 500; }
+:is(.sf-group, .sf-handed, .sf-skipped).open > .sf-group-head > svg:last-child { transform: rotate(180deg); }
+.sf-group { padding-inline: var(--sp-1); }
+.sf-group ol, .sf-tasks { list-style: none; margin: 0; padding: 0; }
+.sf-line { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 52px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.sf-line > .nav-text { flex: 1; }
+.sf-line > svg { flex: none; color: var(--muted); transition: transform var(--dur-fast) var(--ease-soft); }
+.sf-group li.open > .sf-line > svg { transform: rotate(180deg); }
+button.sf-line:active { opacity: .6; }
+.sf-group .sf-tasks { padding-left: 2px; }
+.sf-name { font-size: var(--fs-body); }
+.sf-n { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--sub); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sf-n.now { border-color: transparent; background: var(--accent); color: var(--on-accent); }
+.sf-now { padding: var(--sp-3) var(--sp-4); }
+.sf-auto { margin: var(--sp-2) 0 var(--sp-3); padding: var(--sp-1) var(--sp-4); border: 1px solid var(--rim); border-radius: var(--r-panel); background: var(--surface); }
+.sf-auto .switch-row { padding-inline: 0; }
+.sf-now > header { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; }
+.sf-now h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-lg); font-weight: 600; overflow-wrap: anywhere; }
+.sf-count { flex: none; color: var(--sub); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+.sf-owner { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 48px; padding: 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-body); text-align: left; }
+.sf-owner:disabled { opacity: 1; }
+.sf-owner > .nav-text { flex: 1; color: var(--sub); }
+.sf-owner > svg { flex: none; color: var(--muted); }
+.sf-owner > span:last-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sf-cancel { padding: 0; }
+/* 담당자 아래의 사람 줄: 얼굴 몇과 한 문장, 누르면 사람마다의 상태 시트 */
+.sf-faces { position: relative; display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 48px; padding: var(--sp-2) 0; border: 0; background: none; color: var(--sub); font-size: var(--fs-md); text-align: left; }
+.sf-faces:active { opacity: .6; }
+.sf-faces > .nav-text { flex: 1; line-height: var(--lh-tight); }
+.sf-faces > svg { flex: none; color: var(--muted); }
+.sf-faces::after { content: ''; position: absolute; bottom: 0; left: 0; right: calc(-1 * var(--sp-4)); border-bottom: .5px solid var(--sep); }
+.sf-face-row { flex: none; display: flex; align-items: center; gap: 3px; }
+.sf-face-row > small { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.sf-people-list { list-style: none; margin: 0; padding: 0; }
+.sf-people-list > li { display: flex; align-items: center; gap: var(--sp-3); min-height: 60px; padding: var(--sp-2) 0; }
+.sf-person { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; font-size: var(--fs-body); }
+.sf-person > b { font-weight: 500; overflow-wrap: anywhere; }
+.sf-person > small { flex: none; color: var(--sub); font-size: var(--fs-md); }
+.sf-people-list .nav-sub { display: block; }
+.sf-roles { margin: var(--sp-2) 0 var(--sp-1); color: var(--sub); font-size: var(--fs-md); }
+.sf-roles.none { margin: 0; padding: var(--sp-3) 0; }
+.sf-tasks > li { display: flex; align-items: center; gap: var(--sp-3); min-height: 48px; }
+.sf-tasks > li > .nav-text { padding-block: var(--sp-2); }
+/* 줄 사이 선은 글이 시작하는 곳에서 카드 끝까지(단계 고치기의 목록과 같게). 담당자 아래만 카드 여백부터 */
+:is(.sf-owner, .sf-tasks > li, .sf-more-row, .sf-skipped, .sf-handed) { position: relative; }
+:is(.sf-tasks > li + li, .sf-more-row, .sf-skipped, .sf-handed)::before { content: ''; position: absolute; top: 0; left: 32px; right: calc(-1 * var(--sp-4)); border-top: .5px solid var(--sep); }
+.sf-owner::after { content: ''; position: absolute; bottom: 0; left: 0; right: calc(-1 * var(--sp-4)); border-bottom: .5px solid var(--sep); }
+:is(.sf-skipped, .sf-handed)::before { left: 0; }
+.sf-task { font-size: var(--fs-body); overflow-wrap: anywhere; }
+.sf-tasks > .done .sf-task { color: var(--sub); }
+/* 누르는 자리는 44, 보이는 원은 20. 왼쪽 선은 단계 이름과 같게 안쪽으로 당겨요 */
+.sf-check { flex: none; display: grid; place-items: center; width: var(--tap); height: var(--tap); margin: 0 -11px; padding: 0; border: 0; background: none; }
+button.sf-check:active .sf-mark { opacity: .6; }
+/* 사람이 적은 할 일: 누르는 체크 동그라미(실선). 끝난 것은 누가 했든 같은 회색 체크. Mac 진행 단계(.flow-check)와 같아요 */
+.sf-mark { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border: 1.5px solid var(--muted); border-radius: 50%; }
+.sf-tasks > .doing .sf-mark { border-color: var(--accent); }
+.sf-tasks > .waiting .sf-mark { border-color: var(--warn); }
+.sf-tasks > .done .sf-mark { border: 0; background: color-mix(in srgb, var(--sub) 78%, var(--bg)); color: var(--bg); }
+.sf-tasks > .done .sf-mark svg { width: 12px; height: 12px; }
+/* 에이전트가 만든 할 일: 대화의 할 일(확정한 진행 화면)과 같은 진행 표시. 점선은 아직, 점은 하는 중, 체크는 끝남. 눌리지 않아요 */
+.sf-tasks > .byai:not(.done) .sf-mark { border: 1.5px dashed color-mix(in srgb, var(--sub) 45%, var(--bg)); background: none; }
+.sf-tasks > .byai:is(.doing, .waiting) .sf-mark { border: 1.5px solid var(--accent); }
+.sf-tasks > .byai:is(.doing, .waiting) .sf-mark::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.sf-tasks > .byai.waiting .sf-mark { border-color: var(--warn); }
+.sf-tasks > .byai.waiting .sf-mark::after { background: var(--warn); }
+/* 할 일을 누르면 그 할 일의 시트. 에이전트가 시작할 수 있는 할 일마다 줄 끝 [시작] */
+.sf-open { display: block; min-height: 48px; margin: 0; padding: var(--sp-2) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.sf-open:active { opacity: .6; }
+.sf-open > .nav-sub { display: block; }
+.sf-go { position: relative; flex: none; min-height: 32px; }
+.sf-go::after { content: ''; position: absolute; inset: -6px 0; } /* 누름 자리 44 */
+/* 목록 끝: [할 일 추가] · [에이전트에게 말하기 ›]. 그림은 할 일의 동그라미와 같은 줄에 맞춰요 */
+.sf-more-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 48px; padding: 0 0 0 2px; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-body); text-align: left; }
+.sf-more-row > svg { flex: none; }
+.sf-more-row > span { flex: 1; min-width: 0; margin-left: 2px; }
+.sf-more-row > svg:last-child { color: var(--muted); }
+.sf-more-row:active { opacity: .6; }
+.sf-skipped .nav-row { padding-inline: 0; }
+.sf-skipped .nav-title { color: var(--sub); font-size: var(--fs-body); }
+.sf-now > :last-child:is(.sf-more-row, .sf-skipped) { margin-bottom: calc(-1 * var(--sp-2)); }
+/* 할 일 시트(StageTask.jsx) */
+.sf-form { display: flex; flex-direction: column; gap: var(--sp-4); padding-bottom: var(--sp-2); }
+.sf-form textarea { width: 100%; resize: none; }
+.sf-read p { margin: 0 0 var(--sp-2); font-size: var(--fs-body); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sf-read .sf-read-state { color: var(--sub); font-size: var(--fs-md); }
+.sf-read h3 { margin: var(--sp-3) 0 var(--sp-1); color: var(--sub); font-size: var(--fs-md); font-weight: 500; }
+.sf-acts .sheet-item.has-sub { padding-block: var(--sp-2); }
+.sf-acts.line { margin-top: var(--sp-2); padding-top: var(--sp-1); border-top: .5px solid var(--sep); }
+.sf-handed { margin-bottom: calc(-1 * var(--sp-2)); }
+.sf-handed .nav-row { padding-inline: 0; }
+.sf-handed .nav-title { font-size: var(--fs-body); }
+/* 단추 뒤로 지나가는 줄이 비쳐 보이지 않게 화면 바탕을 깔아요. 아래 여백은 스크롤 칸이 아니라 단추 줄이 가져요
+   (붙는 자리가 스크롤 칸의 안쪽 여백만큼 떠서, 단추 밑으로 목록이 다시 보였어요) */
+.screen.pushed.stage-flow > .scroll { padding-bottom: 0; }
+.stage-flow > .scroll > :last-child:not(.sf-dock) { margin-bottom: calc(var(--sp-6) + var(--bottom)); }
+.sf-dock { position: sticky; bottom: 0; z-index: 1; margin: auto calc(-1 * var(--gut)) 0; padding: var(--sp-5) var(--gut) calc(var(--sp-4) + var(--bottom)); background: linear-gradient(to top, var(--tray) 82%, transparent); }
+.sheet-items > .sheet-group .nav-row { padding-inline: 0; }
+.sf-way .switch-row { padding-inline: 0; }
+/* 넘기기 물음의 다음 단계 담당자: 위아래 가는 선 사이의 한 줄(설정의 줄과 같은 모양) */
+.sf-next { margin-bottom: var(--sp-3); border-block: .5px solid var(--sep); }
+.sf-next > :is(.nav-row, .switch-row) { padding-inline: 0; }
+.sf-next > .switch-row { border-top: .5px solid var(--sep); }
+/* 사람을 고르는 줄: 얼굴의 왼쪽 끝이 시트 제목과 같은 선(기본 자리 30 은 얼굴 36 보다 좁아 왼쪽으로 나와요) */
+.sf-people { display: contents; }
+.sf-people .nav-lead { width: 2.25rem; height: 2.25rem; }
+.sf-nobody { display: grid; place-items: center; width: 100%; height: 100%; color: var(--sub); }
+/* 같은 칸을 둘이 고쳤을 때: 내 글과 새 글을 나란히 */
+.sf-clash { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--rim); border-radius: var(--r-card); font-size: var(--fs-md); }
+.sf-clash > p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sf-clash > p[role="alert"] { color: var(--sub); }
+.sf-form .sf-read-state { margin: 0; color: var(--sub); font-size: var(--fs-md); }
+.sf-more .nav-row { padding-inline: 0; }
+/* 큰 글씨: 값·얼굴·[시작]이 옆 글을 밀어 한두 글자씩 꺾이지 않게, 한 줄에 다 들어가지 않으면 아랫줄로 */
+.large-text :is(.sf-owner, .sf-faces, .sf-tasks > li) { flex-wrap: wrap; row-gap: 0; }
+.large-text .sf-owner > .nav-text { flex: 1 1 auto; }
+.large-text .sf-owner > span:last-of-type { max-width: calc(100% - 28px); }
+.large-text .sf-owner:has(> .avatar) > span:last-of-type { max-width: calc(100% - 9vw - 44px); } /* 얼굴·이름·› 는 한 줄에 */
+.large-text :is(.sf-faces, .sf-tasks > li) > .nav-text { flex-basis: min(8em, calc(100% - var(--tap))); }
+.large-text .sf-go { margin-left: auto; }

@@ -1,0 +1,33 @@
+/* 사진·파일·링크, 투표·게임(RoomShelf.jsx): 칩 줄 아래 사진은 화면 끝까지 닿는 세 칸 격자(틈 2), 나머지는 줄. 달마다 작은 제목 */
+/* 칩이 영어에서도 한 줄에 다 보이게 틈과 안쪽 여백을 조금 줄여요 */
+.room-shelf .chat-chips { gap: 6px; margin: 0 calc(-1 * var(--gut)); padding: var(--sp-1) var(--gut) var(--sp-2); }
+.room-shelf .chat-chip { padding-inline: 10px; }
+.room-shelf .chat-chip.on { pointer-events: none; }
+.shelf-month > h2 { margin: 0; padding: var(--sp-3) 0 var(--sp-2); font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+.shelf-month + .shelf-month > h2 { padding-top: var(--sp-5); }
+.shelf-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; margin: 0 calc(-1 * var(--gut)); }
+.shelf-photo { position: relative; aspect-ratio: 1; padding: 0; border: 0; background: var(--fill); color: var(--muted); overflow: hidden; display: grid; place-items: center; -webkit-touch-callout: none; }
+.shelf-photo > :is(img, .sk) { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; object-fit: cover; }
+.shelf-photo:active { opacity: .8; }
+/* 동영상: 재생 표시와 길이(대화의 동영상 칸 shots.css 와 같은 모양, 칸이 작아 조금 작게). 첫 장면이 없으면 짙은 바탕만 */
+.shelf-photo.film { background: #2a2e37; color: #fff; }
+.shelf-photo > .video-play { width: 30px; height: 30px; }
+.shelf-tile .shelf-photo > .video-play { width: 22px; height: 22px; }
+.shelf-photo > em { position: absolute; right: 4px; bottom: 4px; max-width: calc(100% - 8px); padding: 1px 5px; border-radius: var(--r-xs, var(--r-chip)); background: rgba(0, 0, 0, .62); font-size: var(--fs-caption); font-style: normal; font-weight: 500; line-height: var(--lh-ui, var(--lh-body)); font-variant-numeric: tabular-nums; }
+.shelf-photo > .picture-retry-disc { color: var(--ink); }
+:where(html[data-reduced-motion]) .shelf-photo[aria-busy] > .picture-retry-disc { opacity: .55; } /* ↻ 가 멈춰 있으니 흐리게 해 처리 중임을 보여요 */
+@media (prefers-reduced-motion: reduce) { .shelf-photo[aria-busy] > .picture-retry-disc { opacity: .55; } }
+/* 앞 네모와 그 안의 종류 글자(DOCX)는 늘 같은 비율로 커져요. 글자만 키우는 설정(--text-adjust)은 여기서 받지 않아야 테두리를 넘지 않아요(종류는 이름에도 있어요) */
+.shelf-row { --shelf-tile: clamp(40px, 2.35rem, 56px); position: relative; display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 60px; padding: var(--sp-2) 0; border: 0; background: none; color: var(--ink); text-align: left; -webkit-touch-callout: none; }
+.shelf-row:active { background: var(--press); }
+.shelf-row + .shelf-row::before { content: ''; position: absolute; top: 0; right: 0; left: calc(var(--shelf-tile) + var(--sp-3)); border-top: .5px solid var(--sep); }
+.shelf-tile { flex: none; display: grid; place-items: center; width: var(--shelf-tile); height: var(--shelf-tile); border: 1px solid var(--line); border-radius: var(--r-ctl); color: var(--sub); font-size: calc(var(--shelf-tile) * .275); font-weight: 600; -webkit-text-size-adjust: 100%; }
+.shelf-name { font-size: var(--fs-body); font-weight: 500; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.shelf-name.one { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.shelf-tile .shelf-photo { width: 100%; height: 100%; border-radius: inherit; }
+.shelf-tile:has(.shelf-photo) { border-color: transparent; overflow: hidden; }
+/* 긴 이름·주소는 오른쪽 끝에 닿지 않게 여백을 두고 …로 */
+.shelf-row .nav-text { min-width: 0; padding-right: var(--sp-4); }
+.shelf-row .nav-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shelf-end { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); min-height: 1px; padding: var(--sp-4) 0; color: var(--sub); font-size: var(--fs-md); text-align: center; }
+.room-shelf .fail-row, .rows.sheet-people .fail-row { --fail-x: 0px; } /* 줄 글과 왼쪽을 맞춤 */

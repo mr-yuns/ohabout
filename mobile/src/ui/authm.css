@@ -1,0 +1,162 @@
+/* 로그인 전 폰 화면: 시작·연결 끊김·로그인·가입·승인 대기·비밀번호 재설정(2026-12 글라스 시안 PhoneLogin·PhoneSignupCode).
+   바탕은 앱 안 화면과 같은 흰 단색(--tray, 2026-12 r7 소유자 결정: 오로라 없음), 폼은 진한 유리 카드, 입력칸은 Mac 로그인 화면과 같은 불투명 유리 판 + 경계 3:1(--field-edge), 단추·칩은 Mac 과 같은 .btn·.chip. 색은 공용 토큰만 씁니다.
+   color-mix() 를 쓰지 않아 iOS 16.0·16.1 에서도 같은 색이에요(공용 토큰은 고정값). 처음 설정(setupm.css)도 이 파일의 칸·단추를 써요. */
+.m-auth, .m-splash, .m-center { --m-bg: var(--tray); --m-sep: var(--line); --m-danger-t: var(--danger); }
+:root[data-theme="dark"] .m-auth, :root[data-theme="dark"] .m-splash, :root[data-theme="dark"] .m-center { --m-danger-t: var(--danger-ink); }
+.m-auth, .m-splash, .m-center { position: absolute; inset: 0; isolation: isolate; background: var(--tray); color: var(--ink); font-size: var(--fs-lg); line-height: var(--lh-body); }
+/* 내용은 바탕 위 한 층(예전 오로라 자리를 비켜 두던 규칙 그대로) */
+.m-auth > :not(.aurora), .m-splash > :not(.aurora), .m-center > :not(.aurora) { position: relative; z-index: 1; }
+.m-auth { overflow-y: auto; padding: calc(var(--top) + 8px) 16px calc(var(--bottom) + 16px); display: flex; flex-direction: column; scrollbar-width: none; }
+.m-auth .top { min-height: 44px; display: flex; align-items: center; gap: 12px; margin: 0 0 4px; flex: none; }
+.m-auth h1 { font-size: min(var(--fs-hero), 13.5vw); font-weight: 600; margin: 12px 2px 2px; letter-spacing: -.02em; line-height: var(--lh-tight); text-wrap: balance; }
+.m-auth .lead { font-size: var(--fs-base); line-height: var(--lh-body); color: var(--sub); margin: 0 2px 14px; text-wrap: balance; } /* 두 줄이 고르게: '사용할 / 수 있어요' 같은 끊김 없이(점검 R5) */
+.m-auth h1 + .flds, .m-auth h1 + .rec-picks, .m-auth h1 + .rec-wait { margin-top: 16px; } /* 제목 바로 다음이 칸이면 붙어 보이지 않게 */
+.m-auth .m-note + .flds { margin-top: 24px; } /* 안내 글과 다음 칸의 이름표 */
+.m-auth .lead b { color: var(--ink); font-weight: 600; }
+/* 단계: 뒤로 단추 옆에 막대 두 칸 + 그 아래 '가입 1/2'(남은 칸도 보이게 --field-line) */
+.m-auth .step { flex: 1; min-width: 0; font-size: var(--fs-md); color: var(--accent-ink); font-weight: 600; display: flex; flex-direction: column; gap: 8px; }
+.m-auth .step .bars { display: flex; gap: 8px; }
+.m-auth .step .bars i { flex: 1; height: 5px; border-radius: 3px; background: var(--field-line); opacity: .5; }
+.m-auth .step .bars i.on { background: var(--accent); opacity: 1; }
+.m-auth form, .m-auth .flds { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.m-auth .grow { flex: 1; min-height: 16px; }
+.m-auth .alt { text-align: center; font-size: var(--fs-base); color: var(--sub); margin: 0; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; column-gap: 4px; }
+
+/* 유리 카드(승인 대기 단계·연결 화면). 로그인·가입 칸은 카드 없이 화면 폭으로(B9) */
+.m-card { border-radius: var(--r-panel); padding: 16px; flex: none; }
+/* 서버에 닿지 못함: 앱 안과 같은 안내 알약(AppNotice, 모양은 mobile.css). 위 줄(뒤로 단추·단계)이 없으면 맨 위에 */
+.m-auth > .app-notice { position: fixed; z-index: 3; }
+.m-auth:not(:has(> .top)) > .app-notice { top: calc(var(--top) + 8px); }
+:root:not(.large-text) .m-auth:has(> .head .m-brandrow) > .app-notice { top: calc(var(--top) + 14px); margin-right: var(--gut); } /* 로그인 첫 화면: 왼쪽의 앱 이름을 덮지 않게 오른쪽 끝에 */
+
+/* 표지: 앱 아이콘과 같은 검은 칸 흰 표지(brand.jsx) */
+.m-brand { width: 76px; height: 76px; flex: none; display: block; }
+.m-brand > svg { display: block; width: 100%; height: 100%; }
+.m-brand.sm { width: 52px; height: 52px; }
+.m-brand.xs { width: 34px; height: 34px; }
+.m-brandrow { display: flex; align-items: center; gap: 12px; min-height: 44px; flex: none; }
+.m-wordmark { font-size: var(--fs-sheet); font-weight: 600; letter-spacing: -.02em; }
+.m-auth .head { display: flex; align-items: center; gap: 8px; flex: none; }
+.m-auth .head > .m-link { margin-left: auto; padding: 0 8px; }
+
+.m-splash { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding-bottom: 60px; }
+.m-splash .disc { width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center; }
+.m-splash .disc .m-brand { width: 64px; height: 64px; }
+.m-splash .wm { font-size: var(--fs-screen); font-weight: 600; letter-spacing: -.03em; } .m-splash .wait { position: absolute; top: calc(50% + 100px); display: flex; align-items: center; gap: 8px; color: var(--sub); font-size: var(--fs-base); }
+.m-center { display: flex; flex-direction: column; align-items: center; text-align: center; padding: calc(var(--top) + 24px) 16px calc(var(--bottom) + 24px); gap: 8px; overflow-y: auto; }
+/* 세로 가운데. 넘치면(작은 폰·큰 글자) 맨 위부터 보이고 굴려 볼 수 있게 justify-content 대신 위아래 빈칸으로 */
+.m-center::before, .m-center::after { content: ''; flex: 1 0 0; }
+.m-center > * { flex-shrink: 0; }
+.m-center .m-card { width: 100%; display: flex; flex-direction: column; align-items: center; padding: 24px 16px 12px; border-radius: var(--r-panel); gap: 8px; }
+.m-center .ring { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; color: var(--sub); margin-bottom: 10px; background: var(--glass-soft); box-shadow: var(--hi), inset 0 0 0 1px var(--rim); }
+.m-center .ring.warn { color: var(--warn-ink); } .m-center .ring.acc { width: 84px; height: 84px; color: var(--accent-ink); background: var(--glass); }
+.m-center b { font-size: var(--fs-sheet); font-weight: 600; letter-spacing: -.02em; line-height: var(--lh-tight); } .m-center p { margin: 0; font-size: var(--fs-base); color: var(--sub); text-wrap: balance; max-width: 300px; }
+.m-center .acts2 { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 16px; }
+.m-auth svg.i, .m-center svg.i { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* 단추는 Mac 과 같은 .btn 하나(mobile.css): 주 단추 [btn primary lg wide](빛 한 줄은 glass.css), 보조 [btn lg], 글자 [btn text lg]. */
+/* 글자형 단추는 한 가지: Mac 로그인 화면의 .au-link 와 같은 강조 글자 600, 누르는 칸 44pt */
+.m-link { border: 0; background: transparent; color: var(--accent-ink); font: 600 var(--fs-base)/var(--lh-tight) var(--font); padding: 0; min-height: var(--tap); display: inline-flex; align-items: center; gap: 4px; position: relative; }
+.m-link::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: max(100%, var(--tap)); transform: translateX(-50%); } /* 짧은 글('로그인')도 누름 자리 44 */
+.m-link:disabled { color: var(--sub); font-weight: 500; font-variant-numeric: tabular-nums; }
+/* 뒤로: 아이콘 단추(.icon-btn) + 오로라 바탕 위에서 보이게 유리 원(44pt) */
+.m-auth .m-backb { color: var(--ink); border-radius: 50%; background: var(--glass); box-shadow: var(--hi), inset 0 0 0 1px var(--rim), var(--shadow-glass); }
+.m-backb:disabled { opacity: .5; }
+.m-fld { display: flex; flex-direction: column; gap: 8px; }
+.m-fld > span:not(.m-pw):not(.m-done), .m-lblrow > label, .m-lblrow > span { font-size: var(--fs-sub); color: var(--sub); font-weight: 600; padding-left: 0; }
+.m-lblrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; margin-bottom: -8px; }
+.m-lblrow .m-link { min-height: 36px; font-size: var(--fs-sub); position: relative; }
+.m-lblrow .m-link::after { inset: -4px -4px; left: -4px; width: auto; transform: none; } /* 보이는 높이 36, 누르는 칸 44 */
+.m-lblrow small { font-size: var(--fs-md); color: var(--muted); font-weight: 500; }
+/* 입력칸: Mac 로그인 화면(.auth .au-fld .input)과 같은 모양 — 불투명 진한 유리 판(--glass-strong-solid)·둥글기 10, 고르면 강조색 테두리 + 옅은 고리 4.
+   폰만 다른 것: 높이 48(Mac lg 40 의 폰 값, 누르는 칸 44 이상)·글자 16(iOS 확대 방지)·경계 --field-edge(오로라 위 3:1). */
+.m-in { width: 100%; height: 48px; min-height: 0; border: 1px solid var(--field-edge); border-radius: var(--r-ctl); background: var(--glass-strong-solid); color: var(--ink); padding: 0 var(--sp-3); font: 400 var(--fs-input)/var(--lh-tight) var(--font); outline: 0; box-shadow: none; transition: border-color var(--dur-fast) var(--ease-soft), box-shadow var(--dur-fast) var(--ease-soft); }
+.m-in:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--focus-ring); } .m-in::placeholder { color: var(--muted); } .m-in.bad { border-color: var(--danger); }
+.m-in:disabled, .m-in[readonly] { color: var(--sub); background: var(--panel); border-color: var(--line); box-shadow: none; }
+.m-pw { position: relative; display: flex; font: 400 var(--fs-input)/var(--lh-tight) var(--font); color: var(--ink); align-items: center; height: 48px; border: 1px solid var(--field-edge); border-radius: var(--r-ctl); background: var(--glass-strong-solid); transition: border-color var(--dur-fast) var(--ease-soft), box-shadow var(--dur-fast) var(--ease-soft); }
+.m-pw .m-in, .m-pw .m-in:focus, .m-pw .m-in.bad { flex: 1; min-width: 0; height: 100%; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.m-pw:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--focus-ring); } .m-pw:has(.m-in.bad) { border-color: var(--danger); }
+.m-pw .m-eye { flex: none; }
+.m-done { position: relative; display: block; } .m-done .m-in { padding-right: 32px; } .m-done .ok { position: absolute; right: 12px; top: 15px; color: var(--ok-ink); }
+.m-err { font-size: var(--fs-sub); font-weight: 600; color: var(--m-danger-t); display: flex; gap: 8px; align-items: flex-start; margin: 0; } .m-note { font-size: var(--fs-md); color: var(--sub); line-height: var(--lh-body); margin: 0; text-wrap: pretty; }
+.m-err svg { margin-top: 2px; }
+.m-auth .m-err { scroll-margin: calc(var(--top) + 8px) 0 calc(var(--bottom) + 16px); } /* 까닭을 보이게 굴릴 때(keyboard.js showWhy) 상태 막대·홈 막대에 붙지 않게 */
+/* 인증번호: 공용 CodeInput 칸을 폰 폭에 맞게 늘림(칸 58, 사이 8) */
+.m-auth .code-input { display: flex; width: 100%; }
+.m-auth .code-cells { flex: 1; min-width: 0; }
+.m-auth .code-cell { flex: 1; min-width: 0; width: auto; height: 58px; border-radius: var(--r-card); font-family: var(--font); font-size: var(--fs-screen); font-variant-numeric: tabular-nums; }
+.m-auth .code-input.long .code-cells { gap: 4px; } .m-auth .code-input.long .code-cell { font-size: var(--fs-screen); border-radius: var(--r-md); }
+.m-coderow { display: flex; align-items: center; justify-content: flex-end; gap: 4px 12px; flex-wrap: wrap; }
+/* 저장된 계정: 폼 위 머리글 + 유리 목록(줄을 누르면 그 계정으로, 왼쪽으로 밀면 빼기 — SwipeRow) */
+.m-savedttl { margin: 16px 0 8px; font-size: var(--fs-md); font-weight: 600; color: var(--sub); } /* 오로라 바탕 위 4.5:1 */
+.m-saved { list-style: none; margin: 0; border-radius: var(--r-panel); overflow: hidden; padding: 0; } .m-saved .row-body > button { width: 100%; border: 0; background: transparent; display: flex; align-items: center; gap: 12px; padding: 0 12px; text-align: left; position: relative; min-height: 60px; color: var(--ink); font: inherit; }
+.m-saved .m-savedin { padding: 8px 0; } .m-saved .tx { flex: 1 1 9rem; min-width: 0; } .m-saved b { display: block; font-size: var(--fs-lg); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .m-saved small { display: block; font-size: var(--fs-md); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 줄 사이 선은 이름 글자 시작(아바타 40 + 사이 12 + 안쪽 12)부터 — 설정 카드와 같은 규칙. 목록 아래는 다음 칸 이름(이메일)과 띄워요(점검 R5) */
+.m-savedrow { position: relative; }
+.m-savedrow + .m-savedrow::before { content: ''; position: absolute; top: 0; right: 0; left: 64px; border-top: .5px solid var(--sep); pointer-events: none; z-index: 1; }
+.saved-accounts { margin-bottom: 16px; }
+.m-savedrow .row-body:active { background: var(--press); }
+.m-person { border-radius: var(--r-panel); padding: 12px 16px; display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; }
+.m-person .tx { flex: 1; min-width: 0; } .m-person .tx b { display: block; font-size: var(--fs-lg); font-weight: 600; } .m-person .tx small { display: block; font-size: var(--fs-md); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-auth .avatar, .m-center .avatar { width: 40px; height: 40px; border-radius: 50%; /* 사람 얼굴은 어디서나 원(채널·워크스페이스만 둥근 네모, 점검 PX-041) */ display: grid; place-items: center; font-size: var(--fs-lg); font-weight: 600; flex: none; }
+.m-center .m-person .avatar { width: 46px; height: 46px; border-radius: 50%; }
+.m-auth .tone0, .m-center .tone0 { background: var(--t0-bg); color: var(--t0-ink); } .m-auth .tone1, .m-center .tone1 { background: var(--t1-bg); color: var(--t1-ink); } .m-auth .tone2, .m-center .tone2 { background: var(--t2-bg); color: var(--t2-ink); }
+.m-auth .tone3, .m-center .tone3 { background: var(--t3-bg); color: var(--t3-ink); } .m-auth .tone4, .m-center .tone4 { background: var(--t4-bg); color: var(--t4-ink); } .m-auth .tone5, .m-center .tone5 { background: var(--t5-bg); color: var(--t5-ink); }
+.m-authinfo { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 12px 16px; border-radius: var(--r-panel); font-size: var(--fs-body); line-height: var(--lh-body); margin: 0 0 12px; flex: none; }
+.m-authinfo.row { flex-direction: row; gap: 8px; } .m-authinfo.row svg { margin-top: 3px; color: var(--sub); }
+.m-auth .service-links { justify-content: center; gap: 0 16px; padding-top: 12px; flex: none; } .m-auth .service-links a { color: var(--sub); font-size: var(--fs-md); font-weight: 500; padding: 0; min-height: 44px; display: inline-flex; align-items: center; }
+
+/* 임시 비밀번호 두 걸음: 번호 칸 아래 떨어진 글자 단추 하나, 마지막 화면 맨 아래 흐린 안내 */
+.m-auth .m-other { align-self: center; margin-top: 20px; font-size: var(--fs-sub); flex: none; }
+.m-auth form.flds > .m-note { text-wrap: balance; }
+.m-auth .m-warn { text-align: center; margin: 16px 10px 0; text-wrap: balance; }
+
+/* 화면 키보드가 떠 있으면(keyboard.js 의 --kb) 화면이 키보드 위에서 끝나요(열린 시트 .sheet-back 과 같은 방식). 키보드에 덮인 칸·단추까지
+   손가락으로 끝까지 스크롤되고, 다음 칸으로 가면 keyboard.js 가 그 칸을 보이는 자리로 끌어와요(점검 S1). 홈 막대 자리는 키보드가 덮어 아래 여백만 둬요.
+   키보드 뒤(둥근 모서리 사이)로는 같은 바탕이 이어지게 키보드 높이만큼 판을 깔아요. */
+html.kb .m-auth { bottom: var(--kb, 0px); padding-bottom: 16px; }
+html.kb .m-auth::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: var(--kb, 0px); background: var(--tray); pointer-events: none; }
+/* 상태 막대 자리(맨 위 안전 영역): 스크롤한 만큼 탭 머리줄(.tab-top::before)과 같은 판·가는 선이 짙어져 스크롤된 내용이 시계·Dynamic Island 뒤로 비치지 않아요
+   (점검 S3, --collapse 는 topBackdrop.js 가 씀). 첫 칸으로 위 여백(8px) 자리까지 덮고 내용은 예전 자리 그대로예요. */
+.m-auth::before { content: ''; position: sticky; top: calc(-8px - var(--top)); z-index: 2; flex: none; box-sizing: border-box; height: var(--top); margin: calc(-8px - var(--top)) -16px 8px; background: var(--glass-strong-solid); border-bottom: .5px solid var(--sep); opacity: var(--collapse, 0); pointer-events: none; }
+
+
+/* 거절 안내: 아래 단추와 같은 폭, 그림과 글은 왼쪽(DP-17) */
+.m-center .m-authinfo { width: 100%; margin: 12px 0 0; text-align: left; } .m-center p.m-authinfo { max-width: none; color: var(--ink); text-wrap: pretty; }
+.m-note.center { text-align: center; text-wrap: balance; }
+
+/* P4 묶음 A: Mac 로그인 화면(auth.css)과 같은 부품의 폰 값. 공용 부품 Meter·Match 가 Mac 과 같은 이름표(au-*)를 그려요. color-mix 없이 공용 토큰만. */
+:is(.m-fld, .field) .au-meter { display: flex; align-items: center; gap: 4px; margin-top: -2px; }
+:is(.m-fld, .field) .au-meter i { flex: 1 1 0; max-width: 48px; height: 4px; border-radius: var(--r-key); background: var(--field-line); opacity: .35; } /* 빈 칸: 흰 바탕에 묻히던 --chip 대신 단계 막대(.step .bars)와 같은 회색(점검 R5) */
+:is(.m-fld, .field) :is(.au-meter[data-s="1"] i:nth-child(1), .au-meter[data-s="2"] i:nth-child(-n+2), .au-meter[data-s="3"] i:nth-child(-n+3), .au-meter[data-s="4"] i) { opacity: 1; }
+:is(.m-fld, .field) .au-meter small { margin-left: 6px; color: var(--sub); font-size: var(--fs-md); font-weight: 500; white-space: nowrap; }
+:is(.m-fld, .field) .au-meter[data-s="1"] i:nth-child(1) { background: var(--danger); } :is(.m-fld, .field) .au-meter[data-s="1"] small { color: var(--m-danger-t, var(--danger-ink)); }
+:is(.m-fld, .field) .au-meter[data-s="2"] i:nth-child(-n+2) { background: var(--warn); }
+:is(.m-fld, .field) .au-meter[data-s="3"] i:nth-child(-n+3) { background: var(--ok); }
+:is(.m-fld, .field) .au-meter[data-s="4"] i { background: var(--ok); } :is(.m-fld, .field) .au-meter[data-s="3"] small, :is(.m-fld, .field) .au-meter[data-s="4"] small { color: var(--ok-ink); }
+:is(.m-fld, .field) .au-match { display: flex; align-items: center; gap: 4px; font-size: var(--fs-md); font-weight: 500; margin-top: -2px; } :is(.m-fld, .field) .au-match.ok { color: var(--ok-ink); } :is(.m-fld, .field) .au-match.no { color: var(--m-danger-t, var(--danger-ink)); }
+/* 로그인 화면 밖(설정 › 비밀번호 바꾸기)에서도 선으로: 빼면 까만 덩어리로 채워져요(PA7-26) */
+.field svg.i { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.m-fld:has(.m-in.bad) .au-match.no { display: none; } /* 누른 뒤에는 단추 위의 까닭 한 줄로만(Mac 의 .au-bad 와 같음) */
+:is(.m-fld, .field) .au-match svg.i, :is(.m-fld, .field) .au-meter svg.i { stroke-width: 2; }
+.m-fld .m-opt { font-size: var(--fs-md); font-weight: 500; color: var(--muted); }
+/* 잠김: 경고 판 + 남은 시간 막대(Mac .au-lockbox) */
+.m-lockbox { display: flex; gap: 12px; padding: 12px; border-radius: var(--r-ctl); background: var(--warn-bg); border: 1px solid var(--line); }
+.m-lockbox .ic { width: 32px; height: 32px; border-radius: var(--r-ctl); background: var(--panel); color: var(--warn-ink); display: grid; place-items: center; flex: none; }
+.m-lockbox .tx { flex: 1; min-width: 0; } .m-lockbox b { display: block; font-weight: 600; font-size: var(--fs-base); } .m-lockbox span { display: block; margin-top: 2px; color: var(--ink-2); font-size: var(--fs-md); line-height: var(--lh-body); }
+.m-lockbox .drain { margin-top: 10px; height: 4px; border-radius: var(--r-key); background: var(--panel); overflow: hidden; } .m-lockbox .drain i { display: block; height: 100%; background: var(--warn-ink); border-radius: var(--r-key); transition: width 1s linear; }
+/* 확인 시트 안의 경고 줄 + 알고 진행할게요 체크(Mac .au-warn · .au-ack) */
+.m-warnlist { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: var(--fs-base); color: var(--ink-2); line-height: var(--lh-body); }
+.m-warnlist li { display: flex; gap: 10px; align-items: flex-start; } .m-warnlist li > svg { flex: none; margin-top: 2px; color: var(--muted); }
+.sheet-items > .sheet-note + .m-warnlist { margin: 0 0 16px; } /* 시트의 설명 줄과 같은 왼쪽 */ .m-warnlist svg.i { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; color: var(--muted); margin-top: 3px; }
+.sheet-items > .m-lost { margin: 0 0 16px; color: var(--ink-2); }
+.m-ack { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--panel); border: 1px solid var(--line); font-size: var(--fs-base); color: var(--ink); margin-bottom: 4px; }
+.m-ack input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--accent); }
+
+/* WP4: 로그인 화면 정리(U-063·U-067·U-069·U-071·U-072) */
+.m-err .grow { flex: 1; min-width: 0; }
+/* 사용이 중지된 계정 오류 아래 [문의하기 ↗](Mac .au-contact): 오류 글 바로 아래 한 줄 */
+.m-err .m-contact { display: flex; width: fit-content; gap: 4px; align-items: center; min-height: 36px; font-size: var(--fs-sub); position: relative; }
+.m-err .m-contact::after { inset: -4px; left: -4px; width: auto; transform: none; } /* 보이는 높이 36, 누르는 칸 44 */
+.m-pullwrap { overflow-y: auto; }
+.m-notice { margin-bottom: 10px; }

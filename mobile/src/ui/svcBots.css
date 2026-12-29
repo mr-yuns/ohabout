@@ -1,0 +1,44 @@
+/* 폰의 서비스 봇(SvcBots.jsx): 줄·말풍선·카드·입력칸은 에이전트 화면의 것(tasks.css·mobile.css)을 그대로 쓰고, 여기에는 없는 것만 둬요. */
+
+/* 봇 화면: 스스로 시작한 일의 까닭·지금 하는 일 */
+.svcb-cause, .svcb-live { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); }
+.svcb-cause svg, .svcb-live svg { flex: none; }
+.svcb-cause span { min-width: 0; overflow-wrap: anywhere; }
+.svcb-live { font-size: var(--fs-md); }
+.svcb-live.wait { color: var(--warn-ink); }
+.svcb-live > .btn { flex: none; margin: -12px -12px -12px auto; font-size: inherit; font-weight: 600; } /* 위 승인 띠의 [보기]처럼 글자만. 누르는 자리(44)는 줄 높이를 늘리지 않게 여백으로 내보내요 */
+.svcb-live.wait > .btn { color: inherit; }
+.svcb-live > span { min-width: 0; overflow-wrap: anywhere; }
+.svcb-live:last-child { margin-bottom: 0; }
+.svcb-why { display: block; margin-top: 2px; color: var(--sub); font-size: var(--fs-sm); }
+.svcb-when { display: flex; padding: 0; }
+.svcb-screen .ai-card > .pm-more { display: flex; min-height: var(--tap); margin: 0 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2)); }
+.svcb-out { margin-top: 8px; white-space: pre-line; overflow-wrap: anywhere; }
+.svcb-fold { max-height: 13rem; margin-inline: -8px; padding-inline: 8px; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent); mask-image: linear-gradient(to bottom, #000 72%, transparent); }
+.svcb-intro { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px var(--gut); color: var(--sub); font-size: var(--fs-base); text-align: center; }
+.svcb-intro p { margin: 0; }
+
+/* 자동 실행 시트 */
+.svcb-auto { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; font-size: var(--fs-md); color: var(--sub); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.svcb-auto + .svcb-auto { border-top: .5px solid var(--sep); }
+.svcb-auto b { color: var(--ink); font-size: var(--fs-base); font-weight: 500; }
+.svcb-auto.off b { color: var(--sub); }
+
+/* 확인할 것 시트: 줄마다 어디서 누가(까닭 줄) → 그 사람이 쓴 글 → 단추 */
+.svcb-todo { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; font-size: var(--fs-md); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.svcb-todo + .svcb-todo { border-top: .5px solid var(--sep); }
+.svcb-todo > .svcb-cause { margin: 0; }
+.svcb-todo > .svcb-cause time { margin-left: auto; flex: none; }
+.svcb-said { margin: 0; color: var(--ink); font-size: var(--fs-base); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.svcb-said.open { display: block; white-space: pre-wrap; }
+.svcb-said.open p { margin: 0; }
+.svcb-said.open p + p { margin-top: 8px; }
+.svcb-todo > .pm-more { align-self: flex-start; min-height: var(--tap); margin: -8px 0 -4px -8px; }
+.svcb-acts { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.svcb-acts > .grow { flex: 1; } /* 단추는 오른쪽 끝에 */
+.svcb-diff { border-radius: var(--r-md); background: var(--panel); font: var(--fs-sm)/1.6 var(--mono); overflow: hidden; }
+.svcb-diff > div { display: flex; gap: 8px; padding: 0 10px; white-space: pre-wrap; word-break: break-word; }
+.svcb-diff > div > span { flex: none; font-weight: 600; }
+.svcb-diff > .add { background: var(--ok-bg); color: var(--ok-ink); }
+.svcb-diff > .del { background: var(--danger-bg); color: var(--danger-ink); text-decoration: line-through; }
+.svcb-diff > small { display: block; padding: 4px 10px; }

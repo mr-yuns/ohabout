@@ -1,0 +1,397 @@
+[
+ {
+  "name": "FM-p7-bottom-light",
+  "size": [
+   1176,
+   600
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "eval": "(()=>{if(!document.querySelector('.solo-row')) document.querySelectorAll('.rail-btn')[3]?.click(); return 1})()"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "window.Date = window.__RealDate || (window.__RealDate = (Object.getPrototypeOf(window.Date).now ? Object.getPrototypeOf(window.Date) : window.Date)); 1"
+   },
+   {
+    "eval": "(async()=>{const inp=[...document.querySelectorAll('input')].find(i=>/작업 검색|Search tasks/.test(i.placeholder||'')); const set=(v)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; s.call(inp,v); inp.dispatchEvent(new Event('input',{bubbles:true}));}; const n=\"배포 체크리스트 작성\"; const row=()=>[...document.querySelectorAll('.solo-row')].find(r=>r.textContent.includes(n)); let r=row(); if(!r && inp){ set(n); for(let i=0;i<30 && !row();i++) await new Promise(x=>setTimeout(x,100)); r=row(); } if(!r) return 'norow'; r.click(); await new Promise(x=>setTimeout(x,300)); if(inp && inp.value) set(''); return 'ok'})()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "(async()=>{const rows=(await window.room.soloList(false,false)).rows||[]; const k=rows.find(r=>r.name===\"배포 체크리스트 작성\")?.key; if(!k) return 'nokey'; window.room.soloChat(k,\"세 가지를 나눠서 동시에 확인해 줘. [작업판]\",[],{}).catch(e=>window.__sendErr=String(e.message||e)); return k})()",
+    "print": true
+   },
+   {
+    "wait": 3000
+   },
+   {
+    "eval": "(()=>{const el=document.querySelector('.ai-log'); el.scrollTop=el.scrollHeight; return el.scrollHeight-el.scrollTop-el.clientHeight})()",
+    "print": true
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "(()=>{const el=document.querySelector('.ai-log'); const inner=document.querySelector('.ai-log-inner'); if(!el) return 'nolog'; const lt=()=>el.getBoundingClientRect().top; const find=(s)=>{ if(!s) return null; const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT); for(let t=w.nextNode();t;t=w.nextNode()){ if(t.data.includes(s)){ const r=document.createRange(); r.selectNodeContents(t); const b=r.getBoundingClientRect(); if(b.height) return Math.round(b.top-lt()); } } return null; }; const rows=()=>[...el.querySelectorAll('.ai-me, .ai-reply')]; const fvEl=rows().find(r=>r.getBoundingClientRect().bottom>lt()+4); const key=(fvEl?.textContent||'').slice(0,30); const s=window.__p7={ samples:[], on:true, anchor:\"\", key }; const take=(kind)=>{ const f=rows().find(r=>(r.textContent||'').slice(0,30)===key); s.samples.push({ kind, t:Math.round(performance.now()), gap:Math.round(el.scrollHeight-el.scrollTop-el.clientHeight), h:Math.round(el.scrollHeight), a:s.anchor?find(s.anchor):null, fv:f?Math.round(f.getBoundingClientRect().top-lt()):null, live:!!el.querySelector('.ai-reply.live') }); }; const loop=()=>{ if(!s.on) return; take('raf'); requestAnimationFrame(loop); }; loop(); s.ro=new ResizeObserver(()=>{ if(s.on) take('ro'); }); s.ro.observe(el); if(inner) s.ro.observe(inner); return 'rec:'+key+' gap '+Math.round(el.scrollHeight-el.scrollTop-el.clientHeight)+' ch '+el.clientHeight})()",
+    "print": true
+   },
+   {
+    "eval": "(()=>{const b=document.querySelector('.send.stop'); b?.click(); return b?'stop':'nostop'})()",
+    "print": true
+   },
+   {
+    "wait": 3000
+   },
+   {
+    "eval": "(()=>{const s=window.__p7; if(!s) return 'none'; s.on=false; s.ro?.disconnect(); const xs=s.samples; const fold=xs.findIndex((x,i)=>i>0 && xs[i-1].live && !x.live); const before=xs.slice(0, fold<0?xs.length:fold); const after=fold<0?[]:xs.slice(fold); const last=(a)=>a[a.length-1]; const r=(a,k,kind)=>a.filter(x=>!kind||x.kind===kind).map(x=>x[k]).filter(v=>v!==null&&v!==undefined); const span=(a)=>a.length?[Math.min(...a),Math.max(...a)]:null; const painted=[]; for(let i=0;i<after.length;i++){ const x=after[i]; const nx=after[i+1]; if(x.kind==='raf' && nx && nx.kind==='ro' && nx.t-x.t<17) continue; painted.push(x); } return JSON.stringify({ samples:xs.length, fold, gapBefore:last(before)?.gap, gapAfterRaf:span(r(after,'gap','raf')), gapAfterRo:span(r(after,'gap','ro')), gapAfterPainted:span(r(painted,'gap')), hBefore:last(before)?.h, hAfter:last(after)?.h, fvBefore:last(before)?.fv, fvAfterPainted:span(r(painted,'fv')), fvEnd:last(after)?.fv, aBefore:last(before)?.a, aAfter:span(r(painted,'a')), key:s.key, anchor:s.anchor, trace:after.slice(0,12).map(x=>x.kind[0]+x.gap+'/'+x.fv).join(' ') })})()",
+    "print": true
+   }
+  ]
+ },
+ {
+  "name": "FM-p7-reading-light",
+  "size": [
+   1176,
+   600
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "eval": "(()=>{if(!document.querySelector('.solo-row')) document.querySelectorAll('.rail-btn')[3]?.click(); return 1})()"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "window.Date = window.__RealDate || (window.__RealDate = (Object.getPrototypeOf(window.Date).now ? Object.getPrototypeOf(window.Date) : window.Date)); 1"
+   },
+   {
+    "eval": "(async()=>{const inp=[...document.querySelectorAll('input')].find(i=>/작업 검색|Search tasks/.test(i.placeholder||'')); const set=(v)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; s.call(inp,v); inp.dispatchEvent(new Event('input',{bubbles:true}));}; const n=\"배포 체크리스트 작성\"; const row=()=>[...document.querySelectorAll('.solo-row')].find(r=>r.textContent.includes(n)); let r=row(); if(!r && inp){ set(n); for(let i=0;i<30 && !row();i++) await new Promise(x=>setTimeout(x,100)); r=row(); } if(!r) return 'norow'; r.click(); await new Promise(x=>setTimeout(x,300)); if(inp && inp.value) set(''); return 'ok'})()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "(async()=>{const rows=(await window.room.soloList(false,false)).rows||[]; const k=rows.find(r=>r.name===\"배포 체크리스트 작성\")?.key; if(!k) return 'nokey'; window.room.soloChat(k,\"한 번 더 나눠서 확인해 줘. [작업판]\",[],{}).catch(e=>window.__sendErr=String(e.message||e)); return k})()",
+    "print": true
+   },
+   {
+    "wait": 3000
+   },
+   {
+    "eval": "(()=>{const el=document.querySelector('.ai-log'); el.scrollTop=el.scrollHeight; return el.scrollHeight-el.scrollTop-el.clientHeight})()",
+    "print": true
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "(()=>{const el=document.querySelector('.ai-log'); el.dispatchEvent(new WheelEvent('wheel',{deltaY:-200,bubbles:true})); el.scrollTop = Math.max(0, el.scrollTop - Math.min(160, el.scrollTop - 1)); el.dispatchEvent(new Event('scroll')); return Math.round(el.scrollHeight-el.scrollTop-el.clientHeight)+'/'+el.clientHeight})()",
+    "print": true
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(()=>{const el=document.querySelector('.ai-log'); const inner=document.querySelector('.ai-log-inner'); if(!el) return 'nolog'; const lt=()=>el.getBoundingClientRect().top; const find=(s)=>{ if(!s) return null; const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT); for(let t=w.nextNode();t;t=w.nextNode()){ if(t.data.includes(s)){ const r=document.createRange(); r.selectNodeContents(t); const b=r.getBoundingClientRect(); if(b.height) return Math.round(b.top-lt()); } } return null; }; const rows=()=>[...el.querySelectorAll('.ai-me, .ai-reply')]; const fvEl=rows().find(r=>r.getBoundingClientRect().bottom>lt()+4); const key=(fvEl?.textContent||'').slice(0,30); const s=window.__p7={ samples:[], on:true, anchor:\"세 가지를 보조 에이전트에 나눠 백그라운드에서 돌릴게요.\", key }; const take=(kind)=>{ const f=rows().find(r=>(r.textContent||'').slice(0,30)===key); s.samples.push({ kind, t:Math.round(performance.now()), gap:Math.round(el.scrollHeight-el.scrollTop-el.clientHeight), h:Math.round(el.scrollHeight), a:s.anchor?find(s.anchor):null, fv:f?Math.round(f.getBoundingClientRect().top-lt()):null, live:!!el.querySelector('.ai-reply.live') }); }; const loop=()=>{ if(!s.on) return; take('raf'); requestAnimationFrame(loop); }; loop(); s.ro=new ResizeObserver(()=>{ if(s.on) take('ro'); }); s.ro.observe(el); if(inner) s.ro.observe(inner); return 'rec:'+key+' gap '+Math.round(el.scrollHeight-el.scrollTop-el.clientHeight)+' ch '+el.clientHeight})()",
+    "print": true
+   },
+   {
+    "eval": "(()=>{const b=document.querySelector('.send.stop'); b?.click(); return b?'stop':'nostop'})()",
+    "print": true
+   },
+   {
+    "wait": 3000
+   },
+   {
+    "eval": "(()=>{const s=window.__p7; if(!s) return 'none'; s.on=false; s.ro?.disconnect(); const xs=s.samples; const fold=xs.findIndex((x,i)=>i>0 && xs[i-1].live && !x.live); const before=xs.slice(0, fold<0?xs.length:fold); const after=fold<0?[]:xs.slice(fold); const last=(a)=>a[a.length-1]; const r=(a,k,kind)=>a.filter(x=>!kind||x.kind===kind).map(x=>x[k]).filter(v=>v!==null&&v!==undefined); const span=(a)=>a.length?[Math.min(...a),Math.max(...a)]:null; const painted=[]; for(let i=0;i<after.length;i++){ const x=after[i]; const nx=after[i+1]; if(x.kind==='raf' && nx && nx.kind==='ro' && nx.t-x.t<17) continue; painted.push(x); } return JSON.stringify({ samples:xs.length, fold, gapBefore:last(before)?.gap, gapAfterRaf:span(r(after,'gap','raf')), gapAfterRo:span(r(after,'gap','ro')), gapAfterPainted:span(r(painted,'gap')), hBefore:last(before)?.h, hAfter:last(after)?.h, fvBefore:last(before)?.fv, fvAfterPainted:span(r(painted,'fv')), fvEnd:last(after)?.fv, aBefore:last(before)?.a, aAfter:span(r(painted,'a')), key:s.key, anchor:s.anchor, trace:after.slice(0,12).map(x=>x.kind[0]+x.gap+'/'+x.fv).join(' ') })})()",
+    "print": true
+   }
+  ]
+ },
+ {
+  "name": "FM-p7-natural-light",
+  "size": [
+   1176,
+   600
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "eval": "(()=>{if(!document.querySelector('.solo-row')) document.querySelectorAll('.rail-btn')[3]?.click(); return 1})()"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "window.Date = window.__RealDate || (window.__RealDate = (Object.getPrototypeOf(window.Date).now ? Object.getPrototypeOf(window.Date) : window.Date)); 1"
+   },
+   {
+    "eval": "(async()=>{const inp=[...document.querySelectorAll('input')].find(i=>/작업 검색|Search tasks/.test(i.placeholder||'')); const set=(v)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; s.call(inp,v); inp.dispatchEvent(new Event('input',{bubbles:true}));}; const n=\"배포 체크리스트 작성\"; const row=()=>[...document.querySelectorAll('.solo-row')].find(r=>r.textContent.includes(n)); let r=row(); if(!r && inp){ set(n); for(let i=0;i<30 && !row();i++) await new Promise(x=>setTimeout(x,100)); r=row(); } if(!r) return 'norow'; r.click(); await new Promise(x=>setTimeout(x,300)); if(inp && inp.value) set(''); return 'ok'})()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "(()=>{const el=document.querySelector('.ai-log'); el.scrollTop=el.scrollHeight; return el.scrollHeight-el.scrollTop-el.clientHeight})()",
+    "print": true
+   },
+   {
+    "eval": "(()=>{const el=document.querySelector('.ai-log'); const inner=document.querySelector('.ai-log-inner'); if(!el) return 'nolog'; const lt=()=>el.getBoundingClientRect().top; const find=(s)=>{ if(!s) return null; const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT); for(let t=w.nextNode();t;t=w.nextNode()){ if(t.data.includes(s)){ const r=document.createRange(); r.selectNodeContents(t); const b=r.getBoundingClientRect(); if(b.height) return Math.round(b.top-lt()); } } return null; }; const rows=()=>[...el.querySelectorAll('.ai-me, .ai-reply')]; const fvEl=rows().find(r=>r.getBoundingClientRect().bottom>lt()+4); const key=(fvEl?.textContent||'').slice(0,30); const s=window.__p7={ samples:[], on:true, anchor:\"\", key }; const take=(kind)=>{ const f=rows().find(r=>(r.textContent||'').slice(0,30)===key); s.samples.push({ kind, t:Math.round(performance.now()), gap:Math.round(el.scrollHeight-el.scrollTop-el.clientHeight), h:Math.round(el.scrollHeight), a:s.anchor?find(s.anchor):null, fv:f?Math.round(f.getBoundingClientRect().top-lt()):null, live:!!el.querySelector('.ai-reply.live') }); }; const loop=()=>{ if(!s.on) return; take('raf'); requestAnimationFrame(loop); }; loop(); s.ro=new ResizeObserver(()=>{ if(s.on) take('ro'); }); s.ro.observe(el); if(inner) s.ro.observe(inner); return 'rec:'+key+' gap '+Math.round(el.scrollHeight-el.scrollTop-el.clientHeight)+' ch '+el.clientHeight})()",
+    "print": true
+   },
+   {
+    "eval": "(async()=>{const rows=(await window.room.soloList(false,false)).rows||[]; const k=rows.find(r=>r.name===\"배포 체크리스트 작성\")?.key; if(!k) return 'nokey'; window.room.soloChat(k,\"이번엔 끝까지 확인해 줘. [작업판 끝]\",[],{}).catch(e=>window.__sendErr=String(e.message||e)); return k})()",
+    "print": true
+   },
+   {
+    "wait": 4000
+   },
+   {
+    "eval": "(()=>{const s=window.__p7; if(!s) return 'none'; s.on=false; s.ro?.disconnect(); const xs=s.samples; const fold=xs.findIndex((x,i)=>i>0 && xs[i-1].live && !x.live); const before=xs.slice(0, fold<0?xs.length:fold); const after=fold<0?[]:xs.slice(fold); const last=(a)=>a[a.length-1]; const r=(a,k,kind)=>a.filter(x=>!kind||x.kind===kind).map(x=>x[k]).filter(v=>v!==null&&v!==undefined); const span=(a)=>a.length?[Math.min(...a),Math.max(...a)]:null; const painted=[]; for(let i=0;i<after.length;i++){ const x=after[i]; const nx=after[i+1]; if(x.kind==='raf' && nx && nx.kind==='ro' && nx.t-x.t<17) continue; painted.push(x); } return JSON.stringify({ samples:xs.length, fold, gapBefore:last(before)?.gap, gapAfterRaf:span(r(after,'gap','raf')), gapAfterRo:span(r(after,'gap','ro')), gapAfterPainted:span(r(painted,'gap')), hBefore:last(before)?.h, hAfter:last(after)?.h, fvBefore:last(before)?.fv, fvAfterPainted:span(r(painted,'fv')), fvEnd:last(after)?.fv, aBefore:last(before)?.a, aAfter:span(r(painted,'a')), key:s.key, anchor:s.anchor, trace:after.slice(0,12).map(x=>x.kind[0]+x.gap+'/'+x.fv).join(' ') })})()",
+    "print": true
+   }
+  ]
+ },
+ {
+  "name": "FM-chip-claude-wide-light",
+  "size": [
+   1176,
+   744
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "eval": "(()=>{if(!document.querySelector('.solo-row')) document.querySelectorAll('.rail-btn')[3]?.click(); return 1})()"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "window.Date = window.__RealDate || (window.__RealDate = (Object.getPrototypeOf(window.Date).now ? Object.getPrototypeOf(window.Date) : window.Date)); 1"
+   },
+   {
+    "eval": "(async()=>{const inp=[...document.querySelectorAll('input')].find(i=>/작업 검색|Search tasks/.test(i.placeholder||'')); const set=(v)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; s.call(inp,v); inp.dispatchEvent(new Event('input',{bubbles:true}));}; const n=\"배포 체크리스트 작성\"; const row=()=>[...document.querySelectorAll('.solo-row')].find(r=>r.textContent.includes(n)); let r=row(); if(!r && inp){ set(n); for(let i=0;i<30 && !row();i++) await new Promise(x=>setTimeout(x,100)); r=row(); } if(!r) return 'norow'; r.click(); await new Promise(x=>setTimeout(x,300)); if(inp && inp.value) set(''); return 'ok'})()",
+    "print": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "wait": 1500
+   }
+  ]
+ },
+ {
+  "name": "FM-chip-claude-narrow-light",
+  "size": [
+   720,
+   744
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "eval": "(()=>{if(!document.querySelector('.solo-row')) document.querySelectorAll('.rail-btn')[3]?.click(); return 1})()"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "window.Date = window.__RealDate || (window.__RealDate = (Object.getPrototypeOf(window.Date).now ? Object.getPrototypeOf(window.Date) : window.Date)); 1"
+   },
+   {
+    "eval": "(async()=>{const inp=[...document.querySelectorAll('input')].find(i=>/작업 검색|Search tasks/.test(i.placeholder||'')); const set=(v)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; s.call(inp,v); inp.dispatchEvent(new Event('input',{bubbles:true}));}; const n=\"배포 체크리스트 작성\"; const row=()=>[...document.querySelectorAll('.solo-row')].find(r=>r.textContent.includes(n)); let r=row(); if(!r && inp){ set(n); for(let i=0;i<30 && !row();i++) await new Promise(x=>setTimeout(x,100)); r=row(); } if(!r) return 'norow'; r.click(); await new Promise(x=>setTimeout(x,300)); if(inp && inp.value) set(''); return 'ok'})()",
+    "print": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "wait": 1500
+   }
+  ]
+ },
+ {
+  "name": "FM-chip-claude-wide-dark",
+  "size": [
+   1176,
+   744
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "eval": "(()=>{if(!document.querySelector('.solo-row')) document.querySelectorAll('.rail-btn')[3]?.click(); return 1})()"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "window.Date = window.__RealDate || (window.__RealDate = (Object.getPrototypeOf(window.Date).now ? Object.getPrototypeOf(window.Date) : window.Date)); 1"
+   },
+   {
+    "eval": "(async()=>{const inp=[...document.querySelectorAll('input')].find(i=>/작업 검색|Search tasks/.test(i.placeholder||'')); const set=(v)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; s.call(inp,v); inp.dispatchEvent(new Event('input',{bubbles:true}));}; const n=\"배포 체크리스트 작성\"; const row=()=>[...document.querySelectorAll('.solo-row')].find(r=>r.textContent.includes(n)); let r=row(); if(!r && inp){ set(n); for(let i=0;i<30 && !row();i++) await new Promise(x=>setTimeout(x,100)); r=row(); } if(!r) return 'norow'; r.click(); await new Promise(x=>setTimeout(x,300)); if(inp && inp.value) set(''); return 'ok'})()",
+    "print": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "wait": 1500
+   }
+  ]
+ },
+ {
+  "name": "FM-chip-claude-narrow-dark",
+  "size": [
+   720,
+   744
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "eval": "(()=>{if(!document.querySelector('.solo-row')) document.querySelectorAll('.rail-btn')[3]?.click(); return 1})()"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "window.Date = window.__RealDate || (window.__RealDate = (Object.getPrototypeOf(window.Date).now ? Object.getPrototypeOf(window.Date) : window.Date)); 1"
+   },
+   {
+    "eval": "(async()=>{const inp=[...document.querySelectorAll('input')].find(i=>/작업 검색|Search tasks/.test(i.placeholder||'')); const set=(v)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; s.call(inp,v); inp.dispatchEvent(new Event('input',{bubbles:true}));}; const n=\"배포 체크리스트 작성\"; const row=()=>[...document.querySelectorAll('.solo-row')].find(r=>r.textContent.includes(n)); let r=row(); if(!r && inp){ set(n); for(let i=0;i<30 && !row();i++) await new Promise(x=>setTimeout(x,100)); r=row(); } if(!r) return 'norow'; r.click(); await new Promise(x=>setTimeout(x,300)); if(inp && inp.value) set(''); return 'ok'})()",
+    "print": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "wait": 1500
+   }
+  ]
+ },
+ {
+  "name": "FM-chip-codex-wide-light",
+  "size": [
+   1176,
+   744
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "eval": "(()=>{if(!document.querySelector('.solo-row')) document.querySelectorAll('.rail-btn')[3]?.click(); return 1})()"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "window.Date = window.__RealDate || (window.__RealDate = (Object.getPrototypeOf(window.Date).now ? Object.getPrototypeOf(window.Date) : window.Date)); 1"
+   },
+   {
+    "eval": "(async()=>{const rows=(await window.room.soloList(false,false)).rows||[]; const r=rows.find(x=>String(x.key||'').startsWith(\"solo:codex:\") && x.name); if(!r) return 'nokey'; const el=[...document.querySelectorAll('.solo-row')].find(e=>e.textContent.includes(r.name.slice(0,12))); if(!el) return 'norow:'+r.name; el.click(); return r.name})()",
+    "print": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "wait": 1500
+   }
+  ]
+ },
+ {
+  "name": "FM-chip-codex-narrow-light",
+  "size": [
+   820,
+   744
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "eval": "(()=>{if(!document.querySelector('.solo-row')) document.querySelectorAll('.rail-btn')[3]?.click(); return 1})()"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "window.Date = window.__RealDate || (window.__RealDate = (Object.getPrototypeOf(window.Date).now ? Object.getPrototypeOf(window.Date) : window.Date)); 1"
+   },
+   {
+    "eval": "(async()=>{const rows=(await window.room.soloList(false,false)).rows||[]; const r=rows.find(x=>String(x.key||'').startsWith(\"solo:codex:\") && x.name); if(!r) return 'nokey'; const el=[...document.querySelectorAll('.solo-row')].find(e=>e.textContent.includes(r.name.slice(0,12))); if(!el) return 'norow:'+r.name; el.click(); return r.name})()",
+    "print": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "wait": 1500
+   }
+  ]
+ },
+ {
+  "name": "FM-chip-codex-narrower-light",
+  "size": [
+   720,
+   744
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "eval": "(()=>{if(!document.querySelector('.solo-row')) document.querySelectorAll('.rail-btn')[3]?.click(); return 1})()"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "window.Date = window.__RealDate || (window.__RealDate = (Object.getPrototypeOf(window.Date).now ? Object.getPrototypeOf(window.Date) : window.Date)); 1"
+   },
+   {
+    "eval": "(async()=>{const rows=(await window.room.soloList(false,false)).rows||[]; const r=rows.find(x=>String(x.key||'').startsWith(\"solo:codex:\") && x.name); if(!r) return 'nokey'; const el=[...document.querySelectorAll('.solo-row')].find(e=>e.textContent.includes(r.name.slice(0,12))); if(!el) return 'norow:'+r.name; el.click(); return r.name})()",
+    "print": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "wait": 1500
+   }
+  ]
+ }
+]

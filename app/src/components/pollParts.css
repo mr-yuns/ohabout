@@ -1,0 +1,61 @@
+/* 투표 카드와 만들기 칸의 작은 부품(PollParts.jsx, 두 앱 같이). 틀은 게임 카드(gameCard.css). 누르는 칸은 폰의 --tap(44)이 있으면 그 값 */
+.poll-note { margin-left: 6px; font-size: inherit; font-weight: 400; }
+.poll-note::before { content: '·'; margin-right: 6px; }
+.poll-hint { margin: 0; font-size: var(--fs-meta); color: var(--sub); }
+.poll-options { display: flex; flex-direction: column; gap: 6px; }
+.poll-option { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--tap, 36px); padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden; background: none; color: var(--ink); font: inherit; font-size: var(--fs-ui); text-align: left; transition: border-color var(--dur-fast), transform var(--dur-press, 90ms) var(--ease-soft, ease-out); }
+@media (hover: hover) { .poll-option:not(:disabled):hover { border-color: var(--accent-line, var(--accent)); } }
+.poll-option:not(:disabled):active { transform: scale(.985); }
+.poll-option:disabled { cursor: default; opacity: 1; }
+.poll-option.mine { border-color: var(--accent); }
+.poll-option > :not(.poll-bar) { position: relative; }
+.poll-bar { position: absolute; inset: 0 auto 0 0; background: var(--accent-soft); transition: width .5s var(--ease-out), background-color var(--dur-fast); pointer-events: none; }
+.poll-mark { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--field-line, var(--field-edge)); border-radius: 50%; background: var(--surface); color: var(--on-accent, #fff); }
+.poll-card.multi .poll-mark { border-radius: 4px; } /* 여러 개를 선택하는 투표는 네모, 하나는 동그라미(DM-70) */
+.poll-option.mine .poll-mark { border-color: var(--accent); background: var(--accent); }
+.poll-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.poll-mine { margin-left: 8px; font-size: var(--fs-meta); font-weight: 400; color: var(--sub); }
+.poll-top { flex: none; font-size: var(--fs-meta); font-weight: 600; color: var(--accent-ink); }
+.poll-count { flex: none; min-width: 28px; text-align: right; font-size: var(--fs-meta); font-weight: 400; color: var(--sub); font-variant-numeric: tabular-nums; }
+/* 마감되면 색은 가장 많은 것에만(선택 표시는 걷고 내 것은 글로) */
+.poll-card.closed .poll-option { border-color: var(--line); }
+.poll-card.closed .poll-option .poll-bar { background: var(--chip); }
+.poll-card.closed .poll-option.top { border-color: var(--accent-line, var(--accent)); font-weight: 600; }
+.poll-card.closed .poll-option.top .poll-bar { background: var(--accent-soft); }
+/* 발: 마감 시각 · 몇 명 참여(눌러서 이름 보기), 오른쪽 끝에 [마감하기] */
+.poll-foot { gap: 0 8px; }
+/* 마감과 참여가 한 줄에 안 들어가면 참여가 다음 줄로. 그때 줄 앞의 가운뎃점은 왼쪽 바깥이라 잘려서 안 보여요 */
+.poll-meta { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; margin-left: -1em; clip-path: inset(-4px -4px -4px .66em); }
+.poll-meta > * { margin-left: 1em; }
+.poll-until + * { position: relative; }
+.poll-until + *::before { content: '·'; position: absolute; left: -.68em; }
+.poll-close { min-height: var(--tap, 24px); margin-left: auto; padding: 0; border: 0; background: none; color: var(--ink-2); font: inherit; font-weight: 500; cursor: pointer; }
+@media (hover: hover) { .poll-close:hover { color: var(--ink); } }
+.poll-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-chip); }
+/* 몇 명이 참여했는지 = 누가 선택했는지 보는 단추(MA3c-05) */
+.poll-voters { display: inline-flex; align-items: center; gap: 2px; min-height: var(--tap, 24px); padding: 0; border: 0; background: none; color: var(--sub); font: inherit; cursor: pointer; }
+@media (hover: hover) { .poll-voters:hover { color: var(--ink); } }
+.poll-voters:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-chip); }
+.poll-who, .poll-who-names { list-style: none; margin: 0; padding: 0; }
+.poll-who { display: flex; flex-direction: column; gap: 16px; }
+.poll-who-head { display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-meta); }
+.poll-who-head b { flex: 1; min-width: 0; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.poll-who-head > span { flex: none; color: var(--sub); font-variant-numeric: tabular-nums; }
+.poll-who-names { margin-top: 4px; }
+.poll-who-names li { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: var(--fs-ui); color: var(--ink); }
+.poll-who-names li > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 만들기: 마감 정하기, 같은 선택지 */
+.poll-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.poll-chip { min-height: var(--tap, 28px); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-chrome); background: none; color: var(--ink-2); font: inherit; font-size: var(--fs-meta); cursor: pointer; }
+.poll-chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.poll-when { margin: 0; font-size: var(--fs-meta); color: var(--sub); }
+.poll-edit-options { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.poll-edit-options > .gs-add { margin: 0; }
+.poll-edit-option { display: flex; align-items: center; gap: 4px; }
+.poll-edit-option input { flex: 1; min-width: 0; }
+.poll-edit-option input[aria-invalid="true"] { border-color: var(--danger); }
+.poll-same { margin: -4px 0 0; font-size: var(--fs-meta); color: var(--danger-ink); }
+
+/* 만들기 창의 오류: 내용이 길거나 창이 작아도 보이게 단추 줄 위 한 줄(폰 시트의 .inline-error 와 같은 자리) */
+.modal-foot:has(> .error-text) { flex-wrap: wrap; }
+.modal-foot > .error-text { flex: 1 0 100%; margin: 0; }

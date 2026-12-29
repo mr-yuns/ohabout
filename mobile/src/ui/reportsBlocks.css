@@ -1,0 +1,78 @@
+/* 설정 › 내 신고·차단한 사용자(ReportsBlocks.jsx): 거르기 아이콘, 신고 줄, 차단 줄(누르기·밀기) */
+.reports-wrap { min-width: 0; margin-top: -8px; padding-left: 0; padding-right: 0; } /* 안의 카드·줄이 저마다 --gut 를 두므로 감싸개는 좌우 0(겹쳐 32 가 되던 것, 점검 PX-013) */
+.rep-filter { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin: 0 var(--gut) 4px; }
+.rep-filter-now { color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; }
+.rep-filter .icon-btn.on { color: var(--accent-ink); }
+/* Mac 의 신고 목록 CSS(components/reports.css)가 '.rep-filter svg' 를 숨겨, 폰에서는 거르기 단추가 빈 44pt 자리로만 남았어요(r5) */
+.rep-filter .icon-btn > svg { display: block; }
+/* 머리 오른쪽 자리에 둔 거르기(알림 화면과 같은 자리) + 거르는 중이면 목록 위 왼쪽에 상태 이름 한 줄 */
+.bar-slot { display: inline-flex; align-items: center; }
+.bar-slot .rep-filter-btn > svg { display: block; }
+/* 거르는 중 한 줄: 왼쪽 그림 · 글 · 오른쪽 [모두] */
+.rep-filter-note { display: flex; align-items: center; gap: 8px; margin: 0 var(--gut) 12px; color: var(--sub); font-size: var(--fs-md); }
+.rep-filter-note svg { flex: none; }
+.rep-row { min-height: 60px; }
+/* 상태는 글자로(칩 바탕 없이). 색은 Mac(settingsPage .rep-st)과 같은 표: 접수 = 노랑, 검토 중 = 강조색, 처리 완료 = 초록 */
+.rep-state { flex: none; max-width: 45%; color: var(--sub); font-size: var(--fs-md); text-align: right; }
+.rep-state.new { color: var(--warn-ink); }
+.rep-state.reviewing { color: var(--accent-ink); }
+.rep-state.resolved { color: var(--ok-ink); }
+.rep-foot, .rep-note, .rep-err { margin: 0; padding: 12px calc(var(--gut) + 16px); color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
+.rep-note.center { text-align: center; }
+.rep-err { color: var(--danger-ink); }
+/* 처리 단계: Mac(settingsPage .rep-track)처럼 단계 사이를 선으로 이어 진행 표시로 읽히게(고르는 단추처럼 보이지 않게, PH-017) */
+.rpt-track { display: flex; align-items: center; list-style: none; margin: 0 0 14px; padding: 0; }
+.rpt-track li { display: flex; align-items: center; gap: 6px; flex: 0 1 auto; color: var(--sub); font-size: var(--fs-sub); }
+.rpt-track li + li { flex: 1 1 auto; } /* 자리가 모자라면 이어 주는 선부터 줄고, 그다음 글이 두 줄로(영어·좁은 폰에서 옆으로 넘쳤어요) */
+.rpt-track li + li::before { content: ""; flex: 1; min-width: 6px; height: 1px; margin-left: 6px; background: var(--sep); }
+.rpt-track li i { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--sep); color: var(--on-accent); }
+.rpt-track li.done i { background: var(--accent); border-color: var(--accent); }
+.rpt-track li.now { color: var(--ink); font-weight: 600; }
+.rpt-track li.now i { border-color: var(--accent); background: var(--accent); } /* 지금 단계 = 채운 점, 지나온 단계와 마지막 단계 = 점 안에 체크(Mac 과 같음) */
+.rep-facts { margin: 0 0 12px; }
+.rep-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; font-size: var(--fs-base); }
+.rep-facts dt { color: var(--sub); }
+.rep-facts dd { min-width: 0; margin: 0; color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.rep-facts dt { flex: none; }
+.sheet-actions.one { grid-template-columns: 1fr; }
+.block-list { list-style: none; padding: 0; }
+.block-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.block-li + .block-li::before { content: ''; position: absolute; z-index: 1; top: 0; right: 0; left: 60px; border-top: .5px solid var(--sep); }
+/* 위 선은 이름 글 자리(안쪽 16 + 얼굴 32 + 12 = 60)부터(r5: 4 어긋났어요) */
+.block-row .avatar { width: 32px; height: 32px; font-size: var(--fs-md); flex: none; }
+.block-row .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.block-row b { font-size: var(--fs-base); font-weight: 500; }
+.block-row small { font-size: var(--fs-sm2); color: var(--sub); }
+.block-act { flex: none; color: var(--accent-ink, var(--accent)); font-size: var(--fs-base); }
+/* 큰 글씨: "차단 해제"가 이름을 밀어내 한 글자씩 꺾였어요. 한 줄에 다 들어가지 않으면 아랫줄 오른쪽 끝으로 */
+.large-text .block-row { flex-wrap: wrap; gap: 4px 12px; }
+.large-text .block-row .avatar { font-size: min(var(--fs-md), 4.4vw); }
+.large-text .block-row .tx { flex-basis: 7em; overflow-wrap: anywhere; }
+.large-text .block-act { margin-left: auto; }
+.reports-wrap > .section-body { margin: 0 var(--gut); }
+.reports-wrap > .section-foot { padding: 8px calc(var(--gut) + 16px) 0; }
+/* 신고 관리(운영자): 오래된 미검토 알림, 검토 시트의 상태 고르기·메모 */
+.rep-warn { display: flex; align-items: flex-start; gap: 6px; color: var(--warn-ink); }
+.rep-warn > svg { flex: none; margin-top: 2px; }
+/* 신고한 글: 누구의 글인지와 그 글이 먼저 */
+.rep-said { margin: 0 0 var(--sp-4); }
+.rep-said b { display: block; margin-bottom: 4px; color: var(--sub); font-size: var(--fs-md); font-weight: 400; }
+.rep-said :is(blockquote, p) { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rep-said blockquote { padding-left: var(--sp-3); border-left: 2px solid var(--line-strong); }
+/* 신고된 사람: 얼굴 · 이름 · [사용 중지]. 자리가 모자라면(좁은 폰·큰 글자) 단추가 아래로 */
+.rep-person { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.rep-who { flex: 1 1 6rem; min-width: 0; line-height: var(--lh-tight); }
+.rep-said .rep-who b { margin: 0; color: var(--ink); font-size: var(--fs-body); font-weight: 500; overflow-wrap: anywhere; }
+.rep-who small { display: block; color: var(--sub); font-size: var(--fs-md); }
+.rep-person > .btn { flex: none; margin-left: auto; }
+.rep-more { margin-bottom: 4px; }
+.rep-more > .rep-facts { margin: 0; }
+.rep-review { border: 0; margin: 0 0 12px; padding: 0; display: grid; gap: 12px; min-width: 0; }
+.rep-review legend { padding: 0; margin: 0; font-size: var(--fs-md); color: var(--sub); }
+.rep-review > [role="radiogroup"] { margin-top: -8px; }
+.rep-review > [role="radiogroup"] > .switch-row { padding-inline: 0; } /* 줄의 글은 시트 제목과 같은 왼쪽 선 */
+.rep-note-field { display: grid; gap: 8px; font-size: var(--fs-md); color: var(--sub); }
+.rep-note-field textarea { width: 100%; min-height: 88px; padding: 12px; border: 1px solid var(--field-edge); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-input); resize: none; }
+
+/* 받은 의견(OrgAdmin)의 거르기 칩은 채널 목록과 같은 .chat-chip(mobile.css)(U-086·U-092) */
+.fa-chips { margin-bottom: var(--sp-1); }

@@ -1,0 +1,21 @@
+/* 당겨서 새로고침(PullRefresh.jsx · lib/usePullRefresh.js). 움직임은 lib/pullView.js 가 요소에 바로 써요: 줄은 translate, 아이콘은 translate·opacity·--turn.
+   data-pull: pull(손을 따라) · hold(다 당겨 읽는 중, 높이 40px) · close(접히는 중). --pull-gap: 감싼 flex·grid 칸의 간격(나타날 때 목록이 그만큼 튀지 않게 빼 줌). */
+.pull-refresh {
+  display: flex; align-items: center; justify-content: center; flex: none;
+  height: 0; margin-bottom: calc(var(--pull-gap, 0px) * -1);
+  color: var(--muted); pointer-events: none;
+}
+.pull-refresh:not(.bottom, [data-pull]), .pull-refresh.bottom[data-state="idle"] { display: none; }
+
+.pull-refresh-slot { display: inline-flex; align-items: center; }
+/* 글자 안내는 두지 않아요(2026-12-14 소유자 결정: 상용 앱처럼 아이콘만). */
+.pull-refresh-still { display: inline-flex; }
+.pull-refresh-icon { display: inline-flex; flex: none; line-height: 0; color: var(--sub); transform: rotate(var(--turn, 0deg)); }
+
+/* 대화 칸(맨 끝의 표시): 당기는 동작 없이 따로 띄운 창의 ⌘R 때만 자라요. 간격은 위쪽에서 빼요. */
+.pull-refresh.bottom { margin-bottom: 0; margin-top: calc(var(--pull-gap, 0px) * -1); overflow: hidden; transition: height var(--dur) var(--ease-out); }
+.pull-refresh.bottom[data-state="busy"] { height: 36px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pull-refresh.bottom { transition: none; }
+}

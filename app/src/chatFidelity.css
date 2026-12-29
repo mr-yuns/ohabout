@@ -1,0 +1,209 @@
+/* 채널·다이렉트 메시지 화면 틀(목록 · 머리 · 탭 · 방 · 옆 칸). 위 파일들의 같은 부품 정의를 이겨야 해서 shell.css 다음에 읽어요. 색·둥글기는 토큰만. */
+
+/* ---------- 둘째 칸 목록 ---------- */
+.sidebar { padding: 0 8px 4px 2px; box-sizing: border-box; }
+.sidebar-top { height: 43px; align-items: flex-start; padding: 6px 29px 0 8px; gap: 1px; }
+.sidebar-top .side-title { min-height: 28px; padding-left: 0; }
+.sidebar-top .side-space-name { font-size: var(--fs-body); }
+.side-top-btn { gap: 1px; }
+.sidebar .room-list { margin: 0; padding: 2px 0 12px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.sidebar .room-row { padding: 0 8px; border-radius: var(--r-ctl); }
+.sidebar .room-row .room-icon { width: 18px; height: 18px; display: grid; place-items: center; }
+.sidebar .room-row .room-tile { font-weight: 600; font-size: var(--fs-caption); }
+.sidebar .room-title { font-size: var(--fs-ui); }
+.sidebar .room-badges { gap: 4px; }
+.sidebar .room-mark { height: 17px; min-width: 17px; padding: 0 4px; border-radius: var(--r-chip); font-size: var(--fs-caption); gap: 2px; }
+.sidebar .room-mark.wait { min-width: 0; padding: 0; } /* 내 차례: 에이전트 목록과 같은 주황 점(.solo-status.turn) */
+.sidebar .room-mark.mention { background: var(--accent-soft); color: var(--accent-ink); }
+.sidebar .room-mark.busy { padding: 0 2px; }
+.sidebar .room-list > .slide-thumb.row { background: var(--tray-on); border-radius: var(--r-ctl); box-shadow: var(--tray-on-shadow); } /* 흰 바탕 위 고른 줄: 밝게는 옅은 회색 채움(tokens.css --tray-on) */
+
+/* 즐겨찾는 그룹 칩 */
+.c-groups, .side-groups.c-groups { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 4px; padding: 2px; margin: 2px 0 4px; border-radius: var(--r-ctl); overflow-x: auto; scrollbar-width: none; } /* 한 줄로(MX-026: [+]만 둘째 줄로 꺾였음). 넘치면 옆으로 밀어 봐요 */
+.c-groups::-webkit-scrollbar { display: none; }
+.c-groups, .c-groups > * { flex: none; } /* 줄 자체도 줄지 않게: 채널이 많아 목록이 길면 칩 줄이 4px 로 눌려 폴더를 고를 수 없었어요 */
+.c-gchip { position: relative; height: var(--h-sm); padding: 0 var(--sp-3); border: 0; background: transparent; border-radius: var(--r-ctl); font-size: var(--fs-meta); font-weight: 500; color: var(--sub); /* 도구 칩(SPEC 1.4) */ display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; transition: color var(--dur-fast), background var(--dur-fast); }
+.c-gchip:hover:not(.on) { background: var(--side-hover); color: var(--ink); }
+.c-gchip.on { background: var(--tray-on); color: var(--ink); font-weight: 500; box-shadow: var(--tray-on-shadow); }
+/* 고른 묶음 칩의 받침 하나가 칩 사이를 미끄러져요(ui/slide.jsx 의 SlideGroup, 모양은 위 .on 그대로). 칩이 ⋯ 와 함께 감싸여 있어 지우기 규칙도 여기에 */
+.c-groups { --slide-bg: var(--tray-on); --slide-shadow: var(--tray-on-shadow); --slide-radius: var(--r-ctl); }
+.c-groups:has(> .slide-thumb.on) .c-gchip.on { background: transparent; box-shadow: none; }
+/* 그룹 칩의 폴더 아이콘은 즐겨찾기 별(노란 채움)과 헷갈리지 않게 글자색 그대로(U-038) */
+.c-gchip.on svg { color: var(--sub); fill: none; }
+.c-gchip b { font-size: var(--fs-caption); font-weight: 600; color: var(--sub); background: var(--chip); border-radius: var(--r-chrome); min-width: 16px; height: 16px; padding: 0 var(--sp-1); display: inline-grid; place-items: center; } /* 단순 개수 배지는 무채색(docs/design/principles.md, 줄 끝 안 읽은 수·폰 칩과 같음, MF-19) */
+.c-gchip.on b { color: var(--ink); }
+/* 긴 그룹 이름은 칩 안에서 줄임표(전체 이름은 title). 칩이 줄을 다 차지해 다음 칩이 반쯤 잘려 보이지 않게 */
+.c-gname { max-width: 112px; overflow: hidden; text-overflow: ellipsis; }
+.c-gchip.add { width: var(--h-sm); padding: 0; justify-content: center; color: var(--muted); }
+.c-groups-row .side-group-add { flex: none; width: var(--h-sm); height: var(--h-sm); padding: 0; margin: 0; } /* 옆 묶음 칩(28)과 같은 높이, 칩이 넘쳐도 찌그러지지 않게(flex: none) */
+/* MF-05: [+]는 미는 칩 줄 밖 오른쪽에 붙여 둬요. 칩이 적으면 마지막 칩 바로 뒤, 넘치면 칩 줄만 줄어 옆으로 밀고(끝 흐림도 칩 줄 안에서만) [+]는 늘 보여요 */
+.c-groups-row { display: flex; align-items: center; gap: 4px; flex: none; min-width: 0; margin: 2px 0 4px; }
+.c-groups-row > .c-groups { flex: 0 1 auto; min-width: 0; margin: 0; }
+
+/* 묶음 머리 */
+.sidebar .c-lab { margin-top: 8px; padding: 4px 0; gap: 4px; min-height: 20px; font-size: var(--fs-meta); }
+.sidebar .c-labb { border: 0; background: transparent; display: inline-flex; align-items: center; gap: 4px; min-height: var(--h-xs); padding: 0 8px; margin-left: 0; flex: 1; min-width: 0; border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--sub); } /* 가리킴 바탕이 줄 폭을 채움 */
+.sidebar .c-labb:hover { background: var(--side-hover); color: var(--ink); }
+.sidebar .c-labb > .chev { color: var(--muted); }
+.sidebar .c-labb svg[width="11"]:not(.chev) { color: var(--star); fill: currentColor; }
+.sidebar .c-labn { color: var(--sub); font-variant-numeric: tabular-nums; margin-left: 4px; }
+.sidebar .c-archb { width: 100%; text-align: left; margin-top: 8px; border-radius: var(--r-chip); padding-top: 4px; } /* 위 간격은 상자 밖(여백)으로: 글자가 줄 가운데 */
+
+
+/* ---------- 탭 줄 · 머리 ---------- */
+.chat-tabs .desk-tab-group button[role="tab"] { font-size: var(--fs-ui); }
+.chat-tabs .desk-tab-group.current button[role="tab"] { font-weight: 500; }
+.room-ttl h1 { font-size: var(--fs-body); }
+.room-sub { font-size: var(--fs-meta); }
+.room-header { padding: 0 12px 0 16px; }
+/* 머리의 상태 표시(☆ 즐겨찾기한 채널 · 🔕 알림 꺼짐 · 공개 범위)는 누르는 단추가 아니에요(U-029): 손가락 커서·눌림 모양 없이, 별은 채운 모양 */
+.room-nrow .head-meta { cursor: default; }
+.room-nrow .head-meta.fav svg { color: var(--star); fill: currentColor; }
+
+/* ---------- 메시지 ---------- */
+.thread-inner { max-width: none; margin: 0; padding: 12px 16px 16px; }
+.msg { padding: 4px 8px; margin: 8px 0 0; column-gap: 12px; }
+.msg.grouped { margin-top: 0; padding-top: 2px; padding-bottom: 2px; }
+.msg-body { font-size: var(--fs-reading-ui); line-height: var(--lh-body); } /* 기본 13px(--fs-ui), 글자 크기(⌘+ ⌘−)를 따라 함께 바뀌어요 */
+.msg.theirs .msg-clip { padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+/* 다른 사람 글은 말풍선이 없어서(위 줄), 말풍선 머리처럼 아래 선으로 나누던 원문 인용은 본문 폭만큼 떠도는 선이 돼요.
+   흰 바탕에서도 인용인 줄 보이게 답장 카드의 원문(.msg.reply-card > .quote)과 같은 작은 인용 상자로: 왼쪽 막대 + 옅은 바탕, 내용만큼만 넓게. */
+.msg.theirs .msg-clip:has(> .quote) { min-width: 0; }
+.msg.theirs .msg-clip > .quote:not(.compact) { width: fit-content; min-width: 0; max-width: min(520px, 100%); margin: 2px 0 6px; padding: 4px 10px 5px 9px; border: 0; border-left: 2px solid var(--accent-line); border-radius: 0 var(--r-chip) var(--r-chip) 0; background: var(--panel); }
+.msg.theirs .msg-clip > .quote:not(.compact):hover { border-left-color: var(--accent); background: var(--panel-hover-soft); }
+.msg.theirs .msg-clip > .quote:not(.compact) .quote-who { font-size: var(--fs-meta); }
+.msg-head { gap: 6px; margin-bottom: 0; }
+/* 메시지 호버 줄(U-032·DM-11): 내 글은 말풍선 바깥 왼쪽에 위를 맞춰 떠요(글·표·사진·단추를 가리지 않게). 왼쪽에 자리가 없으면(넓은 표, 좁은 창) 말풍선 위로 완전히 올려요.
+   자리를 재는 일(anchor)은 막대가 보이는 글 하나에만 걸어요: 모든 글에 걸면 창 폭을 바꿀 때 글마다 다시 재서 느려져요. 그래서 사라질 때는 움직임 없이 바로 숨겨요. */
+.msg.mine > .msg-main > .msg-actions { top: 0; right: 100%; left: auto; max-width: none; z-index: 2; transition: none; }
+:is(.msg.mine:hover, html[data-input="key"] .msg.mine:focus-within, .msg.mine.menu-open) { anchor-scope: --mine; }
+:is(.msg.mine:hover, html[data-input="key"] .msg.mine:focus-within, .msg.mine.menu-open) > .msg-main { anchor-name: --mine; }
+:is(.msg.mine:hover, html[data-input="key"] .msg.mine:focus-within, .msg.mine.menu-open) > .msg-main > .msg-actions { position-anchor: --mine; top: auto; right: auto; bottom: anchor(top); left: anchor(left); margin: 0 0 2px; position-try-fallbacks: --mine-side; transition: opacity var(--dur-fast); }
+@position-try --mine-side { top: anchor(top); right: anchor(left); bottom: -60px; left: 0; margin: 0 8px 0 0; align-self: start; justify-self: end; }
+.msg.mine:not(.picking):hover, html[data-input="key"] .msg.mine:not(.picking):focus-within { background: none; } /* 말풍선이 있는 내 글은 줄 바탕을 칠하지 않아요 */
+.msg[data-swipe] > .msg-main > .msg-actions { opacity: 0; pointer-events: none; }
+/* 오른쪽 클릭 메뉴가 떠 있는 동안은 호버 줄을 숨겨요(같은 동작이 두 벌 보이지 않게). ⋯ 로 연 메뉴는 그 단추에 붙어 있어 그대로 둬요. */
+.msg.ctx-open .msg-actions, .msg.ctx-open:hover .msg-actions { opacity: 0; pointer-events: none; }
+.thread { scrollbar-gutter: stable; }
+.dock { max-width: none; margin: 0; padding: 0 16px var(--cmp-bottom); }
+
+/* ---------- 입력칸 ---------- */
+/* 채널·DM·스레드·에이전트 입력 상자는 모두 같은 모양(서비스 봇 .svc-comp 와 같은 테두리·초점·글 시작 자리) */
+:is(.dock, .thread-dock, .ai-composer-wrap) .composer { padding: 12px 12px 8px 16px; } /* 글자는 왼쪽 16px 에서 시작(서비스 봇 입력창 .svc-in 과 같은 자리) */
+:is(.dock, .thread-dock, .ai-composer-wrap) .composer:not(.dragging):not(.shell):focus-within { border-color: var(--accent); box-shadow: var(--shadow-composer); }
+/* 안내 글은 들여 쓰지 않아요: 깜빡이는 커서 바로 옆에서 시작(채널·DM·에이전트·서비스 봇 입력창이 모두 같은 모양). */
+:is(.dock, .thread-dock, .ai-composer-wrap) .composer-input { min-height: 36px; font-size: var(--fs-reading); line-height: var(--lh-body); } /* 기본 14px(--fs-body), 글자 크기 설정을 따라요 */
+@media (forced-colors: active) {
+  :is(.dock, .thread-dock, .ai-composer-wrap) .composer:focus-within { outline: 2px solid Highlight; outline-offset: 1px; }
+}
+.dock .composer-row { margin: 2px 0 0; min-height: 28px; }
+
+/* ---------- 스레드 옆 칸 ---------- */
+.thread-panel .panel-head, :is(.chat-pane, .app.popout) > .pane-thread > .thread-panel > .panel-head { height: 44px; padding: 0 8px 0 12px; border-bottom: 0; }
+.thread-panel .panel-title h2 { font-size: var(--fs-ui); }
+.thread-panel .panel-subhead { height: 29px; gap: 8px; padding: 0 12px; border-bottom: 0; }
+.thread-panel .panel-subhead-title { font-size: var(--fs-ui); font-weight: 500; color: var(--ink); }
+.thread-panel .panel-subhead-meta { font-size: var(--fs-ui); }
+.thread-panel .panel-subhead-meta::before { content: none; }
+.thread-panel .thread-body { padding: 12px 8px 8px; }
+.thread-panel .thread-root { margin-bottom: 8px; padding: 12px 4px 8px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); }
+.thread-panel .thread-root .msg { margin-top: 0; padding: 0 8px; }
+.thread-panel .thread-count { margin: 16px 4px 8px; font-size: var(--fs-meta); font-weight: 500; }
+.thread-panel .msg { grid-template-columns: 28px minmax(0, 1fr); padding: 4px 8px; margin: 0; }
+.thread-panel .msg .avatar.md { width: 28px; height: 28px; font-size: var(--fs-meta); }
+.thread-panel .thread-dock { padding: 0 12px 12px; }
+
+/* ---------- 좁은 칸: 옆 칸이 본문을 덮고 머리에 ‹ 채널 이름 ----------
+   data-narrow 는 ChatDesk 가 정해요(lib/layout.js coverMode). "all": 한 칸이 700px 이하면 늘 덮음. "float": 나눈 칸·두 책상이면 겹쳐 뜬 옆 칸(.float)만 덮고,
+   나란히 놓인 옆 칸은 그대로 본문 옆에 둬요. 탭 줄(1줄)은 덮지 않고, 다 덮여 바깥이 없으니 덮개(.pane-scrim)는 숨겨요(탭 줄까지 막고 있었음). */
+.c-pback { display: none; flex: none; align-items: center; gap: 4px; max-width: 45%; height: 28px; padding: 0 8px 0 4px; margin-right: 4px; border: 0; border-radius: var(--r-chrome); background: transparent; color: var(--accent-ink); font-size: var(--fs-meta); font-weight: 500; }
+.c-pback span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-pback:hover { background: var(--accent-soft); }
+.chat-pane[data-narrow="all"] .c-pback, .chat-pane[data-narrow] > .pane.float .c-pback { display: inline-flex; }
+/* 작업 공간·채널 정보: 탭 묶음 왼쪽(닫기 단추와 같은 줄). 탭은 그 뒤에서 시작해요. */
+.pane:has(> .compact-pane-switch) { --back-w: clamp(84px, 26cqi, 180px); }
+:is(.chat-pane[data-narrow="all"] > .pane, .chat-pane[data-narrow] > .pane.float) > .compact-pane-switch { --tk-l: calc(var(--back-w) + 12px); }
+.pane > .c-pback { position: absolute; top: calc((var(--head-h) - 28px) / 2); left: 8px; z-index: 2; max-width: var(--back-w); margin: 0; }
+.chat-pane[data-narrow="all"] > .pane, .chat-pane[data-narrow] > .pane.float { position: absolute; grid-row: 2; top: 0 !important; right: calc(var(--gap-card) + 1px) !important; bottom: calc(var(--gap-card) + 1px) !important; left: 1px !important; width: auto !important; max-width: none; z-index: 20; border-radius: 0 0 var(--r-in) var(--r-in); box-shadow: none; background: var(--bg); }
+.chat-pane[data-narrow="all"] > .pane > .split-handle, .chat-pane[data-narrow] > .pane.float > .split-handle { display: none; }
+.chat-pane[data-narrow] > .pane-scrim { display: none; }
+.chat-pane[data-narrow] .pane-thread .panel-head .panel-title { flex: 1; }
+.sidebar .room-tile, .chat-tab .room-tile, .chat-tab-tile { font-size: var(--fs-caption) !important; }
+
+/* 목록 맨 위 바로 가기(내 차례 · 스레드 · 북마크) */
+.sidebar .c-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; padding: 0 4px; }
+/* 바로 가기 칩: 채널 줄(.room-row)과 다르게 작은 알약. 아이콘 + 이름 + (새 답글 스레드 수) */
+.sidebar .c-qchip { display: inline-flex; align-items: center; gap: 6px; height: var(--h-sm); padding: 0 var(--sp-3); border-radius: var(--r-chip); border: 1px solid var(--line); background: var(--glass-soft); color: var(--sub); font-size: var(--fs-meta); font-weight: 500; white-space: nowrap; transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast); }
+.sidebar .c-qchip:hover { background: var(--hover); color: var(--ink); }
+.sidebar .c-qchip > svg { flex: none; color: var(--muted); }
+.sidebar .c-qchip:hover > svg { color: var(--ink); }
+.sidebar .c-qcount { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-chrome); background: var(--accent); color: var(--on-accent); font-size: var(--fs-caption); font-weight: 600; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
+.sidebar .c-qn { font-size: var(--fs-caption); color: var(--sub); font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--surface) 70%, transparent); border-radius: var(--r-chrome); padding: 0 8px; min-width: 18px; text-align: center; }
+
+/* 스레드 입력칸 '채널에도 보내기' */
+.c-also { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; font-size: var(--fs-meta); color: var(--sub); white-space: nowrap; cursor: pointer; }
+.c-also[hidden] { display: none; }
+.c-also > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.composer-row > .c-also { flex: 0 999 auto; min-width: 0; } /* 글자 수보다 먼저 "…"로 줄고, 더 좁으면 + 메뉴로(lib/toolFold.js) */
+.c-also-line { display: flex; min-width: 0; margin: 6px 0 -2px -6px; } /* 체크 칸을 + 단추와 같은 왼쪽 선에 */
+.c-also-line > .c-also { min-width: 0; min-height: 24px; white-space: normal; } /* 켜 둔 것은 자르지 않고 모두 */
+.c-also input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.from-thread { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border: 0; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-caption); font-weight: 500; }
+.from-thread:hover { color: var(--ink); }
+.msg.mine > .from-thread { align-self: flex-end; margin-right: 8px; }
+
+/* 막대 내 아바타의 접속 점(시안 rb-me .pres) */
+.rail-me .presence { width: 7px; height: 7px; right: -3px; bottom: -3px; border-color: var(--surface); } /* 작은 동그라미(22)라 점이 이름 글자를 덮지 않게 모서리 밖으로 */
+
+/* 정보 칸 진행 단계의 작업 흐름 상태 한 줄(U-030): 켜고 끄기는 채널 설정 한 곳 */
+.flow-state-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; font-size: var(--fs-meta); color: var(--sub); }
+.flow-state-line .link-btn { display: inline-flex; align-items: center; gap: 2px; }
+
+/* 공지 줄(U-031): 줄 누르기 하나로 펼쳐요(오른쪽 ⌄). 줄은 메시지 칸과 같은 왼쪽에서 시작해요(오른쪽 칸을 닫아도 가운데로 밀리지 않게). */
+.notice-row, .notice-inner, .flow-bar-in { max-width: none; margin: 0; padding: 0 16px; } /* 진행 줄도 같은 열 */
+.notice-head .notice-chev { flex: none; display: inline-flex; color: var(--sub); }
+.notice-head:hover .notice-chev { color: var(--ink); }
+.notice-actions { gap: 4px; }
+
+/* U-034: 연결을 기다리는 채널 뼈대의 입력칸 자리(안내 글 + 흐린 보내기). 머리 오른쪽 도구 자리는 그리지 않아요. */
+
+/* U-038: 고른 그룹 칩의 ⋯(마우스를 올리거나 키보드로 왔을 때, 메뉴가 열려 있을 때). 칩 줄이 넘치면 가려진 쪽 끝을 흐려요.
+   ⋯ 는 폴더 그림과 자리만 바꿔요: 칩 폭도 이름도 움직이지 않고, 이름과 ⋯ 가 겹치지 않아요. 고르지 않은 칩은 폴더 그림 그대로예요. */
+.c-gchip-wrap { position: relative; display: inline-flex; flex: none; }
+.c-gmore { position: absolute; top: 2px; inset-inline-start: 4px; bottom: 2px; width: 24px; /* 누르는 자리 24×24(WCAG 2.5.8, MF-17), 이름(28px) 앞까지 */ display: inline-grid; place-items: center; padding: 0; padding-inline-start: 4px; /* 그림은 폴더와 같은 가운데(18px) */ border: 0; border-radius: var(--r-chrome); background: none; color: var(--sub); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast); }
+.c-gchip-wrap:is(:hover, .menu-open, :has(:focus-visible)) .c-gmore { opacity: 1; pointer-events: auto; }
+@starting-style { .c-gchip-wrap:hover .c-gmore { opacity: 0; } } /* 칩을 눌러 고른 순간 폴더 그림과 엇갈려 나타나게 */
+.c-gchip-wrap .c-gchip > svg { transition: opacity var(--dur-fast); }
+.c-gchip-wrap:is(:hover, .menu-open, :has(:focus-visible)) .c-gchip.on > svg { opacity: 0; }
+.c-gmore:hover { color: var(--ink); }
+.c-gchip-wrap.menu-open .c-gchip:not(.on) { background: var(--side-hover); color: var(--ink); } /* 오른쪽 클릭으로 메뉴를 연 칩: 마우스가 메뉴로 가도 어느 칩의 메뉴인지 보이게 */
+/* 초점 고리는 ⋯ 그림 둘레에만: 누르는 자리(24)에 그리면 이름 첫 글자에 닿아요 */
+html[data-input="key"] .c-gchip-wrap .c-gmore:focus-visible { outline: none; }
+html[data-input="key"] .c-gchip-wrap .c-gmore:focus-visible > svg { outline: 2px solid var(--accent); border-radius: var(--r-key); }
+.c-groups[data-fade="end"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+.c-groups[data-fade="start"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent); }
+.c-groups[data-fade="start end"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
+/* 오른쪽에서 왼쪽으로 쓰는 언어(html dir=rtl)는 시작이 오른쪽이라 흐림도 거울처럼 */
+:root[dir="rtl"] .c-groups[data-fade="end"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent); }
+:root[dir="rtl"] .c-groups[data-fade="start"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+
+/* U-040: 접는 구역 머리 오른쪽 링크(투표·게임의 '새 게임') */
+
+/* U-036: 새 채널·새 다이렉트 메시지 창. 꺼진 까닭은 단추 바로 옆(오른쪽 묶음) 한 줄, 사람 목록은 낮게 해 이름 칸이 묻히지 않게 */
+.foot-reason.foot-why { margin-left: auto; margin-right: 4px; text-align: right; }
+/* 낮은 창(최소 640)에서는 창 높이에 맞춰 더 낮게(창 높이 − 500px, 최소 128 · 최대 188): 본문 스크롤 안에서 목록이 반을 차지하지 않게.
+   목록 끝에서 휠을 더 굴려도 본문이 따라 움직이지 않아요(overscroll-behavior). Mac 보고 #9, 2026-12-17 소유자 결정. */
+.pick-list.compact { max-height: clamp(128px, calc(100vh - 500px), 188px); overscroll-behavior: contain; }
+/* 창 본문의 막대와 나란히 두 줄로 보이지 않게 목록의 막대는 숨기고, 아래에 더 있으면 끝을 흐려요(줄이 반쯤 뚝 잘려 보이지 않게). 넘치지 않거나 끝까지 굴리면 흐리지 않아요. */
+.pick-list.compact { scrollbar-width: none; animation: pick-more 1s linear both; animation-timeline: scroll(self y); scroll-padding-block-end: 32px; /* 키보드로 옮긴 줄은 흐린 자리 위에 */ }
+@keyframes pick-more {
+  0%, 99% { mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent); }
+  100% { mask-image: none; }
+}
+
+/* U-037: 프로필 창 발판 왼쪽 ⋯(사람 동작), 이름을 찾는 동안의 뼈대 */
+.profile-dialog .modal-foot > .profile-more, .profile-dialog .modal-foot > :has(> .profile-more) { margin-right: auto; } /* IconButton 은 말풍선(Tip) 감싸개 안에 있어요 */
+.profile-dialog .profile-fav.on { color: var(--star); }
+.profile-card-name .profile-sk-name { display: block; width: 120px; height: 18px; border-radius: var(--r-chip); }
+.profile-lines .profile-sk-line { display: block; width: 70%; height: 14px; border-radius: var(--r-chip); }
+.profile-lines .profile-sk-line + .profile-sk-line { width: 52%; }

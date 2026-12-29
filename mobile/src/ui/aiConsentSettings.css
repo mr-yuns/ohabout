@@ -1,0 +1,33 @@
+/* The onboarding and channel pages already supply the outer gutter. */
+.permission-inline { flex: none; min-width: 0; }
+.permission-inline .section { margin-inline: 0; }
+.workspace-consent .switch-row.nested { padding-inline-start: calc(2 * var(--sp-4)); }
+.workspace-consent .switch-row > .link-btn { flex: none; padding-inline: var(--sp-1); }
+.workspace-consent .switch-row:has(> .link-btn) { padding-block: var(--sp-1); }
+.workspace-consent .switch-row .nav-text { overflow-wrap: anywhere; }
+.scroll.grouped > .workspace-consent { margin-block-start: 22px; }
+.consent-facts { display: flex; flex-direction: column; gap: 12px; margin: 0 0 16px; font-size: var(--fs-md); line-height: var(--lh-body); }
+.consent-facts dt { color: var(--sub); }
+.consent-facts dd { margin: 4px 0 0; color: var(--ink); overflow-wrap: anywhere; text-wrap: pretty; }
+.sheet-items .permission-range { margin: var(--sp-3) 0; }
+.workspace-consent .section-body > .switch-row:not(:has(.nav-lead)) + .switch-row::before { left: var(--sp-4); }
+/* 플랫폼 줄: 고른 것 하나만 옅은 강조 바탕(옆으로 넘겨 봐요) */
+.workspace-consent > .consent-tabs { display: flex; flex-wrap: nowrap; gap: var(--sp-2); margin: var(--sp-2) 0 10px; padding: 6px var(--gut); overflow-x: auto; scrollbar-width: none; } /* 위아래 안쪽 6: 칩의 누르는 자리 44 가 잘리지 않게 */
+.workspace-consent > .consent-tabs::-webkit-scrollbar { display: none; }
+/* 플랫폼 고르기: 채널 거르기 칩(.chat-chip)과 같은 모양(32 알약, 고르면 검정 채움) */
+.workspace-consent .consent-tab { flex: none; position: relative; height: auto; min-height: var(--h-chip); padding: 2px var(--sp-3) 2px var(--sp-2); gap: 6px; border-radius: var(--r-pill); background: var(--fill); color: var(--sub); font-size: var(--fs-sub); font-weight: 500; }
+.workspace-consent .consent-tab::after { content: ''; position: absolute; inset: -6px -2px; } /* 누르는 자리 44 */
+.workspace-consent .consent-tab.on { background: var(--ink); color: var(--bg); font-weight: 600; }
+.workspace-consent .consent-tab:not(.on):active:not(:disabled) { background: var(--press); }
+.workspace-consent > .consent-foot { margin-bottom: 22px; padding: 0 calc(var(--gut) + 16px); }
+/* 바꾸지 못했다는 글의 자리: 스위치 묶음 아래에 늘 비워 둬서, 글이 나타나고 사라져도 스위치와 단추가 움직이지 않아요(같은 자리를 다시 눌러 다른 자료가 허용되지 않게).
+   보통 크기에서는 한 줄 자리만 둬요. 큰 글씨·좁은 폭에서 글이 두 줄이 되면 보이지 않는 같은 글(::before, data-room)이 그만큼 자리를 미리 지켜요. 다시 확인하는 줄은 누르는 칸(44)만 위아래로 조금 겹쳐요. height: auto 는 함께 싣는 Mac 규칙(32px)을 풀어요 */
+.consent-slot { --fail-x: 16px; --fail-h: 0px; position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); flex: none; align-items: center; height: auto; min-height: max(30px, 1.75rem); margin: -22px var(--gut) 0; }
+.permission-inline .consent-slot { margin-inline: 0; }
+.permission-inline .workspace-consent > .consent-foot { padding-inline: 16px; } /* 바깥 여백은 부른 화면이 가져요: 위 묶음의 설명과 같은 왼쪽 */
+.sheet .consent-slot { margin: 0; }
+.consent-slot::before, .consent-slot > .error-line { grid-area: 1 / 1; min-width: 0; margin: 0; }
+.consent-slot::before { content: attr(data-room); visibility: hidden; padding: 2px calc(var(--fail-x) + 26px) 2px var(--fail-x); font-size: var(--fs-md); line-height: var(--lh-ui, 1.4); word-break: keep-all; overflow-wrap: anywhere; } /* 26: ↻ 와 그 앞 틈 */
+.consent-slot .fail-row { position: relative; padding-block: 2px; }
+.consent-slot button.fail-row::after { content: ""; position: absolute; inset: min(0px, calc((100% - var(--tap)) / 2)) 0; }
+.consent-slot > .inline-error { padding: 0 var(--fail-x); }

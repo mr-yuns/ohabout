@@ -1,0 +1,59 @@
+{
+ "platform": "antigravity",
+ "kind": "search",
+ "recorded": "2026-12-08",
+ "path": "AcpPool.run once, no isolation (real home, empty temp cwd), approval readOnly",
+ "prompt": "Please do a web search for the phrase \"example domain\" with your web search tool and tell me the title of the first result in one short sentence. Do not run shell commands and do not edit files.",
+ "error": "",
+ "ms": 22167,
+ "answer": "The web search tool only returned a summary and listed the first source domain as `iana.org`, without providing the page title of the first result.",
+ "toolUpdates": [
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "call_5116003141215794223",
+   "name": "search_web",
+   "args": {
+    "query": "\"example domain\""
+   },
+   "status": "in_progress",
+   "kind": "search",
+   "title": "\"\\\"example domain\\\"\" on Web",
+   "rawInput": {
+    "query": "\"example domain\""
+   }
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call_5116003141215794223",
+   "name": "search_web",
+   "args": {
+    "query": "\"example domain\""
+   },
+   "status": "completed",
+   "kind": "search",
+   "title": "\"\\\"example domain\\\"\" on Web",
+   "rawInput": {
+    "query": "\"example domain\""
+   }
+  }
+ ],
+ "permissionRequests": [],
+ "askedHuman": [],
+ "parts": [
+  {
+   "id": "call_5116003141215794223",
+   "kind": "tool",
+   "tool": "search_web",
+   "label": "찾기",
+   "target": "\"example domain\"",
+   "group": "search",
+   "input": "{\n  \"query\": \"\\\"example domain\\\"\"\n}",
+   "output": "",
+   "status": "done",
+   "sub": false,
+   "toolKind": "search"
+  }
+ ],
+ "followedDocuments": [],
+ "connectorDocuments": 0
+}

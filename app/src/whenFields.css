@@ -1,0 +1,11 @@
+/* 날짜 + 시각 고르기(WhenFields.jsx): 날짜가 넓고 시각이 좁은 한 줄, [다른 날짜]의 달력은 다음 줄 */
+.when-fields { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 8px; }
+.when-cal { grid-column: 1 / -1; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-card); }
+.when-cal-top { display: flex; align-items: center; gap: 4px; padding-left: 8px; }
+.when-cal-top b { flex: 1; font-size: var(--fs-ui); font-weight: 600; }
+.when-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; margin-top: 4px; }
+.when-cal-w { padding: 4px 0; color: var(--sub); font-size: var(--fs-ui); }
+.when-cal-d { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); font: inherit; font-size: var(--fs-ui); font-variant-numeric: tabular-nums; }
+.when-cal-d:hover:enabled { background: var(--hover); }
+.when-cal-d:disabled { color: var(--sub); opacity: .45; }
+.when-cal-d.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }

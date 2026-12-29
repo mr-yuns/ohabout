@@ -1,0 +1,20 @@
+// 공용 화면 부품 문구(한국어).
+export default {
+  discardAsk: '닫을까요?\n입력한 내용이 사라져요.',
+  keepWriting: '계속 작성',
+  reject: '거절',
+  approve: '승인',
+  approveAll: '모두 승인',
+  approvedN: (p, h) => `${h.number(p.n)}명을 승인했어요.`,
+  approvePartial: (p, h) => `${h.number(p.n)}명을 승인했고 ${h.number(p.failed)}명은 승인하지 못했어요.`,
+  approveAllAsk: '가입 신청 {n}건을 모두 승인할까요?',
+  select: '선택',
+  optional: '(선택)',
+  busy: '처리하는 중',
+  helpFor: '{label} 도움말',
+  splitLabel: '옆 칸 크기 조절',
+  splitTip: '끌어서 크기를 바꿔요 · 두 번 누르면 처음 크기로',
+  crashTitle: '문제가 생겼어요',
+  crashReload: '새로고침',
+  partError: '이 부분을 보여 줄 수 없어요',
+};

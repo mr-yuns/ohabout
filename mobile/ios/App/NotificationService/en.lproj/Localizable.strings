@@ -1,0 +1,10 @@
+/* Text the notification extension builds on the phone. The app saves its chosen language (en or ko); other languages use these English strings.
+   To add a language: add <code>.lproj/Localizable.strings and Localizable.stringsdict here (same keys), add the code to knownRegions in App.xcodeproj,
+   to CFBundleLocalizations in both Info.plist files, and to PreviewText.supported in PreviewShared/PreviewMessage.swift. */
+"notify.fallback" = "You have a new notification.";
+"preview.activity.poll" = "[Poll suggestion]";
+"preview.activity.ladder" = "[Ladder suggestion]";
+"preview.activity.game" = "[Game suggestion]";
+"preview.activity.unknown" = "[Poll or ladder suggestion]";
+"preview.botOf" = "%@'s bot";
+"preview.botNameless" = "Someone's bot";

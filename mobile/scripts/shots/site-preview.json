@@ -1,0 +1,216 @@
+[
+  {
+    "size": [
+      390,
+      780
+    ],
+    "theme": "light",
+    "name": "phone-home",
+    "steps": [
+      {
+        "home": true
+      }
+    ]
+  },
+  {
+    "size": [
+      390,
+      780
+    ],
+    "theme": "light",
+    "name": "phone-chats",
+    "steps": [
+      {
+        "home": true
+      },
+      {
+        "tab": "channel"
+      },
+      {
+        "wait": 450
+      }
+    ]
+  },
+  {
+    "size": [
+      390,
+      780
+    ],
+    "theme": "light",
+    "name": "home",
+    "steps": [
+      {
+        "home": true
+      }
+    ],
+    "record": [
+      {
+        "wait": 900
+      },
+      {
+        "tab": "dm"
+      },
+      {
+        "wait": 1100
+      },
+      {
+        "tab": "ai"
+      },
+      {
+        "wait": 1100
+      },
+      {
+        "tab": "svc"
+      },
+      {
+        "wait": 1100
+      },
+      {
+        "tab": "channel"
+      },
+      {
+        "wait": 1100
+      }
+    ]
+  },
+  {
+    "size": [
+      390,
+      780
+    ],
+    "theme": "light",
+    "name": "service-setup",
+    "steps": [
+      {
+        "home": true
+      },
+      {
+        "tab": "svc"
+      },
+      {
+        "has": ".tab-pane:not(.tab-pane-hidden) .side-row .svc-face"
+      }
+    ],
+    "record": [
+      {
+        "wait": 900
+      },
+      {
+        "eval": "document.querySelector('.tab-pane:not(.tab-pane-hidden) .side-row:has(.svc-face)').click()"
+      },
+      {
+        "has": ".svcb-screen .ai-dock .ap-card"
+      },
+      {
+        "wait": 1200
+      }
+    ]
+  },
+  {
+    "size": [
+      390,
+      780
+    ],
+    "theme": "dark",
+    "name": "phone-home",
+    "steps": [
+      {
+        "home": true
+      }
+    ]
+  },
+  {
+    "size": [
+      390,
+      780
+    ],
+    "theme": "dark",
+    "name": "phone-chats",
+    "steps": [
+      {
+        "home": true
+      },
+      {
+        "tab": "channel"
+      },
+      {
+        "wait": 450
+      }
+    ]
+  },
+  {
+    "size": [
+      390,
+      780
+    ],
+    "theme": "dark",
+    "name": "home",
+    "steps": [
+      {
+        "home": true
+      }
+    ],
+    "record": [
+      {
+        "wait": 900
+      },
+      {
+        "tab": "dm"
+      },
+      {
+        "wait": 1100
+      },
+      {
+        "tab": "ai"
+      },
+      {
+        "wait": 1100
+      },
+      {
+        "tab": "svc"
+      },
+      {
+        "wait": 1100
+      },
+      {
+        "tab": "channel"
+      },
+      {
+        "wait": 1100
+      }
+    ]
+  },
+  {
+    "size": [
+      390,
+      780
+    ],
+    "theme": "dark",
+    "name": "service-setup",
+    "steps": [
+      {
+        "home": true
+      },
+      {
+        "tab": "svc"
+      },
+      {
+        "has": ".tab-pane:not(.tab-pane-hidden) .side-row .svc-face"
+      }
+    ],
+    "record": [
+      {
+        "wait": 900
+      },
+      {
+        "eval": "document.querySelector('.tab-pane:not(.tab-pane-hidden) .side-row:has(.svc-face)').click()"
+      },
+      {
+        "has": ".svcb-screen .ai-dock .ap-card"
+      },
+      {
+        "wait": 1200
+      }
+    ]
+  }
+]

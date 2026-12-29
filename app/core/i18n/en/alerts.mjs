@@ -1,0 +1,61 @@
+// alerts (영어)
+
+export default {
+  bell: {
+    title: 'Notifications',
+    titleCount: 'Notifications · {n} unread',
+    readAllBusy: 'Marking as read',
+    filter: 'Filter',
+    all: 'All',
+    unreadOnly: 'Unread only',
+  },
+  list: {
+    newDot: 'New notification',
+    emptyTitle: 'Nothing to handle',
+    newReplies: (p, h) => `${h.number(p.shown)} new ${h.plural(p.n, { one: 'reply', other: 'replies' })}`,
+    agents: 'Agents',
+    agentNewReply: '{subject} left a new answer',
+  },
+  read: {
+    partial: (p, h) => `Marked ${h.number(p.done)} as read. Couldn't mark ${h.number(p.failed)}.`,
+    failed: "Couldn't mark them as read.",
+  },
+  sources: {
+    loadFailed: 'Couldn\'t load threads.',
+    hideFailed: 'Couldn\'t hide the thread from the list.',
+  },
+  attention: {
+    approvals: 'There are requests waiting for approval.',
+    updateFailed: 'The update failed.',
+    turn: "It's your turn.",
+    keyAsks: 'There are requests to view messages.',
+    pendingUsers: 'There are pending sign-up requests.',
+    unread: 'You have unread messages.',
+    updating: 'Updating.',
+    newVersion: 'A new version is available.',
+    whatsNew: "See what's new in this version.",
+  },
+  notice: {
+    passwordReset: 'An admin reset your password. Sign in with the temporary password you received.',
+    passwordChanged: 'You were signed out because your password was changed on another device.',
+    passwordRecovered: "You were signed out because a new password was set.",
+    notMe: "This wasn't me",
+    deviceRemoved: 'This Mac was signed out from another device.',
+    disabled: 'An admin deactivated this account. Contact your admin.',
+    disabledOther: "{name}'s account was deactivated by an admin.",
+    accountDeletedOther: "{name}'s account was deleted.",
+    expired: "You were signed out because it's been a while since you signed in.",
+    accountDeleted: 'You were signed out because you requested account deletion.',
+    deletionRemoved: 'Your account was deleted.',
+    deletionUnconfirmed: 'Checking whether your account was deleted.',
+    deletionNotReceived: 'Your account deletion request didn\'t go through. To delete your account, sign in and request it again.',
+    deletionProcessing: 'Your account is being deleted.',
+    locked: 'Please sign in again.',
+  },
+  newMessage: {
+    keywordFrom: (p) => `A message from ${p.name} has the keyword "${p.keyword}".`,
+    keyword: 'A new message has the keyword "{keyword}".',
+    from: (p) => (p.svc ? `Service bot "${p.name}" sent a new message.` : p.bot ? `${/[’']s bot$/i.test(String(p.name)) ? p.name : `${p.name} (bot)`} sent a new message.` : `${p.name} sent a new message.`),
+    plain: 'You have a new message.',
+  },
+};

@@ -1,0 +1,11 @@
+/* 말로 바꾼 내 할 일(TaskChangeNote.jsx): 답 바로 아래 한 줄. 물어볼 때만 테두리를 둬 눌러야 할 것이 보여요. */
+.task-change { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: var(--fs-meta); color: var(--ink-2); min-width: 0; }
+.task-change > svg { flex: none; color: var(--sub); }
+.task-change.ask { padding: 8px 8px 8px 12px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
+.task-change-text { flex: 0 1 auto; display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.task-change.ask > .task-change-text { flex: 1; }
+.task-change ul { list-style: none; margin: 0; padding: 0; }
+.task-change li { display: flex; gap: 8px; line-height: var(--lh-body); }
+.task-change li > span { min-width: 0; overflow-wrap: anywhere; }
+.task-change em { flex: none; margin-left: auto; font-style: normal; color: var(--sub); }
+.task-change > button { flex: none; }
