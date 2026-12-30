@@ -48,6 +48,7 @@ import RoomDetails, { RoomDetailsButton } from './RoomDetails.jsx';
 import BotSetupSheet, { BotChip, useBotOptions } from './BotSetup.jsx';
 import { useMacAis } from './AiChip.jsx';
 import RoomIntro from './RoomIntro.jsx';
+import { useMissed } from './MissedChip.jsx';
 import RoomMessageSearch from './RoomMessageSearch.jsx';
 import { fromEnd, slideRows } from './glide.js';
 import { freeTop, glideEnd, glidesDown, goalFromEnd, goTo, setTop, stopped, toEnd, wantsOlder } from './setTop.js';
@@ -307,6 +308,7 @@ export default function RoomScreen({ onShowRoom = null, backBadge = 0, room, roo
     return true;
   };
   const lastRead = useRef(0);
+  const missedRead = useRef(null); // 안 읽은 글이 많으면 요약을 권할지(MissedChip.jsx)
   const unreadFrom = useRef(null); // 처음 열었을 때 처음 안 읽은 글 번호(그 앞에 '새 메시지' 선)
   const draft = roomDraft(room, me.id, roomId, threadId);
   useEffect(() => { void draft.load((why) => toast(why, 'bad')); }, [draft]); // 앱을 껐다 켠 뒤: 붙여 둔 파일과 보내지 못한 글의 사진을 읽어 보여요
@@ -518,6 +520,7 @@ export default function RoomScreen({ onShowRoom = null, backBadge = 0, room, roo
             !x.blockedByViewer && !x.threadId && x.id > (mine?.lastReadId || 0) && x.authorId !== me.id && !['system', 'decision'].includes(x.kind))?.id;
           unreadFrom.current = mine?.lastReadId && first ? first : 0;
         }
+        missedRead.current?.(out, lastRead.current);
         setSnap({ room: shownRoom(out.room, tNow), members: out.members, membersLite: out.membersLite, membersTotal: out.membersTotal, tasks: out.tasks, passes: out.passes || [], artifacts: out.artifacts, decisions: out.decisions, openRequests: out.openRequests, keyState: out.keyState, me: out.me, pins: out.pins || [] });
         if (land(caught(out.messages || [], out.hasNewer, log), out.hasMore, { latest, position, from })) setLoaded((n) => n + 1);
       }
@@ -1417,6 +1420,8 @@ export default function RoomScreen({ onShowRoom = null, backBadge = 0, room, roo
   const actions = useRoomActions({ c: app || { user: me } });
   const joined = snap?.me?.userId === me.id;
   const listRow = app?.rooms?.find((r) => r.id === roomId) || null;
+  const missed = useMissed({ room, roomId, userId: me.id, archived, lastId: listRow?.last?.id || 0, toast, onOpen: !threadId && snap && !dm && onAskAi ? () => onAskAi() : null });
+  missedRead.current = threadId ? null : missed.read;
   const menuRow = lead && app ? { ...(listRow || {}), ...snap.room, id: roomId, joined, unread: listRow?.unread || 0, favorite: snap.room.favorite ?? listRow?.favorite, muted: snap.room.muted ?? listRow?.muted } : null;
   const openSearch = () => setSearchOpen(true);
   const openDetails = () => setDetailsOpen(true);
@@ -1605,6 +1610,7 @@ export default function RoomScreen({ onShowRoom = null, backBadge = 0, room, roo
           ) : null}
         </div>
       ) : null}
+      {missed.chip}
       <div className={`msg-area${pick ? ' picking' : ''}`}>
         <div className="scroll messages" ref={scroller} onScroll={onScroll} {...pull.bind}>
           {/* 못 읽었을 때: 화면 가운데 한 번만(끊겨 있으면 단추 없이 "연결되면 보여 드려요"). 아래로 당겨도 다시 읽어요. */}

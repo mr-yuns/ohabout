@@ -49,6 +49,10 @@ export const releases = [
             },
             {
               "app": "iPhone",
+              "text": "안 읽은 메시지가 많은 채널을 열면 놓친 내용을 요약해 볼 수 있어요."
+            },
+            {
+              "app": "iPhone",
               "text": "에이전트 입력창에서 @를 치면 작업 폴더의 파일을 골라 넣을 수 있어요."
             },
             {
@@ -118,6 +122,10 @@ export const releases = [
             {
               "app": "Mac",
               "text": "Pick up a paused Codex goal again with Resume in the goal bar."
+            },
+            {
+              "app": "iPhone",
+              "text": "Catch up on channels with many unread messages with a summary."
             },
             {
               "app": "iPhone",

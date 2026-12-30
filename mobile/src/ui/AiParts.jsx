@@ -68,6 +68,7 @@ import { GRACE_MS } from './connNotice.js';
 import { LimitNote, UsageRing, useLimitsRefresh } from './AiLimits.jsx';
 import { useImagePaste } from './useImagePaste.js';
 import { useSlash } from './SlashPicks.jsx';
+import { askSummary } from './catchUp.js';
 import { SaidText } from '@app/components/ComposerToken.jsx';
 import './composer.css';
 import { TileThumb } from './TileThumb.jsx';
@@ -1188,9 +1189,11 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
   const lastRow = rows.findLast((e) => !isEndedNote(e));
   const limitCard = hasLimitCard(s.extra.wait); // 한도 카드가 떠 있음
   const redo = againText(s.entries, lastRow, scope.kind === 'room');
-  const againOn = composeReady && !offline && !s.busy && !s.live.on && !!redo;
+  // 끝내지 못한 놓친 내용 요약: 같은 곳부터 다시 요약해요(Mac 의 실패 줄 [다시 시도]와 같음)
+  const summaryAfter = scope.kind === 'room' && lastRow?.type === 'error' && Number.isSafeInteger(lastRow.summaryAfter) ? lastRow.summaryAfter : null;
+  const againOn = !offline && !s.busy && !s.live.on && (summaryAfter !== null || (composeReady && !!redo));
   const again = useRef(null);
-  again.current = () => (composerRetry.current ? composerRetry.current.again(redo) : send(redo).catch((err) => { if (err?.code !== 'cancelled') toast(errorText(err), 'bad'); })); // 입력칸이 아직 없으면(작업 공간 열기 전) 글만
+  again.current = () => (summaryAfter !== null ? askSummary(room, { roomId: scope.roomId, afterId: summaryAfter, remote }).catch((err) => toast(errorText(err), 'bad')) : composerRetry.current ? composerRetry.current.again(redo) : send(redo).catch((err) => { if (err?.code !== 'cancelled') toast(errorText(err), 'bad'); })); // 입력칸이 아직 없으면(작업 공간 열기 전) 글만
   const runAgain = useCallback(() => again.current(), []);
   // Mac 이 끊기면(짧은 끊김은 useMacs 가 넘겨요) 그때에 시계를 멈추고, 다시 이어져 지금 모습을 새로 받을 때까지 그대로 둬요
   const offAt = useRef(0);
