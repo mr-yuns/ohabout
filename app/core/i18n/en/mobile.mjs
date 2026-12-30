@@ -768,7 +768,7 @@ export default {
     sendFailed: "Couldn't send your comments.",
     see: 'Comments',
     writing: 'Draft',
-    unconfirmed: 'Open this task\'s folder once on your Mac to confirm it, and you can review it here.',
+    unconfirmed: 'Send something in this task once, then you can review it.',
     turnGone: "Couldn't find the changed files.",
     sameName: 'Several files have this name.',
     notChanged: 'This file has no changes right now.',

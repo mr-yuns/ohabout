@@ -71,7 +71,7 @@ test('견줄 값: 샌드박스는 신뢰를 정한 폴더(신뢰하지 않음도
 test('이어짐: 폰 정보는 고르지 않은 Codex 만 폴더마다 다른 값을 싣고, 시작한 작업·채널은 그 폴더의 값', () => {
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   assert.match(main, /const own = id === 'codex' && !o\.approval \? await codexOwnDefaults\(\) : null;/);
-  assert.match(main, /startFolders\.map\(\(f\) => \[f, own\.modeIn\(f\)\]\)\.filter\(\(\[, m\]\) => m && m !== mode\)/);
+  assert.match(main, /\[\.\.\.startFolders, \.\.\.askFolders\]\.map\(\(f\) => \[f, own\.modeIn\(f\)\]\)\.filter\(\(\[, m\]\) => m && m !== mode\)/);
   assert.equal(main.match(/codexOwnDefaults\(scopeFolder\(scope\)\)/g).length, 2, '폰 작업 화면(solo.options)·Mac(ai:info)');
 });
 

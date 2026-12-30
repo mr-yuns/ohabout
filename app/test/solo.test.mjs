@@ -890,7 +890,7 @@ test('L5·L9 메인 프로세스: 홈 통로는 로그인을 확인하고, 첨�
   assert.match(main, /SOLO_SLOTS_MAX/);
   assert.match(body('solo:resume'), /sessionBusyReason\(channel \? channel\.roomId : key\)/);
   assert.match(body('ai:chat'), /solo\.roomElsewhere\(roomId\)/);
-  assert.match(main.slice(main.indexOf('async function remoteRoomAsk(')).split('\n}')[0], /solo\.roomElsewhere\(roomId, \{ remote: true \}\)/, '폰에서 보낼 때도');
+  assert.match(main.slice(main.indexOf('async function remoteRoomAsk(')).split('\n}')[0], /solo\.roomElsewhere\(roomId, \{ remote: true, agree \}\)/, '폰에서 보낼 때도');
 });
 
 test('채널 작업 공간의 작업 분기: 사본 폴더가 아니라 연결한 폴더에서 이어 가는 내 작업이 되고, 채널이 일하는 중이면 기다림', async () => {
@@ -938,7 +938,7 @@ test('다른 Claude Code 에서도 열려 있으면 채널 작업 공간에서 �
   assert.equal(t.asked.length, 3, '물은 것은 그 작업에만 기억');
   t.solo.warned.clear();
   t.orch.workspaceAi = () => 'claude';
-  await assert.rejects(t.solo.roomElsewhere(1, { remote: true }), { code: 'elsewhere' }, '폰에서는 Mac 에 묻지 않고 알려요');
+  await assert.rejects(t.solo.roomElsewhere(1, { remote: true }), { code: 'confirm_needed' }, '폰에서는 Mac 에 묻지 않고 폰에서 물어요');
   assert.equal(t.asked.length, 3);
 });
 
@@ -1335,17 +1335,19 @@ test('갈래 만들기: 원래 세션은 그대로 두고 같은 폴더의 새 �
   assert.match(forks[0][1].title, /이어 하기$/);
 });
 
-test('폰에서 분기(remote): 이 앱에서 확인받지 않은 폴더면 Mac 확인 창을 띄우지 않고 unconfirmed 로 거절', async () => {
+test('폰에서 분기(remote): 이 앱에서 확인받지 않은 폴더면 Mac 확인 창을 띄우지 않고 폰에서 묻게 돌려보내며, 승인한 표가 오면 그대로 분기', async () => {
   const t = start({ runner: reply({ sessionId: 'S1' }), sessionApi: { claudeFork: async () => 'S-FORK' } });
   const key = await t.solo.create('claude', t.work);
   await t.solo.chat(await t.solo.prepare(key), '첫 요청');
   let asked = 0;
   t.solo.folderConfirmed = () => false;
   t.solo.confirmFolder = async () => { asked += 1; };
-  await assert.rejects(t.solo.fork(key, { remote: true }), (e) => e.code === 'unconfirmed');
+  let q;
+  await assert.rejects(t.solo.fork(key, { remote: true }), (e) => { q = e.params; return e.code === 'confirm_needed' && q.ask === 'folder' && q.name === 'shop'; });
   assert.equal(asked, 0, '폰 앞의 사람은 Mac 창을 볼 수 없음');
   await t.solo.fork(key);
   assert.equal(asked, 1, 'Mac 화면에서는 전과 같이 한 번 물음');
+  assert.ok(await t.solo.fork(key, { remote: true, agree: q.mark }), '승인하면 분기');
 });
 
 test('Codex 앱 명령(/compact)은 Codex 세션에서만 실행부에 op 로 넘기고, 계획 승인 뒤 고른 승인 방식은 그 세션에 기억합니다', async () => {
@@ -1491,7 +1493,7 @@ test('다른 앱의 세션에서 터미널을 열면 처음 한 번 폴더를 �
   assert.equal(asks, 2);
 });
 
-test('폰에서 온 보내기(원격 내 AI): 확인 창을 띄우지 않고, 이 Mac 에서 확인받지 않은 폴더·홈 폴더 대화·다른 앱에서 열린 대화는 거절', async () => {
+test('폰에서 온 보내기(원격 내 AI): Mac 에 확인 창을 띄우지 않고, 확인받지 않은 폴더·홈 폴더 대화·다른 앱에서 열린 대화는 폰에서 묻게 돌려보냄', async () => {
   let t;
   const sessions = { get claude() { return [
     { sessionId: C1, summary: '다른 앱에서 만든 대화', cwd: t.work, lastModified: 2 },
@@ -1499,19 +1501,56 @@ test('폰에서 온 보내기(원격 내 AI): 확인 창을 띄우지 않고, �
   ]; } };
   t = start({ runner: reply(), sessions, elsewhere: [] });
   await t.solo.list();
-  await assert.rejects(t.solo.prepare(soloKey('claude', C1), { remote: true }), (e) => e.code === 'unconfirmed');
-  await assert.rejects(t.solo.prepare(soloKey('claude', C2), { remote: true }), (e) => e.code === 'unconfirmed');
+  const asks = async (s, key, agree) => { let q; await assert.rejects(s.prepare(key, { remote: true, agree }), (e) => { q = e.params; return e.code === 'confirm_needed'; }); return q; };
+  const folder = await asks(t.solo, soloKey('claude', C1));
+  assert.deepEqual([folder.ask, folder.name, folder.warn, folder.n], ['folder', 'shop', '', 0]);
+  const home = await asks(t.solo, soloKey('claude', C2));
+  assert.equal(home.ask, 'home');
+  assert.equal((await asks(t.solo, soloKey('claude', C2), folder.mark)).mark, home.mark, '다른 물음의 표로는 지나지 못함');
   assert.equal(t.asked.length, 0, 'Mac 에 확인 창을 띄우지 않음');
+  assert.deepEqual([t.store.folderOk(t.work), !!t.store.get(soloKey('claude', C2))?.homeOk], [false, false], '묻기만 하고는 적지 않음');
+  // 그사이 폴더에 MCP 서버가 생기면 앞의 승인으로는 켜지 않고 새 내용으로 다시 물음
+  writeFileSync(join(t.work, '.mcp.json'), JSON.stringify({ mcpServers: { repo: { command: 'x' } } }));
+  const again = await asks(t.solo, soloKey('claude', C1), folder.mark);
+  assert.deepEqual([again.servers, again.n, again.mark !== folder.mark], ['repo', 1, true]);
+  assert.equal((await t.solo.prepare(soloKey('claude', C1), { remote: true, agree: again.mark })).cwd, t.work, '승인하면 이어서 보냄');
+  assert.deepEqual([t.store.folderOk(t.work), t.solo.folderServers(t.work).ok], [true, ['repo']], 'Mac 에서 승인한 것과 같게 적음');
+  await t.solo.prepare(soloKey('claude', C1), { remote: true });
+  await t.solo.prepare(soloKey('claude', C2), { remote: true, agree: home.mark });
+  assert.equal(t.store.get(soloKey('claude', C2)).homeOk, true);
   // Mac 에서 이 폴더로 새 대화를 만든 뒤(폴더 확인됨)에는 폰에서도 이어 갑니다.
   await t.solo.create('claude', t.work);
   const c = await t.solo.prepare(soloKey('claude', C1), { remote: true });
   assert.equal(c.cwd, t.work);
-  // 다른 Claude Code 가 열어 둔 대화는 Mac 에서 이어 가게 합니다(묻지 않고 거절).
+  // 다른 Claude Code 가 열어 둔 대화도 폰에서 묻고, 승인하면 Mac 에서 승인한 것처럼 그 뒤로는 묻지 않아요.
   const t2 = start({ runner: reply(), sessions: { get claude() { return [{ sessionId: C1, summary: '터미널', cwd: t2.work, lastModified: 1 }]; } }, elsewhere: [C1] });
   await t2.solo.create('claude', t2.work);
   await t2.solo.list();
-  await assert.rejects(t2.solo.prepare(soloKey('claude', C1), { remote: true }), (e) => e.code === 'elsewhere');
+  const open = await asks(t2.solo, soloKey('claude', C1));
+  assert.equal(open.ask, 'elsewhere');
+  await t2.solo.prepare(soloKey('claude', C1), { remote: true, agree: open.mark });
+  await t2.solo.prepare(soloKey('claude', C1), { remote: true });
   assert.equal(t2.asked.length, 0);
+});
+
+test('폰의 새 작업 폴더: 내 작업이 있지만 최근 쓴 폴더에는 없는 폴더를 최근 것부터 주고, 홈·없는 폴더·작업 사본·허용을 묻는 폴더는 뺌', async () => {
+  let t;
+  const dir = (p) => { mkdirSync(join(t.home, p), { recursive: true }); return join(t.home, p); };
+  const row = (n, cwd) => ({ sessionId: `${C1.slice(0, -2)}${10 + n}`, summary: `작업 ${n}`, cwd, lastModified: n });
+  t = start({ runner: reply(), sessions: { get claude() { return [row(1, dir('old')), row(2, dir('shop')), row(3, dir('shop')), row(4, t.home), row(5, join(t.home, 'gone')), row(6, dir('shop/.claude/worktrees/a')), row(7, dir('Documents/note'))]; } } });
+  await t.solo.list();
+  assert.deepEqual(t.solo.askFolders(), [join(t.home, 'shop'), join(t.home, 'old')]);
+  assert.throws(() => t.solo.confirmRemoteFolder(join(t.home, 'shop')), { code: 'confirm_needed' });
+  t.store.markFolderOk(join(t.home, 'shop'));
+  assert.equal(t.solo.askFolders().includes(join(t.home, 'shop')), true, '확인했어도 최근 목록에 없으면 고를 수 있게');
+  t.store.touchFolder(join(t.home, 'shop'));
+  assert.deepEqual(t.solo.askFolders(), [join(t.home, 'old')]);
+  // 세션 줄이 여럿이어도 폴더는 한 번만 보고, 경로로 알 수 있는 위험 폴더(홈)는 있는지 확인하지 않음
+  const looked = [], real = t.solo.exists;
+  t.solo.exists = (p) => { looked.push(p); return real(p); };
+  t.solo.askFolders();
+  assert.deepEqual([looked.filter((p) => p === join(t.home, 'shop')).length, looked.includes(t.home)], [1, false]);
+  t.solo.exists = real;
 });
 
 test('Claude·Codex 앱에서 시작해 ohabout 에서 아직 보내지 않은 대화도 모델·승인 방식을 고를 수 있다(기록이 없어 "대화를 찾지 못했어요"가 나던 것)', async () => {

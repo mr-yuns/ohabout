@@ -21,7 +21,7 @@ test('되풀이 물음: 하려던 일을 제목과 단추로 말하고, 그 단�
   const buttons = () => findAll(doc.body, (n) => n.tagName === 'BUTTON' && /\bbtn\b/.test(n.getAttribute('class') || ''));
   const press = async (label) => act(async () => { await propsOf(buttons().find((b) => b.textContent === label)).onClick({}); });
   let answer;
-  const asked = async (n) => { answer = undefined; await act(async () => { room.askStopRepeats(n, 0, 'start').then((x) => { answer = x; }); }); };
+  const asked = async (n) => { answer = undefined; await act(async () => { room.askStopRepeats({ n, jobs: 0, what: 'start' }).then((x) => { answer = x; }); }); };
   assert.equal(buttons().length, 0);
   await asked(2);
   assert.match(doc.body.textContent, /할 일을 시작할까요\?.*되풀이 2개가 멈춰요\./s);
@@ -29,14 +29,14 @@ test('되풀이 물음: 하려던 일을 제목과 단추로 말하고, 그 단�
   assert.equal(buttons().flatMap((b) => findAll(b, (n) => n.tagName === 'SVG')).length, 0, '단추에 그림이 없음');
   await press('시작');
   assert.equal(answer, true);
-  await act(async () => { room.askStopRepeats(0, 1, 'platform', { ai: 'codex' }).then((x) => { answer = x; }); });
+  await act(async () => { room.askStopRepeats({ n: 0, jobs: 1, what: 'platform', more: { ai: 'codex' } }).then((x) => { answer = x; }); });
   assert.match(doc.body.textContent, /Codex로 바꿀까요\?.*백그라운드 작업 1개가 멈춰요\./s);
   await press('Codex로 바꾸기');
   await asked(1);
   await press('취소');
   assert.equal(answer, false);
   const first = [];
-  await act(async () => { room.askStopRepeats(1, 0, 'chat').then((x) => first.push(x)); });
+  await act(async () => { room.askStopRepeats({ n: 1, jobs: 0, what: 'chat' }).then((x) => first.push(x)); });
   await asked(1);
   assert.deepEqual([first, answer], [[false], undefined]);
   await act(async () => root.unmount());

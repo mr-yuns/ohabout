@@ -179,7 +179,7 @@ export function toolNoteBad(parts) {
 }
 
 /**
- * Mac 이 알려 준 고를 수 있는 작업 폴더(remote.info 의 defaultFolder·folders, Mac 에서 이미 확인한 것만) → [{ value, label }].
+ * Mac 이 알려 준 고를 수 있는 작업 폴더(remote.info 의 defaultFolder·folders 는 이미 확인한 것, askFolders 는 내 작업이 있지만 처음 쓰는 것) → [{ value, label }].
  * 기본 작업 폴더는 ''(Mac 이 그때의 기본 폴더로 풀어요). 새 대화 시트와 작업 공간의 폴더 고르기가 같이 써요.
  */
 export function folderOptions(info) {
@@ -188,6 +188,7 @@ export function folderOptions(info) {
   const level = (f) => (info?.folderLevels && typeof info.folderLevels[f] === 'string' ? info.folderLevels[f] : 'ok');
   if (info?.defaultFolder) opts.push({ value: '', label: tNow('mobile.aiState.defaultSuffix', { name: folderName(info.defaultFolder) }), level: level(info.defaultFolder) });
   for (const f of info?.folders || []) if (f !== info.defaultFolder) opts.push({ value: f, label: folderName(f), level: level(f) });
+  for (const f of info?.askFolders || []) if (!opts.some((o) => o.value === f)) opts.push({ value: f, label: folderName(f), level: 'ok' });
   return opts;
 }
 

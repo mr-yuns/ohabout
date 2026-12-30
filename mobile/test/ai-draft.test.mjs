@@ -188,6 +188,29 @@ test('화면: 다시 연 입력칸에 쓰던 글·파일이 보이고, 이 Mac �
   assert.match(ws, /draft=\{aiDraft\(room, me\?\.id, `room:\$\{roomId\}`\)\}/);
 });
 
+test('줄의 ↻ 로 다시 보낸 것을 거절해 칸으로 돌아오면 파일도 함께: 칸에 없는 것만 새 미리보기 주소로, 처음 보내기(타일이 남음)는 두 번 넣지 않음', () => {
+  const declined = (d, list) => d.bounced(d.asking({ body: '봐 줘', typed: '봐 줘', list }), { failed: '취소', failedCode: 'cancelled' });
+  const photo = { key: 'f1', name: 'a.png', size: 1, image: true, preview: new Blob([new Uint8Array([1])]), url: 'blob:old' };
+  // ↻: 실패하며 타일을 뺀 뒤라 칸이 비어 있음. 그사이 새로 붙인 파일은 뒤에 남음
+  const again = new AiDraft();
+  again.set('files', [{ key: 'g', name: 'g.pdf', url: '' }]);
+  assert.equal(declined(again, [photo, { key: 'f2', name: 'b.pdf', url: '' }]), 'composer');
+  assert.deepEqual([again.state.text, again.state.files.map((f) => f.key)], ['봐 줘', ['f1', 'f2', 'g']]);
+  assert.match(again.state.files[0].url, /^blob:/);
+  assert.notEqual(again.state.files[0].url, 'blob:old');
+  assert.equal(again.state.files[1].url, '');
+  again.dispose();
+  // 처음 보내기: 타일이 칸에 그대로
+  const first = new AiDraft();
+  first.set('files', [photo]);
+  assert.equal(declined(first, first.state.files), 'composer');
+  assert.deepEqual(first.state.files, [photo]);
+  // 글 없이 파일만 다시 보낸 것
+  const bare = new AiDraft();
+  assert.equal(bare.bounced(bare.asking({ body: '', typed: '', list: [{ key: 'f3', name: 'c.pdf', url: '' }] })), 'composer');
+  assert.deepEqual(bare.state.files.map((f) => f.key), ['f3']);
+});
+
 test('폰과 Mac 의 시계가 5분 달라도 다시 연 화면에서 못 보낸 줄이 보낸 때의 자리에', () => {
   const at = (m) => new Date(Date.UTC(2026, 11, 24, 9, m)).toISOString();
   for (const off of [5, -5]) { // 폰 시계 − Mac 시계(분)

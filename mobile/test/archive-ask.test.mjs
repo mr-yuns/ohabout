@@ -38,6 +38,20 @@ test('폰의 [보관]: 멈출 일이 없으면 묻지 않고 바로 보내요', 
   assert.equal(v.sent.length, 1);
 });
 
+test('폰의 [분기]: 처음 쓰는 폴더를 거절하면(빈 값) 알리지도 열지도 않아요', async (t) => {
+  const v = await phone(t);
+  let next = '';
+  const said = [], opened = [], reloads = [];
+  const remote = { solo: { fork: async () => next } };
+  let acts;
+  await v.open(function Probe() { acts = useTaskActions({ remote, toast: (text) => said.push(text), onOpen: (r) => opened.push(r.key), reload: () => reloads.push(1) }); return acts.elements; }, {});
+  await v.run(() => acts.run(row(), 'fork'));
+  assert.deepEqual([said, opened, reloads], [[], [], []]);
+  next = 'codex:c2';
+  await v.run(() => acts.run(row(), 'fork'));
+  assert.deepEqual([said.length, opened, reloads.length], [1, ['codex:c2'], 1]);
+});
+
 test('폰의 [삭제]: 차례를 기다리는 말도 함께 없어지니 그 말이 있다고 하고, 그렇게 물었다고 Mac 에 알려요', async (t) => {
   const v = await open(t);
   await v.remove(row({ ai: 'claude', busy: true, held: 1 }));

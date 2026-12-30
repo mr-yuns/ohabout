@@ -875,7 +875,8 @@ test('폰에서 고른 작업 폴더(3b 검토 F9·G5): 열기·[시작]·[지�
   // Mac: 새 홈 대화와 같은 검사(remoteFolder) + ok 수준만(G1) + 이미 폴더가 있는 대화는 폰에서 바꾸지 않음(roomFolderFor, main.mjs remoteRoomFolder 가 씀)
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   const fn = main.slice(main.indexOf('function remoteRoomFolder('), main.indexOf('const phonePick = '));
-  assert.match(fn, /roomFolderFor\(folder, \{\s*recentFolders: soloStore\.recentFolders\(\), defaultFolder: defaultWorkFolderNow\(\)/);
+  assert.match(fn, /roomFolderFor\(folder, \{\s*\.\.\.phoneFolders\(asks\), confirmed: /);
+  assert.match(main, /const phoneFolders = \(more = \[\]\) => \(\{ recentFolders: \[\.\.\.soloStore\.recentFolders\(\), \.\.\.more\], defaultFolder: defaultWorkFolderNow\(\)/);
   assert.match(fn, /risk: phoneFolderRisk/);
   assert.match(main, /folderLevels: Object\.fromEntries\(/, '폰에 위험 수준을 알림(까닭 글은 싣지 않음)');
   assert.match(main, /roomFolder: true,/);
@@ -1343,7 +1344,7 @@ test('ask.find filter: 홈 찾기의 거르기 칩(보낸 사람·기간·종류
 
 test('폰의 분기·정리(main.mjs): 분기는 remote 로 넘겨 Mac 창을 띄우지 않고, 폰이 확인한 뒤 일을 시작한 작업은 묻지 않고 멈추지 않게 거절, 원격 삭제는 기록에 남김', () => {
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
-  assert.match(main, /soloFork: \(key, id\) => \{ needUser\(\); return orchestrator\.solo\.fork\(soloNo\(key\), \{ remote: true, id \}\); \}/);
+  assert.match(main, /soloFork: \(key, id, agree = ''\) => \{ needUser\(\); return orchestrator\.solo\.fork\(soloNo\(key\), \{ remote: true, id, agree \}\); \}/);
   assert.match(main, /if \(!busy && orchestrator\.running\.has\(k\)\) throw localError\(t\('notes\.local\.solo\.busyTryAgain'\), \{ code: 'busy' \}\);/);
   assert.match(main, /if \(action === 'delete'\) appLog\.info\('remote', /);
 });
@@ -1755,7 +1756,7 @@ test('폰 새 작업의 승인 방식(PH-018): Mac 은 목록에 있는 값만 �
 test('폰 새 작업의 추론 강도: Mac 은 작업 화면의 칩과 같은 길(remoteTaskOptions)로 그 작업에 적고 기억하며, 시트가 처음 고를 마지막 값을 알려요', () => {
   const main = readKoSource(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   const start = main.slice(main.indexOf('async function remoteSoloStart('), main.indexOf('\n}\n', main.indexOf('async function remoteSoloStart(')));
-  assert.match(start, /async function remoteSoloStart\(rawAi, folder, model, effort, mode, confirmed = false\)/);
+  assert.match(start, /async function remoteSoloStart\(rawAi, folder, model, effort, mode, confirmed = false, agree = ''\)/);
   assert.match(start, /if \(effort === undefined && !modePatch\) return solo\.create\(ai, cwd, \{ model: chosen, remote: true \}\);/, '옛 폰은 모델만');
   assert.match(start, /aiOptionsPatch\(ai, picked\);[^\n]*\n\s*const key = await solo\.create/, '모양 확인은 작업을 만들기 전에');
   assert.match(start, /await remoteScopeOptions\(optionAi\(ai\), \{ key \}, picked, \['model', 'effort', \.\.\.Object\.keys\(modePatch \|\| \{\}\)\]\);/, '폰 작업 화면 칩(solo.options)·Mac ai:setOptions { key } 와 같은 저장·기억');
@@ -1893,7 +1894,7 @@ test('여러 파일: Mac 은 다 받은 파일을 새 작업 화면의 첨부 �
   // 이 Mac 에 있는 작업에만(감사 P2-5): 첫 조각에서 미리, 다 받은 뒤 보관소에 둘 때 다시
   assert.match(main, /soloFile: \(key, file\) => \{\n\s+needUser\(\);\n\s+const k = soloNo\(key\);\n\s+if \(!soloStore\.get\(k\)\) throw Object\.assign\(localError\(t\('main\.remoteAi\.taskNotFound'\)\), \{ code: 'bad_request', remote: true \}\);\n\s+return soloFiles\.receive\(soloSlot\(k\), \{ name: file\.name, bytes: file\.bytes, placeOk: file\.placeOk, phone: true \}\);/); // 폰 파일은 Mac 화면 붙여 두기 상한에서 빼요(2026-12-20)
   assert.match(main, /soloKnown: \(key\) => \{ try \{ return !!soloStore\.get\(soloNo\(key\)\); \} catch \{ return false; \} \},/);
-  assert.match(main, /async function remoteSoloSend\(rawKey, text, image, files = \[\], askId = ''\) \{/);
+  assert.match(main, /async function remoteSoloSend\(rawKey, text, image, files = \[\], askId = '', agree = ''\) \{/);
   assert.match(main, /const ids = \[\.\.\.remoteImage\(soloFiles, soloSlot\(key\), image\), \.\.\.files\];/);
 });
 
@@ -2633,4 +2634,32 @@ test('작업 공간 기록을 이 Mac 이 읽지 못하면 폰에 빈 기록이 
   x.deps.roomLog = async () => { throw localError('이전 기록을 읽지 못했어요.'); };
   const got = x.resultOf(await x.ask('room.log', { roomId: 3 }));
   assert.deepEqual([got.ok, got.error.message], [false, '이전 기록을 읽지 못했어요.']);
+});
+
+test('폰의 승인(agree): 물음의 표는 모양이 맞을 때만 실행부에 넘기고, "폰에서도 승인 받기"를 끈 Mac 은 표를 받지도 묻지도 않아요', async () => {
+  const mark = 'a'.repeat(64);
+  const got = [];
+  const ask = (...a) => { got.push(a); if (a.at(-1) !== mark) throw Object.assign(new Error('Mac 에서 먼저'), { code: 'confirm_needed', local: true, key: 'notes.local.solo.sendOnMacFirst', params: { ask: 'folder', mark, name: 'work' } }); };
+  const info = async () => ({ device: 'M', ais: [], folders: [], defaultFolder: '', askFolders: ['/work/new'] });
+  const deps = { soloSend: async (...a) => { ask('send', ...a); }, roomAsk: async (...a) => { ask('room', ...a); }, soloFork: async (...a) => { ask('fork', ...a); return 'claude:f1'; }, soloStart: async (...a) => { ask('start', ...a); return 'claude:n1'; }, reviewFolder: async (...a) => { ask('review', ...a); }, review: async () => ({ folders: [], git: false, none: true }) };
+  const ops = [['solo.send', { key: 'claude:k1', text: '이어서' }], ['room.ask', { roomId: 1, text: '이어서' }], ['solo.fork', { key: 'claude:k1' }], ['solo.start', { ai: 'claude', folder: '/work/new' }], ['review.list', { key: 'claude:k1', scope: 'uncommitted', ask: true }]];
+  const on = setup({ info });
+  Object.assign(on.deps, deps);
+  for (const [op, args] of ops) {
+    const no = on.resultOf(await on.ask(op, args));
+    assert.deepEqual([no.ok, no.error?.code, no.error?.params], [false, 'confirm_needed', { ask: 'folder', mark, name: 'work' }], op);
+    for (const bad of ['x', 5, `${mark}0`]) assert.equal(on.resultOf(await on.ask(op, { ...args, agree: bad })).ok, false, `${op} ${bad}`);
+    assert.equal(on.resultOf(await on.ask(op, { ...args, agree: mark })).ok, true, op);
+  }
+  assert.deepEqual(got.filter((x) => x[0] === 'send').at(-1), ['send', 'claude:k1', '이어서', null, [], '', mark]);
+  assert.deepEqual(got.filter((x) => x[0] === 'room').at(-1), ['room', 1, '이어서', null, [], '', false, mark]);
+  assert.deepEqual(on.resultOf(await on.ask('info')).value.askFolders, ['/work/new']);
+  const off = setup({ info, prefs: { remoteAi: true, remoteApprovals: false } });
+  Object.assign(off.deps, deps);
+  for (const [op, args] of ops.slice(0, 4)) {
+    const no = off.resultOf(await off.ask(op, { ...args, agree: mark }));
+    assert.deepEqual([no.ok, no.error.code, no.error.params, no.error.key], [false, 'unconfirmed', undefined, 'notes.local.solo.sendOnMacFirst'], op);
+  }
+  assert.equal(off.resultOf(await off.ask('review.list', ops[4][1])).value.none, true, '변경 사항은 묻지 않고 까닭만');
+  assert.equal(off.resultOf(await off.ask('info')).value.askFolders, undefined);
 });

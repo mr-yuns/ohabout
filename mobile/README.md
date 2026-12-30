@@ -45,7 +45,7 @@ mobile/
       Home.jsx          첫 화면이 쓰는 조각: 워크스페이스 고르개, 시작 목록, 오늘 끝난 작업 화면
       Chats.jsx         채팅 탭의 채널 목록과 DM 목록. 거르기는 첫 묶음 제목 오른쪽
       routes.jsx        화면 이름 → 화면
-      HomeAi.jsx        에이전트 탭: 작업 목록 → 작업 · 새 작업(Mac 이 알려 준 에이전트·Mac 에서 이미 쓴 폴더만)
+      HomeAi.jsx        에이전트 탭: 작업 목록 → 작업 · 새 작업(Mac 이 알려 준 에이전트·Mac 에서 쓴 폴더만, 처음 쓰는 폴더는 폰에서 승인)
       SvcBots.jsx       에이전트 탭의 서비스 봇: 목록 → 봇 하나의 대화·실행 기록·승인
       WorkspaceScreen.jsx 채널의 작업 공간(대화 머리의 ⋯ 에서 엶)
       SlashPicks.jsx    입력칸의 "/" 목록(명령·스킬·MCP, 글 가운데서도)
