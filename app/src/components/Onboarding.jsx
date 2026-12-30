@@ -163,14 +163,19 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
   }
 
   // ---- 화면: 고르는 즉시 저장해 뒤의 앱까지 바뀝니다.
+  // 저장하지 못했으면 고른 표시도 마지막으로 저장된 값으로 되돌려요(같은 것을 다시 고를 수 있게). 그사이 다른 것을 골랐으면 그 결과를 따라요
+  const look = useRef({ run: 0, saved: null });
   const setLook = (p) => {
+    const l = look.current;
+    l.saved ||= { mode: st.mode, accent: st.accent, custom: st.custom };
     patch(p);
-    let saved;
-    if ('mode' in p || 'accent' in p) saved = onPrefs?.({ theme: { ...(prefs?.theme || {}), ...(p.mode ? { mode: p.mode } : {}), ...(p.accent ? { accent: p.accent } : {}), ...(p.custom ? { custom: p.custom } : {}) } });
     if ('dense' in p) onPrefs?.({ compactChat: p.dense });
-    // 저장하지 못했으면 고른 표시도 저장된 값으로 되돌려요(같은 것을 다시 고를 수 있게). 그사이 다른 것을 골랐으면 그대로 둬요
-    return saved?.then?.((ok) => {
-      if (ok === false) patch((c) => Object.fromEntries(Object.keys(p).filter((k) => c[k] === p[k]).map((k) => [k, st[k]])));
+    if (!('mode' in p || 'accent' in p)) return undefined;
+    const run = ++l.run;
+    const saving = onPrefs?.({ theme: { ...(prefs?.theme || {}), ...(p.mode ? { mode: p.mode } : {}), ...(p.accent ? { accent: p.accent } : {}), ...(p.custom ? { custom: p.custom } : {}) } });
+    return Promise.resolve(saving).then((ok) => {
+      if (ok !== false) l.saved = { ...l.saved, ...p };
+      else if (run === l.run) patch(l.saved);
       return ok;
     });
   };

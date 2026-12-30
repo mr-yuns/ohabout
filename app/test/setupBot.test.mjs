@@ -263,8 +263,9 @@ test('오래 걸리던 연결 확인이 늦게 끝나면 그 결과로 바뀌어
 
 test('화면 단계: 고른 색을 저장하지 못하면 고른 표시가 되돌아가 같은 색을 다시 고를 수 있어요', async (t) => {
   let ok = false;
+  const answers = [];
   const sent = [];
-  const s = await setup(t, { step: 'look', onPrefs: async (p) => { sent.push(p.theme?.accent); return ok; } });
+  const s = await setup(t, { step: 'look', onPrefs: async (p) => { sent.push(p.theme?.accent); return answers.length ? answers.shift() : ok; } });
   const on = () => s.page.all('.accent-swatch').filter((x) => x.getAttribute('aria-checked') === 'true').map((x) => x.getAttribute('aria-label'));
   const first = on();
   const other = s.page.all('.accent-swatch').map((x) => x.getAttribute('aria-label')).find((x) => x !== first[0]);
@@ -273,4 +274,13 @@ test('화면 단계: 고른 색을 저장하지 못하면 고른 표시가 되�
   ok = true;
   await s.page.press(other);
   assert.deepEqual([on(), sent.length, sent[0] === sent[1]], [[other], 2, true]);
+  // 앞서 고른 것이 늦게 실패해도 뒤에 고른 것은 그대로, 마지막이 실패하면 마지막으로 저장된 것으로
+  const names = s.page.all('.accent-swatch').map((x) => x.getAttribute('aria-label')).filter((x) => x !== other);
+  const slow = [later(), later()];
+  answers.push(...slow.map((x) => x.wait));
+  await s.page.press(names[1]); await s.page.press(names[2]);
+  await s.page.run(() => slow[0].give(false));
+  assert.deepEqual(on(), [names[2]]);
+  await s.page.run(() => slow[1].give(false));
+  assert.deepEqual(on(), [other]);
 });

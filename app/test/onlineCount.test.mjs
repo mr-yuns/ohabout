@@ -334,13 +334,15 @@ test('Mac·폰이 같은 함수: Mac 막대 숫자·목록과 폰 DM 목록 위 
   assert.match(phone, /import \{ useSpaceOnline \} from '@app\/lib\/onlineCount\.js';/);
   assert.match(phone, /nav\.rail\.onlineHeadAll/);
   assert.match(phone, /u\.online \? <span className="presence"/);
-  // 폰 안에서는 프로필과 같은 '접속 안 함', 묶음 제목의 화면 읽기 이름에는 접속 수까지
+  // 폰 안에서는 프로필과 같은 '접속 안 함', 머리 단추의 화면 읽기 이름에는 접속 수까지(끊기면 이름만)
   assert.match(phone, /u\.title \|\| t\(u\.online \? 'room\.presence\.online' : 'mobile\.profile\.offline'\)/);
   assert.doesNotMatch(phone, /room\.presence\.offline/);
-  assert.match(phone, /<h2><button type="button" aria-haspopup="dialog" aria-expanded=\{open\} aria-label=\{label\} onClick=/);
+  assert.match(phone, /className="icon-btn online-key" aria-haspopup="dialog" aria-expanded=\{open\} aria-label=\{n == null \? t\('nav\.rail\.onlineMenu'\) : t\('nav\.rail\.online', \{ n \}\)\} onClick=/);
   assert.match(phone, /else if \(m\?\.type === 'spaces\.changed'\) spacesChanged\(m\.spaceId\);/);
   // 당겨서 새로 고치면 접속자 목록도: 눌러 보는 시험은 mobile/test/list-root
-  assert.match(src('../mobile/src/ui/ListRoot.jsx'), /<Chats kind="dm" [^\n]*lead=\{<OnlineLine c=\{c\} active=\{active && part === 'dm'\} pullRef=\{peoplePull\} \/>\}/);
+  const root = src('../mobile/src/ui/ListRoot.jsx');
+  assert.match(root, /<OnlineProvider c=\{c\} active=\{active && people\} pullRef=\{peoplePull\}>/);
+  assert.match(root, /<Chats kind="dm" [^\n]*lead=\{<OnlineLine c=\{c\} \/>\}/);
 });
 
 test('역할마다 목록·접속 수·전체 수·배지가 같음: 일반 구성원·회사 관리자·앱 관리자·관리자가 숨긴 본인·스스로 숨은 본인·다른 회사 관리자', async (t) => {
