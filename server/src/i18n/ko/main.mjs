@@ -795,7 +795,7 @@ const main = {
     couldntFindEventAdd: '메모를 달 일정을 찾지 못했어요.',
   },
   askRun: {
-    useInternetWithoutAsking: (p) => `${withJosa(p.name, '은는')} 묻지 않고 인터넷을 쓸 수 있어 AI에게 묻기에 사용하지 않아요. 기본 에이전트를 바꿔 주세요.`,
+    usesToolsWithoutAsking: (p) => `${withJosa(p.name, '은는')} 묻지 않고 도구를 써서 AI에게 묻기에 사용하지 않아요. 기본 에이전트를 바꿔 주세요.`,
     askCheckFirstSettings: (p) => `${withJosa(p.name, '으로로')} 물어보려면 설정 › 봇 › 안전 확인에서 먼저 확인해 주세요.`,
     askAiTurnedOff: '설정에서 AI에게 묻기를 꺼 두었어요.',
     noAgentConnectedMac: '이 Mac에 연결된 에이전트가 없어요.',

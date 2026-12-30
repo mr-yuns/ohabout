@@ -29,6 +29,7 @@ import { t as tNow } from '@core/i18n/index.mjs';
 import { activeChains } from '@core/botChain.mjs';
 import { quoteHeld, sharersOf } from '@app/lib/heldQuote.js';
 import { liveBotCalls, statusSummary, statusText, stopBots, stoppableCalls } from '@app/lib/statusLine.js';
+import { clearBotDoing, noteBotDoing, onWeb, useWebCalls } from '@app/lib/botDoing.js';
 import FileViewer from './FileViewer.jsx';
 import ChatShots, { shotCell } from './ChatShots.jsx';
 import { isVisual } from './FileList.jsx';
@@ -348,6 +349,7 @@ export default function RoomScreen({ onShowRoom = null, backBadge = 0, room, roo
   const all = useMemo(() => (snap?.root ? [snap.root, ...messages] : messages), [snap, messages]);
   const byId = useMemo(() => byIdOf(all), [all]);
   // 내가 보낸 질문 아래의 "누가 어떻게 답할지" 한 줄(Mac 질문 카드와 같은 계산·같은 글). 명단을 다 받기 전에는 없는 사람을 나갔다고 말하지 않아요.
+  const webNow = useWebCalls(roomId); // 답을 준비하며 웹을 찾는 봇 호출(bot.progress)
   const [progress, setProgress] = useState({}); // 지금 조사하는 에이전트: 사람 → { review, questionId? } (ai.progress)
   const asksWas = useRef(NO_ASKS);
   const asks = useMemo(() => (threadId ? NO_ASKS : keepRows(asksWas.current, new Map([...questionStates(all, members, progress, !hasNewer)]
@@ -683,6 +685,8 @@ export default function RoomScreen({ onShowRoom = null, backBadge = 0, room, roo
         setSnap((s) => withMemberStatus(s, d));
       } else if (msg.event === 'ai.progress' && d?.userId) {
         setProgress((cur) => withProgress(cur, d));
+      } else if (msg.event === 'bot.progress') {
+        noteBotDoing(roomId, d);
       } else if (msg.event === 'message.reactions') {
         const apply = (x) => (x.id === d.messageId ? { ...x, reactions: d.reactions } : x);
         change(apply);
@@ -696,7 +700,7 @@ export default function RoomScreen({ onShowRoom = null, backBadge = 0, room, roo
     const onKeys = () => reload();
     // 이 채널을 보고 있다고 서버에 다시 알린 때(앱이 앞에 옴·다른 화면에서 돌아옴): 안 보는 동안 끝난 것은 알려 오지 않으니 비우고, 도는 것은 서버가 다시 알려요.
     // 스레드처럼 같은 채널의 화면이 위에 있던 동안에는 계속 알려 오므로 비우지 않아요(다시 알리지도 않음)
-    const onView = (id) => { if (id === roomId) setProgress((cur) => (Object.keys(cur).length ? {} : cur)); };
+    const onView = (id) => { if (id === roomId) { setProgress((cur) => (Object.keys(cur).length ? {} : cur)); clearBotDoing(roomId); } };
     room.on('event', on);
     room.on('keys', onKeys);
     room.on('view', onView);
@@ -1453,7 +1457,7 @@ export default function RoomScreen({ onShowRoom = null, backBadge = 0, room, roo
     ...(chains.length ? [{ text: t('bots.core.chainLive'), say: t('bots.core.chainLive') }] : []),
     ...liveCalls.map((c) => {
       const bot = c.member ? botNameOf(c.member, t) : t('chat.msg.bot');
-      return { text: t('chat.room.botCallLive', { bot, state: c.state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(c.state, { owner: c.member, mine: c.id === me?.id }, t) }),
+      return { text: t('chat.room.botCallLive', { bot, state: c.state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(c.state, { owner: c.member, mine: c.id === me?.id, web: onWeb(webNow, c.id, c.messageId) }, t) }),
         say: t('chat.room.botCallLive', { bot, state: t('chat.msg.waitingReply') }) };
     }),
   ];

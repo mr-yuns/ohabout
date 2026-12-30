@@ -7,7 +7,7 @@
 //   - 그대로 올리기 글(hookPresets toMessage): rawText(글만), rawCard(글 + 보는 사람 언어로 그릴 번역 칸)
 //   - 프롬프트(지침·자료·요청)와 답의 블록 읽기(<ohabout-more/>·<ohabout-pc-work>): systemRules·composePrompt·parseReply
 // 시험: test/serviceBotPolicy.test.mjs
-import { BOT_HELD_RULE, BOT_PLAIN_RULE, fence, oneLineName } from '../prompts.mjs';
+import { BOT_HELD_RULE, BOT_PLAIN_RULE, WEB_RULES, fence, oneLineName } from '../prompts.mjs';
 import { classify, toMessage } from '../../core/hookPresets/events.mjs';
 import { isChatPlatform, isAcpPlatform, platformOf } from '../agentPlatforms.mjs';
 import { has, t } from '../../core/i18n/index.mjs';
@@ -255,8 +255,9 @@ export function messageSection(label, { author = '', text = '', own = false } = 
  */
 // hangul-ok-start: AI 시스템 지침(서비스 봇)
 // sourceRules: 출처마다 더할 줄(Gmail 답장 초안·Calendar 메모 블록, googleRules)
+// web: 웹 찾기·읽기를 쓸 수 있는 실행(도구 없이 도는 실행은 false)
 // others: 남이 부른 실행(기억을 넣지 않음) · covered: 기억 파일을 치워 둔 채 하는 주인의 실행(home.cover) · shared: 기억을 넣은 실행의 결과를 채널 사람들이 봄
-export function systemRules({ botName, ownerName, where, mode, branch = '', remote = true, mention = false, home = '', chat = false, setup = '', sourceRules = '', others = false, covered = false, shared = false }) {
+export function systemRules({ botName, ownerName, where, mode, branch = '', remote = true, mention = false, home = '', chat = false, setup = '', sourceRules = '', others = false, covered = false, shared = false, web = false }) {
   const lines = [
     `당신은 Oh! About 서비스 봇 ‘${oneLineName(botName, 60)}’이에요. ${oneLineName(ownerName || '주인', 40)}님의 Mac에서 주인의 에이전트로 정해진 일을 해요.`,
     ...(others ? [
@@ -289,6 +290,7 @@ export function systemRules({ botName, ownerName, where, mode, branch = '', remo
       : '- 다음 실행에도 필요한 사실·결정이 있으면 봇 폴더의 MEMORY.md 에만 짧게 더해요(다른 파일에 따로 적어 두지 않아요). SOUL.md·AGENTS.md·CLAUDE.md 는 고치지 않아요(고치면 Oh! About이 되돌려요).');
     lines.push('- 저장소 병합(gh pr merge 등)·force push·브랜치 지우기·배포는 주인이 이번 요청에서 직접 시킨 경우가 아니면 하지 않아요.');
   }
+  if (web) lines.push(...WEB_RULES.map((x) => `- ${x}`));
   if (branch) lines.push(`- 이번 작업 폴더는 새 git worktree 예요(브랜치 ${branch}). 바꾼 것은 이 폴더에서 커밋까지만 해 두세요.${remote ? ' push 하거나 PR 을 만들지 않아요(끝난 뒤 앱이 해요).' : ' 이 저장소에는 올릴 곳(origin)이 없어 push·PR 은 없어요.'} 브랜치 이름과 커밋·push·PR 이야기는 앱이 결과 아래에 따로 보여 주니 결과 글에 쓰지 않아요.`);
   if (mention) lines.push(`- 맥락이 모자라면 답 대신 <ohabout-more/> 하나만 내요. Oh! About이 봇이 이 채널에 놓인 뒤의 앞 메시지를 더 넣어 다시 물어요(${MORE_MAX}번까지).`, `- ${BOT_HELD_RULE}`, `- ${BOT_PLAIN_RULE}`);
   if (sourceRules) lines.push(sourceRules);

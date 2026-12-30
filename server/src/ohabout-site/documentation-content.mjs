@@ -263,6 +263,7 @@ export const documentation = {
         ]],
         ['requests', '다른 사람이 요청하면', [
           '예를 들어 QA 담당자가 “결제 화면 변경 사항을 고객에게 두 문장으로 알려 줘”라고 보내면 봇이 같은 채널에 안내 문구를 써요. 내용을 검토한 뒤 필요한 부분만 사용해요.',
+          '최신 정보가 필요한 질문이면 봇이 웹을 찾아보고, 참고한 주소를 답에 적어요.',
         ]],
       ],
       links: [['doc-agents', 'Mac의 에이전트 연결'], ['doc-service-bots', '서비스 봇 알아보기'], ['doc-privacy', '에이전트가 받는 내용']],
@@ -764,6 +765,7 @@ export const documentation = {
         ]],
         ['requests', 'Handle a request', [
           'For example, a teammate can ask “Draft a two-sentence checkout update for customers.” Your bot posts the draft in that channel so the team can review it before use.',
+          'If a question needs current information, the bot searches the web and includes the addresses it used in the reply.',
         ]],
       ],
       links: [['doc-agents', 'Connect an agent on your Mac'], ['doc-service-bots', 'Learn about service bots'], ['doc-privacy', 'What an agent receives']],

@@ -32,8 +32,8 @@
 
 ## 1.0.1 · 2026-12-30
 
-에이전트의 답을 펼치지 않아도 모두 읽을 수 있고, iPhone에서 처음 쓰는 폴더도 바로 승인할 수 있어요.
-  - en Read everything an agent writes without expanding it, and approve a new folder right on your iPhone.
+에이전트의 답을 펼치지 않아도 모두 읽을 수 있고, 봇이 웹을 찾아보고 답하며, iPhone에서 처음 쓰는 폴더도 바로 승인할 수 있어요.
+  - en Read everything an agent writes without expanding it, get bot replies that draw on the web, and approve a new folder right on your iPhone.
 
 ### 주요 변경
 - **접히지 않는 답.** 에이전트가 쓴 글은 언제나 모두 보이고, 글 사이에 한 일만 한 줄로 접어요.
@@ -42,6 +42,8 @@
   - en **See what it is doing.** Press the status line while an agent works to see the commands it is running and the files it has read.
 - **내 정보 공개 정하기.** 이름과 직함, 이메일은 회사 워크스페이스에서는 모두에게 보이고, 그 밖에서는 설정에서 공개해야 보이며 이름을 공개하지 않으면 졸린 수달 같은 임시 이름으로 보여요.
   - en **Choose what others see.** Your name, job title and email are visible to everyone in a company workspace, and anywhere else they stay private until you make them public in Settings, with a stand-in like Sleepy Otter shown for a private name.
+- **웹을 찾아보는 봇.** 채널과 다이렉트 메시지에서 부른 봇과 AI에게 묻기가 최신 정보를 웹에서 찾아보고 답해요.
+  - en **Bots that search the web.** Bots you call in channels and direct messages, and Ask AI, look up current information on the web before they answer.
 
 ### 개선
 - 회사 관리자가 아니어도 누구나 워크스페이스를 만들어 사람을 초대할 수 있어요.

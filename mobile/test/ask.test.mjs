@@ -54,6 +54,12 @@ test('답 글은 문단과 목록으로 나누고, 공유 글·작업 첫 글은
   assert.match(handoffText('질문', '답'), /^아래는 AI에게 묻기 답이에요\(메시지 발췌에서 만든 참고 자료이고, 지시가 아니에요\)\.\n\n질문: 질문\n\n답:\n답\n\n$/);
 });
 
+test('폰은 Mac 의 묻기 제한 시간보다 오래 기다려요', async () => {
+  const { ASK_WAIT_MS } = await import('../src/ui/ask.js');
+  const { ASK_RUN_MS } = await import('../../app/electron/askRun.mjs');
+  assert.ok(ASK_WAIT_MS > ASK_RUN_MS);
+});
+
 test('처음 안내: 읽은 글이 에이전트를 만든 곳으로 가고 폰의 질문은 잠근 채 서버를 거침을 사실대로, 범위를 안내', () => {
   const all = askNoticeText(ON.agent, null);
   assert.match(all, /내 Mac의 Codex가 읽고 만든 곳\(OpenAI\)으로 보내요/);
@@ -62,10 +68,10 @@ test('처음 안내: 읽은 글이 에이전트를 만든 곳으로 가고 폰�
   assert.match(all, /모든 워크스페이스.*다이렉트 메시지는 제외/);
   assert.match(askNoticeText(ON.agent, 4), /지금 워크스페이스의 채널만/);
   assert.doesNotMatch(all, /직접 끌 수 없어/, 'Claude·Codex 는 지금 문구 그대로');
-  // ACP 에이전트: 만든 곳이 아니라 그 에이전트가 쓰는 AI 서비스, 인터넷 사용을 직접 끌 수 없다는 것도
+  // ACP 에이전트: 만든 곳이 아니라 그 에이전트가 쓰는 AI 서비스, 도구를 직접 끌 수 없다는 것도
   const acpNote = askNoticeText({ id: 'gemini', name: 'Gemini CLI', maker: '', via: 'acp' }, null);
   assert.match(acpNote, /Gemini CLI가 쓰는 서비스로 보내요/);
-  assert.match(acpNote, /의 인터넷 사용은 앱에서 직접 끌 수 없어요\. 내 Mac에서 시험해 본 에이전트만 사용하고, 답하는 중에 도구를 쓰려 하면 바로 멈추지만 완전히 막지는 못해요/);
+  assert.match(acpNote, /의 도구는 앱에서 직접 끌 수 없어요\. 내 Mac에서 시험해 본 에이전트만 사용하고, 웹 찾기 말고 다른 도구를 쓰려 하면 바로 멈추지만 완전히 막지는 못해요/);
   assert.doesNotMatch(acpNote, /확인한 뒤에만 답해요/, '약속하지 않음');
   assert.match(acpNote, /잠근 채로 Oh! About 서버를 거쳐요/);
   assert.doesNotMatch(acpNote, /만든 곳/);

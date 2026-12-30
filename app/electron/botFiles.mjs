@@ -3,7 +3,7 @@
 //   묻지도 않고 거절해요(주인 승인 카드에도 올리지 않음).
 // - 남이 부른 호출(안전 모드)은 주인이 승인 카드에서 허용한 경로만, 주인이 부른 호출은 참고 폴더 안이면 바로 읽어요(orchestrator answerMention).
 // - 허용한 뒤 실제로 읽는 때에 경로를 다시 확인해요(카드를 기다리는 사이 링크로 바꿔치기해도 밖을 읽지 않게).
-// - ohabout 이 읽어 봇에게 자료로 넣어요(봇 실행은 격리·도구 없음이라 플랫폼 차이가 없어요).
+// - ohabout 이 읽어 봇에게 자료로 넣어요(봇 실행은 격리이고 파일 도구가 없어 플랫폼 차이가 없어요).
 import { constants as FS, fstatSync, openSync, readSync, closeSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { isSensitivePath } from './ai/sensitive.mjs';

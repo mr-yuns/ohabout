@@ -233,6 +233,26 @@ async function resolveTarget(url, lookup, signal) {
   return isIpLiteral(host) ? {} : { address: found[0].address, family: found[0].family || (found[0].address.includes(':') ? 6 : 4) };
 }
 
+/**
+ * 이 Mac 이나 사내에서만 열리는 주소인지: 이 Mac 자신·사설 대역이거나 이름이 그런 곳을 가리키는 것(.local·점 없는 이름 포함).
+ * 다른 사람이 부른 봇이 이런 페이지를 읽어 답하지 않게 볼 때 써요. 이름을 찾지 못한 것은 열리지도 않으므로 아니라고 봐요.
+ */
+export async function insideUrl(raw, { lookup = dnsLookup, timeout = TIMEOUT_MS } = {}) {
+  if (typeof raw !== 'string' || !raw.trim()) return false;
+  let u;
+  try { u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw.trim()) ? raw.trim() : `https://${raw.trim()}`); } catch { return false; }
+  const host = u.hostname.toLowerCase().replace(/\.$/, '');
+  if (!host) return false;
+  const within = (address) => blockedAddress(address) || privateAddress(address) || /^\[?::/.test(address); // 시험·문서용 대역은 빼요: 이름을 198.18 대역으로 바꿔 주는 프록시에서 공개 페이지까지 막지 않게
+  if (isIpLiteral(host)) return within(host);
+  if (!host.includes('.') || /\.(?:localhost|local|internal|intranet|lan|home\.arpa)$/.test(host)) return true;
+  let timer;
+  try {
+    const found = await Promise.race([lookup(host, { all: true }), new Promise((resolve) => { timer = setTimeout(resolve, timeout, []); })]);
+    return found.some(({ address }) => within(address));
+  } catch { return false; } finally { clearTimeout(timer); }
+}
+
 // 글자 집합: 응답 헤더가 먼저, 없으면 머리 부분의 <meta charset> 이나 <meta http-equiv content="...charset=...">
 function charsetOf(contentType, head) {
   const fromHeader = /charset=([\w-]+)/i.exec(contentType || '')?.[1];

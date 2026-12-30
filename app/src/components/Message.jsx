@@ -38,6 +38,7 @@ import { createClickGate } from '../lib/people.js';
 import { aiMentionLabel, aiMentionStatus } from '../../electron/aiMentionText.mjs';
 import { waitingBotIds } from '../lib/botWait.js';
 import { isLiveCall, stopBots } from '../lib/statusLine.js';
+import { onWeb, useWebCalls } from '../lib/botDoing.js';
 import { mentionTarget } from '../lib/members.js';
 import { botCallStateText, botHeldText, authorLabelOf, botFailureText, callAgainOver, canCallBotAgain, canStopBotCall, botMentionNames, requestByLabel, legacyBotAuthor, botSkippedText } from '../../core/botName.mjs';
 import { useMentionHighlights } from '../lib/useMentionHighlights.js';
@@ -171,6 +172,7 @@ function BotWaitRow({ id, message, members }) {
 function MentionProgress({ message, members, meId, canAct, roomId, liveInStatus = false, features, onToast }) {
   const { t } = useT();
   const states = message.meta?.aiMentionStates || {};
+  const webNow = useWebCalls(roomId || message.roomId, message.id);
   const [busy, setBusy] = useState(false);
   const skipped = Array.isArray(message.meta?.botCallsSkipped) ? message.meta.botCallsSkipped : [];
   if ((!message.meta?.aiMentionStates && !skipped.length) || message.pending) return null;
@@ -183,7 +185,7 @@ function MentionProgress({ message, members, meId, canAct, roomId, liveInStatus 
     if (!why && (state === 'pending' || state === 'working') && offline) return null; // 봇 연결 대기 중: 봇 글 한 줄로 따로(BotWaitRow)
     // 답변 대기·준비 중은 지나가는 상태라 글 아래 줄 대신 입력칸 위 상태 줄(Room StatusLine, lib/statusLine.js)에 보여요(줄이 생겼다 없어지며 목록이 움직이지 않게).
     if (liveInStatus && !why && isLiveCall(state)) return null;
-    const label = why || (state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(state, { owner: member, mine: id === meId, chain: !!message.authorIsAi || message.meta?.botContinued > 0 }, t));
+    const label = why || (state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(state, { owner: member, mine: id === meId, chain: !!message.authorIsAi || message.meta?.botContinued > 0, web: onWeb(webNow, id, message.id) }, t));
     if (!label) return null;
     const again = canAct && canCallBotAgain(message, id, { meId, features });
     return <div key={id} className={`msg-context ai-mention-state${why ? ' warn' : ''}`} role="status"><span>{member ? aiMentionLabel(member) : t('chat.msg.bot')}{'\u00a0'}· {label}</span>

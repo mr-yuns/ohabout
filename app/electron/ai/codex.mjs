@@ -1021,7 +1021,7 @@ const SIM_CONFIG_OFF = Object.freeze({ notify: Object.freeze([]) });
 // testIsolate (dev-only flow simulator hook, simHooks.mjs ROOM_TEST_AI_ISOLATE): chat, work and question-own runs get isolationConfig(extras)
 // on top (the installed MCP servers, plugins, apps, hooks, memories, web search and project AGENTS.md off) plus only the file's MCP servers.
 // Summaries and question runs are isolated already and get no servers (like Claude, which denies MCP in question runs). null = unchanged.
-export function codexThreadOptions({ mode = 'chat', cwd, system, model, readDirs = [], extras = {}, aiOptions = {}, work = false, own = {}, noRecord = false, mine = false, botRun = false, ownerMcp = null, askMcp = null, testIsolate = null }) {
+export function codexThreadOptions({ mode = 'chat', cwd, system, model, readDirs = [], extras = {}, aiOptions = {}, work = false, own = {}, noRecord = false, mine = false, botRun = false, ownerMcp = null, askMcp = null, web = false, testIsolate = null }) {
   const isolated = mode === 'question' || mode === 'summary';
   const investigating = mode !== 'chat';
   const write = mode === 'chat' && work === true; // 앱의 쓰기 프로필은 작업 흐름(내가 승인한 할 일)에서만
@@ -1064,6 +1064,9 @@ export function codexThreadOptions({ mode = 'chat', cwd, system, model, readDirs
     const iso = isolated ? isolationConfig(extras) : {};
     // 요약은 도구 없이 한 번만 답해요(셸·파일 보기 등을 끔, 묻지 않음·읽기 전용·빈 작업 폴더와 겹쳐 겁니다)
     if (mode === 'summary') Object.assign(iso, { features: { ...iso.features, ...SUMMARY_TOOLS_OFF }, include_apply_patch_tool: false });
+    // web: 웹 찾기·읽기만 켜요. Codex 의 web_search 는 OpenAI 쪽에서 도는 도구라 셸·샌드박스 네트워크는 닫힌 그대로예요.
+    // 값은 'disabled'·'cached'·'indexed'·'live'(0.180 app-server 스키마의 WebSearchMode). 지금 웹을 보게 'live' 로 켜요.
+    if (mode === 'summary' && web) iso.web_search = 'live';
     // 묻기(summary + askMcp): 앱 안 ohabout 도구 하나만 붙입니다(nc 로 앱의 소켓에 잇기). 다른 MCP 는 위에서 꺼 둔 그대로예요.
     if (mode === 'summary' && askMcp?.sock) iso.mcp_servers = { ...iso.mcp_servers, ohabout: { command: NC_BRIDGE, args: ['-U', askMcp.sock], startup_timeout_sec: 10, tool_timeout_sec: 30 } };
     const config = { ...tuned.config, ...pinned, ...permissionsWith(readDirs, { denySensitive: investigating, cwd }), ...iso };
@@ -1620,7 +1623,7 @@ const markBlocked = (feed, id, blocked, fileChanges = null) => {
 // 협업 에이전트 호출이 연 첫 자식 대화(상세 창이 그 대화를 읽음, 설계 agent-activity P4). 기다리기(wait)는 여러 대화를 가리켜 두지 않아요.
 const firstChild = (item) => (Array.isArray(item?.receiverThreadIds) ? item.receiverThreadIds.find((x) => typeof x === 'string' && x) || '' : '');
 
-export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onEdit, onEditDone, fileChanges, stopping = null, onAsk = null } = {}) {
+export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onEdit, onEditDone, fileChanges, stopping = null, onAsk = null, web = false } = {}) {
   const item = params.item || {};
   const base = (p) => String(p || '').split('/').pop();
   // 답 글: 받은 만큼을 모아 Codex 앱 전용 표시(지시 줄 등, codexMarkup.mjs)를 걷어 낸 글로 그 메시지의 조각을 고쳐 씁니다.
@@ -1692,6 +1695,7 @@ export function showCodexEvent(feed, method, params = {}, { cwd, onProgress, onE
       return void feed.tool(item.id, { tool: 'mcp', label, target, group, input: args });
     }
     if (item.type === 'webSearch') {
+      if (web) sayProgress(onProgress, 'agents.progress.webSearch', {}, 'tool');
       feed.ref?.('search', item.query);
       return void feed.tool(item.id, { tool: 'web', label: tr('agents.look.web'), target: item.query, group: 'web', input: item.query || '' });
     }
@@ -2102,7 +2106,7 @@ export const CODEX_PLAN_GO = '담당자가 위 계획을 승인했습니다. 계
 // masked: 이 말이 비밀 값을 가려 남긴 답인지 · answerTo: 질문 카드의 답이면 그 질문의 번호(codexAsk.mjs messageNo). 끼워 넣는 말은 send(글, 번호, { masked, onFate, answerTo })
 // owner: 이 차례를 돌리는 작업(홈 대화·채널)과 계정(조정부의 codexBy). 띄워 둔 명령의 주인이 돼요
 // onElicit: MCP 서버의 입력 폼(#19)을 화면에 묻는 함수(내 비공개 대화에서만). 없으면 칸이 있는 입력 요청은 거절합니다.
-async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, sessionFallbackPrompt = '', system, threadId, threadAccess, model, aiOptions, askApproval, askUser, onEdit, onEditDone, onElicit = null, readDirs = [], images = [], skills = [], onProgress, onPart, onSteer, onSession, onTurnStarted, onTurn = null, signal, work = false, fresh = false, noRecord = false, foreign = false, op = '', reviewTarget = null, onContextCompacted = null, mine = false, botRun = false, botForced = false, ownerMcp = null, askMcp = null, late = null, approvalNow = null, pickedNow = null, onMode = null, noRemember = false, onTook = null, askLater = null, masked = false, answerTo = '', owner = undefined, memoryFile = '', onGoal = null }, s) {
+async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, sessionFallbackPrompt = '', system, threadId, threadAccess, model, aiOptions, askApproval, askUser, onEdit, onEditDone, onElicit = null, readDirs = [], images = [], skills = [], onProgress, onPart, onSteer, onSession, onTurnStarted, onTurn = null, signal, work = false, fresh = false, noRecord = false, foreign = false, op = '', reviewTarget = null, onContextCompacted = null, mine = false, botRun = false, botForced = false, ownerMcp = null, askMcp = null, late = null, approvalNow = null, pickedNow = null, onMode = null, noRemember = false, onTook = null, askLater = null, masked = false, answerTo = '', owner = undefined, memoryFile = '', onGoal = null, web = false }, s) {
   // op: 앱 명령으로 부른 Codex 기능(내 비공개 대화에서만). compact: thread/compact/start, review: review/start(아직 커밋하지 않은 변경, 인자가 있으면 그 지시로),
   // goal: thread/goal/set(#11, 목표를 정하면 Codex 가 그 목표로 차례를 스스로 시작함, 빈 CODEX_HOME 실측), 그 밖은 보통 요청.
   const special = mode === 'chat' && (op === 'compact' || op === 'review' || op === 'goal') ? op : '';
@@ -2163,7 +2167,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
   if (!personal && channelChat && mode === 'chat' && !work && system && !testIso) {
     threadSystem = await projectInstructions(s, cwd, system, signal);
   }
-  const threadOptions = codexThreadOptions({ mode, cwd, system: threadSystem, model, readDirs, extras, aiOptions, work, own, noRecord, mine: brief, botRun, ownerMcp: botRun ? ownerMcp : null, askMcp, testIsolate: testIso });
+  const threadOptions = codexThreadOptions({ mode, cwd, system: threadSystem, model, readDirs, extras, aiOptions, work, own, noRecord, mine: brief, botRun, ownerMcp: botRun ? ownerMcp : null, askMcp, web, testIsolate: testIso });
   const scope = { work, cwd, approval: aiOptions?.approval || '', own, mine: brief, readWork: work === true && workReadOnly(aiOptions?.approval, own) };
   const fileChanges = new Map(); // itemId -> 바꿀 파일과 diff (승인 창에 보여 주려고 보관)
   const cards = new Set(); // 승인 카드가 떠 있는 항목 번호
@@ -2957,7 +2961,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
         feed.notice(said.notice.text, said.notice.tone);
       }
       showCodexEvent(feed, method, params, {
-        cwd, onProgress, stopping: () => stoppedBy(signal),
+        cwd, onProgress, web, stopping: () => stoppedBy(signal),
         onEdit: onEdit && ((path, options) => editing(path, options)),
         onEditDone: onEditDone && edited,
         fileChanges, onAsk: later,

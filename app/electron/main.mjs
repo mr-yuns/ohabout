@@ -1441,7 +1441,7 @@ const svcRunner = new SvcRunner({
     ownerMcp: (ai) => (fakeAi ? null : ownerMcpFor(ai)),
     ownerPromptTools: () => (fakeAi ? [] : ownerPromptTools()),
     // ACP 안전 모드는 AI에게 묻기와 같이 도구 시험을 통과한 에이전트만, 묻지 않고 도구를 쓰면 그 에이전트를 막아요(보안 검토 2)
-    acpReady: (ai) => orchestrator.askReady(ai), onAcpTools: (ai) => isolationStatus.markTools(ai, false),
+    acpReady: (ai, o) => orchestrator.askReady(ai, o), onAcpTools: (ai) => isolationStatus.markTools(ai, false),
     codexHomeDir: join(app.getPath('userData'), 'svc-codex-home'), mcpConfigDir: svcMcpConfigDir, mcpConfigReady: svcMcpConfigReady, warn: (t) => appLog.warn('svcBots', t) }),
   askApproval: (req) => askApproval(req), screen: (text) => orchestrator.screenOut(text), env: () => childEnv(),
   maxRuns: () => Number(store.get('svcBotsMaxRuns')) || SVC_MAX_RUNS, ownerName: () => orchestrator.me?.name || '', connected: () => conn.connected,
@@ -5676,11 +5676,11 @@ function askDeps() {
     user: () => orchestrator.me,
   };
 }
-// AI에게 묻기(⌘K, askRun.mjs): 질문과 관련 글 발췌를 이 Mac 의 기본 에이전트에게 도구 없이 넘겨 답을 받아요. 서버에는 질문과 발췌를 보내지 않고, 답은 창을 닫으면 사라져요(앱 기록에는 종류만).
+// AI에게 묻기(⌘K, askRun.mjs): 질문과 관련 글 발췌를 이 Mac 의 기본 에이전트에게 넘겨 답을 받아요(에이전트의 도구는 웹 찾기·읽기뿐). 서버에는 질문과 발췌를 보내지 않고, 답은 창을 닫으면 사라져요(앱 기록에는 종류만).
 // 읽는 범위는 이 Mac 의 찾기 색인(내가 참여한 방의 풀린 글, 차단한 사람·지운 글 제외)이고 워크스페이스를 정하면 그 안의 방만이에요. 화면은 방·글 번호를 정하지 못해요.
 const askRuns = new Map(); // askId → { ac, owner('window'|'remote:<폰 세션>'), agent, assist }
-// 묻기에 쓰는 에이전트: 기본 에이전트가 대화 플랫폼(Claude·Codex·ACP)이면 그 에이전트예요. Claude·Codex 는 도구를 설정으로 끈 실행이고(via: 'native'),
-// ACP 는 이 Mac 의 안전 실행 확인(도구를 묻지 않고 쓰지 않는지)을 통과한 것만 실제로 써요(via: 'acp', orchestrator.askReady).
+// 묻기에 쓰는 에이전트: 기본 에이전트가 대화 플랫폼(Claude·Codex·ACP)이면 그 에이전트예요. Claude·Codex 는 웹 말고 다른 도구를 설정으로 끈 실행이고(via: 'native'),
+// ACP 는 이 Mac 의 안전 실행 확인(웹 말고 다른 도구를 묻지 않고 쓰지 않는지)을 통과한 것만 실제로 써요(via: 'acp', orchestrator.askReady).
 // ACP 에이전트는 사용자가 고른 다른 AI 회사로 보내는 경우가 많아 만든 곳(maker)을 말하지 않아요.
 const ASK_MAKERS = { claude: 'Anthropic', codex: 'OpenAI' };
 const askAgent = () => {
@@ -5705,7 +5705,7 @@ function abortAsks() {
 async function askStatusNow() {
   const p = prefsNow();
   const agent = askAgent();
-  const st = agent ? await orchestrator.askReady(agent.id) : null;
+  const st = agent ? await orchestrator.askReady(agent.id, { web: true }) : null;
   const assist = st?.assist === true;
   if (askNotice.pending()) await askNotice.sync(); // 업데이트 직후 계정이 여럿이면: 옛 기록이 이 계정의 것인지 먼저 확인
   const noticed = !!agent && askNotice.seen(agent.id, assist);
@@ -5720,7 +5720,7 @@ handle('ask:status', async () => {
   return askStatusNow();
 });
 // 묻기 한 번 시작: 주 창(ask:start)과 폰(원격 ask.start, remoteAi.mjs)이 같은 검사·같은 실행을 써요. 폰이 넘기는 값은 askRequest 가 걸러 낸 질문·워크스페이스·앞선 쌍뿐이고,
-// 읽는 범위(색인의 내가 참여한 채널, 차단한 사람·지운 글 제외, 다이렉트 메시지는 어느 범위에서도 제외)·발췌 한도·비밀값 가리기·도구 없는 실행·처음 안내 확인·동시 2개는 모두 이 Mac 에서 정해요.
+// 읽는 범위(색인의 내가 참여한 채널, 차단한 사람·지운 글 제외, 다이렉트 메시지는 어느 범위에서도 제외)·발췌 한도·비밀값 가리기·웹만 쓰는 실행·처음 안내 확인·동시 2개는 모두 이 Mac 에서 정해요.
 async function startAsk(req, { emit, owner }) {
   // 전체 보기든 워크스페이스든 다이렉트 메시지와 종류를 모르는 방은 읽지 않아요(색인이 방 목록을 받을 때 종류를 앎, searchIndex.excerpts). 보내는 발췌는 비밀값 모양을 가려요(askScreen).
   return beginAsk({ orchestrator, notice: askNotice, prefs: prefsNow, agent: askAgent,
@@ -5741,7 +5741,7 @@ const remoteAsk = {
     needUser();
     const mark = accountMark(orchestrator);
     const agent = askAgent();
-    const st = agent ? await orchestrator.askReady(agent.id) : null;
+    const st = agent ? await orchestrator.askReady(agent.id, { web: true }) : null;
     return !!agent && accountMark(orchestrator) === mark && askNotice.accept(key, agent.id, st?.assist === true);
   },
   start: async (req, emit, sid) => { needUser(); return startAsk(req, { owner: `remote:${sid}`, emit }); },

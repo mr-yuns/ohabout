@@ -206,6 +206,7 @@ import { ticketDraft, ticketFacts, ticketPrompt } from './lib/ticket.js';
 import { agentAiOf } from './lib/agentSettings.js';
 import { reflectLinks, reflectPrompt } from './lib/reflectCheck.js';
 import { createRoomTyping } from './lib/roomTyping.js';
+import { clearBotDoing, noteBotDoing } from './lib/botDoing.js';
 import { aiDoneText, aiDoneToast, aiRoomStates, draftRooms } from './lib/aiRooms.js';
 import { workspaceShown } from './lib/shownRooms.js';
 import { NEW, cutFiles, readyToPost, uploaded, withUploads, parkRoom, ASK_AGAIN_MS, addRows, applyFail, askSame, askUnsure, tooLate, copyBody, copyBehind, copyLate, copyWaits, dropRoom, fillRows, keptAtt, markSent, newCid, nextLate, noAnswer, outItem, pendingFor, queuedInOrder, recoveredQueueKey, replyDraftKey, replyRef, restoreUnsentDrafts, retryDelay, matchPending, showUnread, stopLate, tagCid, toAsk, unsentKey, unsentRecords, unsentRows, untagFailed, withoutLostReply, queuedAhead, restAsks, sameRoom, takeFirst } from './lib/outbox.js';
@@ -2115,6 +2116,7 @@ export default function App() {
     clearProfiles(); // 로그아웃·계정 전환 뒤 이전 계정의 프로필과 늦은 사진 응답을 버립니다.
     roomHistory.current = new RoomHistory();
     typingStore.clear();
+    clearBotDoing();
     setUser(null);
     setBookmarkRefs([]);
     setNavigationReady(false);
@@ -2627,6 +2629,7 @@ export default function App() {
     setAiOpen(p.ai);
     setInfoOpen(p.info);
   }, [currentId, config.windowRoomId]);
+  useLayoutEffect(() => { if (currentId != null) clearBotDoing(currentId); }, [currentId]); // 다른 방을 보는 동안 끝난 것은 알려 오지 않아요(보기 시작하면 서버가 다시 알림)
   // 지난 그림에서 화면(분할한 다른 칸)에 보이던 대화: 그 칸을 눌러 포커스만 옮기면 보이던 옆 칸을 그대로 둬요(위 되살리기)
   const shownBefore = useRef(new Set());
   useLayoutEffect(() => { shownBefore.current = new Set(previewRooms); });
@@ -2902,6 +2905,7 @@ export default function App() {
         });
         return;
       }
+      if (event === 'bot.progress') { noteBotDoing(roomId, data); return; }
       if (event === 'typing') {
         if (data.userId === user.id) return;
         if (data.stop) typingStore.stop(roomId, data.userId);
@@ -3252,6 +3256,7 @@ export default function App() {
           roomCache.current.markAllStale(); // 끊긴 사이의 고침·지움을 놓쳤을 수 있으니, 기억해 둔 방은 다음에 열 때 통째로 맞춥니다.
           rosterReconnected(); // 큰 방의 멘션 명단은 다음 입력칸 초점·@ 에 처음부터 다시, 열린 구성원 칸은 첫 쪽부터 다시 받아요
           setPreviewTick((n) => n + 1); // 다른 칸에 미리 보이는 대화는 지금 다시 받습니다.
+          clearBotDoing();
           typingStore.clear();
           refreshRooms(undefined, true); // 끊긴 사이 사건을 놓쳤을 수 있어 첫 쪽 끝부터 다시 내려가요
           dropLeftRooms();

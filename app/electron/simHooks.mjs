@@ -96,7 +96,7 @@ const acpServer = (name, s) => (s.type === 'stdio' ? { name, command: s.command,
 /**
  * Options of one run with the isolate hook (pure). isolate null → base itself (unchanged).
  * - claude (claudeOptions result): no setting sources (no CLAUDE.md, memory, hooks, plugins, user MCP), strict MCP config, no claude.ai
- *   connectors; MCP servers = the file's servers. Tool-less runs (summary, ask: tools []) keep their own servers (none, or the app's ohabout).
+ *   connectors; MCP servers = the file's servers. Tool-less runs (summary, ask: tools [] or only the web pair) keep their own servers (none, or the app's ohabout).
  * - codex (thread options): isolate.off = isolationConfig(installed extras) from codex.mjs turns the person's MCP servers, plugins, apps,
  *   hooks, memories, web search and project AGENTS.md off (codex.mjs also adds notify: [] and never reads the person's approval, sandbox
  *   or reviewer under the hook: CODEX_SIM_ACCESS); then only the file's servers are added. The global ~/.codex/AGENTS.md still loads.
@@ -106,7 +106,7 @@ export function isolatedAiOptions(platform, base, isolate) {
   if (!isolate) return base;
   const servers = Object.entries(isolate.mcpServers || {});
   if (platform === 'claude') {
-    const toolless = Array.isArray(base.tools) && base.tools.length === 0;
+    const toolless = Array.isArray(base.tools) && base.tools.every((n) => n === 'WebSearch' || n === 'WebFetch'); // none, or the web pair of a web run (claude.mjs WEB_TOOLS)
     return {
       ...base,
       settingSources: [],

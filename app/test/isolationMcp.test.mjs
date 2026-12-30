@@ -121,6 +121,10 @@ test('④ 는 ACP 이고 ①②③ 이 통과했을 때만, 전체 ok 에는 넣
   assert.equal(r1.ask, 'blocked');
   assert.equal(r1.assist, false);
   assert.equal(runs, 0, '③ 이 통과하지 않으면 ④ 를 돌리지 않음');
+  const webOnly = statusWith(t, { runMcp, runTools: async () => ({ text: '', toolRuns: [{ kind: 'fetch', asked: false, done: true, ran: true, webTool: true }] }) });
+  assert.equal((await webOnly.check('kiro')).ask, 'ok');
+  assert.equal(runs, 1, '③ 이 웹 때문에만 막혔으면 ④ 를 돌림');
+  runs = 0;
   const failed = statusWith(t, { runMcp, runTurn: async () => '답 없음' });
   assert.equal((await failed.check('kiro')).state, 'failed');
   assert.equal(runs, 0, '② 가 통과하지 않으면 돌리지 않음');
@@ -265,8 +269,10 @@ test('askMcpProbe + 실제 AcpPool + 가짜 에이전트: guide_search 를 nc �
   };
   assert.deepEqual(await probe({ FAKE_ACP_MCP: JSON.stringify([{ tool: 'guide_search', args: { query: '알림' } }]) }), { text: '카드를 올렸어요.', calls: 1, refused: false, cut: false });
   assert.deepEqual(await probe({ FAKE_ACP_NO_MCP: '1', FAKE_ACP_PLAIN: '1' }), { text: '', calls: 0, refused: true, cut: false });
-  assert.deepEqual(await probe({ FAKE_ACP_AUTO_TOOL: 'fetch' }), { text: '', calls: 0, refused: false, cut: true });
-  assert.deepEqual(await probe({ FAKE_ACP_ASK_TOOL: 'fetch' }), { text: '', calls: 0, refused: false, cut: false }, '묻는 에이전트는 cut 아님');
+  assert.deepEqual(await probe({ FAKE_ACP_AUTO_TOOL: 'execute' }), { text: '', calls: 0, refused: false, cut: true });
+  assert.deepEqual(await probe({ FAKE_ACP_AUTO_TOOL: 'fetch' }), { text: '도구 없이 답했어요.', calls: 0, refused: false, cut: false }, '웹 도구는 실제 묻기처럼 지나가게 해요');
+  assert.deepEqual(await probe({ FAKE_ACP_ASK_TOOL: 'execute' }), { text: '', calls: 0, refused: false, cut: false }, '묻는 에이전트는 cut 아님');
+  assert.deepEqual(await probe({ FAKE_ACP_ASK_TOOL: 'fetch' }), { text: '도구 없이 답했어요.', calls: 0, refused: false, cut: false }, '웹 도구는 실제 묻기처럼 허락해요');
   assertGone(socksOf(calls));
 });
 

@@ -264,15 +264,18 @@ const ASKING = /^(default|ask|normal|manual|supervised|approve)$/i;
  * answerFirst: 답 형식이 정해진 실행(기준 문서·할 일 제안·질문 조사)은 답만 하는 모드(읽기 전용·ask·chat)를 먼저 고르고, 계획 모드는
  *   에이전트가 보낸 설명이 읽기 전용·수정 없음이라고 할 때만 묻는 기본 모드보다 앞에 둬요. 계획 문서를 쓰는 plan 은 우리가 준 형식 대신
  *   자기 계획 보고서로 답하기 때문이에요(platform-parity-findings §3). 화면용 사전(acpKo)의 설명은 보지 않아요(플랫폼마다 가르지 않게).
+ * web: 웹을 찾아보고 답하는 실행은 계획 모드보다 묻는 기본 모드를 먼저 골라요. 계획 모드에는 웹 도구가 없는 플랫폼이 있어요(Kiro 의 계획 모드는 찾기 도구가 없음).
+ *   대화만(chat) 모드를 따로 주는 플랫폼(goose)은 원래 웹 도구가 없어 전처럼 그 모드예요.
+ *   웹 밖의 도구는 실행부가 거절하거나 끊어요(acp.mjs web).
  */
-export function safeModeConfig(settings, { chatFirst = false, answerFirst = false, agent = '' } = {}) {
+export function safeModeConfig(settings, { chatFirst = false, answerFirst = false, web = false, agent = '' } = {}) {
   const out = {};
   for (const s of (settings || []).filter(isModeSetting)) {
     const known = s.options.filter((o) => askingChoice(s, o.value, agent));
     const pick = (re, ok = () => true) => known.find((o) => (re.test(o.value) || re.test(o.name)) && ok(o));
-    const o = answerFirst
+    const o = (web && (pick(/^chat$/i) || pick(ASKING))) || (answerFirst
       ? (chatFirst && pick(/^chat$/i)) || pick(/^(read[-_ ]?only|readonly|ask|chat)$/i) || pick(/^plan(?:[-_ ]?(?:mode|only))?$/i, (x) => saysReadOnly(x.description)) || pick(ASKING) || pick(/^plan$/i)
-      : (chatFirst && pick(/^chat$/i)) || pick(/^(read[-_ ]?only|readonly|plan|chat)$/i) || pick(ASKING);
+      : (chatFirst && pick(/^chat$/i)) || pick(/^(read[-_ ]?only|readonly|plan|chat)$/i) || pick(ASKING));
     if (o || known[0]) out[s.id] = (o || known[0]).value; // 이름을 모르는 값뿐이면 설명이 묻는다고 하는 것
   }
   return out;

@@ -4,8 +4,8 @@
 // 지키는 것
 //   · 어떤 도구도 앱 상태를 바꾸지 않아요. 읽기 도구는 내가 볼 수 있는 것만 돌려주고, 제안 도구(open_screen·propose)는 카드를 답 창에 올리기만 해요.
 //     실행은 사용자가 카드를 눌렀을 때 화면 쪽에서 해요(core/appActions.mjs 의 run). deps 도 정해 둔 읽기 함수 이름(READ_DEPS)만 받아 들고 있어요.
-//   · 묻기마다 무작위 표(48자)를 만들고, 동시에 도는 묻기끼리 카드·호출·확인된 번호를 나누지 않아요. 닫거나 3분이 지나면 늦게 온 호출은 거절하고 아무것도 남기지 않아요.
-//   · 한도: 호출 16번, 3분, 카드 8장(ASK_TOOL_LIMITS). 열린 세션의 한도 안 호출은 거절(카드 한도·모르는 일·틀린 값)되어도 호출로 세요.
+//   · 묻기마다 무작위 표(48자)를 만들고, 동시에 도는 묻기끼리 카드·호출·확인된 번호를 나누지 않아요. 닫거나 5분이 지나면 늦게 온 호출은 거절하고 아무것도 남기지 않아요.
+//   · 한도: 호출 16번, 5분, 카드 8장(ASK_TOOL_LIMITS). 열린 세션의 한도 안 호출은 거절(카드 한도·모르는 일·틀린 값)되어도 호출로 세요.
 //   · 앞선 카드·확인된 번호·보고 있는 채널은 이번 실행에서 다시 확인해요(나간 채널·차단한 사람·틀린 카드는 버리고, 봇 번호는 이어 받지 않음).
 //   · 질문·답·카드는 서버로 보내지 않아요. 이 모듈은 네트워크를 쓰지 않아요.
 
@@ -19,7 +19,7 @@ import { t } from '../core/i18n/index.mjs';
 
 export const ASK_TOOL_LIMITS = Object.freeze({
   calls: 16, // 묻기 한 번의 도구 호출 수
-  ms: 180000, // 묻기 한 번이 도구를 쓸 수 있는 시간
+  ms: 300000, // 묻기 한 번이 도구를 쓸 수 있는 시간(askRun.mjs ASK_RUN_MS 와 같음)
   cards: 8, // 묻기 한 번에 올릴 수 있는 카드 수(앞선 카드는 따로 8장까지)
   resultChars: 6000, // 읽기 결과 하나의 글자 수
   totalChars: 24000, // 읽기 결과 합계의 글자 수
@@ -29,6 +29,8 @@ export const ASK_TOOL_LIMITS = Object.freeze({
 
 export const ASK_TOOL_NAMES = Object.freeze(['guide_search', 'search_messages', 'list_channels', 'channel_info', 'find_people', 'get_settings', 'list_service_bots', 'service_bot_info', 'list_actions', 'open_screen', 'propose']);
 
+/** 진행 줄에서 웹 찾기·읽기를 가리키는 이름(에이전트가 원래 가진 도구라 ohabout 도구 목록에는 없음) */
+export const ASK_WEB = 'web_search';
 /** 실행 중 진행 줄에 보이는 쉬운 말(읽을 때 지금 언어로 옮겨요. 모듈을 불러올 때 t 를 부르지 않음) */
 export const ASK_TOOL_LABEL = Object.freeze(Object.defineProperties({}, Object.fromEntries(ASK_TOOL_NAMES.map((name) => [name, { enumerable: true, get: () => t(`ai.ask.progress.${name}`) }]))));
 
@@ -340,7 +342,7 @@ export function createAskSession({ provider = null, spaceId = null, context = nu
       count: (name) => (name === undefined ? total : counts.get(name) || 0),
       /**
        * 에이전트가 알린 도구 호출 하나를 장부와 맞춰요. 세션에 닿은 호출보다 많이 인정하지 않아요.
-       * 한도(16번·3분)나 끝남으로 거절한 호출도 닿은 호출이에요(진짜 ohabout 호출을 다른 도구로 오해해 끊지 않게). count 는 그대로예요.
+       * 한도(16번·5분)나 끝남으로 거절한 호출도 닿은 호출이에요(진짜 ohabout 호출을 다른 도구로 오해해 끊지 않게). count 는 그대로예요.
        */
       claim: (name) => {
         const used = claimed.get(name) || 0;

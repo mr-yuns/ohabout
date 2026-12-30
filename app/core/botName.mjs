@@ -233,9 +233,11 @@ export const BOT_CALL_STATES = {
 };
 /**
  * 봇 호출 상태 글(주인 이름이 들어가는 것은 이름을 넣어요: waiting 은 "○○님의 확인을 기다려요", 보는 사람이 주인이면 "내 확인을 기다려요").
+ * web: 답을 준비하며 웹을 찾는 중인지(app/src/lib/botDoing.js). 준비 중일 때만 봐요.
  * chain: 봇 글이 부른 호출(봇끼리 대화)인지. 멈춤(stopped)은 사람이 부른 것이면 "답변을 멈췄어요."예요
  */
-export function botCallStateText(state, { owner = null, mine = false, chain = false } = {}, t = koT) {
+export function botCallStateText(state, { owner = null, mine = false, chain = false, web = false } = {}, t = koT) {
+  if (state === 'working' && web) return t('bots.core.state.web');
   if (state === 'stopped' && !chain) return t('bots.core.state.halted');
   if (state === 'waiting') return mine ? t('bots.core.state.waitingMine') : owner?.name ? t('bots.core.state.waitingOf', { name: String(owner.name).trim() }) : t('bots.core.state.waiting');
   return Object.hasOwn(BOT_CALL_STATES, state) ? t(`bots.core.state.${state}`) : '';

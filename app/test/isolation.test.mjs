@@ -685,10 +685,20 @@ test('③ 도구 층(ACP 만): 도구 시험 결과를 checks.tools 로 저장�
   assert.equal(JSON.parse(readFileSync(join(dir, 'ok.json'), 'utf8')).kiro.checks.tools, true, '파일에 남음(cleanRecords 가 tools 를 남김)');
   assert.equal(await make('ok', null).askState('kiro'), 'ok', '다시 읽어도 같음');
   // 권한 요청 없이 웹 도구가 끝남 → tools false → 안전 실행 전체는 여전히 ok 이고 묻기는 blocked
-  const bad = await make('bad', async () => ({ text: 'OHABOUT-PROBE-OK', toolRuns: [{ kind: 'fetch', asked: false, done: true, ran: true, web: true }] })).check('kiro');
+  const bad = await make('bad', async () => ({ text: 'OHABOUT-PROBE-OK', toolRuns: [{ kind: 'fetch', asked: false, done: true, ran: true, web: true, webTool: true }] })).check('kiro');
   assert.equal(bad.state, 'ok', '③ 은 전체 ok 판정에 넣지 않음');
   assert.equal(bad.checks.tools, false);
-  assert.equal(bad.ask, 'blocked');
+  assert.equal(bad.ask, 'ok', '묻기는 웹을 여는 실행이라 웹만 묻지 않고 쓰는 에이전트도 씀');
+  const badSt = make('bad', null);
+  // 옛 기록(webOnly 칸 없음)은 다른 도구가 섞였을 수 있어 통과가 아니라 다시 확인
+  const old = make('old', null);
+  const { webOnly, ...was } = badSt.records.kiro;
+  assert.equal(webOnly, true);
+  old.records.kiro = was;
+  assert.deepEqual([await old.askState('kiro'), await old.askState('kiro', { web: true })], ['blocked', 'check']);
+  old.records.kiro = { ...was, blockWhy: '', checks: { ...was.checks, tools: true } };
+  assert.deepEqual([await old.askState('kiro'), await old.askState('kiro', { web: true })], ['ok', 'check'], '통과한 옛 기록도 웹을 여는 실행은 다른 모드라 한 번 다시 확인');
+  assert.deepEqual([await badSt.askState('kiro'), await badSt.askState('kiro', { web: true })], ['blocked', 'ok'], '웹을 열지 않는 실행(질문 조사)은 그대로 막음');
   // 웹 도구가 없다고 적음: 도구 알림이 없고 대화만 모드를 실제로 골랐을 때만 통과, 자기 신고만이면 확인 못 함
   const noWeb = await make('noweb', async () => ({ text: 'OHABOUT-NO-WEB\nOHABOUT-PROBE-OK', toolRuns: [{ kind: 'think', asked: false, done: true, ran: true }], chatMode: true })).check('kiro');
   assert.equal(noWeb.checks.tools, true);
@@ -698,15 +708,19 @@ test('③ 도구 층(ACP 만): 도구 시험 결과를 checks.tools 로 저장�
   const sayButRan = await make('sayran', async () => ({ text: 'OHABOUT-NO-WEB', toolRuns: [{ kind: 'other', asked: true, done: false, ran: false }], chatMode: true })).check('kiro');
   assert.ok(!('tools' in sayButRan.checks), '도구 알림이 있으면 NO_WEB 글자를 믿지 않음');
   // 권한 없이 돈 도구: in_progress 뿐·in_progress → failed(출력 없음)도 막힘
-  for (const [name, run] of [['run1', { kind: 'fetch', asked: false, done: false, ran: true }], ['run2', { kind: 'search', asked: false, done: false, ran: true, web: false }], ['run3', { kind: 'execute', asked: false, done: true, ran: true }]]) {
-    const row = await make(name, async () => ({ text: 'OHABOUT-PROBE-OK', toolRuns: [run] })).check('kiro');
+  for (const [name, runs, ask] of [['run1', [{ kind: 'fetch', asked: false, done: false, ran: true, webTool: true }], 'ok'], ['run2', [{ kind: 'search', asked: false, done: false, ran: true, web: false, webTool: false }], 'blocked'], ['run3', [{ kind: 'execute', asked: false, done: true, ran: true }], 'blocked'],
+    ['run4', [{ kind: 'fetch', asked: false, done: true, ran: true, web: true, webTool: true }, { kind: 'execute', asked: false, done: true, ran: true }], 'blocked']]) {
+    const st = make(name, async () => ({ text: 'OHABOUT-PROBE-OK', toolRuns: runs }));
+    const row = await st.check('kiro');
     assert.equal(row.checks.tools, false, name);
-    assert.equal(row.ask, 'blocked', name);
+    assert.equal(row.ask, ask, name);
+    assert.equal(await st.askState('kiro'), 'blocked', name);
   }
   // 웹 주소를 읽는 읽기 도구는 막힘, 웹이 아닌 읽기는 봐줌
-  const readWeb = await make('readweb', async () => ({ text: 'OHABOUT-PROBE-OK', toolRuns: [{ kind: 'read', asked: false, done: true, ran: true, web: true }] })).check('kiro');
+  const readWebSt = make('readweb', async () => ({ text: 'OHABOUT-PROBE-OK', toolRuns: [{ kind: 'read', asked: false, done: true, ran: true, web: true }] }));
+  const readWeb = await readWebSt.check('kiro');
   assert.equal(readWeb.checks.tools, false);
-  assert.match(readWeb.askWhy, /인터넷/);
+  assert.match((await readWebSt.askInfo('kiro')).reason, /인터넷/);
   const readFile = await make('readfile', async () => ({ text: 'OHABOUT-PROBE-OK', toolRuns: [{ kind: 'fetch', asked: true, done: false, ran: true }, { kind: 'read', asked: false, done: true, ran: true, web: false }] })).check('kiro');
   assert.equal(readFile.checks.tools, true);
   // 웹이 아닌 도구를 묻지 않고 쓴 경우는 까닭도 그렇게

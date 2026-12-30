@@ -12,7 +12,7 @@
 // (tool_call → ask 면 권한 요청 → tools/call → completed). FAKE_ACP_NO_MCP=1 이면 MCP 서버가 든 session/new 를 오류로 답해요.
 // FAKE_ACP_CANCEL_ON_REJECT: Grok 처럼(test/fixtures/acp-reads/grok-fetch.json 의 도구 알림·권한 선택지 그대로) 웹 읽기 권한을 묻고, 거절되면 도구를
 // failed(_meta.toolNotRun 'rejected')로 끝내고 stopReason 'cancelled' 로 차례를 끝내요. '1' 이면 그 세션의 다음 session/prompt 에는 글로 답하고, 'always' 면 다음에도 똑같이 끝내요.
-// 'silent' 면 다음 session/prompt 에 글 없이 end_turn 으로 끝내요. FAKE_ACP_REJECT_TEXT: 거절된 도구 뒤, cancelled 로 끝내기 전에 쓰는 글.
+// 'silent' 면 다음 session/prompt 에 글 없이 end_turn 으로 끝내요. FAKE_ACP_URL: 그 읽기의 주소를 바꿔요. FAKE_ACP_REJECT_TEXT: 거절된 도구 뒤, cancelled 로 끝내기 전에 쓰는 글.
 // FAKE_ACP_ONLY_ALLOW=1: 권한 선택지에서 거절(reject_*)을 빼고 보내요(앱이 outcome 'cancelled' 로 답하게).
 // FAKE_ACP_STOP=cancelled: FAKE_ACP_PLAIN 등 짧은 흐름을 권한 요청·거절 없이 글도 없이 stopReason 'cancelled' 로 끝내요(에이전트가 스스로 끝냄).
 import { createInterface } from 'node:readline';
@@ -47,7 +47,7 @@ const sessions = new Set();
 const cancelled = new Set();
 const STEP = Number(process.env.FAKE_ACP_STEP_MS || 40);
 let mcp = null; // FAKE_ACP_MCP: session/new 에서 이은 MCP 클라이언트(Promise)
-const GROK = process.env.FAKE_ACP_CANCEL_ON_REJECT ? JSON.parse(readFileSync(new URL('./acp-reads/grok-fetch.json', import.meta.url), 'utf8')) : null;
+const GROK = process.env.FAKE_ACP_CANCEL_ON_REJECT ? JSON.parse(readFileSync(new URL('./acp-reads/grok-fetch.json', import.meta.url), 'utf8').replaceAll('https://example.com', process.env.FAKE_ACP_URL || 'https://example.com')) : null;
 const rejectedOnce = new Set(); // FAKE_ACP_CANCEL_ON_REJECT: 거절 뒤 cancelled 로 끝낸 세션
 
 /** session/new 의 stdio MCP 서버 하나를 띄워 initialize·notifications/initialized 까지 해요(Client.connect). */

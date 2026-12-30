@@ -32,6 +32,9 @@ import { stoppedBy } from '../aiError.mjs';
 import { acpAutoAnswer, acpSettings, acpTopWanted, acpWrites, calmRunPlan, isModeSetting, isModelSetting, planningNow, riskyChoice, safeRunPlan, unclearChoice, unsafeLeft } from './acpOptions.mjs';
 import { prepareIsolation, spawnIsolated } from './isolation.mjs';
 import { allowOption, ohaboutCalls } from './acpMcp.mjs';
+import { webCalls, webUrls } from './acpWeb.mjs';
+import { insideUrl } from '../linkPreview.mjs';
+import { sayProgress } from './progressInfo.mjs';
 import { ompMcpEnv } from './ompMcp.mjs';
 import { strongerKind } from '../workspaceJournal.mjs';
 import { acpMcpProblems, isolatedAiOptions } from '../simHooks.mjs';
@@ -1571,7 +1574,7 @@ export class AcpPool {
    * hurry(): 내 말이 줄에서 기다리는지(이어 한 일을 일찍 끝낸 것으로 봄). onBackgroundParts: 차례가 끝난 뒤에 끝난 도구의 줄. onModes({ 설정: 값 }): 사람이 허용한 모드 바꾸기가 적용된 때. 답의 modes 는 이것으로 알리지 못한 것뿐이에요. configNow(): 부른 쪽에 지금 적힌 config(그사이 사람이 고른 모드를 덮지 않게).
    * → { text, texts, sessionId, parts, refs, usage, restarted, stopReason, title, commands, settings }
    */
-  async run({ agent, cwd, prompt, fallbackPrompt = '', sessionId = '', scope = '', model = '', config = {}, approval = '', approvalNow = null, optionsNow = null, system = '', systemSent, safe = false, calm = false, guardWide = false, watchWide = false, once = false, isolation = null, noTools = false, toolWatch = false, toolGuard = false, answerFirst = false, mcp = null, images = [], askApproval, askUser = null, onElicit = null, onPart, onSession, signal, forceAsk = null, guardFree = false, attach = false, hurry = null, onBackgroundParts = null, onModes = null, configNow = null, procs = null, noRemember = false, foreign = '', bind = false, onForeign = null, folderMcp = [], memoryFile = '' }) {
+  async run({ agent, cwd, prompt, fallbackPrompt = '', sessionId = '', scope = '', model = '', config = {}, approval = '', approvalNow = null, optionsNow = null, system = '', systemSent, safe = false, calm = false, guardWide = false, watchWide = false, once = false, isolation = null, noTools = false, toolWatch = false, toolGuard = false, answerFirst = false, mcp = null, images = [], askApproval, askUser = null, onElicit = null, onPart, onSession, signal, forceAsk = null, guardFree = false, attach = false, hurry = null, onBackgroundParts = null, onModes = null, configNow = null, procs = null, noRemember = false, foreign = '', bind = false, onForeign = null, folderMcp = [], memoryFile = '', web = false, onProgress = null }) {
     // isolation: 안전 실행({ readDirs }). 일회용(once)·safe 실행에만 받아요(이어 쓰는 내 대화 세션은 격리하지 않음).
     if (isolation && (!once || !safe)) throw friendly(t('agents.acp.safeOnceOnly'));
     // noTools: 도구 알림이 하나라도 오면 바로 끊음(AI에게 묻기). toolWatch: 끊지 않고 도구마다 권한 요청 없이 끝났는지를 모아 돌려줌(안전 실행 확인의 도구 시험). 둘 다 안전 실행 안에서만 받아요.
@@ -1581,13 +1584,17 @@ export class AcpPool {
     // mcp: 묻기의 ohabout 도구 연결 { servers, names, claim(name) }. 도구 감시(noTools) 안전 실행에서만 받아요.
     // session/new 에 servers 를 넣고, ohabout 도구(names)는 묻지 않고 허용해 돌리고, 그 밖의 도구는 noTools 규칙대로 끊어요.
     if (mcp && !(noTools && isolation)) throw friendly(t('agents.acp.toolWatchSafeOnly'));
+    // web: 웹 찾기·읽기 도구(acpWeb.mjs)만 묻지 않고 지나가게 해요. 도구를 지켜보는 안전 실행(noTools·toolGuard)에서만 받고, 그 밖의 도구는 그 규칙 그대로예요.
+    // toolWatch(도구 시험)와 함께면 허락하지 않고, 실제 웹 실행과 같은 모드를 골라 도구마다 웹 도구였는지(webTool)만 적어요.
+    // onProgress: 웹을 찾는 중임을 알려요(claude·codex 실행부와 같은 모양, sayProgress).
+    if (web && !(isolation && (noTools || toolGuard || toolWatch))) throw friendly(t('agents.acp.toolWatchSafeOnly'));
     // once: 일회용(채널의 질문 조사·요약·심판 등). 이 차례만 쓰고 세션을 닫거나 지운 뒤 프로세스를 끝냅니다.
     // safe: 남의 글을 다루는 실행. 고른 모드 대신 에이전트가 주는 읽기 전용·계획 모드(없으면 기본 모드)로 맞춥니다(acpOptions 의 safeModeConfig).
     // systemSent: 이 세션에 지침을 이미 보냈는지(부른 쪽이 기록). 주지 않으면 새 세션일 때만 붙입니다.
     const key = once ? `once:${agent}:${randomUUID()}` : scope || `${agent}:${cwd}`;
     // calm: [묻고 실행](3a-2). 이 차례만 승인을 건너뛰게 하는 에이전트 설정을 묻는 값으로 바꿔요(calmRunPlan). 바꾸지 못하면 보내지 않아요.
     // guardWide: 확인 카드 없이 도는 남의 글이 든 차례(3a-2, 남의 지침·링크가 든 내 말도). 설정을 맞춘 뒤 세션의 지금 값이 묻지 않게 하면 보내지 않아요(code flow_gate).
-    const o = { key, agent, cwd, prompt, fallbackPrompt, sessionId: once ? '' : sessionId, model, config, approval, approvalNow, optionsNow, system, systemSent, safe, calm, guardWide, watchWide, isolation, noTools, toolWatch, toolGuard, answerFirst, mcp, images, askApproval, askUser: once ? null : askUser, onElicit: once ? null : onElicit, onPart, onSession, signal, once, forceAsk, guardFree, attach, hurry, onBackgroundParts, onModes, configNow, noRemember, foreign, bind, onForeign, folderMcp, memoryFile: safe ? '' : memoryFile, procs: once && !isolation ? procs : null, persist: !safe && !once };
+    const o = { key, agent, cwd, prompt, fallbackPrompt, sessionId: once ? '' : sessionId, model, config, approval, approvalNow, optionsNow, system, systemSent, safe, calm, guardWide, watchWide, isolation, noTools, toolWatch, toolGuard, answerFirst, mcp, images, askApproval, askUser: once ? null : askUser, onElicit: once ? null : onElicit, onPart, onSession, signal, once, forceAsk, guardFree, attach, hurry, onBackgroundParts, onModes, configNow, noRemember, foreign, bind, onForeign, folderMcp, memoryFile: safe ? '' : memoryFile, web, onProgress, procs: once && !isolation ? procs : null, persist: !safe && !once };
     // reopen: 묻는 값으로 바뀐 것을 확인하지 못한 열린 세션. 아무것도 보내지 않았으니 닫고, 같은 세션을 한 번 다시 열어 보내요.
     try { return await this.turn(o).catch((e) => { if (!e?.reopen) throw e; return this.turn({ ...o, ...e.reopen }); }); } finally { if (once) await this.discard(key); }
   }
@@ -1605,7 +1612,7 @@ export class AcpPool {
     this.close(key);
   }
 
-  async turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId, model, config, approval, approvalNow = null, optionsNow = null, system, systemSent, safe, calm = false, guardWide = false, watchWide = false, isolation = null, noTools = false, toolWatch = false, toolGuard = false, answerFirst = false, mcp = null, images, askApproval, askUser = null, onElicit = null, onPart, onSession, signal, once = false, persist = true, forceAsk = null, guardFree = false, attach = false, hurry = null, onBackgroundParts = null, onModes = null, configNow = null, procs = null, noRemember = false, foreign = '', bind = false, onForeign = null, folderMcp = [], must = false, memoryFile = '' }) {
+  async turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId, model, config, approval, approvalNow = null, optionsNow = null, system, systemSent, safe, calm = false, guardWide = false, watchWide = false, isolation = null, noTools = false, toolWatch = false, toolGuard = false, answerFirst = false, mcp = null, images, askApproval, askUser = null, onElicit = null, onPart, onSession, signal, once = false, persist = true, forceAsk = null, guardFree = false, attach = false, hurry = null, onBackgroundParts = null, onModes = null, configNow = null, procs = null, noRemember = false, foreign = '', bind = false, onForeign = null, folderMcp = [], must = false, memoryFile = '', web = false, onProgress = null }) {
     const repick = () => { if (optionsNow) ({ model = '', config = {} } = optionsNow()); };
     repick();
     const memory = memoryFileWrite(memoryFile); // 앱이 적으라고 시킨 기억 파일(memoryFile.mjs)
@@ -1722,7 +1729,7 @@ export class AcpPool {
           return done;
         }
         // answerFirst: 답 형식이 정해진 안전 실행(기준 문서·할 일 제안·질문 조사·요약, 부른 쪽이 정함)은 답만 하는 모드를 먼저 골라요. 도구 감시는 지금처럼.
-        const plan = safeRunPlan(a.settings(), { chatFirst: noTools || toolWatch, answerFirst: answerFirst && !(noTools || toolWatch), agent });
+        const plan = safeRunPlan(a.settings(), { chatFirst: (noTools || toolWatch) && !web, answerFirst: answerFirst && !(noTools || toolWatch), web, agent });
         if (plan.unsafe.length) throw friendly(unsafeText(agent, plan.unsafe.map(koName)));
         const more = await a.applyOptions({ config: plan.config }, { signal });
         const left = unsafeLeft(a.settings(), plan.config, agent);
@@ -1768,6 +1775,28 @@ export class AcpPool {
     const ohabout = mcp ? ohaboutCalls(mcp.names) : null;
     // 끝난 ohabout 도구 하나를 세션 장부와 맞춰요. 장부에 없는 호출(서버에 닿지 않은 흉내 이름)이면 false.
     const inLedger = (name) => { try { return mcp.claim(name) === true; } catch { return false; } };
+    // web: 이 차례의 웹 도구. told: 하는 중 표시를 이미 알린 도구 번호
+    const webTools = web && !toolWatch ? webCalls() : null;
+    const webSeen = web && toolWatch ? webCalls() : null;
+    const told = new Set();
+    // web: 'public'(다른 사람이 부른 실행) 이면 이 Mac·사내에서만 열리는 주소는 허락하지 않고, 묻지 않고 읽었으면 그 답을 버려요
+    const inside = new Map(); // 주소 → Promise<boolean>
+    const refused = new Set(); // 허락하지 않은 주소. 그 주소의 도구 알림은 읽은 것이 아니에요(Cursor 는 권한 요청과 알림의 번호가 달라 주소로 봐요)
+    const seeUrls = (u) => { const urls = web === 'public' ? webUrls(u) : []; for (const x of urls) if (!inside.has(x)) inside.set(x, insideUrl(x)); return urls; };
+    /** 허락하면 안 되는 주소들. 권한 요청에 주소가 없으면(Kiro) 그 번호의 앞선 알림에서, 그것도 없으면 이 차례에 본 (아직 거절하지 않은) 주소 모두에서 찾아요 */
+    const insideAsk = async (call) => {
+      if (web !== 'public') return [];
+      const own = seeUrls({ ...(a.route?.known?.(call?.toolCallId, '') || {}), ...Object.fromEntries(Object.entries(call || {}).filter(([, v]) => v !== undefined && v !== null)) });
+      const urls = own.length ? own : [...inside.keys()].filter((x) => !refused.has(x));
+      const bad = await Promise.all(urls.map((x) => inside.get(x)));
+      return urls.filter((_, i) => bad[i]);
+    };
+    const refusedIds = new Set();
+    const onWeb = (id, what) => {
+      if (what !== 'web' || told.has(id)) return;
+      told.add(id);
+      sayProgress(onProgress, 'agents.progress.webSearch', {}, 'tool');
+    };
     let toolHit = null;
     // chatMode: 안전 모드로 "대화만" 모드를 실제로 골랐는지(도구 시험의 "웹 도구 없음" 답을 믿어도 되는지)
     let anon = 0;
@@ -1798,6 +1827,7 @@ export class AcpPool {
         // 주소·위치가 http(s) 인지(읽기 도구가 웹을 읽는 경우를 가려요)
         const where = [u.title, u.name, u.rawInput, ...(Array.isArray(u.locations) ? u.locations.map((l) => l?.path) : [])].map((x) => (typeof x === 'string' ? x : x && typeof x === 'object' ? JSON.stringify(x) : '')).join(' ');
         if (/https?:\/\//i.test(where)) rec.web = true;
+        if (webSeen) rec.webTool = webSeen.note(id, u) !== '';
         toolSeen.set(id, rec);
         if (mcp) {
           // ohabout 도구: pending·in_progress 는 끊지 않고, 처음 끝났을 때(completed·failed) 장부와 맞춰 보고 없으면 묻지 않고 쓴 도구로 끊어요.
@@ -1812,6 +1842,14 @@ export class AcpPool {
             return;
           }
         }
+        const what = webTools?.note(id, u);
+        if (what) {
+          if (grace.timer && grace.id === id) { clearTimeout(grace.timer); grace.timer = null; }
+          onWeb(id, what);
+          if (what === 'web') seeUrls(u);
+          return;
+        }
+        if (refusedIds.has(id)) return; // 거절한 웹 도구가 닫히는 알림(거절당했다고 completed 로 닫는 곳도 있어요)
         if (noTools && !toolHit && rec.kind !== 'think') {
           // 권한 없이 돌고 있거나 끝난 것은 바로 끊고 묻지 않고 쓴 도구(autoRan)로 봐요.
           // 첫 알림이 pending 이면 권한 요청이 뒤따르는 정상 모양일 수 있어 짧게(toolGraceMs) 기다려요: 권한 요청이 오면 거절하고 끊고(autoRan 아님),
@@ -1829,7 +1867,7 @@ export class AcpPool {
         if (toolGuard && !toolHit && rec.kind !== 'think' && (rec.ran || rec.done) && !(raw && askedIds.has(id)) && !(rec.kind === 'read' && !rec.web)) cutTools(rec.kind, true);
       };
       const isTool = (u) => u?.sessionUpdate === 'tool_call' || u?.sessionUpdate === 'tool_call_update';
-      const watch = (u) => { inner(u); if (isTool(u)) count(u, ''); };
+      const watch = (u) => { inner(u); if (isTool(u)) count(u, ''); else if (told.size && isText(u)) sayProgress(onProgress, 'agents.progress.writing'); }; // 찾은 뒤 답을 쓰기 시작하면 웹을 찾는 중 표시를 거두게
       watch.foreign = (u) => { if (isTool(u)) count(u, 'other:'); };
       watch.known = inner.known;
       watch.partOf = inner.partOf;
@@ -1871,6 +1909,21 @@ export class AcpPool {
       return rules;
     };
     const answerAsk = async (params) => {
+      // web: 웹 찾기·읽기의 권한 요청은 묻지 않고 한 번 허락으로 답해요. 한 번 허락이 없으면 넓은 허락을 대신 보내지 않고 그 호출만 거절해요.
+      const webId = webTools ? seenId(params) : '';
+      const what = webTools?.note(webId, params?.toolCall);
+      if (what) {
+        if (webId) askedIds.add(webId);
+        if (signal?.aborted) return { outcome: { outcome: 'cancelled' } };
+        const bad = await insideAsk(params?.toolCall);
+        for (const x of bad) refused.add(x);
+        const optionId = bad.length ? '' : allowOption(params?.options);
+        if (optionId) { onWeb(webId, what); return { outcome: { outcome: 'selected', optionId } }; }
+        webTools.refuse(webId);
+        if (webId) refusedIds.add(webId);
+        a.route?.deny?.(params?.toolCall?.toolCallId, params?.toolCall, '', 'app'); // 거절당하면 차례를 끝내는 에이전트(Grok)를 이어 가게
+        return permissionOutcome('deny', params?.options || []);
+      }
       // mcp: 이름으로 ohabout 서버의 도구임이 분명한 권한 요청만 묻지 않고 허용해요(보기·제안만 하는 도구). 유예 타이머로 끊지 않아요.
       // 그 밖의 권한 요청은 지금처럼 거절하고(아래) 이 차례를 끊어요. 그 호출의 뒤따르는 알림도 ohabout 도구로 보지 않아요.
       if (mcp) {
@@ -2126,6 +2179,7 @@ export class AcpPool {
         if (!inLedger(rec.ohabout)) { cutTools(rec.kind, true); break; }
       }
     }
+    if (!toolHit && inside.size && (await Promise.all([...inside].map(async ([x, bad]) => await bad && !refused.has(x)))).includes(true)) toolHit = { kind: 'fetch', autoRan: false };
     if (toolHit) throw toolStop();
     if (!a.dead) this.idle(key);
     if (wideMid.length && !signal?.aborted) throw Object.assign(friendly(wideText(agent, wideMid.map((x) => koName(x.id)))), { code: 'flow_gate', acpWide: true });
@@ -2172,7 +2226,7 @@ export class AcpPool {
     a.turnCost = used?.cost ?? a.cost ?? paid;
     this.costs.note(a.sessionId, a.turnCost ?? -1);
     if (used?.cost) { const { cost, ...rest } = used; const mine = CostMarks.spent(paid, cost); used = { ...rest, ...(mine > 0 ? { cost: mine } : {}) }; }
-    return { text, texts: text ? [text] : [], sessionId: a.sessionId, wide: a.widest().some((s) => unclearChoice(s, s.current, agent)), parts, refs: feed.refs(), usage: used, restarted, stopReason, title: state.title || '', commands: state.commands || [], settings, systemSent: needSystem || !!systemSent, ...(Object.keys(modes).length ? { modes } : {}), ...(toolWatch ? { toolRuns: [...toolSeen.entries()].map(([id, t]) => ({ kind: t.kind, asked: askedIds.has(id), done: t.done, ran: t.ran, web: t.web })), chatMode } : {}) };
+    return { text, texts: text ? [text] : [], sessionId: a.sessionId, wide: a.widest().some((s) => unclearChoice(s, s.current, agent)), parts, refs: feed.refs(), usage: used, restarted, stopReason, title: state.title || '', commands: state.commands || [], settings, systemSent: needSystem || !!systemSent, ...(Object.keys(modes).length ? { modes } : {}), ...(toolWatch ? { toolRuns: [...toolSeen.entries()].map(([id, t]) => ({ kind: t.kind, asked: askedIds.has(id), done: t.done, ran: t.ran, web: t.web, ...(web ? { webTool: t.webTool === true } : {}) })), chatMode } : {}) };
   }
 
   lists(agent, a) {
