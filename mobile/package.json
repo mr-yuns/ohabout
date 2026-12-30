@@ -42,5 +42,8 @@
     "@vitejs/plugin-react": "^5.0.0",
     "fake-indexeddb": "^6.2.8",
     "vite": "^7.1.0"
+  },
+  "overrides": {
+    "tar": "^8.2.3"
   }
 }
