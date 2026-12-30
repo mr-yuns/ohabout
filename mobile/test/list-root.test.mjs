@@ -188,15 +188,20 @@ test('서비스 봇을 보는 중에 기능이 꺼지면 에이전트 목록을 
   assert.deepEqual([v.title(), v.names().length > 0], ['에이전트', true]);
 });
 
-test('DM 목록 위: 접속한 사람이 나뿐이어도 구성원 시트로 갈 수 있어요', async (t) => {
+test('다이렉트 메시지 줄: 상대가 접속 중이면 얼굴에 초록 점, 읽기 이름에도. 끊기면 점이 없어요', async (t) => {
   const space = { id: 1, name: '전체 워크스페이스', isDefault: true };
-  const users = [{ id: 7, name: '나', online: true }, { id: 101, name: '최유나', online: false }];
-  const v = await world(t, { more: { space, spaces: [space] }, api: async (_method, path) => (path.startsWith('/api/online') ? { members: true, paged: true, users, onlineIds: [7], total: 2, next: null, hasMore: false } : { rooms: [], users: [], items: [] }) });
+  // 첫 쪽(users)에 아직 없는 사람도 접속 중(onlineIds)이면 점이 있어요
+  const api = async (_method, path) => (path.startsWith('/api/online') ? { members: true, paged: true, users: [{ id: 7, name: '나', online: true }], onlineIds: [7, 105], total: 40, next: 'c', hasMore: true } : { rooms: [], users: [], items: [] });
+  const on = {};
+  const v = await world(t, { rooms: [direct(4, '최유나'), direct(5, '박서준')], more: { space, spaces: [space] }, api, on: { on: (name, f) => { on[name] = f; }, off() {} } });
   await v.tab('dm');
-  for (let i = 0; i < 200 && !v.s.all('.side-face').length; i += 1) await v.s.run(() => new Promise((r) => { setTimeout(r, 10); }));
-  assert.deepEqual([v.heads()[0], v.s.all('.side-face').map((x) => x.querySelector('small')?.textContent ?? x.textContent.slice(1)), v.s.all('.side-face').flatMap((x) => x.querySelectorAll('.presence')).length], ['구성원', ['최유나'], 0]);
-  await v.s.press(ko('nav.rail.online', { n: 1 })); await v.settle();
-  assert.equal(v.s.all('.sheet-person').length, 2);
+  const rows = () => v.s.all('.side-row').filter((x) => !x.closest('.tab-pane-hidden')).map((x) => [x.querySelector('.side-name').textContent, x.querySelectorAll('.presence').length, /접속 중/.test(v.label(x))]);
+  const until = async (n) => { for (let i = 0; i < 200 && rows().filter((r) => r[1]).length !== n; i += 1) await v.s.run(() => new Promise((r) => { setTimeout(r, 10); })); return rows(); };
+  assert.deepEqual(await until(1), [['박서준', 1, true], ['최유나', 0, false]]);
+  await v.s.run(() => on.event({ type: 'presence', userId: 104, online: true, name: '최유나', spaceIds: [1] }));
+  assert.deepEqual(await until(2), [['박서준', 1, true], ['최유나', 1, true]]);
+  await v.show({ conn: { status: 'reconnecting', notice: '끊김' } });
+  assert.deepEqual(rows(), [['박서준', 0, false], ['최유나', 0, false]]);
 });
 
 test('접속자 수는 채널·다이렉트 메시지 목록의 머리에만. 끊기면 수 없이 이름만', async (t) => {
@@ -279,17 +284,17 @@ test('지금 탭을 다시 누르면 맨 위로만 가고, 이미 맨 위면 보
   assert.deepEqual(v.names(), ['공지', '디자인', '개발']);
 });
 
-test('DM 목록을 당기면 방 목록과 함께 접속 중인 사람도 다시 받아요', async (t) => {
+test('DM 목록을 당기면 방 목록과 함께 접속자 수도 다시 받아요', async (t) => {
   let pulls = 0; let online = [{ id: 101, name: '최유나', online: true }];
   const space = { id: 1, name: '전체 워크스페이스', isDefault: true };
   const v = await world(t, { more: { space, spaces: [space], pullAll: async () => { pulls += 1; } }, api: async (_method, path) => (path.startsWith('/api/online') ? { members: true, paged: true, users: online, onlineIds: online.map((u) => u.id), total: 3, next: null, hasMore: false } : { rooms: [] }) });
   await v.tab('dm');
-  const faces = () => v.s.all('.side-face').map((x) => x.textContent);
-  const seen = async (n) => { for (let i = 0; i < 200 && faces().length !== n; i += 1) await v.s.run(() => new Promise((r) => { setTimeout(r, 10); })); return faces().length; }; // 잠깐 모아 한 번에 받아요
-  assert.equal(await seen(1), 1);
+  const count = () => Number(v.s.all('.online-key b')[0]?.textContent ?? 0);
+  const seen = async (n) => { for (let k = 0; k < 200 && count() !== n; k += 1) await v.s.run(() => new Promise((r) => { setTimeout(r, 10); })); return count(); }; // 잠깐 모아 한 번에 받아요. 나는 늘 접속 중
+  assert.equal(await seen(2), 2);
   online = [...online, { id: 102, name: '박서준', online: true }];
   await v.s.run(() => Promise.all(refreshVisibleJobs({ doc: null }))); await v.settle();
-  assert.deepEqual([pulls, await seen(2)], [1, 2]);
+  assert.deepEqual([pulls, await seen(3)], [1, 3]);
 });
 
 test('에이전트 목록 위 기다림 띠: 서비스 봇의 확인만 있으면 없고(서비스 봇 탭의 숫자가 말해요), 목록에 줄이 없는 작업이 기다리면 나와요', async (t) => {

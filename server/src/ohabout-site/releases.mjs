@@ -62,7 +62,7 @@ export const releases = [
             },
             {
               "app": "iPhone",
-              "text": "채널과 다이렉트 메시지 목록 오른쪽 위에서 지금 접속한 사람 수를 보고, 눌러서 누가 있는지 볼 수 있어요."
+              "text": "채널과 다이렉트 메시지 목록 오른쪽 위에서 지금 접속한 사람 수를 보고 눌러서 누가 있는지 볼 수 있고, 다이렉트 메시지 목록의 얼굴에도 접속 표시가 붙어요."
             },
             {
               "app": "iPhone",
@@ -168,7 +168,7 @@ export const releases = [
             },
             {
               "app": "iPhone",
-              "text": "(phone) See how many people are online at the top right of Channels and Direct messages, and tap to see who they are."
+              "text": "(phone) See how many people are online at the top right of Channels and Direct messages and tap to see who they are. Faces in Direct messages also show who is online."
             },
             {
               "app": "iPhone",

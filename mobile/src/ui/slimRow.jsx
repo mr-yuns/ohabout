@@ -5,6 +5,8 @@ import { IconButton, Sheet, Spinner, glueParticles } from './parts.jsx';
 /** 켜면 그 안의 줄(RoomRow·TaskRow)을 이 모양으로 그려요 */
 export const SlimContext = createContext(false);
 export const useSlim = () => useContext(SlimContext);
+/** 지금 접속 중인 사람 번호(Set). 다이렉트 메시지 줄의 얼굴에 초록 점(OnlinePeople.jsx 가 채워요, 끊겼거나 모르면 null) */
+export const OnlineIds = createContext(null);
 
 /** note: 나를 기다리거나 실패한 상태 { kind: 'wait'|'failed'|…, text }. 둘째 줄 맨 앞에 색으로. plain: 얼굴이 아닌 앞머리 그림(#), 바탕 없이. mark 가 없으면 이름이 줄 왼쪽 끝부터.
  * lead: 둘째 줄 맨 앞 작은 그림(작업의 플랫폼). state: 줄 오른쪽 끝의 상태 표시(TaskState) */

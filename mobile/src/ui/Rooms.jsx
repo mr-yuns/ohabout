@@ -1,5 +1,5 @@
 // 대화 목록의 한 줄(대화 탭·채널 AI 고르기): 아바타·이름·마지막 글 미리보기·시각·안 읽은 수와 나를 부른 수.
-import React from 'react';
+import React, { useContext } from 'react';
 import { systemLine } from '@core/systemText.mjs';
 import { useT } from '@app/lib/i18n.jsx';
 import { stageLabelOf } from '@app/lib/stages.js';
@@ -15,7 +15,7 @@ import { useUnsent } from '@app/lib/unsentMarks.js';
 import '@app/ui/unsentMark.css';
 import { SwipeRow } from './SwipeRow.jsx';
 import { Fence } from './Fence.jsx';
-import { SlimLine, useSlim } from './slimRow.jsx';
+import { OnlineIds, SlimLine, useSlim } from './slimRow.jsx';
 import './conversations.css';
 
 function preview(r, t) {
@@ -39,6 +39,7 @@ export const RoomRow = (props) => <Fence where="room-row" id={props.r.id}><RowBo
 function RowBody({ r, onOpen, onLong = null, enter = null, swipe = null }) {
   const { t } = useT();
   const slim = useSlim();
+  const online = !!useContext(OnlineIds)?.has(r.dm?.userId);
   const unread = r.unread || 0;
   const unsent = useUnsent(r.id); // 보내지 못한 글이 있으면 미리보기 자리에 빨간 느낌표와 그 글(새 글 표시는 오른쪽에 그대로)
   const unsentText = plainPreview(unsent.text).replace(/\s+/g, ' ').trim();
@@ -47,6 +48,7 @@ function RowBody({ r, onOpen, onLong = null, enter = null, swipe = null }) {
   const press = useLongPress(() => onLong?.(r), { onTap: open }); // onLong 이 있으면 길게 눌러 줄 메뉴(RowActions.jsx)
   const label = [
     r.dm ? t('mobile.rooms.dmLabel', { title: r.title }) : t('mobile.rooms.channelLabel', { title: r.title }),
+    online ? t('room.presence.online') : '',
     r.mentions ? t('mobile.rooms.mentions', { n: r.mentions }) : '',
     unread ? t('mobile.rooms.unread', { n: unread }) : '',
     r.muted ? t('settings.mute.off') : '',
@@ -60,7 +62,7 @@ function RowBody({ r, onOpen, onLong = null, enter = null, swipe = null }) {
   if (slim) return (
     <Row className={enter?.className} style={enter?.style} {...rowProps}>
       <SlimLine strong={!!unread} name={r.title} aria-label={label} {...(onLong ? press : { onClick: open })}
-        mark={r.dm ? <Avatar id={r.dm.userId} name={r.title} tone={r.dm.tone} photoV={r.dm.photoV} size="lg" /> : <Icon.Hash size={20} />} plain={!r.dm}
+        mark={r.dm ? <><Avatar id={r.dm.userId} name={r.title} tone={r.dm.tone} photoV={r.dm.photoV} size="lg" />{online ? <span className="presence" /> : null}</> : <Icon.Hash size={20} />} plain={!r.dm}
         flags={r.muted ? <Icon.BellOff size={14} className="room-flag" /> : null}
         when={shortWhen(when(r))} note={unsent.n > 0 ? { kind: 'failed', text: t(unsent.thread ? 'mobile.rooms.replyFailed' : 'mobile.rooms.failed').replace(/:$/, '') } : null} sub={unsent.n > 0 ? unsentText : preview(r, t)}
         tail={r.mentions > 0 ? <CountBadge n={r.mentions} max={9} className="at" /> : r.dm && unread > 0 ? <CountBadge n={unread} max={99} className={r.muted ? 'quiet' : 'at'} /> : unread > 0 ? <NewDot className={r.muted ? 'quiet' : ''} /> : null} />

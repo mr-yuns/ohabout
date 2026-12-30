@@ -165,7 +165,7 @@ export function createOnlineFeed({ api, onChange = () => {}, wait = ONLINE_WAIT_
   const publish = (next) => { data = next; onChange(next); };
   const publishPaged = () => {
     if (dead || mode !== 'paged' || !pager?.started || pagerKey !== ctx.key) return;
-    publish({ key: pagerKey, people: pager.items, legacy: false, paged: true, online: onlineSet.size, selfIn: onlineSet.has(self),
+    publish({ key: pagerKey, people: pager.items, legacy: false, paged: true, online: onlineSet.size, onlineIds: [...onlineSet], selfIn: onlineSet.has(self),
       selfListed: pager.items.some((u) => u.id === self), total,
       hasMore: !pager.done, loadingMore: pager.loading && !busy, moreFailed });
   };
@@ -374,9 +374,11 @@ export function useSpaceOnline({ api, space = null, spaces = [], ready = false, 
   [rows, got.paged, got.online, got.selfIn, got.selfListed, got.total, self]);
   // 워크스페이스를 막 바꿨으면 받을 때까지 숫자도 비워요(지난 워크스페이스의 수를 새 워크스페이스 이름 옆에 보이지 않게). 같은 워크스페이스를 다시 받는 동안은 지난 수 그대로.
   const fresh = !!space && got.key === onlineKey(space);
+  // 지금 접속 중인 사람 번호: 쪽 모드에서는 아직 받지 않은 줄의 사람도 들어 있어요(폰 다이렉트 메시지 목록의 점)
+  const onlineIds = useMemo(() => new Set(got.onlineIds || (got.people || []).filter((u) => u.online).map((u) => u.id)), [got.onlineIds, got.people]);
   // legacy: members=1 을 모르는 옛 서버라 목록이 접속 중인 사람만이에요(전체 수를 모름: 머리는 예전 '접속 중 N명').
   const paged = fresh && !!got.paged;
-  return { rows, online: fresh ? counts?.online ?? null : null, total: fresh ? counts?.total ?? null : null, fresh, legacy: fresh && !!got.legacy,
+  return { rows, onlineIds, online: fresh ? counts?.online ?? null : null, total: fresh ? counts?.total ?? null : null, fresh, legacy: fresh && !!got.legacy,
     paged, hasMore: paged && !!got.hasMore, loadingMore: paged && !!got.loadingMore, moreFailed: paged && !!got.moreFailed,
     presence, refresh, spacesChanged, spaceMembers, more };
 }

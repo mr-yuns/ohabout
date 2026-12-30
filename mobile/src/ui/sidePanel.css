@@ -43,6 +43,7 @@
 .task-offline .side-row { opacity: .55; }
 .side-mark { position: relative; flex: none; display: grid; place-items: center; width: min(2.5rem, 14vw); height: min(2.5rem, 14vw); }
 .side-mark > :is(.avatar, .svc-face) { width: 100%; height: 100%; }
+.side-mark > .presence { right: 1px; bottom: 1px; }
 .side-mark.plain { width: 24px; margin-inline-start: -2px; color: var(--sub); }
 .side-lead { flex: none; display: grid; place-items: center; width: 15px; height: 15px; margin-inline-end: 1px; }
 .side-lead > * { width: 100%; height: 100%; }
@@ -70,15 +71,6 @@
 .side-device .side-name { flex: 1; }
 .side-on { position: absolute; top: 4px; inset-inline-end: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px var(--chip); }
 .side-updown { flex: none; color: var(--sub); }
-
-/* 접속 중인 사람 */
-.side-online h2 { min-height: 40px; display: flex; align-items: center; }
-.list-root.list-root.list-root .side-online ul { display: flex; gap: 4px; margin: 0 calc(8px - var(--side-gut)); padding: 2px calc(var(--side-gut) - 8px); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-.side-online ul::-webkit-scrollbar { display: none; }
-.side-face { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 68px; min-height: 80px; padding: 4px 2px; border: 0; border-radius: var(--r-card); background: none; color: var(--ink); }
-.side-face:active { background: var(--press); }
-.side-face .avatar { width: 52px; height: 52px; }
-.side-face small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); }
 
 /* 에이전트 목록 아래의 한 줄 입력창(누르면 새 작업) */
 .ask-bar.composer-card { position: absolute; z-index: 2; inset-inline: var(--side-gut) calc(var(--side-gut) + var(--right)); bottom: calc(var(--tabs-bottom) + 8px); display: flex; flex-direction: row; align-items: center; gap: 4px; min-height: 56px; box-sizing: border-box; padding: 8px; border: 0; border-radius: var(--r-composer); background: var(--surface); box-shadow: var(--glass-edge); }
@@ -130,7 +122,6 @@
 .composer .composer-card.rest .composer-tools > :is(.composer-plus, .composer-attach-tool) { order: 1; }
 .composer .composer-card.rest .composer-send { order: 3; }
 .composer .composer-card.rest .ai-composer-end { order: 3; display: flex; margin: 0; }
-.side-face .presence { right: 1px; bottom: 1px; }
 .list-root .side-start { height: auto; background: none; padding: 0 8px 8px; }
 
 /* 모든 화면의 머리 줄도 같은 유리 단추: 왼쪽 원, 오른쪽은 한 알약. 바탕과 선은 없고, 글이 밀려 올라오면 머리 아래가 옅어져요 */

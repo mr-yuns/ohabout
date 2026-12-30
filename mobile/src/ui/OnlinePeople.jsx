@@ -1,5 +1,5 @@
-// 접속자. 채널·다이렉트 메시지 목록 머리의 접속자 수(OnlineKey, 소유자 결정 2026-12-30)와 다이렉트 메시지 목록 위의 얼굴(OnlineLine)이 OnlineProvider 의 목록 하나를 함께 써요.
-// 얼굴을 누르면 바로 대화, 접속자 수를 누르면 아래 시트로 지금 워크스페이스의 구성원 모두(Mac 막대 접속자 목록과 같은 줄·같은 규칙).
+// 접속자(소유자 결정 2026-12-30): 채널·다이렉트 메시지 목록 머리의 접속자 수(OnlineKey)와 다이렉트 메시지 줄의 초록 점(OnlineIds)이 OnlineProvider 의 목록 하나를 함께 써요.
+// 접속자 수를 누르면 아래 시트로 지금 워크스페이스의 구성원 모두(Mac 막대 접속자 목록과 같은 줄·같은 규칙).
 // - 목록·숫자는 Mac 과 같은 공용 훅 하나(@app/lib/onlineCount.js useSpaceOnline): 나 → 접속 중 → 접속 안 함(묶음 안은 이름순), 접속 중인 사람만 초록 점.
 //   숨긴 계정은 서버가 빼서 목록·접속 수·전체 수 어디에도 없어요. 숫자는 늘 지금 고른 워크스페이스 기준이에요(전체 워크스페이스는 내 모든 워크스페이스).
 // - 접속 사건(presence)은 목록 안 사람의 점만 고치고, 다시 연결(hello)·워크스페이스 바뀜(spaces.changed)이면 다시 받아요. 받는 동안은 지난 목록·숫자를 둬요.
@@ -14,6 +14,7 @@ import { useT } from '@app/lib/i18n.jsx';
 import { useSpaceOnline } from '@app/lib/onlineCount.js';
 import { Avatar, Busy, Icon, MoreRow, Sheet, Skeleton, errorText, haptic } from './parts.jsx';
 import { startDm } from './PeoplePick.jsx';
+import { OnlineIds } from './slimRow.jsx';
 import { spaceLabel } from './workspace.js';
 
 const OnlineContext = createContext(null);
@@ -51,33 +52,13 @@ export function OnlineProvider({ c, active, pullRef = null, children }) {
   // 워크스페이스를 막 바꿨으면 받을 때까지 불러오는 중(지난 워크스페이스의 줄을 보이지 않음)
   const rows = offline || !feed.fresh ? null : feed.rows;
   const n = offline ? null : feed.online;
-  const value = useMemo(() => ({ open, setOpen, meId, rows, n }), [open, meId, rows, n]);
+  const value = useMemo(() => ({ open, setOpen, n }), [open, n]);
+  const ids = offline || !feed.fresh ? null : feed.onlineIds;
   return (
     <OnlineContext.Provider value={value}>
-      {children}
+      <OnlineIds.Provider value={ids}>{children}</OnlineIds.Provider>
       <OnlineSheet c={c} open={open} onClose={() => setOpen(false)} offline={offline} meId={meId} feed={feed} rows={rows} />
     </OnlineContext.Provider>
-  );
-}
-
-/** DM 목록 위의 묶음: 접속 중인 사람 얼굴을 옆으로 늘어놓고, 누르면 바로 대화 */
-export function OnlineLine({ c }) {
-  const { t } = useT();
-  const { meId, rows } = useContext(OnlineContext);
-  // 접속한 사람이 나뿐이면 같은 자리에 다른 구성원(점 없음)
-  const others = (rows || []).filter((u) => u.id !== meId);
-  const live = others.filter((u) => u.online);
-  const here = live.length ? live : others;
-  if (!here.length) return null;
-  return (
-    <section className="task-group side-online">
-      <h2>{t(live.length ? 'room.presence.online' : 'mobile.details.members')}</h2>
-      <ul>{here.map((u) => (
-        <li key={u.id}><Busy className="side-face" aria-label={t('nav.rail.messageTo', { name: u.name })} onClick={() => startDm(c, u)} onError={(e) => c.toast(errorText(e), 'bad')}>
-          <span className="person-avatar"><Avatar id={u.id} name={u.name} tone={u.tone} photoV={u.photoV} size="lg" />{u.online ? <span className="presence" aria-hidden="true" /> : null}</span><small>{u.name}</small>
-        </Busy></li>
-      ))}</ul>
-    </section>
   );
 }
 

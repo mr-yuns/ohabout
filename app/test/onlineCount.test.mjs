@@ -308,7 +308,7 @@ test('받기: 옛 서버면 받은 목록에 legacy 표시(머리는 예전 접�
   assert.match(src('src/App.jsx'), /onlineLegacy=\{spaceOnline\.legacy\}/);
 });
 
-test('Mac·폰이 같은 함수: Mac 막대 숫자·목록과 폰 DM 목록 위 접속자 줄·시트가 useSpaceOnline 하나', () => {
+test('Mac·폰이 같은 함수: Mac 막대 숫자·목록과 폰 접속자 수·시트·다이렉트 메시지 줄의 점이 useSpaceOnline 하나', () => {
   const app = src('src/App.jsx');
   assert.match(app, /import \{ useSpaceOnline \} from '\.\/lib\/onlineCount\.js';/);
   // 받기 전·바꾸는 중·끊김: 숫자 없음(배지 없음, 화면 읽기는 '현재 접속자')
@@ -342,7 +342,8 @@ test('Mac·폰이 같은 함수: Mac 막대 숫자·목록과 폰 DM 목록 위 
   // 당겨서 새로 고치면 접속자 목록도: 눌러 보는 시험은 mobile/test/list-root
   const root = src('../mobile/src/ui/ListRoot.jsx');
   assert.match(root, /<OnlineProvider c=\{c\} active=\{active && people\} pullRef=\{peoplePull\}>/);
-  assert.match(root, /<Chats kind="dm" [^\n]*lead=\{<OnlineLine c=\{c\} \/>\}/);
+  assert.match(phone, /<OnlineIds\.Provider value=\{ids\}>\{children\}<\/OnlineIds\.Provider>/);
+  assert.match(src('../mobile/src/ui/Rooms.jsx'), /const online = !!useContext\(OnlineIds\)\?\.has\(r\.dm\?\.userId\);/);
 });
 
 test('역할마다 목록·접속 수·전체 수·배지가 같음: 일반 구성원·회사 관리자·앱 관리자·관리자가 숨긴 본인·스스로 숨은 본인·다른 회사 관리자', async (t) => {
@@ -390,7 +391,7 @@ test('역할마다 목록·접속 수·전체 수·배지가 같음: 일반 구�
     assert.equal(r.status, 200, JSON.stringify(r));
     const rows = onlineRows(readOnline(r).people, U[k]);
     const counts = onlineCounts(rows);
-    const badge = onlineCounts(onlineRows(readOnline(r).people, U[k])).online; // Mac App.jsx onlineCount·폰 OnlineLine 숫자와 같은 길
+    const badge = onlineCounts(onlineRows(readOnline(r).people, U[k])).online; // Mac App.jsx onlineCount·폰 OnlineKey 숫자와 같은 길
     // 쪽으로 받는 길(P5): 서버가 센 수 + 내가 그 수에 없으면 1(나는 연결돼 있으면 늘 접속 중, useSpaceOnline)이 예전 줄로 센 수와 같아요
     const p = await raw('GET', `${onlinePath(space)}&limit=30`, undefined, T[k]);
     assert.equal(p.paged, true);

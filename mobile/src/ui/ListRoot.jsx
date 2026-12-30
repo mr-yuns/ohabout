@@ -7,7 +7,7 @@ import Chats from './Chats.jsx';
 import HomeAi from './HomeAi.jsx';
 import { StartCard, useStartDone } from './Home.jsx';
 import { START_COUNT } from '@app/lib/startList.js';
-import { OnlineKey, OnlineLine, OnlineProvider } from './OnlinePeople.jsx';
+import { OnlineKey, OnlineProvider } from './OnlinePeople.jsx';
 import { TabUsage } from './TabUsage.jsx';
 import { svcOn } from './SvcBots.jsx';
 import { taskPlace } from './aiState.js';
@@ -75,7 +75,7 @@ export default function ListRoot({ c, active = true }) {
           <div ref={title} className="side-title"><h1>{t(TITLE[part])}</h1>{make ? <IconButton icon="Plus" size={24} label={t(make[0])} onClick={() => c.go(make[1])} /> : null}</div>
           <div ref={body} className="tab-body" onScrollCapture={follow}>
             {pane('channel', <Chats kind="channel" active={active && part === 'channel'} reselect={reselect('channel')} lead={starting ? <div className="home-screen side-start"><StartCard c={c} done={startDone} onNewTask={c.newTask} /></div> : null} {...list} />)}
-            {pane('dm', <Chats kind="dm" active={active && part === 'dm'} reselect={reselect('dm')} lead={<OnlineLine c={c} />} {...list} />)}
+            {pane('dm', <Chats kind="dm" active={active && part === 'dm'} reselect={reselect('dm')} {...list} />)}
             {['ai', 'svc'].map((id) => pane(id, <HomeAi part={id === 'ai' ? 'task' : 'svc'} lost={!!c.conn?.notice} room={c.room} toast={c.toast} active={active && part === id} newAsk={id === 'ai' ? (c.taskAsk || 0) - asked.current : 0} onOpen={(r) => c.go(...taskPlace(r))} onApprovals={() => c.go('approvals', { tab: 'ai' })} onSvcBot={(b) => c.go('svcBot.chat', { botId: b.id, name: b.name })} onMacGuide={() => c.go('settings.mac')} />))}
           </div>
         </div>
