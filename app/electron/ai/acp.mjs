@@ -1396,7 +1396,7 @@ export class AcpPool {
   /** 열려 있는 세션들: [범위, 에이전트, 답이 끝난 뒤에도 남은 일이 있는지, 그 수 { jobs, repeats }] */
   open() { return [...this.map].map(([k, e]) => [k, e.a.agent, !!(e.a.left || e.a.own), e.a.leftCount]); }
   /** 그 에이전트의 열린 세션을 모두 닫아요(연결을 끊을 때). */
-  closeAgent(agent) { for (const [k, e] of [...this.map]) if (e.a.agent === agent) this.close(k); }
+  closeAgent(agent) { for (const [k, e] of [...this.map]) if (e.a.agent === agent) try { this.close(k); } catch (err) { appLog.warn('acp', '세션 하나를 닫지 못했어요', err); } } // hangul-ok: log line, not shown
   /** 그 범위에서 도는 보조 에이전트 하나만 멈춰요(에이전트가 그 세션의 cancel 을 알린 것만, 표준 subagents). → 보냈는지 */
   stopChild(scope, sessionId) {
     const a = this.map.get(scope)?.a;

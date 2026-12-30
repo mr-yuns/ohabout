@@ -148,6 +148,21 @@ live('Claude 연결을 끊으면 열린 세션과 예약이 모두 끝나고, �
   assert.equal(logs.slice(before).filter(([, e]) => e.type === 'ai').length, 0);
 });
 
+live('Claude 연결 끊기: 한 곳을 멈추지 못해도 나머지 일과 세션은 모두 멈춤', {}, async ({ made, orch, talk }) => {
+  await talk();
+  await talk();
+  const boom = () => { throw new Error('못 멈춤'); };
+  const stopped = [];
+  orch.sending = new Set([{ grants: [{ provider: 'claude' }], stop: boom }, { grants: [{ provider: 'claude' }], stop: () => stopped.push('보내기') }]);
+  for (const key of ['solo:claude:x1', 'solo:claude:x2']) orch.jobs.set(key, { abort: key.endsWith('1') ? boom : () => stopped.push(key) });
+  orch.runsOn = (key) => orch.jobs.has(key);
+  const [first] = orch.claudeLive.hosts.values(), close = first.close.bind(first);
+  first.close = (why) => { close(why); boom(); };
+  orch.disconnectPlatform('claude');
+  assert.deepEqual([stopped, made.map((q) => q.closed), orch.claudeLive.hosts.size], [['보내기', 'solo:claude:x2'], [true, true], 0]);
+  orch.jobs.clear(); orch.sending.clear();
+});
+
 live('저절로 시작되는 차례는 연결이 끊겼거나 세션을 연 계정이 바뀌었으면 시작하지 않고 세션을 닫음', {}, async ({ made, orch, talk, allowed, logs }) => {
   const key = await talk();
   allowed.delete('claude');

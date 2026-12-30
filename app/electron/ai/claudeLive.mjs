@@ -1080,7 +1080,7 @@ export class ClaudeLive {
   }
 
   closeAll(why = 'close') {
-    for (const scope of [...this.hosts.keys()]) this.close(scope, why);
+    for (const scope of [...this.hosts.keys()]) try { this.close(scope, why); } catch (e) { appLog.warn('claude', '세션 하나를 닫지 못했어요', e); } // hangul-ok: log line, not shown
   }
 
   /** 그 범위의 세션을 닫으면 잃는 것이 있는지(일하는 중·백그라운드 작업·받아 갈 차례) */

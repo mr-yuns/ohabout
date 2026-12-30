@@ -6972,31 +6972,30 @@ export class Orchestrator extends EventEmitter {
   /**
    * 플랫폼 연결을 끊음: 그 플랫폼의 도는 일·줄 선 일·한도 뒤 이어 가기를 멈추고, 열어 둔 세션(반복·예약 포함)과 백그라운드 터미널을 끝내요.
    * wasDefault: 방금까지 기본 플랫폼이었음(main 이 먼저 '없음'으로 바꿔, 따로 고르지 않은 채널의 지금 설정에는 남아 있지 않아요)
+   * 하나씩 감싸요(each): 하나를 멈추지 못해도 나머지 일은 멈춰요
    */
   disconnectPlatform(ai, { wasDefault = false } = {}) {
+    const each = (stop) => { try { stop(); } catch (e) { appLog.warn('ai', '연결을 끊은 플랫폼의 일을 멈추지 못했어요', e); } }; // hangul-ok: 이 Mac 의 기록(appLog)
     // 작업의 플랫폼과 따로 부른 것(봇의 다시 쓰기·방향 줄 고치기·곁 질문·이름 짓기·게임 심판)
-    for (const row of [...this.sending || []]) {
-      if (!row.grants.some((g) => g.provider === ai)) continue;
-      try { row.stop('disconnect'); } catch (e) { appLog.warn('ai', '연결을 끊은 플랫폼의 일을 멈추지 못했어요', e); } // hangul-ok: 이 Mac 의 기록(appLog)
-    }
-    for (const key of new Set([...this.running.keys(), ...this.waiting.keys(), ...this.jobs.keys()])) {
+    for (const row of [...this.sending || []]) if (row.grants.some((g) => g.provider === ai)) each(() => row.stop('disconnect'));
+    for (const key of new Set([...this.running.keys(), ...this.waiting.keys(), ...this.jobs.keys()])) each(() => {
       const mine = this.runsOn(key, ai, wasDefault);
-      if (isSolo(key)) { if (mine) this.cancel(key); continue; }
+      if (isSolo(key)) { if (mine) this.cancel(key); return; }
       // 줄 선 것은 지금 설정으로, 도는 것은 실제로 도는 플랫폼으로(runsOn)
       const run = this.running.get(key);
       const bot = this.roomAi.get(key) === ai;
       const space = this.spaceOn(key, ai, wasDefault);
-      for (const it of this.waiting.get(key) || []) if (it.ai === ai) it.drop();
-      if (space) this.holdWaiting(key, ['chat', 'shell']);
-      if (bot) this.holdWaiting(key, ['summary']);
-      if (this.flow.active.get(key)?.started ? mine : space) this.flow.halt(key);
+      for (const it of [...this.waiting.get(key) || []]) if (it.ai === ai) each(() => it.drop());
+      if (space) each(() => this.holdWaiting(key, ['chat', 'shell']));
+      if (bot) each(() => this.holdWaiting(key, ['summary']));
+      if (this.flow.active.get(key)?.started ? mine : space) each(() => this.flow.halt(key));
       // 멈춘 봇 답은 거절이 아니라 실패로 닫아요(answerMention)
       if (mine) this.abortJob(key, run?.mentionReply ? 'disconnect' : 'user');
-    }
-    for (const roomId of this.flow.pendingRooms()) if (this.spaceOn(roomId, ai, wasDefault)) this.flow.callOff(roomId); // 도는 일이 없어 위에서 지나친 채널의 기다리는 [시작]
-    for (const w of this.limitWait.list()) if (w.platform === ai) this.limitWait.drop(w.scope);
+    });
+    for (const roomId of this.flow.pendingRooms()) each(() => { if (this.spaceOn(roomId, ai, wasDefault)) this.flow.callOff(roomId); }); // 도는 일이 없어 위에서 지나친 채널의 기다리는 [시작]
+    for (const w of this.limitWait.list()) if (w.platform === ai) each(() => this.limitWait.drop(w.scope));
     if (ai === 'claude') this.claudeLive.closeAll('disconnect');
-    if (ai === 'codex') this.codexLate?.closeAll();
+    if (ai === 'codex') each(() => this.codexLate?.closeAll());
     if (ai === 'codex') {
       const cut = [];
       void this.endCodexCommands(this.codexApi.running?.(), cut).then(() => { for (const scope of new Set([...this.termBoards.keys(), ...cut.map(([x]) => x)])) this.commandsLeft(scope); });
