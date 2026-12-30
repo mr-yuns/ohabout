@@ -794,7 +794,7 @@ const main = {
     couldntFindEventAdd: "Couldn't find the event to add the note to.",
   },
   askRun: {
-    useInternetWithoutAsking: "{name} can use the internet without asking, so it isn't used for Ask AI. Change your default agent.",
+    usesToolsWithoutAsking: "{name} uses tools without asking, so it isn't used for Ask AI. Change your default agent.",
     askCheckFirstSettings: 'To ask with {name}, check it first in Settings › Bot › Safety check.',
     askAiTurnedOff: 'Ask AI is turned off in Settings.',
     noAgentConnectedMac: 'No agent is connected on this Mac.',

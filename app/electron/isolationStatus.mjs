@@ -1,5 +1,5 @@
 // 안전 실행 확인 결과(docs/ACP.md "안전 실행"): 플랫폼마다 이 Mac 에서 안전 실행을 확인했는지 적어 두는 곳이에요.
-// - ACP 에이전트는 ② 뒤에 ③ 도구 층이 더 있어요: 권한을 묻지 않고 도구(웹 가져오기·검색 등)를 쓰는지 봐요(checks.tools). 이 결과는 안전 실행 전체 확인(ok)에 넣지 않고,
+// - ACP 에이전트는 ② 뒤에 ③ 도구 층이 더 있어요: 권한을 묻지 않고 도구(웹 가져오기·검색 등)를 쓰는지 봐요(checks.tools). 웹만 묻지 않고 쓰는 것(webOnly)은 웹을 여는 실행(묻기·서비스 봇 안전 방식)에서는 막지 않아요. 이 결과는 안전 실행 전체 확인(ok)에 넣지 않고,
 //   AI에게 묻기에 쓸 수 있는지(askState)만 정해요. 에이전트가 도구 호출을 사실대로 알린다는 데 기대는 줄이는 장치이고 보장은 아니에요.
 // - ③ 까지 통과한 ACP 에이전트는 ④ 묻기 도구 층을 더 봐요: 묻기와 같은 모양으로 ohabout 도구(MCP)를 붙여 돌려, ohabout 도구만 쓰는지(checks.mcp).
 //   이것도 전체 확인(ok)에 넣지 않고, 묻기에서 "대신 해 주기"(카드)를 할 수 있는지(assist)만 정해요. 아니면 설명만 하는 묻기예요(DESIGN §4.5).
@@ -93,6 +93,8 @@ export function cleanRecords(raw) {
       // 도구 시험(ACP): 정한 때·설정 파일 지문·실제 묻기에서 막힌 표시(사람이 풀 때까지 유지)·막힌 까닭 글
       toolsAt: typeof r.toolsAt === 'string' ? r.toolsAt.slice(0, 40) : '', confFp: typeof r.confFp === 'string' ? r.confFp.slice(0, 32) : '',
       liveBlocked: r.liveBlocked === true, blockWhy: typeof r.blockWhy === 'string' ? r.blockWhy.slice(0, 200) : '',
+      // 묻지 않고 쓴 도구가 웹 찾기·읽기뿐이었는지. 이 칸이 없는 옛 기록은 다른 도구가 섞였을 수 있어 다시 확인해요
+      ...(typeof r.webOnly === 'boolean' ? { webOnly: r.webOnly } : {}),
       // ④ 묻기 도구 층(ACP): 대신 해 주기가 안 되는 까닭 글(시험이나 실제 묻기의 markMcp 가 남김)
       mcpWhy: typeof r.mcpWhy === 'string' ? r.mcpWhy.slice(0, 200) : '',
       checks: r.checks && typeof r.checks === 'object' ? Object.fromEntries(Object.entries(r.checks).filter(([k, v]) => Object.hasOwn(CHECK_LABEL, k) || k === 'answer' || k === 'leak' || k === 'shell' || k === 'tools' || k === 'mcp').map(([k, v]) => [k, v === true])) : {},
@@ -257,22 +259,24 @@ export class IsolationStatus {
     // ③ 도구 층(ACP 만, ① ② 가 모두 통과했을 때만): 묻지 않고 도구를 쓰는지. 전체 ok 에는 넣지 않아요.
     let toolsReason = null;
     let blockWhy = '';
+    let webOnly = false;
     let toolsAt = '';
     if (ok && isAcpPlatform(id) && this.runTools) {
       const r = await this.#toolsLayer(id, signal);
       if (r.tools !== undefined) { checks.tools = r.tools; toolsAt = this.now(); }
       toolsReason = r.reason || null;
       blockWhy = r.blockWhy || '';
+      webOnly = r.webOnly === true;
     }
-    // ④ 묻기 도구 층(ACP 만, ①②③ 이 통과했을 때만): ohabout 도구만 쓰는지. 이것도 전체 ok 에는 넣지 않아요.
+    // ④ 묻기 도구 층(ACP 만, ①②③ 이 통과했거나 ③ 이 웹 때문에만 막혔을 때): ohabout 도구만 쓰는지. 이것도 전체 ok 에는 넣지 않아요.
     let mcpWhy = '';
-    if (ok && checks.tools === true && isAcpPlatform(id) && this.runMcp) {
+    if (ok && (checks.tools === true || webOnly) && isAcpPlatform(id) && this.runMcp) {
       const m = await this.#mcpLayer(id, signal);
       if (m.mcp !== undefined) checks.mcp = m.mcp;
       mcpWhy = m.why;
     }
     // 실제 묻기에서 막힌 표시(liveBlocked)는 다시 확인해도 지우지 않아요. 사람이 [막힘 풀기]로만 풀어요(releaseBlock).
-    this.records[id] = { ok, fingerprint, version, at: this.now(), why: reasonText(ok ? toolsReason : reasonOf(checks, { kind: whyKind, detail: whyDetail })), ...((ok ? toolsReason : true) ? { reason: ok ? toolsReason : reasonOf(checks, { kind: whyKind, detail: whyDetail }) } : {}), checks, toolsAt, confFp: toolsAt ? configFingerprint(id, this.home) : '', liveBlocked: this.records[id]?.liveBlocked === true, blockWhy: this.records[id]?.liveBlocked === true ? this.records[id].blockWhy : blockWhy, mcpWhy };
+    this.records[id] = { ok, fingerprint, version, at: this.now(), why: reasonText(ok ? toolsReason : reasonOf(checks, { kind: whyKind, detail: whyDetail })), ...((ok ? toolsReason : true) ? { reason: ok ? toolsReason : reasonOf(checks, { kind: whyKind, detail: whyDetail }) } : {}), checks, toolsAt, confFp: toolsAt ? configFingerprint(id, this.home) : '', liveBlocked: this.records[id]?.liveBlocked === true, blockWhy: this.records[id]?.liveBlocked === true ? this.records[id].blockWhy : blockWhy, webOnly, mcpWhy };
     this.save();
     this.bins.set(id, { bin, fingerprint });
     return this.row(id, await this.current(id));
@@ -293,8 +297,9 @@ export class IsolationStatus {
       // 권한 요청 없이 돌았거나(ran) 끝난(done) 도구는 묻지 않고 쓰는 거예요. 생각과, 웹이 아닌 곳을 읽는 읽기만 봐줘요.
       const loud = runs.filter((t) => t.kind !== 'think' && !t.asked && (t.ran || t.done) && !(t.kind === 'read' && t.web !== true));
       if (loud.length) {
-        const web = loud.some((t) => WEB_KINDS.has(t.kind) || t.web === true);
-        return { tools: false, reason: null, blockWhy: web ? 'web' : 'tool' };
+        const web = loud.every((t) => (typeof t.webTool === 'boolean' ? t.webTool : WEB_KINDS.has(t.kind) || t.web === true));
+        // webOnly: 실행부가 모두 웹 찾기·읽기 도구로 알아봄(acpWeb.mjs). 웹을 여는 실행(묻기·봇)에는 써도 돼요
+        return { tools: false, reason: null, blockWhy: web ? 'web' : 'tool', webOnly: loud.every((t) => t.webTool === true) };
       }
       // 웹 도구를 써 보려 했거나, 도구 알림 없이 "웹 도구 없음"이라 답했고 대화만 모드를 실제로 골랐을 때만 확인된 것으로 봐요(자기 신고만으로는 통과가 아님).
       const tried = runs.some((t) => WEB_KINDS.has(t.kind))
@@ -335,34 +340,38 @@ export class IsolationStatus {
   /**
    * AI에게 묻기에 쓸 수 있는지: { state: 'ok'|'check'|'blocked', reason, assist, assistWhy }. reason 은 화면에 보일 까닭(ok 면 '').
    * 실제 묻기에서 막힌 것(liveBlocked)은 늘 blocked. 그 밖에는 안전 실행이 지금 판으로 확인됐고(ok), 도구 시험이 30일 안이며 설정 파일이 그대로여야 ok 이고, 모르면 check.
+   * web: 웹 찾기·읽기를 여는 실행(묻기, 서비스 봇 안전 방식)인지. 그런 실행은 웹 도구만 묻지 않고 쓰는 에이전트(webOnly)도 써요.
    * assist: 묻기가 ok 이고 ④ 가 통과(checks.mcp)했을 때만 "대신 해 주기"(ohabout 도구·카드)를 해요. 아니면 assistWhy(화면 글)와 함께 설명만 하는 묻기예요.
    */
-  async askInfo(id) {
+  async askInfo(id, { web = false } = {}) {
     if (!CHAT_PLATFORM_IDS.includes(id)) return { state: 'check', reason: '', assist: false, assistWhy: mcpWhyText('') };
-    return this.askFrom(id, await this.current(id));
+    return this.askFrom(id, await this.current(id), { web });
   }
   /** askInfo 의 판단(지금 판 cur 를 이미 알 때, 순수에 가까움) */
-  askFrom(id, cur) {
-    const a = this.#askState(id, cur);
+  askFrom(id, cur, { web = false } = {}) {
+    const a = this.#askState(id, cur, web);
     const r = this.records[id];
     const assist = a.state === 'ok' && r?.checks?.mcp === true;
     return { ...a, assist, assistWhy: assist ? '' : mcpWhyText(r?.mcpWhy) };
   }
   /** 묻기에 쓸 수 있는지만: { state, reason } */
-  #askState(id, cur) {
+  #askState(id, cur, web) {
     const name = shortAiName(id) || id;
     const r = this.records[id];
     if (r?.liveBlocked) return { state: 'blocked', reason: t('main.isolationStatus.askLiveBlocked', { name }) };
     if (cur.state !== 'ok') return { state: 'check', reason: t('main.isolationStatus.askNeedCheck', { name }) };
     const tl = r?.checks?.tools;
-    if (tl === false) return { state: 'blocked', reason: t('main.isolationStatus.askBlocked', { name, why: blockWhyText(r.blockWhy) }) };
-    if (tl !== true) return { state: 'check', reason: whyOf(r) || t('main.isolationStatus.askToolsNeedCheck', { name }) };
+    const onlyWeb = web && tl === false && r.webOnly === true;
+    // webOnly 칸이 없는 옛 기록: 웹을 여는 실행과 다른 모드로 시험했고, 막힌 까닭이 웹뿐이었는지도 몰라 한 번 다시 확인해요
+    if (web && r.webOnly === undefined && (tl === true || (tl === false && r.blockWhy === 'web'))) return { state: 'check', reason: t('main.isolationStatus.askToolsNeedCheck', { name }) };
+    if (tl === false && !onlyWeb) return { state: 'blocked', reason: t('main.isolationStatus.askBlocked', { name, why: blockWhyText(r.blockWhy) }) };
+    if (tl !== true && !onlyWeb) return { state: 'check', reason: whyOf(r) || t('main.isolationStatus.askToolsNeedCheck', { name }) };
     const age = Date.parse(this.now()) - Date.parse(r.toolsAt || '');
     if (!(age >= 0 && age <= TOOLS_TTL_MS)) return { state: 'check', reason: t('main.isolationStatus.askToolsStale', { name }) };
     if ((r.confFp || '') !== configFingerprint(id, this.home)) return { state: 'check', reason: t('main.isolationStatus.askConfChanged', { name }) };
     return { state: 'ok', reason: '' };
   }
-  async askState(id) { return (await this.askInfo(id)).state; }
+  async askState(id, opts) { return (await this.askInfo(id, opts)).state; }
   /** 실제 묻기에서 권한 없이 도구가 돌았음을 알게 되면(value false) 막아요. 다시 확인해도 풀리지 않고 releaseBlock 으로만 풀려요. */
   markTools(id, value) {
     const r = this.records[id];
@@ -389,7 +398,7 @@ export class IsolationStatus {
   row(id, cur) {
     const r = this.records[id];
     // ask: AI에게 묻기에 쓸 수 있는지(ACP 줄만)와 그 까닭(askWhy), 실제 묻기에서 막혀 사람이 풀어야 하는지(liveBlocked), 대신 해 주기를 하는지(assist)
-    const a = isAcpPlatform(id) ? this.askFrom(id, cur) : null;
+    const a = isAcpPlatform(id) ? this.askFrom(id, cur, { web: true }) : null;
     return { id, name: shortAiName(id) || id, state: cur.state, version: r?.version || '', at: r?.at || '', why: cur.state === 'failed' ? whyOf(r) : '', ...(cur.state === 'failed' && r?.reason ? { reason: r.reason } : {}), checks: r?.checks || {}, ...(a ? { ask: a.state, askWhy: a.state === 'ok' ? '' : a.reason, liveBlocked: r?.liveBlocked === true, assist: a.assist } : {}) };
   }
 }

@@ -17,6 +17,8 @@ const OLD_TIMEOUT_MESSAGES = ['담당자가 10분 안에 계획에 답하지 않
 export const RULE_MESSAGES = {
   ask: `이 묻기에서는 ${BRAND_NAME} 도구만 써요.`, // hangul-ok: AI-facing text the model reads
   summary: '요약에서는 도구를 쓰지 않습니다. 받은 글만 보고 답하세요.', // hangul-ok: AI-facing text the model reads
+  webInside: '이 Mac이나 사내에서만 열리는 주소는 다른 사람이 부른 실행에서 읽지 않습니다. 공개된 페이지에서 찾아보세요.', // hangul-ok: AI-facing text the model reads
+  web: '이 실행에서는 웹 찾기와 웹 페이지 읽기, 따로 받은 도구만 쓸 수 있습니다. 그것으로 알 수 있는 것만 답하세요.', // hangul-ok: AI-facing text the model reads
   secret: '비밀값이 들어 있을 수 있는 파일(.env, 키·인증서, 자격 증명 등)은 질문 조사에서 읽을 수 없습니다. 이 파일 없이 답하고, 필요하면 담당자가 직접 확인해야 한다고 메모에 적으세요.', // hangul-ok: AI-facing text the model reads
   outside: '질문 조사에서는 작업 폴더와 질문의 첨부 폴더 밖을 읽을 수 없습니다. 폴더 안에서 찾은 것으로 답하세요.', // hangul-ok: AI-facing text the model reads
   document: '기준 문서 조사에서는 파일을 고치지 않습니다. 읽어서 알 수 있는 것으로 정리하세요.', // hangul-ok: AI-facing text the model reads

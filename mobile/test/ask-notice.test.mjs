@@ -94,7 +94,7 @@ test('처음 묻기: 안내를 보이는 동안에는 묻지도 저장하지도 
   const s = await screen(t);
   assert.deepEqual(names(s), ['status']);
   const text = words(s.note());
-  assert.ok(text.startsWith('Codex에게 물어볼까요?질문과 채널 메시지, 필요하면 사람 목록과 설정 등도 OpenAI로 보내 답을 만들어요. 다음부터는 바로 보내요.'), text);
+  assert.ok(text.startsWith('Codex에게 물어볼까요?질문과 채널 메시지, 필요하면 사람 목록과 설정 등도 OpenAI로 보내 답을 만들고, 웹도 찾아볼 수 있어요. 다음부터는 바로 보내요.'), text);
   assert.equal(await s.submit('다른 질문'), '다른 질문', '안내에 답하기 전에는 이어서 묻지 않고 쓰던 글은 남김');
   assert.deepEqual(names(s), ['status']);
   await s.press('물어보기');
@@ -105,7 +105,7 @@ test('처음 묻기: 안내를 보이는 동안에는 묻지도 저장하지도 
 test('도구 없이 답하는 에이전트: 보내지 않는 목록·설정·카드는 말하지 않고, 좁게 알렸다고 저장함. 답 아래의 목록도 같음', async (t) => {
   const s = await screen(t, { status: PLAIN });
   const text = words(s.note());
-  assert.ok(text.startsWith('Codex에게 물어볼까요?질문과 채널 메시지 등을 OpenAI로 보내 답을 만들어요. 다음부터는 바로 보내요.'), text);
+  assert.ok(text.startsWith('Codex에게 물어볼까요?질문과 채널 메시지 등을 OpenAI로 보내 답을 만들고, 웹도 찾아볼 수 있어요. 다음부터는 바로 보내요.'), text);
   assert.doesNotMatch(text, /사람 목록|내 설정|서비스 봇|카드/);
   await s.press('물어보기');
   assert.deepEqual(s.calls, [['status'], ['notice', askNoticeKey('codex', false), 'mac-a'], ['start', '배포 일정은?']]);
@@ -229,7 +229,7 @@ const PUT = ['consent', { ...SAVED, allowed: true }];
 test('둘 다 아직이면 한 장: 받는 곳·보내는 자료·철회를 함께 보이고, 누르기 전에는 아무것도 저장하지 않으며, 한 번 누르면 두 기록을 각각 남기고 물음', async (t) => {
   const s = await screen(t, { grants: [] });
   const text = words(s.note());
-  for (const part of ['Codex에게 물어볼까요?', '설정 등도 OpenAI로 보내 답을 만들어요. 다음부터는 바로 보내요.', '지금 질문과 이전 질문', '동의한 사람이 쓴 관련 메시지와 최근 메시지 일부(채널 이름·보낸 사람·시각 포함)', '만든 곳(OpenAI)으로 보내', '잠근 채로 Oh! About 서버를 거쳐요', '다이렉트 메시지는 제외', '필요할 때 채널·사람 목록, 내 설정, 서비스 봇 정보', NEXT]) assert.ok(text.includes(part), part);
+  for (const part of ['Codex에게 물어볼까요?', '설정 등도 OpenAI로 보내 답을 만들고, 웹도 찾아볼 수 있어요. 다음부터는 바로 보내요.', '지금 질문과 이전 질문', '동의한 사람이 쓴 관련 메시지와 최근 메시지 일부(채널 이름·보낸 사람·시각 포함)', '만든 곳(OpenAI)으로 보내', '잠근 채로 Oh! About 서버를 거쳐요', '다이렉트 메시지는 제외', '필요할 때 채널·사람 목록, 내 설정, 서비스 봇 정보', NEXT]) assert.ok(text.includes(part), part);
   assert.match(NEXT, /^이 계정에서 앞으로 Codex에 하는 질문도 허용해요\..*언제든 철회할 수 있지만, 이미 보낸 자료는 회수할 수 없어요/);
   assert.deepEqual([names(s), s.kept], [['status'], []]);
   await s.press('물어보기');
@@ -310,24 +310,25 @@ test('안내를 저장하는 사이 그만두거나 계정이 바뀌면 보내�
 test('요약은 접힌 채로도 보내는 자료와 받는 곳을 말하고, 자세히는 Mac·폰이 같은 목록(가는 길·카드·끄는 곳만 기기에 맞는 말)', () => {
   const acp = { id: 'opencode', name: 'OpenCode', maker: 'SST', via: 'acp' };
   const none = { id: 'x', name: 'Codex', maker: '', via: 'native' };
-  assert.equal(askNoticeSum(ko, acp), '질문과 채널 메시지, 필요하면 사람 목록과 설정 등도 OpenCode가 쓰는 서비스로 보내 답을 만들어요. 다음부터는 바로 보내요. 인터넷 사용을 완전히 막지는 못해요.');
-  assert.equal(askNoticeSum(ko, acp, false), '질문과 채널 메시지 등을 OpenCode가 쓰는 서비스로 보내 답을 만들어요. 다음부터는 바로 보내요. 인터넷 사용을 완전히 막지는 못해요.');
+  assert.equal(askNoticeSum(ko, acp), '질문과 채널 메시지, 필요하면 사람 목록과 설정 등도 OpenCode가 쓰는 서비스로 보내 답을 만들고, 웹도 찾아볼 수 있어요. 다음부터는 바로 보내요.');
+  assert.equal(askNoticeSum(ko, acp, false), '질문과 채널 메시지 등을 OpenCode가 쓰는 서비스로 보내 답을 만들고, 웹도 찾아볼 수 있어요. 다음부터는 바로 보내요.');
   assert.match(askNoticeSum(ko, none), /Codex를 만든 곳으로 보내/);
   const en = createI18n('en').t;
-  assert.equal(askNoticeSum(en, AGENT), 'Sends your question and channel messages, plus people and settings if needed, to OpenAI. Next time it sends right away.');
-  assert.equal(askNoticeSum(en, AGENT, false), 'Sends your question, channel messages, etc. to OpenAI. Next time it sends right away.');
-  assert.match(askNoticeSum(en, acp), / to the service OpenCode uses\. .* Internet access can't be fully blocked\.$/);
+  assert.equal(askNoticeSum(en, AGENT), 'Sends your question and channel messages, plus people and settings if needed, to OpenAI, and may search the web. Next time it sends right away.');
+  assert.equal(askNoticeSum(en, AGENT, false), 'Sends your question, channel messages, etc. to OpenAI, and may search the web. Next time it sends right away.');
+  assert.match(askNoticeSum(en, acp), / to the service OpenCode uses, and may search the web\. Next time it sends right away\.$/);
   const mac = askNoticeFacts(ko, { agent: acp, spaceId: 4 }), phone = askNoticeFacts(ko, { agent: acp, spaceId: 4, phone: true });
   const prior = '앞서 답에 나온 카드의 내용'; // 폰은 앞선 카드를 보내지 않아요
   assert.deepEqual(phone[0][1], mac[0][1].filter((x) => x !== prior), '나머지 보내는 것은 같음');
-  assert.deepEqual([mac[0][1].length, mac[1][1].length, phone[1][1].length], [7, 4, 4]);
+  assert.deepEqual([mac[0][1].length, mac[1][1].length, phone[1][1].length], [7, 5, 5]);
   const plain = askNoticeFacts(ko, { agent: AGENT, spaceId: 4, assist: false });
-  assert.deepEqual(plain.map(([, lines]) => lines.length), [5, 2]);
+  assert.deepEqual(plain.map(([, lines]) => lines.length), [5, 3]);
   assert.doesNotMatch(plain.flat(2).join(' '), /목록|내 설정|서비스 봇|카드/);
   assert.ok(mac[0][1].includes('지금 워크스페이스의 채널만(다이렉트 메시지는 제외)'));
+  assert.deepEqual([mac[1][1][1], phone[1][1][1], plain[1][1][1]], Array(3).fill('웹을 찾을 때는 찾는 말과 여는 주소가 그 사이트로 가요.'));
   assert.match(mac[1][1][0], /OpenCode가 쓰는 서비스로 보내요\. Oh! About 서버로는 가지 않아요/);
   assert.match(phone[1][1][0], /OpenCode가 쓰는 서비스로 보내요\. 잠근 채로 Oh! About 서버를 거쳐요/);
-  assert.match(phone[1][1][2], /폰에서 보기만 하고, 설정은 Mac에서 내가 단추를 눌러야 바뀌어요/);
+  assert.match(phone[1][1][3], /폰에서 보기만 하고, 설정은 Mac에서 내가 단추를 눌러야 바뀌어요/);
   for (const [rel, call, sum] of [['../../app/src/dialogs/AskPanel.jsx', 'askNoticeFacts(t, { agent, spaceId, assist: now.assist })', 'askNoticeSum(t, agent, now.assist)'], ['ui/Ask.jsx', 'askNoticeFacts(t, { agent, spaceId, assist: mac.assist, phone: true, both })', 'askNoticeSum(t, agent, mac.assist)']]) {
     const file = rel.startsWith('..') ? readFileSync(new URL(rel, import.meta.url), 'utf8') : source(rel);
     assert.ok(file.includes(call) && file.includes(sum), rel);

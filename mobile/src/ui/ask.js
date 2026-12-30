@@ -9,8 +9,8 @@ import { setTop, toEnd } from './setTop.js';
 /** 진행 줄 글: Mac 이 보낸 도구 코드를 지금 언어의 사전 글로. 모르는 코드(더 새로운 Mac)이거나 없으면 기본 "읽는 중". */
 export const askProgressKey = (tool) => (typeof tool === 'string' && has(`ai.ask.progress.${tool}`) ? `ai.ask.progress.${tool}` : 'ai.ask.reading');
 
-// 답을 기다리는 가장 긴 시간: Mac 이 3분 안에 답하거나 실패를 알려요(묻기 제한 시간). 그 뒤에도 소식이 없으면 폰이 먼저 끝내요.
-export const ASK_WAIT_MS = 200e3;
+// 답을 기다리는 가장 긴 시간: Mac 이 5분 안에 답하거나 실패를 알려요(묻기 제한 시간). 그 뒤에도 소식이 없으면 폰이 먼저 끝내요.
+export const ASK_WAIT_MS = 320e3;
 
 /** 입력 전 물어볼 말(폰 문장): 화면의 t 로 지금 언어로 */
 

@@ -40,7 +40,7 @@ import { t } from '../core/i18n/index.mjs';
 import { askRequest } from './ipcGuard.mjs';
 import { parseSlashInput } from './aiCommands.mjs';
 import { entryPhonePaths, withPhonePath } from './remotePath.mjs';
-import { ASK_TOOL_NAMES } from './askTools.mjs';
+import { ASK_TOOL_NAMES, ASK_WEB } from './askTools.mjs';
 import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList } from './remoteReview.mjs';
 import { clipShell } from './ai/shellText.mjs';
 import { blockedBy, shownOutput } from './ai/denyText.mjs';
@@ -940,7 +940,7 @@ const askRef = (r) => (r?.kind === 'guide'
 const askRefs = (refs) => (Array.isArray(refs) ? refs : []).map(askRef).filter((r) => r && (r.kind === 'guide' || (r.id > 0 && r.roomId > 0))).slice(0, 5);
 const ASK_CARD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // 진행 줄은 글 대신 도구 코드만 보내요(폰이 자기 언어로 옮김).
-const isAskTool = (tool) => typeof tool === 'string' && ASK_TOOL_NAMES.includes(tool);
+const isAskTool = (tool) => typeof tool === 'string' && (tool === ASK_WEB || ASK_TOOL_NAMES.includes(tool));
 /** 대신 해 주기 카드는 요약만 폰에 가요(실행 이름·값은 Mac 에만 있고, 누르는 건 Mac 에서만 해요). */
 export function slimCard(c) {
   if (!c || typeof c.id !== 'string' || !ASK_CARD_ID.test(c.id) || !['B', 'C', 'D'].includes(c.kind) || typeof c.summary !== 'string') return null;
@@ -953,7 +953,7 @@ export function slimAsk(payload) {
     return { id, state: 'answer', text: str(payload.text, 6000), refs: askRefs(payload.refs), sent: Number(payload.sent) || 0, scope: payload.scope === 'all' ? 'all' : 'space',
       cards: (Array.isArray(payload.cards) ? payload.cards : []).map(slimCard).filter(Boolean).slice(0, 8) };
   }
-  if (payload?.state === 'progress') return isAskTool(payload.tool) ? { id, state: 'progress', tool: payload.tool } : null;
+  if (payload?.state === 'progress') return payload.tool === '' || isAskTool(payload.tool) ? { id, state: 'progress', tool: payload.tool } : null;
   return { id, state: 'error', code: str(payload?.code, 40) || 'error', message: str(payload?.message, 300) };
 }
 // 메시지 찾기 결과 한 줄(미리보기·방·시각만). 글 전문은 보내지 않아요.

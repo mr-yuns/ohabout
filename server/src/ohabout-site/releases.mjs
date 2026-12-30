@@ -4,7 +4,7 @@ export const releases = [
     "version": "1.0.1",
     "date": "2026-12-30",
     "ko": {
-      "intro": "에이전트의 답을 펼치지 않아도 모두 읽을 수 있고, iPhone에서 처음 쓰는 폴더도 바로 승인할 수 있어요.",
+      "intro": "에이전트의 답을 펼치지 않아도 모두 읽을 수 있고, 봇이 웹을 찾아보고 답하며, iPhone에서 처음 쓰는 폴더도 바로 승인할 수 있어요.",
       "groups": [
         {
           "title": "주요 변경",
@@ -20,6 +20,10 @@ export const releases = [
             {
               "name": "내 정보 공개 정하기",
               "text": "이름과 직함, 이메일은 회사 워크스페이스에서는 모두에게 보이고, 그 밖에서는 설정에서 공개해야 보이며 이름을 공개하지 않으면 졸린 수달 같은 임시 이름으로 보여요."
+            },
+            {
+              "name": "웹을 찾아보는 봇",
+              "text": "채널과 다이렉트 메시지에서 부른 봇과 AI에게 묻기가 최신 정보를 웹에서 찾아보고 답해요."
             }
           ]
         },
@@ -55,7 +59,7 @@ export const releases = [
       ]
     },
     "en": {
-      "intro": "Read everything an agent writes without expanding it, and approve a new folder right on your iPhone.",
+      "intro": "Read everything an agent writes without expanding it, get bot replies that draw on the web, and approve a new folder right on your iPhone.",
       "groups": [
         {
           "title": "Highlights",
@@ -71,6 +75,10 @@ export const releases = [
             {
               "name": "Choose what others see",
               "text": "Your name, job title and email are visible to everyone in a company workspace, and anywhere else they stay private until you make them public in Settings, with a stand-in like Sleepy Otter shown for a private name."
+            },
+            {
+              "name": "Bots that search the web",
+              "text": "Bots you call in channels and direct messages, and Ask AI, look up current information on the web before they answer."
             }
           ]
         },

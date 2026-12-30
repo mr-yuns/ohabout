@@ -492,6 +492,7 @@ export default {
     memoryRestored: (p) => `Please check the ${String(p.name).charAt(0).toLowerCase()}${String(p.name).slice(1)}.`,
     state: {
       working: 'Preparing a reply',
+      web: 'Searching the web',
       review: 'Reviewing before sharing',
       waiting: "Waiting for the owner's confirmation",
       waitingMine: 'Waiting for your confirmation',

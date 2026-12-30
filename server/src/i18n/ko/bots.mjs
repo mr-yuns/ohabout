@@ -496,6 +496,7 @@ export default {
     memoryRestored: (p) => `${withJosa(p.name, '을를')} 확인해 주세요.`,
     state: {
       working: '답변 준비 중',
+      web: '웹을 찾는 중',
       review: '공유 전 검토 중',
       waiting: '주인의 확인을 기다려요',
       waitingMine: '내 확인을 기다려요',

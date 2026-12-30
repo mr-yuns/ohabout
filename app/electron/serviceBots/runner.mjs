@@ -1524,7 +1524,10 @@ export class SvcRunner extends EventEmitter {
       const botFiles = this.home.files(bot.id);
       const files = filesSection({ soul: auto ? '' : botFiles.soul, memory: others ? '' : botFiles.memory });
       const ownerName = await this.#ownerNameIn(job);
+      // 이 서비스 밖 사람이 시작한 실행(메일·웹훅 등 외부 출처의 안전 모드, 이은 외부 계정으로 주인이 부른 것이 아님): 도구를 하나도 쓰지 않게 해요(execute.mjs toolless, 보안 검토 2). 웹도 열지 않아요
+      const toolless = mode === 'safe' && (job.item?.kind === 'webhook' || (job.item?.kind === 'ext' && !(job.item.askerId != null && Number(job.item.askerId) === Number(this.me()?.userId))));
       const system = systemRules({
+        web: !toolless,
         botName: bot.name, ownerName, where: job.roomId ? '결과를 올릴 채널' : src.chat ? '봇 대화' : '봇 화면의 실행 기록', mode, branch: wt?.branch || '', remote: wt?.origin !== '', mention: src.mention, home: mode === 'owner' ? home : '', others, shared: !others && !!job.roomId, // hangul-ok: AI 프롬프트(결과가 갈 곳, 시스템 지침에 넣음)
         covered: !!covered, chat: !!src.chat, setup: src.chat && mode === 'owner' && !foreign ? job.setup?.rules : src.chat && job.memoryHeld ? SETUP_HELD : '',
         sourceRules: item.kind === 'ext' && LOCAL_SOURCES.includes(item.source) ? googleRules(item.source, { replySource: !!job.trig?.replySource, flags: job.googleFlags || [] }) : '',
@@ -1568,8 +1571,7 @@ export class SvcRunner extends EventEmitter {
         const r = await this.execute({
           verifyConsent: job.verifyConsent,
           platform: settings.platform, mode, permission, cwd: workIn, readDirs, readOnlyDirs, prompt, system, model: settings.model, effort: settings.effort, foreign, memoryFile: mode === 'owner' && !others ? join(home, 'MEMORY.md') : '', // 남이 부른 실행은 기억 자리에 묻지 않고 쓰지 못해요
-          // 이 서비스 밖 사람이 시작한 실행(메일·웹훅 등 외부 출처의 안전 모드, 이은 외부 계정으로 주인이 부른 것이 아님): ACP 는 도구를 하나도 쓰지 않게 해요(execute.mjs toolless, 보안 검토 2)
-          toolless: mode === 'safe' && (job.item?.kind === 'webhook' || (job.item?.kind === 'ext' && !(job.item.askerId != null && Number(job.item.askerId) === Number(this.me()?.userId)))),
+          toolless,
           // 까닭 붙이기도 실행부와 같은 규칙: '나 대신 판단'·'모든 권한'이면 판정할 수 없는 명령은 강제 승인이 아니에요(그 방식이 물은 것)
           askApproval: (req) => this.#ask(job, this.#forced(req, { unsureToo: !(mode === 'owner' && lenientAccess(settings.platform, permission)) })), onProgress: (label, info) => this.#step(job, progressStep(label, info)), signal: job.ac.signal,
           forceAsk: forcedApproval, ...(procs ? { procs } : {}),

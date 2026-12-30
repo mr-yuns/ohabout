@@ -2597,6 +2597,12 @@ export function createRoomServer({
     const text = JSON.stringify({ type: 'event', roomId, event, data });
     for (const uid of audience(roomId)) for (const ws of sockets.get(uid) || []) if ((ws.viewing === roomId || ws.views?.has(roomId)) && live(ws)) wsSend(ws, text);
   }
+  // 봇이 답을 준비하며 웹을 찾는 중인지(bot_progress): 찾는 중이면 답하는 호출 글의 번호를 함께. 찾는 말·주소는 받지도 보내지도 않아요.
+  function tellBotWeb(userId, roomId) {
+    let messageId = 0;
+    for (const ws of sockets.get(userId) || []) messageId ||= ws.botWeb.get(roomId) || 0;
+    broadcastViewers(roomId, 'bot.progress', { userId, messageId, web: !!messageId });
+  }
   // 글이 실린 이벤트(새 글, 고친 글)를 받을 사람: 방 구성원 가운데 그 글이 올라오기 전부터 있던 사람(공간 구성원)만.
   // 그 글 뒤에 들어온 사람에게는 보내지 않습니다. messageId 는 그 글의 번호(스레드 댓글이면 원글 번호)입니다.
   function readersOf(roomId, messageId) {
@@ -4248,6 +4254,7 @@ export function createRoomServer({
     for (const ws of open) {
       for (const m of [ws.ai, ws.aiMention, ws.aiWhy, ws.flow]) m.delete(roomId);
       if (ws.progress.delete(roomId)) broadcastViewers(roomId, 'ai.progress', { userId: user.id, name: shownNameOf(user.id, roomId), label: '', active: false });
+      if (ws.botWeb.delete(roomId)) tellBotWeb(user.id, roomId);
       if (ws.viewing === roomId) ws.viewing = null;
       ws.views?.delete(roomId);
     }
@@ -7483,7 +7490,7 @@ export function createRoomServer({
     memberFloorCache.delete(roomId);
     for (const set of sockets.values()) {
       for (const ws of set) {
-        for (const m of [ws.ai, ws.flow, ws.flowAuto, ws.aiWhy, ws.progress]) m.delete(roomId);
+        for (const m of [ws.ai, ws.flow, ws.flowAuto, ws.aiWhy, ws.progress, ws.botWeb]) m.delete(roomId);
         if (ws.viewing === roomId) ws.viewing = null;
         ws.views?.delete(roomId);
       }
@@ -7538,7 +7545,7 @@ export function createRoomServer({
     const roomIds = new Set(q.spaceRoomIds.all(s.id).map((r) => r.id)); // 옮긴 1:1 대화는 빼고
     for (const set of sockets.values()) for (const ws of set) {
       if (roomIds.has(ws.viewing)) ws.viewing = null;
-      for (const rid of roomIds) { ws.views?.delete(rid); ws.ai.delete(rid); ws.aiMention.delete(rid); ws.progress.delete(rid); }
+      for (const rid of roomIds) { ws.views?.delete(rid); ws.ai.delete(rid); ws.aiMention.delete(rid); ws.progress.delete(rid); ws.botWeb.delete(rid); }
     }
     for (const uid of new Set([...members, ...spaceOrgAdminIds(s)])) {
       sendTo(uid, { type: 'spaces.changed', spaceId: s.id, removed: true });
@@ -12649,6 +12656,7 @@ export function createRoomServer({
     ws.flowAuto = new Map(); // 방마다 이 앱의 "내 AI 참여" 값('on'·'off'·'unset')
     ws.aiWhy = new Map(); // 방마다, 꺼짐이면 그 까닭('folder'·'ai')
     ws.progress = new Map(); // 방마다 이 앱의 AI 진행 문구
+    ws.botWeb = new Map(); // 방마다 이 앱의 봇이 답하며 웹을 찾는 호출 글 번호
     ws.isAlive = true;
     ws.budget = { at: Date.now(), n: 0, ai: 0, ping: 0 };
     ws.on('pong', () => { ws.isAlive = true; ws.seenAt = Date.now(); });
@@ -12669,7 +12677,7 @@ export function createRoomServer({
       if (msg.type === 'remote') return void relayRemote(ws, msg);
       if (raw.length > SOCKET_MSG_MAX) return;
       // 폰은 AI 를 돌리지 않습니다: AI 상태·흐름·진행 알림은 받지 않습니다(다른 구성원에게 폰이 AI 를 맡은 것처럼 보이지 않게).
-      if (ws.mobile && ['flow_capable', 'flow_status', 'ai_status', 'ai_progress'].includes(msg.type)) return;
+      if (ws.mobile && ['flow_capable', 'flow_status', 'ai_status', 'ai_progress', 'bot_progress'].includes(msg.type)) return;
       // 이 앱이 작업 흐름을 지원한다는 알림(연결될 때 한 번). 예전 앱은 보내지 않습니다.
       if ((msg.type === 'flow_capable' || msg.type === 'flow_status') && !ws.flowCapable) {
         ws.flowCapable = true;
@@ -12694,7 +12702,7 @@ export function createRoomServer({
         return void ws.send('{"type":"pong"}');
       }
       // AI 상태·진행 알림은 방 수만큼 한꺼번에 올 수 있어 따로 넉넉히 셉니다(다 버리면 상대에게 "꺼져 있음"으로 보임).
-      if (['ai_status', 'ai_progress', 'flow_status'].includes(msg.type)) { if (++ws.budget.ai > 400) return; }
+      if (['ai_status', 'ai_progress', 'bot_progress', 'flow_status'].includes(msg.type)) { if (++ws.budget.ai > 400) return; }
       else if (++ws.budget.n > 10) return;
       // Mac 앱이 최근 1분 안에 입력이 있었다는 알림: 그동안 폰 알림을 2분 미룹니다(docs/mobile-design.md 6.4).
       if (msg.type === 'active') { if (!ws.mobile) ws.activeAt = Date.now(); return; }
@@ -12716,6 +12724,8 @@ export function createRoomServer({
         for (const id of [ws.viewing, ...[...ws.views].filter((id) => !before.has(id))]) {
           if (!id) continue;
           for (const [uid, set] of sockets) {
+            const web = [...set].find((other) => other.botWeb.has(id));
+            if (web) ws.send(JSON.stringify({ type: 'event', roomId: id, event: 'bot.progress', data: { userId: uid, messageId: web.botWeb.get(id), web: true } }));
             for (const other of set) {
               if (!other.progress.has(id)) continue;
               ws.send(JSON.stringify({ type: 'event', roomId: id, event: 'ai.progress', data: { userId: uid, name: shownNameOf(uid, id), ...other.progress.get(id), active: true } }));
@@ -12775,6 +12785,11 @@ export function createRoomServer({
           broadcastViewers(roomId, 'ai.progress', { userId: user.id, name: shownNameOf(user.id, roomId), label: cur?.label || '', review: !!cur?.review, active: !!cur, ...(cur?.questionId ? { questionId: cur.questionId } : {}) });
         });
       }
+      // 봇 호출에 답하는 앱이 웹을 찾기 시작하거나 마침: 그 순간만 방에 알려요(저장하지 않음).
+      if (msg.type === 'bot_progress' && Number.isSafeInteger(msg.messageId) && msg.messageId > 0) {
+        if (msg.web === true) ws.botWeb.set(roomId, msg.messageId); else ws.botWeb.delete(roomId);
+        throttle(`bw:${user.id}:${roomId}`, 5, () => tellBotWeb(user.id, roomId));
+      }
       if (msg.type === 'typing') {
         broadcastViewers(roomId, 'typing', { userId: user.id, name: shownNameOf(user.id, roomId), stop: !!msg.stop });
       }
@@ -12793,6 +12808,7 @@ export function createRoomServer({
       // 이 앱이 알리던 흐름 상태를 지웁니다(다른 앱이 알린 값이 없으면 방에 "없음"으로 알림).
       for (const roomId of ws.flow.keys()) publishFlow(user.id, roomId);
       for (const roomId of ws.progress.keys()) broadcastViewers(roomId, 'ai.progress', { userId: user.id, name: shownNameOf(user.id, roomId), label: '', active: false });
+      for (const roomId of ws.botWeb.keys()) tellBotWeb(user.id, roomId);
       if (!ws.mobile) sendMacStatus(user.id);
       if (!sockets.has(user.id)) q.setAllOffline.run(user.id);
       syncPresence(user);

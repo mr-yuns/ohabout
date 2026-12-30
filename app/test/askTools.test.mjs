@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ASK_TOOL_DEFS, ASK_TOOL_LABEL, ASK_TOOL_LIMITS, ASK_TOOL_NAMES, ASK_TOOL_TEXT, askSessionByToken, createAskSession, joinedRoomsOf } from '../electron/askTools.mjs';
 import { X_PREF_KEYS } from '../core/appActions.mjs';
-import { scoreGuide, questionTokens } from '../electron/askRun.mjs';
+import { ASK_RUN_MS, scoreGuide, questionTokens } from '../electron/askRun.mjs';
 import { askWorld, fakeDeps } from './support/askWorld.mjs';
 
 test('세션 표: 48자, 열린 세션만 찾고 모르는 표·빈 표는 null', () => {
@@ -27,10 +27,10 @@ test('두 묻기가 함께 돌아도 카드와 호출은 각자의 것(표가 �
   a.close(); b.close();
 });
 
-test('끝난 묻기: 닫았거나 3분이 지나면 도구를 거절하고 아무것도 남기지 않아요', async () => {
+test('끝난 묻기: 닫았거나 5분이 지나면 도구를 거절하고 아무것도 남기지 않아요', async () => {
   let t = 0;
   const s = createAskSession({ deps: fakeDeps(), now: () => t });
-  t = 180001;
+  t = 300001;
   const late = await s.call('propose', { action: 'notify.dnd', args: { on: true } });
   assert.equal(late.isError, true);
   assert.equal(late.content[0].text, '이 묻기는 끝났어요.');
@@ -131,7 +131,8 @@ test('앞선 카드·확인된 번호·보고 있는 채널은 다시 확인해�
 // ── 위 시험(계획의 것) 말고 이 Task 의 규칙을 더 고정하는 시험 ──
 
 test('정해 둔 값: 한도·도구 이름·진행 글·거절 글·도구 정의가 서로 맞아요', () => {
-  assert.deepEqual(ASK_TOOL_LIMITS, { calls: 16, ms: 180000, cards: 8, resultChars: 6000, totalChars: 24000, listItems: 30, connections: 2 });
+  assert.deepEqual(ASK_TOOL_LIMITS, { calls: 16, ms: 300000, cards: 8, resultChars: 6000, totalChars: 24000, listItems: 30, connections: 2 });
+  assert.equal(ASK_RUN_MS, ASK_TOOL_LIMITS.ms, '묻기 한 번의 시간과 도구를 쓸 수 있는 시간이 같음');
   assert.deepEqual(ASK_TOOL_DEFS.map((d) => d.name), ASK_TOOL_NAMES);
   assert.deepEqual(Object.keys(ASK_TOOL_LABEL), ASK_TOOL_NAMES);
   for (const d of ASK_TOOL_DEFS) {
