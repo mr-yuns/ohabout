@@ -212,7 +212,7 @@ function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
 // 쪽으로 받는 서버면 목록은 30명씩 와요: 끝에서 한 화면 앞까지 스크롤하면 onMore 로 다음 쪽 하나(받는 중 불러오는 중, 실패하면 끝에 한 줄, 누르면 그 쪽만 다시).
 // 스크롤할 때만 부르므로 끝 줄이 보인 채로 멈춰 있으면 더 받지 않아요(설계 6장 스크롤 받기 안전 규칙). 숫자는 서버가 센 수라 받은 줄 수와 상관없어요.
 
-function OnlineButton({ count = null, total = null, people = null, spaceName = '', me = null, offline = false, legacy = false, hasMore = false, loadingMore = false, moreFailed = false, onMore = null, onlineIds = null, onSearch = null, onDm }) {
+function OnlineButton({ count = null, total = null, people = null, spaceName = '', me = null, offline = false, legacy = false, hasMore = false, loadingMore = false, moreFailed = false, onMore = null, onlineIds = null, onSearch = null, spaceId = null, runs = 0, onDm }) {
   const meId = me?.id;
   const { t } = useT();
   const [anchor, setAnchor] = useState(null);
@@ -223,7 +223,7 @@ function OnlineButton({ count = null, total = null, people = null, spaceName = '
   const [hold, setHold] = useState(null); // 찾는 동안 창 크기를 찾기 전 그대로 둬요(칠 때마다 줄면 찾기 칸이 움직임)
   const type = (text) => { if (!query && listEl.current) setHold({ minWidth: listEl.current.offsetWidth, minHeight: listEl.current.offsetHeight }); setQuery(text); };
   useEffect(() => { if (!anchor) setQuery(''); }, [anchor]);
-  const find = useOnlineFind({ rows: people, hasMore, onlineIds, search: onSearch, query, scope: spaceName, ready: !offline, meId });
+  const find = useOnlineFind({ rows: people, hasMore, onlineIds, search: onSearch, query, scope: spaceId, runs, ready: !offline, meId });
   const gate = useRef(null);
   const usersRef = useRef(null); // 누른 사람의 이름·직함을 프로필 창에 함께 넘겨요(지금 채널 구성원이 아니어도 이름이 보이게, U-021)
   if (!gate.current) gate.current = createClickGate({ onSingle: (id) => { setAnchor(null); const u = (usersRef.current || []).find((x) => x.id === id); openProfile({ userId: id, person: u ? { name: u.name, title: u.title, email: u.email, statusText: u.statusText } : null }); }, onDouble: (id) => { setAnchor(null); if (id !== meId) onDm?.(id); } });
@@ -246,10 +246,10 @@ function OnlineButton({ count = null, total = null, people = null, spaceName = '
           <div className="menu-label rpop-head online-menu-head">{offline || !people ? t('nav.rail.onlineMenu') : legacy ? t('nav.rail.onlineHead', { n: count ?? 0 }) : t('nav.rail.onlineHeadAll', { n: count ?? 0, total: total ?? people.length })}{spaceName && <span title={spaceName}>{spaceName}</span>}</div>
           {offline && <div className="menu-empty" role="status">{t('common.loadWhenBack')}</div>}
           {!offline && !people && <div className="menu-empty" role="status"><LoadingText /></div>}
-          {!offline && people && <label className="menu-search"><Icon.Search size={14} /><input value={query} placeholder={t('room.dlg.peoplePh')} aria-label={t('room.dlg.peoplePh')} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && find.text && list.length === 1) gate.current.click(list[0].id); }} /></label>}
+          {!offline && <label className="menu-search"><Icon.Search size={14} /><input value={query} placeholder={t('room.dlg.peoplePh')} aria-label={t('room.dlg.peoplePh')} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && find.text && list.length === 1 && !find.loading && !find.failed) gate.current.click(list[0].id); }} /></label>}
           {!offline && people && people.length === 0 && <div className="menu-empty">{t('nav.rail.onlineNone')}</div>}
           <div ref={listEl} className="online-list" style={find.text ? hold : undefined} onScroll={nearEnd}>
-            {!offline && find.text && !list.length && !find.loading && !find.failed && <div className="menu-empty" role="status">{t('nav.people.noMatch', { q: find.text })}</div>}
+            {!offline && people && find.text && !list.length && !find.loading && !find.failed && <div className="menu-empty" role="status">{t('nav.people.noMatch', { q: find.text })}</div>}
             {list.map((u) => (
               <div key={u.id} className="menu-row online-row">
                 <MenuItem className="menu-item two-line" icon={<span className="avatar-wrap"><Avatar id={u.id} name={u.name} />{u.online ? <i className="presence" /> : null}</span>} title={u.id === meId ? t('nav.rail.clickProfile') : t('nav.rail.clickProfileDm')} onClick={() => gate.current.click(u.id)}>
@@ -286,7 +286,7 @@ export const RAIL_LISTS = [
   // 서비스 봇(서비스 봇 설계안 7.1): 서버가 서비스 봇을 켠 계정에서만 보여요(svcBots). 배지 = 내 확인 필요 수(주황), 없고 실행 중이면 강조색 점
   { list: 'svcbot', get label() { return t('nav.lists.svcbot'); }, Glyph: Icon.ServiceBot, shortcut: '⌘⇧B', size: 20 },
 ];
-export default function Rail({ user, space, onToast = null, list = 'home', counts = {}, agentTurns = 0, svcBots = null, onList, onSettings, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, deviceAsks = 0, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onlineCount = null, onlineTotal = null, onlinePeople = null, onlineLegacy = false, onlineHasMore = false, onlineLoadingMore = false, onlineMoreFailed = false, onlineIds = null, onOnlineSearch = null, onOnlineMore = null, offline = false, onDm, theme = null, onTheme = null, onOpenLook = null }) {
+export default function Rail({ user, space, onToast = null, list = 'home', counts = {}, agentTurns = 0, svcBots = null, onList, onSettings, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, deviceAsks = 0, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onlineCount = null, onlineTotal = null, onlinePeople = null, onlineLegacy = false, onlineHasMore = false, onlineLoadingMore = false, onlineMoreFailed = false, onlineIds = null, onOnlineSearch = null, onlineRuns = 0, onOnlineMore = null, offline = false, onDm, theme = null, onTheme = null, onOpenLook = null }) {
   // 지금 목록 타일은 단추마다 그리지 않고 표시 하나가 위아래로 미끄러져요(lib/slideThumb.js). 메뉴를 연 단추의 타일은 그 단추에 그대로.
   const views = useRef(null);
   useSlideThumb(views, { item: '.rail-btn[aria-current="page"]', variant: 'tile' });
@@ -312,7 +312,7 @@ export default function Rail({ user, space, onToast = null, list = 'home', count
         <UpdateButton update={update} progress={updateProgress} onUpdate={onUpdate} onRetry={onUpdateRetry} />
         <ApprovalButton user={user} pendingUsers={pendingUsers} orgPending={orgPending} onPending={onPending} />
         <OnlineButton count={onlineCount} total={onlineTotal} people={onlinePeople} spaceName={space ? (space.isDefault ? t('nav.allWorkspaces') : space.name) : ''} me={user} offline={offline} legacy={onlineLegacy}
-          hasMore={onlineHasMore} loadingMore={onlineLoadingMore} moreFailed={onlineMoreFailed} onMore={onOnlineMore} onlineIds={onlineIds} onSearch={onOnlineSearch} onDm={onDm} />
+          hasMore={onlineHasMore} loadingMore={onlineLoadingMore} moreFailed={onlineMoreFailed} onMore={onOnlineMore} onlineIds={onlineIds} onSearch={onOnlineSearch} spaceId={space?.id} runs={onlineRuns} onDm={onDm} />
         {onTheme && <ThemeButton theme={theme} onTheme={onTheme} onOpenLook={onOpenLook} />}
         <AccountButton user={user} offline={offline} onSettings={onSettings} deviceAsks={deviceAsks} onFeedback={onFeedback} onWhatsNew={onWhatsNew} whatsNewDot={whatsNewDot} onLogout={onLogout} onSwitchAccount={onSwitchAccount} onAccounts={onAccounts} />
       </div>

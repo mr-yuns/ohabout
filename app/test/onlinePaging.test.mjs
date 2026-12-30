@@ -248,7 +248,7 @@ test('화면: Mac 막대 창·폰 시트는 끝 가까이 스크롤할 때만 �
   assert.doesNotMatch(rail, /common\.retry|useScreenFail/);
   assert.match(rail, /t\('nav\.rail\.onlineHeadAll', \{ n: count \?\? 0, total: total \?\? people\.length \}\)/);
   // 찾기 칸은 사람 수와 상관없이 늘(소유자 결정 2026-12-31), Mac·폰 같은 훅
-  assert.match(rail, /\{!offline && people && <label className="menu-search">/);
+  assert.match(rail, /\{!offline && <label className="menu-search">/);
   assert.match(rail, /useOnlineFind\(/);
   const app = src('src/App.jsx');
   assert.match(app, /onlineTotal=\{spaceOnline\.total\}/);

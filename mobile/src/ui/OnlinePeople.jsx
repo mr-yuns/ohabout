@@ -79,7 +79,7 @@ function OnlineSheet({ c, open, onClose, offline, meId, feed, rows: all }) {
   // 찾기 칸은 늘 제목 아래에 있어요(Mac 막대 창과 같음). 프로필에 다녀와도 찾던 그대로고, 시트를 닫으면 비워요.
   const [query, setQuery] = useState('');
   useEffect(() => { if (!open) setQuery(''); }, [open]);
-  const find = useOnlineFind({ rows: all, hasMore: feed.hasMore, onlineIds: feed.onlineIds, search: feed.search, query, scope: c.space?.id, ready: !offline, meId });
+  const find = useOnlineFind({ rows: all, hasMore: feed.hasMore, onlineIds: feed.onlineIds, search: feed.search, query, scope: c.space?.id, runs: feed.runs, ready: !offline, meId });
   const { rows, text } = find;
   // 시트의 스크롤 칸(.sheet-items)에서 끝 가까이 내리면 다음 쪽(스크롤은 거품처럼 올라오지 않아 칸에 직접 붙여요).
   // 시트는 열린 뒤에 내용을 그리므로 목록이 실제로 붙을 때(ref 콜백) 칸을 찾아요.

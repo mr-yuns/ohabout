@@ -241,8 +241,8 @@ test('접속자 시트에서 프로필을 열었다가 돌아오면 시트가 �
 test('접속자 시트의 찾기: 아직 받지 않은 사람도 서버에서 찾고, 프로필에 다녀와도 그대로, 닫으면 비워요', async (t) => {
   const space = { id: 1, name: '전체 워크스페이스', isDefault: true };
   const all = [{ id: 7, name: '나', online: true }, { id: 101, name: '최유나', online: true }];
-  const asked = []; let fail = false;
-  const v = await world(t, { more: { space, spaces: [space] }, api: async (_method, path) => {
+  const asked = []; let fail = false; const on = {};
+  const v = await world(t, { more: { space, spaces: [space] }, on: { on: (name, f) => { on[name] = f; }, off() {} }, api: async (_method, path) => {
     const q = new URL(path, 'http://x').searchParams.get('q');
     if (q) { asked.push(q); if (fail) throw new Error('끊김'); return { members: true, users: q === '최' ? [all[1], { id: 140, name: '최은호', online: false }] : [] }; }
     return path.startsWith('/api/online') ? { members: true, paged: true, users: all, onlineIds: [7, 101, 140], total: 40, next: 'c', hasMore: true } : { rooms: [], users: [], items: [] };
@@ -266,6 +266,13 @@ test('접속자 시트의 찾기: 아직 받지 않은 사람도 서버에서 �
   await v.s.on(sheet().querySelectorAll('[data-close]')[0], 'onClick'); await v.settle(); await until(() => !sheet());
   await v.s.on('.online-key', 'onClick'); await until(() => people().length === 2);
   assert.equal(input().value, '');
+  // 같은 말을 다시 찾아도 지난 답이 먼저 나오지 않고, 구성원이 바뀌면 찾은 줄도 다시 물어요
+  fail = false; asked.length = 0;
+  await v.s.type(input(), '최'); await v.settle();
+  assert.deepEqual(people(), [['최유나', 1]]);
+  await until(() => people().length === 2);
+  await v.s.run(() => on.event({ type: 'spaces.changed' })); await until(() => asked.length === 2);
+  assert.deepEqual([asked, people().length], [['최', '최'], 2]);
 });
 
 test('처음 쓰는 사람의 시작 목록: [AI에게 맡기기]는 에이전트 탭으로 옮겨 새 작업 시트를 열어요', async (t) => {

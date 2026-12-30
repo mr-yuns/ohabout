@@ -167,7 +167,7 @@ export function createOnlineFeed({ api, onChange = () => {}, wait = ONLINE_WAIT_
   const publishPaged = () => {
     if (dead || mode !== 'paged' || !pager?.started || pagerKey !== ctx.key) return;
     publish({ key: pagerKey, people: pager.items, legacy: false, paged: true, online: onlineSet.size, onlineIds: [...onlineSet], selfIn: onlineSet.has(self),
-      selfListed: pager.items.some((u) => u.id === self), total,
+      selfListed: pager.items.some((u) => u.id === self), total, runs,
       hasMore: !pager.done, loadingMore: pager.loading && !busy, moreFailed });
   };
   const schedule = () => {
@@ -384,21 +384,23 @@ export function useSpaceOnline({ api, space = null, spaces = [], ready = false, 
   const paged = fresh && !!got.paged;
   return { rows, onlineIds, online: fresh ? counts?.online ?? null : null, total: fresh ? counts?.total ?? null : null, fresh, legacy: fresh && !!got.legacy,
     paged, hasMore: paged && !!got.hasMore, loadingMore: paged && !!got.loadingMore, moreFailed: paged && !!got.moreFailed,
-    presence, refresh, spacesChanged, spaceMembers, more, search };
+    runs: got.runs || 0, presence, refresh, spacesChanged, spaceMembers, more, search };
 }
 
+const NOT_FOUND_YET = { key: '', users: [], failed: false };
 const FIND_WAIT_MS = 280; // 사람 고르기의 찾기와 같게
 /**
  * 접속자 목록에서 찾기(Mac 막대 창·폰 시트가 같이 씀): 이름·직함·이메일.
  * 다 받은 목록이면 받은 줄에서 바로 거르고, 남은 쪽이 있으면 서버에도 물어요(답이 올 때까지는 받은 줄 가운데 맞는 사람을 먼저 보여요).
  * 접속 점은 서버가 찾은 줄에도 지금 접속 목록(onlineIds)으로 그려요. scope: 워크스페이스가 바뀌면 다시 찾게 하는 값, ready: 연결돼 있음.
+ * runs: 목록을 첫 쪽부터 다시 받은 횟수. 구성원·이름이 바뀌어 다시 받으면 찾은 줄도 다시 물어요(그동안 지난 줄은 그대로).
  * @returns {{ text: string, rows: Array<object>|null, loading: boolean, failed: boolean, retry: () => Promise<void> }}
  */
-export function useOnlineFind({ rows, hasMore = false, onlineIds, search, query = '', scope = null, ready = true, meId = null }) {
+export function useOnlineFind({ rows, hasMore = false, onlineIds, search, query = '', scope = null, runs = 0, ready = true, meId = null }) {
   const text = query.trim();
   const ask = !!text && hasMore;
-  const key = `${scope}:${text}`;
-  const [got, setGot] = useState({ key: '', users: [], failed: false });
+  const key = `${meId}:${scope}:${text}`;
+  const [got, setGot] = useState(NOT_FOUND_YET);
   const turn = useRef(0); // 찾는 말이 바뀌면 늦게 온 답을 버려요
   const run = useCallback(async () => {
     const mine = ++turn.current;
@@ -411,7 +413,8 @@ export function useOnlineFind({ rows, hasMore = false, onlineIds, search, query 
     if (!ask || !ready) return undefined;
     const timer = setTimeout(run, FIND_WAIT_MS);
     return () => { turn.current += 1; clearTimeout(timer); };
-  }, [ask, ready, run]);
+  }, [ask, ready, run, runs]);
+  useEffect(() => { if (!text) setGot(NOT_FOUND_YET); }, [text]); // 다음에 같은 말을 찾을 때 지난 답이 먼저 보이지 않게
   const answered = got.key === key;
   const shown = useMemo(() => {
     if (!text || !rows) return rows;
