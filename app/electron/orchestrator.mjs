@@ -6901,7 +6901,7 @@ export class Orchestrator extends EventEmitter {
       if (!answer) return;
       const text = (answer.texts || []).length > 1 ? answer.texts.map(withoutTaskBlocks).join('\n\n') : withoutTaskBlocks(answer.text); // 스스로 이어 간 차례의 할 일 블록은 버려요(chat 과 같음)
       if (saidNothing(answer, text)) return;
-      const row = this.appendTurn(scope, { type: 'ai', text, streamId, ...this.live?.tookOf(scope, streamId), ...this.autoOf(scope, answer), ...(answer.parts?.length ? { parts: answer.parts.map((p) => (p?.kind === 'text' && p.text ? { ...p, text: withoutTaskBlocks(p.text) } : p)) } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
+      const row = this.appendTurn(scope, { type: 'ai', text, ...(answer.texts?.length > 1 ? { answerTexts: answer.texts.map(withoutTaskBlocks) } : {}), streamId, ...this.live?.tookOf(scope, streamId), ...this.autoOf(scope, answer), ...(answer.parts?.length ? { parts: answer.parts.map((p) => (p?.kind === 'text' && p.text ? { ...p, text: withoutTaskBlocks(p.text) } : p)) } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       this.emit('log', scope, row);
       background.bind(row);
       this.limitWait?.succeeded(scope);
@@ -7009,7 +7009,7 @@ export class Orchestrator extends EventEmitter {
       const answer = await this.runAi(scope, RESUME_PROMPT, { streamId, mode: 'chat', signal, onBackgroundParts: background?.record, promptUuid: crypto.randomUUID(), nameHint: '' });
       if (!answer) return;
       const text = (answer.texts || []).length > 1 ? answer.texts.join('\n\n') : answer.text;
-      const row = this.appendTurn(scope, { type: 'ai', text, streamId, ...this.live?.tookOf(scope, streamId), auto: 'resume', ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
+      const row = this.appendTurn(scope, { type: 'ai', text, ...(answer.texts?.length > 1 ? { answerTexts: answer.texts } : {}), streamId, ...this.live?.tookOf(scope, streamId), auto: 'resume', ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       this.emit('log', scope, row);
       background?.bind(row);
       if (!signal.aborted) this.limitWait?.succeeded(scope);

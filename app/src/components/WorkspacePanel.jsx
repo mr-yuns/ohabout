@@ -195,7 +195,7 @@ function FlowEntry({ e, onFlowOpen, currentDeferredId }) {
         </ul>
       ) : plan ? <p className="ai-flow-share">{sentenceLines(planNoteText(e, t))}</p> : (
         <>
-          {e.status === 'unavailable' ? <p className="hint">{e.reason}</p> : e.share && <p className="ai-flow-share selectable">{e.status === 'shared' && e.reason && e.postedBody ? e.postedBody : e.share}</p>}
+          {e.status === 'unavailable' ? <p className="hint">{e.reason}</p> : e.share && <Markdown conversation text={e.status === 'shared' && e.reason && e.postedBody ? e.postedBody : e.share} className="ai-text chat-prose" />}
           {questions.length > 0 && <ul>{questions.map((q, i) => <li key={i} className="selectable">{e.outcome === 'ask' ? t('workspace.flow.askMe', { text: q.text }) : t('workspace.flow.askTo', { name: q.toName || t('workspace.flow.member'), text: q.text })}</li>)}</ul>}
           {e.outcome === 'ask' && e.answer && <p className="ai-flow-share selectable">{t('workspace.flow.myAnswer', { text: e.answer })}</p>}
         </>

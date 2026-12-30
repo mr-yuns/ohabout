@@ -1096,8 +1096,7 @@ button.ai-step-head:active, .ai-wait-row:active { background: var(--press); }
 .ai-step-prompt { color: var(--sub); }
 .ai-step-out-head { margin: 2px 0 0; color: var(--sub); font-size: var(--fs-xs); }
 .ai-step-body .ai-step-note { margin: 0; }
-.ai-step-text { margin: 2px 0; color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
-.ai-step-text.dropped { display: block; font-style: italic; }
+.ai-step-dropped { margin: 2px 0; color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); font-style: italic; }
 .ai-step-todo { margin: 4px 0; }
 .ai-step-todo-head { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-2); font-size: var(--fs-sm); }
 .ai-step-todo-head small { color: var(--sub); }
@@ -1115,7 +1114,7 @@ button.ai-step-head:active, .ai-wait-row:active { background: var(--press); }
 .ai-todo-dot { width: .8rem; height: .8rem; border-radius: 50%; border: 1.5px solid var(--line-strong); flex: none; margin: 0 2px; }
 /* 진행 중인 할 일: 강조색 정지 점(Mac 의 .todo-now). 도는 표시는 도구 줄 하나만 둬요. */
 .ai-todo-dot.now { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2px var(--surface); }
-.ai-notice { margin: 4px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--line-strong); color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); } /* 안내: 상자 대신 왼쪽 가는 선 */
+.ai-notice { margin: 6px 0 10px; padding: 0 0 0 12px; border-left: 2px solid var(--line-strong); color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); } /* 안내: 상자 대신 왼쪽 가는 선 */
 .ai-notice.warn { border-left-color: var(--warn); color: var(--warn-ink); }
 .ai-notice.error, .ai-notice.bad { border-left-color: var(--danger); color: var(--danger-ink); }
 /* 내 AI 의 질문(읽기 전용): Mac 의 질문 카드와 같은 내용 */

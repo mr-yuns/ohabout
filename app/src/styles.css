@@ -1030,7 +1030,7 @@ button.ai-status-line:hover { background: var(--hover); }
 .part-activity { font-size: var(--fs-meta); color: var(--sub); }
 .part-tool.sub .part-label { font-weight: 400; }
 /* 단계 줄(생각·도구·묶음·이어진 일·고친 파일 한 줄·답한 승인 줄)은 답 글보다 흐리고 가늘게(Codex·Claude 의 흐린 단계 줄, 최종 검토 S1). 바뀐 파일 카드·승인 카드는 그대로 */
-.ai-log :is(.part-tool, .part-group, .part-run, .part-think, .part-diff, .part-line) > :is(.part-head, .part-head-row > .part-head) .part-label { font-weight: 400; color: var(--sub); }
+.ai-log :is(.part-tool, .part-group, .part-think, .part-diff, .part-line) > :is(.part-head, .part-head-row > .part-head) .part-label { font-weight: 400; color: var(--sub); }
 .live-time { font-variant-numeric: tabular-nums; }
 .live-time.quiet { color: var(--warn-ink); } /* 소식 없음(3분 넘게 아무 소식이 없음): 흐린 경고색, [중지]는 그대로 */
 .ai-entry-box.flash > * { animation: ai-flash 1.6s ease-out; } /* 작업판의 [시작한 차례로 가기] */
@@ -2808,6 +2808,7 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .ai-log .ai-reply { gap: 8px; }
 .ai-log .ai-reply > .parts + .ai-answer-prose:not(:empty) { margin-top: .45em; padding-top: .85em; border-top: 1px solid var(--line-soft); }
 .ai-log .ai-reply > .ai-reply-actions { flex-wrap: wrap; row-gap: 4px; }
+.ai-reply-took { align-self: center; padding: 0 6px; font-size: var(--fs-meta); color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* 답변의 빈 줄, 제목, 목록과 코드 블록이 서로 다른 읽기 단위로 보이도록 합니다. */
 .ai-text.chat-prose { min-width: 0; max-width: 100%; font-size: var(--fs-reading); line-height: var(--lh-body); word-break: keep-all; overflow-wrap: anywhere; }
@@ -3481,9 +3482,6 @@ li.md-task-item { list-style: none; }
 .ai-panel .ctx-ring circle { stroke-width: 2.4; }
 .ai-panel .ctx-ring.warn .ctx-ring-fill { stroke: var(--warn-fill); }
 .ai-panel .ctx-ring.danger .ctx-ring-fill { stroke: var(--danger); }
-.ai-panel .part-run .part-state { padding: 1px 7px; border-radius: var(--r-chrome); font-size: var(--fs-meta); background: var(--chip); }
-.ai-panel .part-run .part-state.error { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger-ink); }
-.ai-panel .part-run .part-state:is(.denied, .blocked) { background: var(--warn-bg); color: var(--warn-ink); }
 .ai-status .live-wait { color: var(--warn-ink); vertical-align: -2px; margin-right: 6px; }
 .ai-status .live-wait.quiet { color: var(--sub); }
 .ai-status .live-wait-text .link-btn { height: 18px; margin-left: 6px; color: var(--accent-ink); vertical-align: top; }

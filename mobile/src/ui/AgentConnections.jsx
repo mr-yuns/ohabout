@@ -94,7 +94,7 @@ export function AgentConnectionsPage({ room, user = null, shared = null, toast =
   );
 }
 
-// 보기 방식: 에이전트 탭·채널 작업 공간에서 끝난 작업을 보이는 방식(간단히·보통·자세히), 이 폰 하나에 한 값(Mac 설정 › 에이전트 › 보기 방식과 같은 말)
+// 보기 방식: 에이전트 탭·채널 작업 공간에서 끝난 작업을 보이는 방식(간단히·자세히), 이 폰 하나에 한 값(Mac 설정 › 에이전트 › 보기 방식과 같은 말)
 export function AiViewSection() {
   const { t } = useT();
   const aiView = useAiView();

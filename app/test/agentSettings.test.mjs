@@ -19,9 +19,9 @@ test('메뉴 이름은 에이전트(en Agents), 옛 경로 이름 "설정 › �
   }
 });
 
-test('Mac 설정 › 에이전트: 기본값 묶음에 보기 방식(간단히·보통·자세히, 대화의 ⌃O 와 같은 값)', () => {
+test('Mac 설정 › 에이전트: 기본값 묶음에 보기 방식(간단히·자세히, 대화의 ⌃O 와 같은 값)', () => {
   const s = read('../src/dialogs/Settings.jsx');
-  assert.match(s, /<SetTitle title=\{t\('ai\.view\.title'\)\} \/>\s*<Seg cols=\{3\} aria-label=\{t\('ai\.view\.title'\)\} value=\{aiView\} onChange=\{\(m\) => setAiView\(m\)\}/);
+  assert.match(s, /<SetTitle title=\{t\('ai\.view\.title'\)\} \/>\s*<Seg cols=\{VIEW_MODES\.length\} aria-label=\{t\('ai\.view\.title'\)\} value=\{aiView\} onChange=\{\(m\) => setAiView\(m\)\}/);
   assert.match(s, /import \{ setAiView, useAiView \} from '\.\.\/lib\/aiView\.js';/);
 });
 

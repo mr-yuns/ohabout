@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { keptPlan, runParts, turnFold } from '../src/lib/aiParts.js';
+import { keptPlan } from '../src/lib/aiParts.js';
+import { flowTurn } from '../src/lib/turnProgress.js';
 import { finalParts, planKeep } from '../electron/ai/feed.mjs';
 import { liveView, slimPage, slimTurnParts } from '../electron/remoteAi.mjs';
 import { Orchestrator } from '../electron/orchestrator.mjs';
@@ -33,12 +34,11 @@ test('승인 조각에 계획 글을 남기되 답을 받은 뒤에만(기다리
 
 test('접은 일 안에 숨지 않고 그 자리에 남아요. 옛 기록(글이 없는 계획 승인)은 예전처럼 접힘', () => {
   const parts = [tool('1'), plan('a1', '계획 하나', 'deny'), tool('2'), plan('a2', '계획 둘'), tool('3'), tool('4')];
-  const { work, after: rest } = turnFold(parts, { mode: 'compact', answer: true });
-  assert.deepEqual([work.map((p) => p.id), rest.map((p) => p.id)], [['1', '2', '3', '4'], ['a1', 'a2']]);
-  assert.deepEqual(runParts(parts).map((p) => p.kind), ['tool', 'approval', 'tool', 'approval', 'run']);
+  const shape = (list) => flowTurn(list).map((b) => [b.kind, b.parts.map((p) => p.id)]);
+  assert.deepEqual(shape(parts), [['steps', ['1']], ['show', ['a1']], ['steps', ['2']], ['show', ['a2']], ['steps', ['3', '4']]]);
   const old = { ...plan('a3', ''), planText: undefined };
   assert.equal(keptPlan(old), false);
-  assert.deepEqual(turnFold([tool('1'), old], { mode: 'compact' }).work.length, 2);
+  assert.deepEqual(shape([tool('1'), old]), [['steps', ['1', 'a3']]]);
   assert.equal(keptPlan({ ...plan('a4', '글'), state: 'pending' }), false);
 });
 

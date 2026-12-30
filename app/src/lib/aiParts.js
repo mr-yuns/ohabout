@@ -158,36 +158,20 @@ export function groupStatus(g) {
   return ['running', 'stopped', 'error', 'denied', 'blocked'].find(has) || 'done';
 }
 
-// 일한 조각(도구·같은 종류 묶음·고친 파일)이 글·할 일·승인·알림·생각 없이 이어지면 한 줄로 접습니다(Orca 처럼). groupParts 뒤에 2개부터 접습니다.
-// 이미 답한 승인(승인함·거절함 줄)도 일의 한 부분이라 함께 접습니다. 기다리는 승인 카드는 접지 않습니다.
-const WORK = new Set(['tool', 'group', 'diff']);
 /** 답한 뒤에도 대화에 남는 계획: 승인 조각이 계획 글을 가지면(orchestrator.approvalFor) 접지도 세지도 않고 그 자리에 글로 보여요. */
 export const keptPlan = (p) => p?.kind === 'approval' && !!p.state && p.state !== 'pending' && !!p.planText;
 const settledApproval = (p) => p?.kind === 'approval' && !!p.state && p.state !== 'pending' && !keptPlan(p);
-const isWork = (p) => WORK.has(p?.kind) || settledApproval(p);
 const APPROVED = (state) => ['once', 'room', 'rule'].includes(state) || String(state).startsWith('plan-');
-const firstId = (p) => (p.kind === 'group' ? p.items[0].id : p.id);
-export function runParts(items) {
-  const out = [];
-  let run = null;
-  for (const p of items || []) {
-    const prev = out.at(-1);
-    if (!isWork(p)) { run = null; out.push(p); } else if (run) run.items.push(p);
-    else if (prev && isWork(prev)) { run = { kind: 'run', id: `run:${firstId(prev)}`, items: [prev, p] }; out[out.length - 1] = run; } else out.push(p);
-  }
-  return out;
-}
-
 /**
- * 묶음(group)·이어진 일(run) 줄을 지난번에 만든 줄과 같은 객체로 돌려줍니다: 안의 조각이 모두 같은 객체면 지난번 줄을 그대로 씁니다.
- * 쓰는 중인 답은 50ms 마다 조각이 붙는데, groupParts·runParts 가 그때마다 새 줄을 만들면 memo 로 감싼 줄이 답 길이만큼 다시 그려져요(PERF-w7).
+ * 묶음(group) 줄을 지난번에 만든 줄과 같은 객체로 돌려줍니다: 안의 조각이 모두 같은 객체면 지난번 줄을 그대로 씁니다.
+ * 쓰는 중인 답은 50ms 마다 조각이 붙는데, groupParts 가 그때마다 새 줄을 만들면 memo 로 감싼 줄이 답 길이만큼 다시 그려져요(PERF-w7).
  * keep: 지난번 결과(id → 줄, 이 함수가 바꿔 넣음). 처음이면 빈 Map.
  */
 export function keepLines(items, keep) {
   const next = new Map();
   const same = (list) => list.map((x) => {
-    if (x.kind !== 'group' && x.kind !== 'run') return x;
-    const inner = x.kind === 'run' ? same(x.items) : x.items;
+    if (x.kind !== 'group') return x;
+    const inner = x.items;
     const old = keep.get(x.id);
     const line = old && old.kind === x.kind && old.key === x.key && old.items.length === inner.length && old.items.every((y, i) => y === inner[i]) ? old : inner === x.items ? x : { ...x, items: inner };
     next.set(x.id, line);
@@ -205,7 +189,7 @@ const TAIL = ['error', 'denied', 'blocked', 'stopped'];
 // 요약이 세는 조각들(답한 승인은 상태로 바꿔 셈. 도구 줄에 묶인 승인도 따로 셈). 사람이 거절하지 않은 것은 거절함이 아니라 막힘(blocked)으로 세요
 function runItems(parts) {
   const asItem = (x) => (settledApproval(x) ? { ...x, status: APPROVED(x.state) ? 'done' : x.state === 'stopped' ? 'stopped' : 'denied' } : blockedBy(x) ? { ...x, status: 'blocked' } : x);
-  return splitAsks(markRefused((parts || []).flatMap((p) => (p.kind === 'group' || p.kind === 'run' ? p.items.flatMap((x) => (x.kind === 'group' ? x.items : [x])) : p.kind === 'tool' || p.kind === 'diff' || settledApproval(p) ? [p] : [])))).map(asItem);
+  return splitAsks(markRefused((parts || []).flatMap((p) => (p.kind === 'group' ? p.items : p.kind === 'tool' || p.kind === 'diff' || settledApproval(p) ? [p] : [])))).map(asItem);
 }
 // 종류 → 센 것(고친 파일은 같은 파일을 한 번만). 거절하거나 막힌 일은 하지 않은 일이라 세지 않고 꼬리에만 둡니다(실패·멈춤은 실제로 돌았으므로 셈).
 function runSeen(items) {
@@ -251,36 +235,8 @@ export function runSummary(parts) {
   return { count: items.length, status, label, target, tail, text: [label, target, ...tail.map((t) => t.text)].filter(Boolean).join(' · ') };
 }
 
-/**
- * 끝난 차례의 일을 한 줄로 접기(Codex 앱의 "Worked for 3m 12s", 순수 함수). parts: entryParts(e) 의 결과(답 글 조각은 이미 빠짐)
- * 간단히(compact)일 때만 접습니다. 보통·자세히는 지금처럼 모두 보입니다(work 가 빔).
- * 접지 않는 것(접은 줄 뒤에 원래 차례대로): 기다리는 승인 카드, 답한 계획의 글, 질문 카드, 오류 알림.
- * answer: 답 글(e.text)이 따로 있는지. 없으면(멈춤·실패·흐름 작업) 끝에 이어진 본 글을 지금까지의 답으로 보고 밖에 둡니다.
- * 접을 것이 없거나 생각 칸(예전 기록의 활동 칸) 하나뿐이면 접지 않습니다(접은 줄 안에 또 접은 줄 하나만 있지 않게).
- * @returns {{ work: object[], after: object[] }} work: 접은 줄 안에 그릴 조각, after: 접은 줄 아래에 그대로 둘 조각
- */
-/** 접지 않고 늘 보이는 조각(도는 차례의 quietTurn 과 끝난 차례의 turnFold 가 함께 씀) */
+/** 접지 않고 대화에 늘 보이는 조각(글 말고, turnProgress.js flowTurn): 기다리는 승인·질문·답한 계획·오류 알림 */
 export const staysOut = (p) => (p?.kind === 'approval' && p.state === 'pending') || keptPlan(p) || p?.kind === 'question' || (p?.kind === 'text' && p.keep === true) || (p?.kind === 'notice' && p.tone === 'error');
-export function turnFold(parts, { mode = 'compact', answer = true } = {}) {
-  const list = parts || [];
-  if (mode !== 'compact') return { work: [], after: list };
-  // 답 글이 따로 없으면 끝에 이어진 본 글이 지금까지의 답: 그 뒤에 붙은 밖에 둘 조각·알림·훅 줄은 건너뛰고 찾습니다(건너뛴 알림·훅은 접은 일 안에 남음).
-  let tail = list.length;
-  let end = list.length;
-  if (!answer) {
-    const skip = (p) => staysOut(p) || p?.kind === 'notice' || (p?.kind === 'tool' && p.group === 'hook');
-    while (end > 0 && skip(list[end - 1])) end -= 1;
-    tail = end;
-    while (tail > 0 && list[tail - 1]?.kind === 'text' && !list[tail - 1].parent) tail -= 1;
-    if (tail === end) tail = end = list.length;
-  }
-  const work = [];
-  const after = [];
-  list.forEach((p, i) => ((i >= tail && i < end) || staysOut(p) ? after : work).push(p));
-  const shown = work.filter((p) => p?.kind !== 'text' || String(p.text || '').trim());
-  if (!shown.length || (shown.length === 1 && ['thinking', 'activity'].includes(shown[0].kind))) return { work: [], after: list };
-  return { work, after };
-}
 
 /** 걸린 시간 "12초"·"1분 3초"·"1시간 2분"(접은 줄과 일하는 중 줄의 시계, 순수 함수). 1초보다 짧으면 "0초" */
 export function elapsedText(ms) {

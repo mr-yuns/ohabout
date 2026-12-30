@@ -32,10 +32,20 @@
 
 ## 1.0.1 · 2026-12-30
 
-iPhone에서 처음 쓰는 폴더도 바로 승인하고 일을 시킬 수 있어요.
-  - en You can approve a new folder on your iPhone and get to work right away.
+에이전트의 답을 펼치지 않아도 모두 읽을 수 있고, iPhone에서 처음 쓰는 폴더도 바로 승인할 수 있어요.
+  - en Read everything an agent writes without expanding it, and approve a new folder right on your iPhone.
+
+### 주요 변경
+- **접히지 않는 답.** 에이전트가 쓴 글은 언제나 모두 보이고, 글 사이에 한 일만 한 줄로 접어요.
+  - en **Answers stay open.** Everything an agent writes stays visible, and only the steps in between fold into one line.
+- **지금 하는 일 보기.** "생각하는 중" 같은 줄을 누르면 실행 중인 명령과 읽은 파일을 볼 수 있어요.
+  - en **See what it is doing.** Press a line such as "Thinking" to see the commands it is running and the files it has read.
 
 ### 개선
+- (phone) 에이전트가 일하는 중간에 쓴 글도 줄이지 않고 Mac과 똑같이 보여요.
+  - en What an agent writes along the way now shows in full, just like on your Mac.
+- 에이전트 작업의 보기 방식을 간단히와 자세히 둘로 정리했어요.
+  - en The agent task view now has two choices, Compact and Verbose.
 - (phone) 처음 쓰는 폴더의 작업에 보내면 iPhone에서 바로 물어보고, 승인하면 보내던 메시지가 이어서 가요.
   - en When you send to a task in a new folder, your iPhone asks right there and sends your message once you approve.
 - (phone) 새 작업을 시작할 때 Mac에서 작업했던 폴더를 더 많이 고를 수 있어요.

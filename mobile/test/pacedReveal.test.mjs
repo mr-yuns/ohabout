@@ -9,7 +9,7 @@ const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'ut
 test('일하는 중인 진행의 글만 PacedText 로, 지난 기록 글은 그대로 Markdown', () => {
   const steps = read('../src/ui/AiSteps.jsx');
   assert.match(steps, /import \{ usePacedText \} from '@app\/lib\/pacedReveal\.js';/);
-  assert.match(steps, /if \(textAs === 'md' && live\) return <><PacedText text=\{p\.text\} live=\{streamingId === p\.id\} me=\{me\} \/>\{note\}<\/>;/);
+  assert.match(steps, /if \(live\) return <><PacedText text=\{p\.text\} live=\{streamingId === p\.id\} me=\{me\} \/>\{note\}<\/>;/);
   assert.match(steps, /const paced = usePacedText\(text, live\);/);
   assert.match(steps, /<Markdown html chunked text=\{paced\.text\}[^>]*fade=\{paced\.fade\} \/>/);
   // 진행(LiveParts)의 맥락에만 live: true, 지난 기록(base)에는 없음

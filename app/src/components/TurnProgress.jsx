@@ -1,6 +1,6 @@
 // 간단히 보기의 진행 화면(설계 design/agent-progress 셋째 판, 2026-12-22 소유자 확정). 계산은 lib/turnProgress.js(폰과 공용), 모양은 turnProgress.css.
-//  · QuietTurn: 도는 답. 지난 일은 회색 한 줄("파일 8개 읽음, 명령 5개 실행 ›")로 접고, 마지막 말 하나와 기다리는 승인·질문·오류만 보여요.
-//  · StepFold·StepList: 그 한 줄과 펼친 목록(끝난 답의 "6분 24초 동안 작업함 ›"도 같은 것, AiParts.jsx WorkFold)
+//  · TurnFlow: 답. AI 가 쓴 글은 모두 그대로 보이고, 글 사이에 한 일만 회색 한 줄("파일 8개 읽음, 명령 5개 실행 ›")로 접어요(2026-12-30 소유자). 도는 중과 끝난 뒤가 같아요.
+//  · StepsLine·StepList: 그 한 줄과 펼친 목록(보조 에이전트 칸도 같은 것, AgentPane.jsx)
 //  · ProgressCard: 할 일과 그 일을 맡은 보조 에이전트. 줄을 누르면 오른쪽 칸, 둘 이상이면 [모두 멈추기].
 // 하는 일과 전체 시간은 입력칸 위 상태 줄 하나가 말해요(O 고리는 그 줄에만). 카드의 시간은 시계 하나(useSecond)를 함께 써서 그 글자만 다시 그려요.
 import React, { memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -9,10 +9,10 @@ import { Icon } from '../lib/icons.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { STATUS_LABEL } from '../lib/aiParts.js';
 import { LIVE_STATES, span, stateWord } from '../lib/aiTasks.js';
-import { cardItems, cardRows, keepRows, noMore, quietTurn, stepRows, stopIds } from '../lib/turnProgress.js';
+import { cardItems, cardRows, flowTurn, keepBlocks, keepRows, stepRows, stopIds } from '../lib/turnProgress.js';
 import { agentRefOf } from '../lib/agentPane.js';
 import { useSecond } from '../lib/useSecond.js';
-import { AgentOpen, AskShown, FileOpener, LiveScroll, LoneWork, PartList, TaskBoardCtx, dropOpen, isLoneWork, keepOpen, openableFile, useFoundAny, useOpen, wasOpen } from './AiParts.jsx';
+import { AgentOpen, AskShown, DiffCount, FileOpener, LiveScroll, LoneWork, PartList, TaskBoardCtx, dropOpen, isLoneWork, keepOpen, openableFile, useFoundAny, useOpen, wasOpen } from './AiParts.jsx';
 import { TaskSteps, useTaskOpens } from './AgentStatus.jsx';
 import { num } from '../lib/format.js';
 
@@ -40,10 +40,10 @@ function useStep(r, sid, shows = false) {
   return { open, lone, press: { onClick: go || press, ...(go ? {} : { 'aria-expanded': open }) } };
 }
 
-// 줄을 펼친 안. 줄 이름이 곧 그 일의 이름이면(w:) 단계 줄을 되풀이하지 않고 내용만. 이름이 AI 가 한 말의 첫 줄이면(s:) 무슨 일인지 그 일의 줄을 남기고, 하나뿐이면 펼친 채로 둬요.
+// 줄을 펼친 안. 줄 이름이 곧 그 일의 이름이라 단계 줄을 되풀이하지 않고 내용만 보여요.
 function StepBody({ r, lone, sid, onToast }) {
   if (r.kind === 'todo') return <TodoList items={r.parts[0].items} />;
-  if (r.id.startsWith('w:') && r.parts.length === 1 && isLoneWork(r.parts[0])) return <LoneWork p={r.parts[0]} name={r.name} failed={r.failed} />;
+  if (r.parts.length === 1 && isLoneWork(r.parts[0])) return <LoneWork p={r.parts[0]} name={r.name} failed={r.failed} />;
   return <AskShown.Provider value={lone && !r.running && r.kind !== 'agent' ? 'open' : lone}><PartList flat parts={r.parts} sid={sid} onToast={onToast} /></AskShown.Provider>;
 }
 
@@ -52,7 +52,6 @@ const StepRow = memo(function StepRow({ r, sid, onToast }) {
   const { t } = useT();
   const { open, lone, press } = useStep(r, sid, true);
   const note = r.kind === 'agent' ? t('ai.did.agentName') : r.sub;
-  if (noMore(r.parts)) return <li className="turn-step"><p className="turn-step-line plain"><span className="turn-step-name">{r.name}</span></p></li>;
   return (
     <li className={`turn-step${open ? ' open' : ''}`}>
       <button type="button" className="turn-step-line" {...press}>
@@ -68,21 +67,6 @@ const StepRow = memo(function StepRow({ r, sid, onToast }) {
   );
 });
 
-/** 더 볼 것이 없는 한 줄("생각함 · 3초"): 누르는 표시 없이 글만 */
-const PlainLine = ({ label }) => <div className="turn-fold"><p className="turn-fold-line plain"><span className="turn-fold-label">{label}</span></p></div>;
-
-/** 한 일이 하나뿐인 줄("cart.js 고침 +6 −2 ›"): 한 줄짜리 목록을 거치지 않고 바로 그 일로 */
-export function StepLink({ r, label, extra = null, sid, onToast }) {
-  const { open, lone, press } = useStep(r, sid);
-  if (noMore(r.parts)) return <PlainLine label={label} />;
-  return (
-    <div className="turn-fold">
-      <button type="button" className="turn-fold-line" {...press}><span className="turn-fold-label">{label}</span>{extra}<Icon.Chevron open={open} size={12} /></button>
-      {open && <AskShown.Provider value={lone}><PartList flat parts={r.parts} sid={sid} onToast={onToast} /></AskShown.Provider>}
-    </div>
-  );
-}
-
 export function StepList({ parts, sid, withTodo = false, onToast }) {
   const boardById = useContext(TaskBoardCtx);
   const keep = useRef(null);
@@ -91,38 +75,65 @@ export function StepList({ parts, sid, withTodo = false, onToast }) {
   return <ul className="turn-steps" role="list">{rows.map((r) => <StepRow key={r.id} r={r} sid={sid} onToast={onToast} />)}</ul>;
 }
 
-/** 지난 일 한 줄 + 펼친 목록. k: 펼침을 기억하는 열쇠(도는 중에 펼친 것이 끝난 뒤에도 이어지게 같은 열쇠를 써요) */
-// link: 일이 하나일 때 이 자리에 있던 줄(StepLink)의 열쇠. 그 줄을 펼쳐 두었으면 이 줄도 펼친 채로 시작해요
-export function StepFold({ k, link = '', label, extra = null, parts, sid, withTodo = false, className = '', onToast }) {
-  const [own, toggle] = useOpen(k, !!link && wasOpen(link));
-  const open = useFoundAny(parts) || own;
-  if (parts.length === 1 && noMore(parts) && stepRows(parts)[0]?.name === label) return <PlainLine label={label} />;
+/** 접은 줄의 펼침 열쇠: 도는 동안의 하는 중 목록(AiChat)과 끝난 뒤의 줄이 같은 열쇠를 써요. n: 일 묶음의 순번(flowTurn) */
+export const workFold = (foldKey, n) => `${foldKey}:work:${n}`;
+/**
+ * 이어서 한 일의 접은 한 줄(line: lib/turnProgress.js stepsLine). 일이 하나면 목록을 거치지 않고 바로 그 일로, 여럿이면 목록을 펼쳐요.
+ * k: 펼침을 기억하는 열쇠(도는 중에 펼친 것이 끝난 뒤에도 이어지게 같은 열쇠를 써요)
+ */
+export function StepsLine({ line, k, parts, sid, withTodo = false, onToast }) {
+  return line.only ? <StepLink line={line} k={k} sid={sid} onToast={onToast} /> : <StepFold line={line} k={k} parts={parts} sid={sid} withTodo={withTodo} onToast={onToast} />;
+}
+
+const LineHead = ({ line, open }) => (
+  <>
+    <span className="turn-fold-label" title={line.label}>{line.label}</span>
+    {line.note && <span className="turn-fold-note">{line.note}</span>}
+    {line.failed && <span className="turn-step-bad">{STATUS_LABEL.error}</span>}
+    <DiffCount added={line.added} removed={line.removed} />
+    <Icon.Chevron open={open} size={12} />
+  </>
+);
+
+function StepLink({ line, k, sid, onToast }) {
+  const r = line.only;
+  const { open, lone, press } = useStep(r, sid, true);
   return (
-    <div className={`turn-fold${className ? ` ${className}` : ''}`}>
-      <button type="button" className="turn-fold-line" aria-expanded={open} onClick={toggle}><span className="turn-fold-label">{label}</span>{extra}<Icon.Chevron open={open} size={12} /></button>
+    <div className="turn-fold" data-fold={k}>
+      <button type="button" className="turn-fold-line" {...press}><LineHead line={line} open={open} /></button>
+      {open && <div className="turn-fold-body"><StepBody r={r} lone={lone} sid={sid} onToast={onToast} /></div>}
+    </div>
+  );
+}
+
+function StepFold({ line, k, parts, sid, withTodo, onToast }) {
+  // 일이 하나일 때 펼쳐 두었으면(StepLink) 일이 더 붙은 뒤에도 펼친 채로 시작해요
+  const [own, toggle] = useOpen(k, parts.some((p) => wasOpen(`${sid}:step:w:${p.id}`)));
+  const open = useFoundAny(parts) || own;
+  return (
+    <div className="turn-fold" data-fold={k}>
+      <button type="button" className="turn-fold-line" aria-expanded={open} onClick={toggle}><LineHead line={line} open={open} /></button>
       {open && <StepList parts={parts} sid={sid} withTodo={withTodo} onToast={onToast} />}
     </div>
   );
 }
 
-/** 도는 답(간단히 보기). foldKey: 끼워 넣은 말로 나눈 묶음마다 따로 · hold: 위로 올려 읽는 동안 접지 않을 것(lib/turnHold.js) */
-export const QuietTurn = memo(function QuietTurn({ parts, sid, foldKey = sid, hold = null, approvals, onToast }) {
+/**
+ * 간단히 보기의 답(도는 중 live 와 끝난 뒤가 같음): AI 가 쓴 글은 모두 그대로, 글 사이에 한 일만 한 줄(lib/turnProgress.js flowTurn).
+ * foldKey: 접은 줄의 펼침 열쇠(끼워 넣은 말로 나눈 묶음마다 따로) · now: 마지막 말 뒤의 일은 하는 중 줄을 눌러 봐요(AiChat) · tick: 바뀌면 펼침을 다시 읽어요
+ */
+export const TurnFlow = memo(function TurnFlow({ parts, sid, foldKey = sid, live = false, now = false, approvals, onToast, tick = 0 }) {
   const boardById = useContext(TaskBoardCtx);
-  const q = useMemo(() => quietTurn(parts, { boardById, hold }), [parts, boardById, hold]);
-  // 보일 것이 몇 줄뿐이라 보이는 줄만 그리는 칸(LiveRows)은 쓰지 않아요
+  const keep = useRef(null);
+  if (!keep.current) keep.current = new Map();
+  const blocks = useMemo(() => keepBlocks(flowTurn(parts, { boardById, live, now }), keep.current), [parts, boardById, live, now]);
+  // 접힌 줄이 많은 답도 보이는 것이 적어, 보이는 줄만 그리는 칸(LiveRows)은 쓰지 않아요
   return (
-    <>
-      {q.past.length > 0 && <StepFold k={`${foldKey}:work`} label={q.label} parts={q.past} sid={sid} onToast={onToast} />}
-      <LiveScroll.Provider value={null}>
-        <PartList parts={q.shown} sid={sid} approvals={approvals} onToast={onToast} streaming />
-        {q.more?.map((g) => (
-          <React.Fragment key={g.id}>
-            {g.past.length > 0 && <StepFold k={`${foldKey}:work:${g.id}`} label={g.label} parts={g.past} sid={sid} onToast={onToast} />}
-            {g.shown.length > 0 && <PartList parts={g.shown} sid={sid} approvals={approvals} onToast={onToast} streaming />}
-          </React.Fragment>
-        ))}
-      </LiveScroll.Provider>
-    </>
+    <LiveScroll.Provider value={null}>
+      {blocks.map((b, i) => (b.kind === 'show'
+        ? <PartList key={b.id} parts={b.parts} sid={sid} approvals={approvals} onToast={onToast} streaming={live} tail={i === blocks.length - 1} />
+        : <StepsLine key={b.id} line={b} k={workFold(foldKey, b.n)} parts={b.parts} sid={sid} withTodo={!live} onToast={onToast} />))}
+    </LiveScroll.Provider>
   );
 });
 

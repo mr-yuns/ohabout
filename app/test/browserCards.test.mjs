@@ -16,7 +16,7 @@ import { askShown } from '../electron/approvalParts.mjs';
 import { approvalNote } from '../electron/approvalNote.mjs';
 import { RemoteAi } from '../electron/remoteAi.mjs';
 import { approvalScopes, approvalView } from '../src/lib/approvalView.js';
-import { failNote, groupLabel, groupParts, partName, runParts, runSummary } from '../src/lib/aiParts.js';
+import { failNote, groupLabel, groupParts, partName, runSummary } from '../src/lib/aiParts.js';
 import { foldLine, stepRows } from '../src/lib/turnProgress.js';
 import { whyText } from '../core/browserUse.mjs';
 import { setLocale } from '../core/i18n/index.mjs';
@@ -382,7 +382,7 @@ test('묶음·이어진 일·진행 카드: 하는 일의 이름과, 마지막�
     assert.match(foldLine([tool('a'), { id: 'c', kind: 'tool', tool: 'mcp', label: 'x', target: '계산기', group: 'control', status: 'done' }]).label, lang === 'ko' ? /^브라우저 1번 사용함, 컴퓨터 1번 사용함$/ : /^Used the browser, .*computer$/i);
   }
   setLocale('ko');
-  const s = runSummary(runParts(groupParts([tool('a'), { id: 'r', kind: 'tool', group: 'read', label: '파일 읽기', target: 'a.js', status: 'running' }, tool('b', { status: 'running' })]))[0].items);
+  const s = runSummary(groupParts([tool('a'), { id: 'r', kind: 'tool', group: 'read', label: '파일 읽기', target: 'a.js', status: 'running' }, tool('b', { status: 'running' })]));
   assert.equal(s.target, '클릭');
   assert.match(chatMarkdown([{ type: 'ai', text: '끝', parts: [tool('a')] }]), /- 브라우저: 클릭/);
   setLocale('en');

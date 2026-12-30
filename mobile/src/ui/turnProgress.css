@@ -1,15 +1,15 @@
 /* 폰의 진행 화면(TurnProgress.jsx): 접은 한 줄·펼친 목록·할 일 카드. 값은 확정 시안(design/agent-progress/v3, 시안-4)과 같고 색·글자는 앱 토큰만 써요. 누르는 줄은 44 이상. */
 .turn-fold { min-width: 0; }
 .turn-fold-line { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: var(--tap); padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-sub); color: var(--sub); text-align: left; }
-.turn-fold-line:not(.plain):active, .turn-all:active, .turn-stop-all:active { opacity: .6; }
+.turn-fold-line:active, .turn-all:active, .turn-stop-all:active { opacity: .6; }
 .turn-fold-line svg { flex: none; }
 .turn-fold-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.turn-fold-note { flex: none; opacity: .8; white-space: nowrap; }
 
 .turn-steps { list-style: none; margin: 0 0 var(--sp-3); padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--surface); }
 .turn-steps > li + li { border-top: .5px solid var(--sep); }
 .turn-step-line { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 46px; padding: 0 14px; border: 0; background: none; font: inherit; font-size: var(--fs-sub); color: var(--ink-2); text-align: left; }
-.turn-step-line.plain, .turn-fold-line.plain { margin: 0; }
-.turn-step-line:not(.plain):active, .turn-agent-line:active { background: var(--press); }
+.turn-step-line:active, .turn-agent-line:active { background: var(--press); }
 .turn-step-line > svg { flex: none; color: var(--sub); opacity: .6; }
 .turn-step-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .turn-step-sub { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); }

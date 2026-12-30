@@ -193,7 +193,7 @@ test('B9 로그인: 칸은 카드 없이 화면 폭, 서버에 닿지 못하면 
 
 test('답 복사: 에이전트 대화는 마지막 답에만 작은 아이콘(복사·↻ 다시 하기)과 시각, 지난 답은 길게 누르기(DP-55), AI에게 묻기의 모든 답은 [복사]·[공유]·[작업] 이름까지', () => {
   const parts = read('../src/ui/AiParts.jsx');
-  assert.match(parts, /const copyRow = \(text, more = null\) => \(\(last && \(text \|\| onAgain\)\) \|\| more \? <div className="ai-actions">\s*\{last && text \? <IconButton icon="Copy" size=\{18\} label=\{t\('ai\.task\.copy'\)\}[^\n]*\n\s*\{last && onAgain \? <RefreshButton size=\{18\} label=\{t\('ai\.chat\.retry'\)\} onClick=\{onAgain\} \/> : null\}\n\s*\{last && when \? <span className="ai-actions-time">/);
+  assert.match(parts, /const copyRow = \(text, more = null\) => \(\(last && \(text \|\| onAgain\)\) \|\| more \? <div className="ai-actions">\s*\{last && text \? <IconButton icon="Copy" size=\{18\} label=\{t\('ai\.task\.copy'\)\}[^\n]*\n\s*\{last && onAgain \? <RefreshButton size=\{18\} label=\{t\('ai\.chat\.retry'\)\} onClick=\{onAgain\} \/> : null\}\n\s*\{last && \(when \|\| took\) \? <span className="ai-actions-time">/);
   assert.match(parts, /const canHold = !last && !!onHold && !!answer;\n  const held = canHold \? hold : \{\};/);
   assert.equal((parts.match(/\{copyRow\(e\.(text|said)(?:, extra \? extra\(e\) : null)?\)\}/g) || []).length, 2, '답 카드와 멈춘 답 카드');
   assert.doesNotMatch(parts, /lastReply/);

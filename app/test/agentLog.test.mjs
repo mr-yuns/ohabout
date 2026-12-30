@@ -443,7 +443,7 @@ test('앞부분 생략 문구: 조각 수라 "단계"라 하지 않고 영어는
     assert.equal(t('ai.agentLog.cut'), 'Left out earlier items');
   } finally { setLocale('ko'); }
   // 마지막 할 일은 앞쪽이어도 남으니 "앞의 단계"로 말하면 틀려요: 뺀 것은 조각 수이고, 남은 할 일 조각이 앞에 있을 수 있어요
-  const all = [{ id: 'todo', kind: 'todo', items: [] }, ...Array.from({ length: 130 }, (_, i) => ({ id: `t${i}`, kind: 'text', text: 'x' }))];
+  const all = [{ id: 'todo', kind: 'todo', items: [] }, ...Array.from({ length: 130 }, (_, i) => ({ id: `t${i}`, kind: 'tool', tool: 'Read', label: 'x', status: 'done' }))];
   const s = slimAgentLog({ id: 'a', source: 'claude', rev: 'r', items: all });
   assert.equal(s.parts[0].kind, 'todo', '할 일은 앞에 남음');
   assert.equal(s.dropped, 130 + 1 - 120, '개수는 뺀 조각 수(단계가 아님)');

@@ -41,14 +41,14 @@ import { shellStatus } from '../../../app/electron/ai/shellText.mjs';
 import { fileSize } from '@app/lib/format.js';
 import { ChangedCard, ReviewContext, ReviewSheet, UndoContext } from './Review.jsx';
 import { usePlanReturn } from '@app/lib/planSight.js';
-import { ReadingSpot, useReading, useTurnHold } from '@app/lib/turnHold.js';
+import { ReadingSpot } from '@app/lib/turnHold.js';
 import { AiDock, DockProvider, LiveParts, LiveText, QueuedText, TaskBoard, TodoStrip, TurnParts, QuestionCard, useDock } from './AiSteps.jsx';
 import { LimitCard, StatusStrip, TasksOpen, dismissedOf, hasLimitCard } from './AiTasks.jsx';
 import { ProgressCard } from './TurnProgress.jsx';
 import { WorkSheet, listTitle } from './WorkSheet.jsx';
 import { stopTasks as stopEach } from '@app/lib/stopTasks.js';
-import { carriedParts, joinAuto, keepCard, liveCarry, nowList, progressCard, waitingParts } from '@app/lib/turnProgress.js';
-import { autoNote, bgEntryText, bgSummary, foldBgEdits, isEndedNote, limitLine, withoutRetried } from '@app/lib/aiTasks.js';
+import { carriedParts, joinAuto, keepCard, liveCarry, nowList, nowSteps, progressCard, waitingParts } from '@app/lib/turnProgress.js';
+import { autoNote, bgEntryText, bgSummary, foldBgEdits, isEndedNote, limitLine, spent, withoutRetried } from '@app/lib/aiTasks.js';
 import { foldOf, liveCards, liveSegments, placeSteers, segFold, withCards } from '@app/lib/steerOrder.js';
 import { ScopeFeed, feedBoard } from './aiFeed.js';
 import { useReviewComments } from '@app/lib/review.js';
@@ -325,10 +325,10 @@ function SentPic({ f, r, onOpen }) {
   return <button type="button" className="ai-image" aria-label={f.name} onClick={() => { haptic('select'); onOpen(); }}><img src={src} alt="" onError={() => setBad(true)} /></button>;
 }
 
-// 끝난 차례의 일: Mac 이 줄인 조각(e.parts)을 보내 줬으면 Mac 처럼 "6분 24초 동안 작업함 ›" 한 줄(보통·자세히는 단계 줄)로, 옛 Mac·옛 기록(조각 없음)은 지금까지처럼 한 일 요약(note) 한 줄로 그립니다.
+// 끝난 차례의 일: Mac 이 줄인 조각(e.parts)을 보내 줬으면 Mac 처럼 글은 모두, 한 일은 한 줄(자세히는 단계 줄)로, 옛 Mac·옛 기록(조각 없음)은 지금까지처럼 한 일 요약(note) 한 줄로 그립니다.
 // 일하는 중에 끼워 넣은 말로 나눈 차례(@app/lib/steerOrder.js)의 마지막 줄은 앞 묶음에서 일을 이미 그렸으면 요약 한 줄을 다시 두지 않아요.
-function Work({ e, ai, me, mode, answer }) {
-  if (e.parts?.length) return <TurnParts foldKey={foldOf(e)} parts={e.parts} took={e.took || 0} answer={answer} mode={mode} dropped={e.partsDropped || 0} ai={ai} me={me} />;
+function Work({ e, ai, me, mode }) {
+  if (e.parts?.length) return <TurnParts foldKey={foldOf(e)} parts={e.parts} mode={mode} dropped={e.partsDropped || 0} ai={ai} me={me} />;
   if (!e.note || e.turnParts?.length) return null;
   return e.type === 'error' ? <p className="ai-note"><Icon.Tool size={13} /> {e.note}</p>
     : <p className="ai-note">{noteBad(e) ? <Icon.Info size={13} className="ai-tool-bad" /> : <Icon.Check size={13} className="ai-tool-ok" />} {e.note}</p>;
@@ -375,6 +375,7 @@ function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = nu
   // 알릴 내용 없이 끝난 Codex 자동화(quiet): Mac 이 보낸 글은 Mac 언어라, 이 폰 언어의 한 줄로 그려요(표시를 모르는 옛 폰은 그 글을 그대로 보임).
   const e = entry.type === 'ai' && entry.quiet ? { ...entry, text: t('agents.codex.quietRun') } : entry;
   const when = e.at ? clockOf(e.at) : '';
+  const took = e.took >= 1000 ? spent(e.took) : ''; // 걸린 시간(답 아래 시각 옆)
   // 답 글 복사: 마지막 답에만 아래에 복사 아이콘과 시각(DP-55). 지난 답은 채널의 글처럼 길게 누르면 메뉴(onHold, AiChat 의 시트)로 복사해요.
   // 그 글은 기본 글 고르기를 꺼 둬요(.hold): 글 고르기와 시트가 함께 뜨지 않게, 고르기는 시트의 [글 골라 복사]에서. 화면 읽기로는 숨은 [복사] 단추로 찾아요.
   // onAgain(마지막 답에만): 복사 옆 ↻ 로 마지막 요청을 다시 보내요(Claude 앱·Mac 의 답 아래 줄과 같음).
@@ -382,7 +383,7 @@ function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = nu
   const copyRow = (text, more = null) => ((last && (text || onAgain)) || more ? <div className="ai-actions">
     {last && text ? <IconButton icon="Copy" size={18} label={t('ai.task.copy')} onClick={() => { void copyAnswer(text, toast, t); }} /> : null}
     {last && onAgain ? <RefreshButton size={18} label={t('ai.chat.retry')} onClick={onAgain} /> : null}
-    {last && when ? <span className="ai-actions-time">{when}</span> : null}
+    {last && (when || took) ? <span className="ai-actions-time">{[when, took].filter(Boolean).join(' · ')}</span> : null}
     {more}
   </div> : null);
   const answer = e.type === 'ai' ? e.text : e.said;
@@ -391,7 +392,9 @@ function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = nu
   const held = canHold ? hold : {};
   const card = `ai-card${canHold ? ' hold' : ''}`;
   const heldCopy = canHold ? <button type="button" className="sr-only" onClick={() => onHold({ text: answer, when })}>{t('mobile.aiParts.answerMenu')}</button> : null;
-  const mode = useAiView(); // 끝난 차례를 보이는 방식(간단히·보통·자세히), 이 폰 하나에 한 값
+  // 바뀐 파일 카드: 멈추거나 실패한 답에도(Mac 과 같음)
+  const changedCard = e.changed || e.bgEdits ? <ChangedCard e={e} between={e.bgEdits ? bgSummary(e.bgEdits, Array.isArray(e.changedNames) ? e.changedNames : []).n : 0} more={e.bgEdits ? <BgEditList items={e.bgEdits} /> : null} /> : null;
+  const mode = useAiView(); // 끝난 차례를 보이는 방식(간단히·자세히), 이 폰 하나에 한 값
   if (e.type === 'me' && e.compact) return <CompactEntry e={e} />;
   if (e.type === 'me' && e.inCard) return null; // 질문 카드에 답으로 보여요(Mac 과 같음)
   if (e.type === 'me') {
@@ -420,7 +423,7 @@ function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = nu
   // 일하는 중에 내 말을 끼워 넣은 차례에서 그 말 앞까지 한 일(Mac 과 같은 자리). 답·바뀐 파일은 차례의 마지막 줄에 그대로.
   // 첫 끼워 넣은 말의 자리가 앞에서 뺀 단계 안이면 일 없이 "앞의 N단계 생략" 한 줄만(말풍선 위에)
   if (e.type === 'aiSteps') {
-    return <div className="ai-row ai"><div className="ai-card">{e.parts?.length ? <Work e={e} ai={ai} me={me} mode={mode} answer={false} /> : e.partsDropped > 0 ? <p className="ai-step-text dropped">{t('mobile.aiParts.dropped', { n: e.partsDropped })}</p> : null}</div></div>;
+    return <div className="ai-row ai"><div className="ai-card">{e.parts?.length ? <Work e={e} ai={ai} me={me} mode={mode} /> : e.partsDropped > 0 ? <p className="ai-step-dropped">{t('mobile.aiParts.dropped', { n: e.partsDropped })}</p> : null}</div></div>;
   }
   if (e.type === 'ai') {
     return (
@@ -428,14 +431,14 @@ function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = nu
         <div className={card} {...held}>
           {/* 요청 없이 이어 온 답(Mac 과 같은 줄): 백그라운드 작업이 끝나 스스로 답함 → "‘X’ 끝남 · 4분 12초 ›" */}
           {e.auto === true ? <AutoNote e={e} /> : null}
-          <Work e={e} ai={ai} me={me} mode={mode} answer={!!e.text} />
+          <Work e={e} ai={ai} me={me} mode={mode} />
           {/* 물은 자리를 모르는 질문(옛 Mac·앞에서 뺀 단계)은 일과 답 사이에. 자리를 아는 것은 일 안에 그려요(seatQuestions) */}
           {(e.questions || []).map((q) => <QuestionCard key={q.id} p={q} />)}
           {/* shownText: 끼워 넣은 말로 나눈 차례에서 앞 묶음에 이미 보인 답을 뺀 글(@app/lib/steerOrder.js). 복사는 원래 글 */}
           <Markdown html text={e.shownText ?? e.text} names={[]} me={me?.name} />
           {e.cut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null}
           {e.stopped ? <p className="ai-tag-line">{t('ai.status.stopped')}</p> : e.partial ? <p className="ai-tag-line">{t('mobile.aiParts.partial')}</p> : null}
-          {e.changed || e.bgEdits ? <ChangedCard e={e} between={e.bgEdits ? bgSummary(e.bgEdits, Array.isArray(e.changedNames) ? e.changedNames : []).n : 0} more={e.bgEdits ? <BgEditList items={e.bgEdits} /> : null} /> : null}
+          {changedCard}
           <ToolImages refs={e.images} />
           {e.parts?.length || e.turnParts?.length ? null : (e.notices || []).map((n, i) => <p key={i} className={`ai-notice ${n.tone}`}>{n.text}</p>)}
           {note ? note(e) : null}
@@ -463,13 +466,17 @@ function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = nu
     );
   }
   if (e.type === 'error' && e.stopped) {
-    // 내가 멈춘 것은 오류가 아니라 Mac 처럼 회색 안내로, 멈추기 전까지 쓴 답(said)과 한 일 요약(note)은 그대로 둡니다.
+    // 내가 멈춘 것은 오류가 아니라 Mac 처럼 회색 안내로, 멈추기 전까지 쓴 답(said)과 한 일 요약(note)은 그대로 둡니다. 글이 조각에 있으면(새 Mac) 쓴 자리에 그대로 보이고, said 는 복사할 글로만 써요.
+    // 오래된 줄은 조각의 글이 첫머리만 올 수 있어요(cut). 온 글(said)이 더 길면 그것을 그려요(끼워 넣은 말로 나눈 줄은 그대로)
+    const wrote = (e.parts || []).filter((p) => p.kind === 'text' && !p.sub);
+    const whole = !!e.said && !e.turnParts && wrote.some((p) => p.cut) && e.said.length > wrote.reduce((n, p) => n + p.text.length + 2, 0);
     return (
       <div className="ai-row ai">
         <div className={card} {...held}>
-          <Work e={e} ai={ai} me={me} mode={mode} answer />
+          <Work e={whole ? { ...e, parts: e.parts.filter((p) => p.kind !== 'text' || p.sub) } : e} ai={ai} me={me} mode={mode} />
           {(e.questions || []).map((q) => <QuestionCard key={q.id} p={q} />)}
-          {e.said ? <Markdown html text={e.said} names={[]} me={me?.name} /> : null}
+          {e.said && (whole || !(e.turnParts || e.parts || []).some((p) => p.kind === 'text')) ? <Markdown html text={e.said} names={[]} me={me?.name} /> : null}
+          {changedCard}
           <p className="ai-stop-line"><Icon.Info size={13} /> {e.text || t('mobile.aiParts.stopDefault')}</p>
           {copyRow(e.said)}
           {heldCopy}
@@ -480,7 +487,8 @@ function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = nu
   // 한도로 멈춘 줄: 빨간 오류 대신 조용한 한 줄(이어 가기는 입력칸 위 카드가 맡음, Mac 과 같음)
   // limitCard: 그 카드가 같은 말을 하며 떠 있는 동안에는 줄을 두지 않아요. 카드가 없어진 뒤에는 왜 멈췄는지 이 줄로 알아요(Mac 과 같음)
   // 실패하거나 한도로 멈춘 차례에서 묻고 답한 질문은 그 줄 위에 남아요(Mac 과 같음). 거기에 쓴 답은 말풍선으로 또 보이지 않아요(withCards)
-  const asked = e.type === 'error' && e.questions?.length ? <div className="ai-row ai"><div className="ai-card">{e.questions.map((q) => <QuestionCard key={q.id} p={q} />)}</div></div> : null;
+  // 그때까지 쓴 글과 한 일도 그 줄 위에 남아요(Mac 과 같음)
+  const asked = e.type === 'error' && (e.questions?.length || e.parts?.length || changedCard) ? <div className="ai-row ai"><div className="ai-card">{e.parts?.length ? <Work e={e} ai={ai} me={me} mode={mode} /> : null}{(e.questions || []).map((q) => <QuestionCard key={q.id} p={q} />)}{changedCard}</div></div> : null;
   if (e.type === 'error' && e.limit && limitCard) return asked;
   if (e.type === 'error' && e.limit) {
     return <>{asked}<div className="msg-system ai-limit-row"><span><Icon.Clock size={13} />{limitLine(e.limit.resetAt)}</span></div></>;
@@ -594,14 +602,14 @@ export function useLiveNote(scopeKey, on, loading, answer = null) {
 const liveTurn = (live) => (live.parts.length ? live.streamId || 'live' : '');
 
 /**
- * 지금 진행 칸: 간단히 보기면 지난 일 한 줄과 마지막 말 하나(TurnProgress.jsx QuietTurn), 보통·자세히는 단계 줄을 온 차례대로(글·생각·도구·고친 파일·알림·승인 대기 한 줄).
+ * 지금 진행 칸: 간단히 보기면 글은 모두 그대로, 한 일은 한 줄(TurnProgress.jsx TurnFlow), 자세히는 단계 줄을 온 차례대로(글·생각·도구·고친 파일·알림·승인 대기 한 줄).
  * 이 칸 안에서 움직이는 표시는 한 번에 하나만 둬요(Mac 과 같은 규칙, docs/design/principles.md 8절). 도는 O 고리는 입력칸 위 상태 줄에만 있고 도구 줄은 멈춘 종류 아이콘이에요:
  * ① 생각 중이면 반짝 글씨 "생각하는 중"만 ② 도는 도구도 생각도 없으면 맨 아래 진행 줄을 반짝 글씨로.
  * strip: 상태 줄이 지금 하는 일을 보이면 이 진행 줄은 두지 않아요(Mac 과 같음). waiting: 사람의 답(승인·질문)을 기다리는 중인지(상태 줄과 같은 값).
- * reading: 위로 올려 읽는 중(그동안 보이던 글을 접지 않음, @app/lib/turnHold.js).
+ * now: 마지막 말 뒤의 일은 입력칸 위 하는 중 줄을 눌러 봐요(그 줄이 있을 때).
  * 기다리는 승인 카드는 입력칸 위 승인 칸(AiDock)에 있고, 여기에는 그 자리의 한 줄만 남아요. 할 일은 입력칸 위 줄(TodoStrip)이 맡아요.
  */
-export function LiveCard({ ai, scope = null, live, activity, me, steered = null, strip = false, waiting = waitsForMe(live.parts), toast = null, carried = null, reading = false }) {
+export function LiveCard({ ai, scope = null, live, activity, me, steered = null, strip = false, waiting = waitsForMe(live.parts), toast = null, carried = null, now = false }) {
   const { t } = useT();
   const parts = live.parts;
   // 이 차례에 끼워 넣은 내 말(steered): 그때까지 한 일 다음에 말풍선, 그 뒤의 일은 그 아래 카드에(Mac 과 같은 자리)
@@ -609,18 +617,17 @@ export function LiveCard({ ai, scope = null, live, activity, me, steered = null,
   const split = liveSegments(parts, steered, { dropped: live.droppedIds }); // 자리가 받지 않은(앞에서 뺀) 조각이면 맨 앞
   // 스스로 이어 답하는 차례면 앞 답의 말과 일도 이 답의 지난 일로(Mac 과 같음, @app/lib/turnProgress.js liveCarry)
   const segs = useMemo(() => (carried ? [{ ...split[0], parts: [...carriedParts(carried, split[0].parts), ...split[0].parts] }, ...split.slice(1)] : split), [carried, parts, steered, live.droppedIds]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hold = useTurnHold({ reading: reading && quiet, turn: liveTurn(live), segs: segs.map((x) => x.parts) });
   const tail = segs.at(-1).parts;
   const hasText = parts.some((p) => p.kind === 'text' && !p.sub && p.text);
   const runningTool = parts.some((p) => (p.kind === 'tool' || p.kind === 'diff') && p.status === 'running');
   const thinking = !quiet && !runningTool && !hasText && !waiting && parts.some((p) => p.kind === 'thinking' && !p.done); // 생각 줄 자체가 반짝이므로 진행 줄은 두지 않음
   if (!live.on && !parts.length && !activity) return null;
-  const dropped = live.dropped > 0 ? <p className="ai-step-text dropped">{t('mobile.aiParts.dropped', { n: live.dropped })}</p> : null;
+  const dropped = live.dropped > 0 ? <p className="ai-step-dropped">{t('mobile.aiParts.dropped', { n: live.dropped })}</p> : null;
   return (
     <>
     {segs.slice(0, -1).map((seg, k) => (
       <React.Fragment key={seg.me.id}>
-        {seg.parts.length || (k === 0 && dropped) ? <div className="ai-row ai live"><div className="ai-card">{k === 0 ? dropped : null}<LiveParts parts={seg.parts} on={false} ai={ai} scope={scope} me={me} awaiting={waiting} quiet={quiet} foldKey={segFold(live.streamId || 'live', seg.me)} hold={hold} /></div></div> : null}
+        {seg.parts.length || (k === 0 && dropped) ? <div className="ai-row ai live"><div className="ai-card">{k === 0 ? dropped : null}<LiveParts parts={seg.parts} on={false} ai={ai} scope={scope} me={me} awaiting={waiting} quiet={quiet} foldKey={segFold(live.streamId || 'live', seg.me)} /></div></div> : null}
         <AiEntry e={seg.me} ai={ai} me={me} where={scope ? scopeKeyOf(scope) : ''} toast={toast} />
       </React.Fragment>
     ))}
@@ -628,7 +635,7 @@ export function LiveCard({ ai, scope = null, live, activity, me, steered = null,
       <div className="ai-card">
         {segs.length === 1 ? dropped : null}
         {(carried?.questions || []).map((q) => <QuestionCard key={q.id} p={q} />)}
-        <LiveParts parts={tail} on={live.on} ai={ai} scope={scope} me={me} awaiting={waiting} quiet={quiet} foldKey={carried && segs.length === 1 ? foldOf(carried) : live.streamId || 'live'} hold={hold} />
+        <LiveParts parts={tail} on={live.on} ai={ai} scope={scope} me={me} awaiting={waiting} quiet={quiet} foldKey={carried && segs.length === 1 ? foldOf(carried) : live.streamId || 'live'} now={now} />
         <ToolImages refs={parts.flatMap((p) => (Array.isArray(p.images) ? p.images : []))} />
         {/* 진행 줄은 한 단계만 "~하는 중"(엔진이 알린 단계가 있으면 그것만, 없으면 요청 이름). 두 문장을 이어 붙이지 않아요(G4).
             승인을 기다리는 동안은 승인 칸이 곧 표시라 반짝 글씨를 두지 않아요(한 자리에 표시 하나). */}
@@ -1036,7 +1043,6 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
   const scroller = useRef(null);
   const nearBottom = useRef(true);
   const turns = useRef(0);
-  const [reading, syncReading] = useReading(nearBottom); // 위로 올려 읽는 동안에는 도는 답의 지난 말을 접지 않아요(Mac 과 같음)
   const keepFrom = useRef(null);
   const [older, setOlder] = useState(false);
 
@@ -1046,7 +1052,7 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
     if (turns.current !== (s.turns || 0)) { turns.current = s.turns || 0; nearBottom.current = true; } // 다른 Mac 을 고름: 앞 대화를 올려 보던 중이었어도 맨 아래부터
     if (keepFrom.current !== null) { keepPlace(el, keepFrom.current); keepFrom.current = null; return; }
     if (nearBottom.current) toEnd(el);
-  }, [s.entries, s.live, s.activity, s.notice, s.problem, sideProblem, entryExtraReady, reading]); // entryExtraReady: 답 아래 줄([질문에 답장] 등)이 늦게 붙어도 가리지 않게
+  }, [s.entries, s.live, s.activity, s.notice, s.problem, sideProblem, entryExtraReady]); // entryExtraReady: 답 아래 줄([질문에 답장] 등)이 늦게 붙어도 가리지 않게
   useEffect(() => {
     const keep = () => { const el = scroller.current; if (!el) return; holdTop(el); if (nearBottom.current) toEnd(el); }; // 올려 읽던 중에 머리 아래 띠가 생기거나 사라져도 그 자리
     window.addEventListener('resize', keep);
@@ -1073,7 +1079,6 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
   const place = (el, again = false) => { // again: 굴리지 않았어도 다시 잼
     if (again || !stillPut(el)) nearBottom.current = glidesDown(el) || el.scrollHeight - el.scrollTop - el.clientHeight < 80;
     setAway(awayFromBottom(el)); // 값이 같으면 다시 그리지 않아요
-    syncReading();
   };
   const isReading = () => !nearBottom.current;
   // 접은 줄을 펼쳐 바닥에서 멀어졌으면 새 말이 와도 따라가지 않아요: 펼친 줄이 밀려 올라가지 않게(Mac 과 같은 lib/scrollFollow.js)
@@ -1096,7 +1101,7 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
   };
   // 답할 계획의 글로 데려간 동안은 맨 아래를 따라가지 않고, 답하면 다시 따라가요(Mac 과 같은 lib/planSight.js)
   const tookPlan = usePlanReturn(scroller, dock.list.map((d) => d.id), () => { const el = scroller.current; nearBottom.current = true; if (el) toEnd(el); });
-  const onPlanShown = (id) => { if (nearBottom.current) tookPlan(id); nearBottom.current = false; syncReading(); };
+  const onPlanShown = (id) => { if (nearBottom.current) tookPlan(id); nearBottom.current = false; };
   // att: 옛 그림 한 장 또는 여러 파일(AiComposer), aiFeed.send 가 둘 다 받아요
   const send = async (text, att, tag) => {
     nearBottom.current = true;
@@ -1224,7 +1229,8 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
   const liveWaiting = dock.list.length > 0 || waitsForMe(s.live.parts);
   const liveShown = s.live.on && !(liveWaiting && dock.list.length > 0);
   const nowRows = useMemo(() => nowList(s.live.parts, { board, boardKnown: !!board, dismissed: gone }), [s.live.parts, board, gone, closed]);
-  const hasNow = nowRows.live.length + nowRows.bg.length + nowRows.done.length > 0;
+  const hasSteps = useMemo(() => quiet && s.live.on && nowSteps(s.live.parts).length > 0, [quiet, s.live.on, s.live.parts]); // 하는 중 줄을 누르면 보일 이 차례의 일
+  const hasNow = hasSteps || nowRows.live.length + nowRows.bg.length + nowRows.done.length > 0;
   const days = dayStarts(rows); // 날이 바뀌는 줄 위의 날짜(채널·봇 대화와 같은 구분)
   const openInfo = () => { onInfo?.(); setInfoOpen(true); };
   const slash = { remote, ai, place: scope.kind === 'room' ? { roomId: scope.roomId } : { key: scope.key }, ops: SLASH_OPS, acts: { ...slashActs, ...(onlyReview && !canReview ? {} : { status: openInfo }), ...(hasNow ? { tasks: openNow } : {}) } };
@@ -1253,7 +1259,7 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
       </Sheet>
       <ReviewSheet req={review} onClose={() => setReview(null)} remote={remote} scope={scope} send={sendReview} checking={s.checking} ready={!offline} toast={toast} />
       <WorkSheet ctl={work} remote={remote} scope={scope} me={me} toast={toast}
-        snap={{ entries: s.entries, parts: s.live.parts, board, skew: s.skew, dismissed: gone, stopTask: canStopTask ? s.stopTask : null, send: sendReview, checking: s.checking, ready: !offline }} />
+        snap={{ entries: s.entries, parts: s.live.parts, steps: quiet, board, skew: s.skew, dismissed: gone, stopTask: canStopTask ? s.stopTask : null, send: sendReview, checking: s.checking, ready: !offline }} />
       <HeldAnswer held={heldAnswer} onClose={closeHeld} me={me} toast={toast} />
       <MacPick remote={remote} macs={macs} mac={mac} />
       <MacBanner remote={remote} macs={macs} mac={mac} off={off} />
@@ -1268,7 +1274,7 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
           {problem && !s.entries.length ? <LoadFail className="whole" text={problem} onRetry={readAgain} /> : null}
           {empty ? <div className="ai-intro">{intro}</div> : null}
           {rows.map((e, i) => <React.Fragment key={e.id}>{days.has(i) ? <div className="day" role="separator"><span>{days.get(i)}</span></div> : null}<AiEntry e={e} ai={ai} me={me} where={scopeKeyOf(scope)} onRetry={composeReady && !offline && !otherComposer ? retry : null} onDrop={s.drop} onAgain={againOn && e === lastRow ? runAgain : null} extra={entryExtra} note={entryNote} toast={toast} last={e.id === lastAnswer} onHold={setHeldAnswer} offline={offline} limitCard={limitCard && e === lastRow} /></React.Fragment>)}
-          <Fence where="ai-live" id={s.live.streamId}><LiveCard ai={ai} scope={scope} live={s.live} activity={cut ? null : s.activity} me={me} steered={steered} strip={liveShown} waiting={liveWaiting} toast={toast} carried={carry} reading={reading} /></Fence>
+          <Fence where="ai-live" id={s.live.streamId}><LiveCard ai={ai} scope={scope} live={s.live} activity={cut ? null : s.activity} me={me} steered={steered} strip={liveShown} waiting={liveWaiting} toast={toast} carried={carry} now={hasSteps && liveShown && !liveWaiting && !cut} /></Fence>
           <ReadingSpot list={scroller} turn={quiet ? liveTurn(s.live) : ''} reading={isReading} live=".ai-row.ai.live" past=".ai-row.ai:not(.live)"
             done={(turn) => s.entries.some((e) => (e.type === 'ai' || e.type === 'error') && e.turn === turn)} />
           <ProgressCard card={card} onStop={canStopTask ? stopTasks : null} onDismiss={dismiss} />

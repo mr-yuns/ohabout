@@ -231,8 +231,8 @@ button.flow-check:not(.done):hover .flow-check-mark { border-color: var(--accent
 .ai-flow-kind { flex: none; font-size: var(--fs-meta); font-weight: 600; color: var(--ink-2); }
 .ai-flow-head time { flex: none; margin-left: auto; font-size: var(--fs-caption); color: var(--sub); }
 .ai-flow-title { order: 1; flex: 1 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-meta); color: var(--ink); } /* 좁은 칸에서 할 일 이름이 표시·시각에 밀려 사라지지 않게 다음 줄에 */
-.ai-flow ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.ai-flow li { font-size: var(--fs-meta); line-height: var(--lh-body); color: var(--ink-2); overflow-wrap: anywhere; }
+.ai-flow > ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ai-flow > ul > li { font-size: var(--fs-meta); line-height: var(--lh-body); color: var(--ink-2); overflow-wrap: anywhere; }
 .ai-flow .ai-flow-share { margin: 0; font-size: var(--fs-meta); line-height: var(--lh-body); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ai-flow .btn { align-self: flex-end; }
 

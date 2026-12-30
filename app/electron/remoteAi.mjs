@@ -20,7 +20,7 @@ import { withoutDeliveryRow } from '../core/delivery.mjs';
 import { CHAT_PLATFORM_IDS, isChatPlatform, shortAiName } from './agentPlatforms.mjs';
 import { ipcErrorKey } from './ipcErrorKey.mjs';
 import { planAnswer } from './planChoices.mjs';
-import { addFileLines, changedFiles, shownFileLines, undoScope, entryParts, entryTook, keptPlan, nestParts, runCounts, runSummary, thinkingTitle, turnFold } from '../src/lib/aiParts.js';
+import { addFileLines, changedFiles, shownFileLines, undoScope, entryParts, entryTook, keptPlan, nestParts, runCounts, runSummary, thinkingTitle } from '../src/lib/aiParts.js';
 import { answersOf, shownAnswer, splitParts } from '../src/lib/steerOrder.js';
 import { askHomes, canJoin } from '../src/lib/askRows.js';
 import { withRemoteConsent } from './remoteConsent.mjs';
@@ -56,7 +56,7 @@ const TEXT_MAX = 100000; // 보낼 글
 const IMAGE_MAX = 128 * 1024; // 폰에서 보내는 작은 그림(푼 바이트). base64 를 다시 잠가 base64 로 실으므로 body 상한(256KB) 안에 들게 작게 둠
 const SAID_MAX = 20000; // 봇을 부른 사람이 쓴 글(넘으면 폰에서는 답하지 못하고 Mac 에서 답함)
 const DETAIL_MAX = 100000; // 폰에 보이는 승인 내용(넘으면 폰에서는 답하지 못하고 Mac 에서 답함)
-const PAGE_BUDGET = 120000; // 기록 한 쪽에 싣는 글자 수(여러 줄이 나눠 씀)
+const PAGE_TEXT_MIN = 900; // 자리가 모자라도 줄마다 남기는 글(바이트, 한글 300자)
 const LOG_PAGE = 30;
 const SID = /^[0-9a-f]{24}$/;
 // 서비스 봇 실행 기록(svcBots.runLog): 원격 한 번(잠근 body 256KB)에 들게 나눠 보내요(ai.image 처럼 Mac 이 줄여서 줌).
@@ -304,6 +304,7 @@ function agentBits(p) {
 export const STEP_OUT_LINES = 40; // 앞뒤로 남기는 줄 수(각각)
 export const STEP_OUT_BYTES = 8 * 1024; // 단계 하나의 출력
 export const STEP_IN_BYTES = 2 * 1024; // 단계 하나의 명령
+const LIVE_BYTES = 120 * 1024; // 지금 진행 하나의 JSON 바이트(남은 자리에 최근 줄이 함께 실려요)
 const LIVE_IO_BUDGET = 24 * 1024; // 진행 묶음 하나·지금 진행(watch 의 live) 하나에 싣는 입력·출력의 합(넘으면 오래된 단계부터 뺌)
 const ENTRY_IO_BUDGET = 48 * 1024; // 끝난 차례 한 줄(entry 이벤트)에 싣는 입력·출력의 합
 const PAGE_IO_BUDGET = 48 * 1024; // 기록 한 쪽에 싣는 입력·출력의 합(조각을 다 얹고 남은 자리 안에서, 새 줄·새 단계부터)
@@ -477,22 +478,22 @@ function thinkingPart(part, id) {
 // 단계마다 이름·대상·상태·+/− 만 싣고 diff 본문·생각 글·그림 참조는 뺍니다(그림은 개수만). 입력·출력은 명령 단계만 앞뒤를 남겨(commandIO) 자리가 있는 만큼 싣습니다.
 // 한 차례에 60개까지(뒤쪽을 남기고 앞은 개수만 알림).
 export const TURN_PARTS_MAX = 60;
-const PARTS_TEXT = 160; // 일하는 중간에 나온 글은 첫머리만(답이 따로 없는 줄은 끝의 글이 답이라 더 길게)
-const PARTS_ANSWER_TEXT = 2000;
+export const PARTS_TEXT_MAX = 20000; // 일하는 중간에 쓴 글 하나의 상한(답 글과 같게). 폰도 Mac 처럼 모두 보여요
+const TURN_TEXT_BYTES = 60 * 1024; // 한 차례의 중간 글을 다 합친 바이트(넘으면 오래된 글부터 첫머리만)
+const PARTS_TEXT_HEAD = 160; // 자리가 모자란 글의 첫머리
 const PAGE_PARTS_BUDGET = 60000; // 기록 한 쪽에 싣는 조각의 바이트 수 상한(넘으면 새 줄부터 채우고 안 들어가는 줄은 조각을 빼고 한 줄 요약(note)만 남김)
 // 잠긴 body 는 JSON 바이트를 base64 로 늘린 글(4/3배)이라, 글자 수가 아니라 UTF-8 바이트로 셉니다(한글은 글자당 3바이트). 봉투·서명 몫으로 여유를 둡니다.
 export const PAGE_BYTES = REMOTE_PAGE_BYTES;
 const jsonBytes = (v) => Buffer.byteLength(JSON.stringify(v));
 
-function turnPart(p, { answerText, homes }) {
+function turnPart(p, { homes, lastPlan = null } = {}) {
   if (!p || typeof p !== 'object' || typeof p.kind !== 'string') return null;
   const id = String(p.id ?? '').slice(0, 80);
   const kin = p.parent || p.sub ? { sub: true, ...(p.parent ? { parent: str(p.parent, 80) } : {}) } : {};
   switch (p.kind) {
     case 'text': {
       const t = String(p.text ?? '').trim();
-      const max = answerText.has(p) ? PARTS_ANSWER_TEXT : PARTS_TEXT;
-      return t ? { id, kind: 'text', text: t.slice(0, max), ...(t.length > max ? { cut: true } : {}), ...(p.keep ? { keep: true } : {}), ...kin } : null;
+      return t ? { id, kind: 'text', text: t.slice(0, PARTS_TEXT_MAX), ...(t.length > PARTS_TEXT_MAX ? { cut: true } : {}), ...(p.keep ? { keep: true } : {}), ...kin } : null;
     }
     case 'thinking': return thinkingPart(p, id);
     case 'tool': return { id, kind: 'tool', tool: str(p.tool, 40), label: str(p.label || p.tool, 60), target: str(p.target, 120), status: str(p.status, 20), ...(p.group ? { group: str(p.group, 20) } : {}), ...kin,
@@ -504,16 +505,39 @@ function turnPart(p, { answerText, homes }) {
     case 'notice': return { id, kind: 'notice', tone: str(p.tone, 20), text: str(p.text, p.message && !p.compact ? AGENT_MESSAGE_TEXT : 300), ...(p.compact ? { compact: true } : p.message ? { message: true } : {}),
       ...((p.compact || p.message) && p.body ? { body: str(p.body, p.compact ? AGENT_PROMPT : AGENT_MESSAGE) } : {}) };
     case 'question': return { id, kind: 'question', state: str(p.state, 20), title: str(p.title, 200) };
-    case 'approval': return { id, kind: 'approval', approvalId: p.approvalId, tool: str(p.tool, 60), summary: str(p.summary, 120), state: str(p.state, 20), ...(homes?.has(p.id) ? askBits(p, homes.get(p.id).map((x) => String(x).slice(0, 80))) : {}), ...planBits(p, answerText.has(p) ? PLAN_LAST : PLAN_EARLIER) };
+    case 'approval': return { id, kind: 'approval', approvalId: p.approvalId, tool: str(p.tool, 60), summary: str(p.summary, 120), state: str(p.state, 20), ...(homes?.has(p.id) ? askBits(p, homes.get(p.id).map((x) => String(x).slice(0, 80))) : {}), ...planBits(p, p === lastPlan ? PLAN_LAST : PLAN_EARLIER) };
     default: return null;
   }
 }
 
+// 그 차례에 쓴 글(보조 에이전트 안의 글은 빼고)
+const isSaid = (p) => p.kind === 'text' && !p.sub && !p.parent;
+// 글의 앞 n 글자(이모지처럼 두 자리로 된 글자를 반으로 자르지 않게)
+const headText = (s, n) => s.slice(0, n).replace(/[\uD800-\uDBFF]$/, '');
+/** 글 조각들을 첫머리만 남겨 두고, 새 글부터 자리(room 바이트)만큼 온전히 되돌려요. 다 들어가지 않는 글은 들어가는 데까지. → 쓴 바이트 */
+function fitTexts(parts, room) {
+  const long = parts.filter((p) => isSaid(p) && p.text.length > PARTS_TEXT_HEAD).map((p) => ({ p, full: p.text, cut: p.cut }));
+  const bytes = (x) => Buffer.byteLength(JSON.stringify(x));
+  for (const { p } of long) { p.text = headText(p.text, PARTS_TEXT_HEAD); p.cut = true; }
+  let left = room;
+  for (const { p, full, cut } of long.reverse()) {
+    const head = bytes(p.text);
+    const n = bytes(full) - head;
+    if (n <= left) { p.text = full; if (!cut) delete p.cut; left -= n; continue; }
+    if (left <= 0) continue;
+    let lo = PARTS_TEXT_HEAD, hi = full.length; // 들어가는 가장 긴 앞부분(글자마다 바이트가 달라 재면서 찾아요)
+    while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (bytes(headText(full, mid)) - head <= left) lo = mid; else hi = mid - 1; }
+    p.text = headText(full, lo);
+    left -= bytes(p.text) - head;
+  }
+  return room - left;
+}
+
 /**
- * 조각이 max 개를 넘으면 줄입니다(순수): 마지막 할 일·기다리는 승인·돌고 있는 조각과 그 부모는 늘 남기고, 나머지는 새것부터 채웁니다(차례는 그대로).
+ * 조각이 max 개를 넘으면 줄입니다(순수): 쓴 글은 max 개까지 먼저 남기고(단계가 많아도 글이 빠지지 않게), 단계도 따로 max 개까지(글의 수를 달리하려면 texts). 마지막 할 일·기다리는 승인·돌고 있는 조각과 그 부모는 늘 남기고, 나머지는 새것부터 채웁니다(차례는 그대로).
  * @returns {{ parts: object[], dropped: string[] }} dropped: 뺀 조각의 번호
  */
-export function capParts(all, max = TURN_PARTS_MAX) {
+export function capParts(all, max = TURN_PARTS_MAX, texts = max) {
   if (all.length <= max) return { parts: all, dropped: [] };
   const byId = new Map(all.map((p) => [p.id, p]));
   const keep = new Set();
@@ -522,7 +546,9 @@ export function capParts(all, max = TURN_PARTS_MAX) {
   const todo = [...all].reverse().find((p) => p.kind === 'todo');
   if (todo) pin(todo);
   for (const p of all) if ((p.kind === 'approval' && p.state === 'pending') || p.status === 'running' || keptPlan(p)) pin(p);
-  for (let i = all.length - 1; i >= 0 && keep.size < max; i--) pin(all[i]);
+  const said = all.filter(isSaid).slice(-texts).filter((p) => !keep.has(p.id));
+  for (let i = all.length - 1; i >= 0 && keep.size < max; i--) if (!isSaid(all[i])) pin(all[i]);
+  for (const p of said) pin(p);
   return { parts: all.filter((p) => keep.has(p.id)), dropped: all.filter((p) => !keep.has(p.id)).map((p) => p.id) };
 }
 
@@ -530,18 +556,15 @@ export function capParts(all, max = TURN_PARTS_MAX) {
  * 기록 줄의 조각을 폰용으로 줄입니다(순수). 조각이 없으면 {} (옛 줄·옛 Mac 과 같게 폰은 note 한 줄을 그림).
  * 번호는 이 차례 안에서 p1·p2… 로 새로 매기고(부모 번호도 따라 바꿈) 승인 번호(approvalId)는 그대로 둡니다.
  * 60개를 넘어 앞을 뺐으면 partsDropped 와 함께, 폰이 자기 언어로 요약을 만들 종류별 개수(counts)를 보냅니다.
- * io: 명령 단계의 입력·출력에 쓸 바이트(새 단계부터, 넘는 단계는 입력·출력 없이)
+ * io: 명령 단계의 입력·출력에 쓸 바이트(새 단계부터, 넘는 단계는 입력·출력 없이) · text: 중간 글에 쓸 바이트(fitTexts)
  * → { parts, partsDropped?, counts? }
  */
-export function slimTurnParts(e, { io = ENTRY_IO_BUDGET } = {}) {
+export function slimTurnParts(e, { io = ENTRY_IO_BUDGET, text = TURN_TEXT_BYTES } = {}) {
   if (!Array.isArray(e?.parts)) return phoneSteers(e);
   const raw = entryParts(e);
-  // 답이 따로 없는 줄은 끝에 이어진 본 글이 지금까지의 답(turnFold 와 같은 규칙)이라 그 글만 길게 보냅니다.
-  const answerText = new Set(String(e.text ?? '').trim() ? [] : turnFold(raw, { mode: 'compact', answer: false }).after.filter((p) => p?.kind === 'text' && !p.parent));
   const lastPlan = raw.filter(keptPlan).at(-1);
-  if (lastPlan) answerText.add(lastPlan);
   const homes = askHomes(raw);
-  const all = raw.map((p) => turnPart(p, { answerText, homes })).filter(Boolean);
+  const all = raw.map((p) => turnPart(p, { homes, lastPlan })).filter(Boolean);
   if (!all.length) return phoneSteers(e);
   const { parts: kept, dropped } = capParts(all);
   const num = new Map(kept.map((p, i) => [p.id, `p${i + 1}`]));
@@ -549,6 +572,7 @@ export function slimTurnParts(e, { io = ENTRY_IO_BUDGET } = {}) {
   const asked = new Set(kept.flatMap((p) => p.calls || []));
   const refOf = (p) => ((isCommandStep(p) && /^[\w.:-]{1,120}$/.test(p.id)) || ((asked.has(p.id) || p.blocked) && /^[\w.:/#-]{1,120}$/.test(p.id)) || p.kind === 'question' ? { ref: p.id } : {});
   const parts = kept.map((p) => { const { parent, ...rest } = p; return { ...rest, id: num.get(p.id), ...refOf(p), ...(parent && num.has(parent) ? { parent: num.get(parent) } : {}), ...(p.calls ? { calls: p.calls.map((x) => num.get(x)).filter(Boolean) } : {}) }; });
+  fitTexts(parts, text);
   fitIO(parts, io);
   const counts = dropped.length ? runCounts(nestParts(raw.filter((p) => p && (p.kind === 'tool' || p.kind === 'diff' || p.kind === 'approval'))).top) : null;
   if (counts?.blocked) { counts.denied += counts.blocked; delete counts.blocked; } // 이 셈은 "막힘"을 모르는 옛 폰이 읽어요
@@ -558,24 +582,24 @@ export function slimTurnParts(e, { io = ENTRY_IO_BUDGET } = {}) {
 /**
  * 차례에 끼워 넣은 말의 자리(답 줄의 steers, app/src/lib/steerOrder.js)를 폰 쪽 조각 번호로(순수): 그 자리까지(기록 조각의 차례로)의 마지막 남은 조각.
  * 남은 조각이 없으면 ''(맨 앞), 자리 조각을 찾지 못하면 마지막 조각(맨 끝, Mac 과 같은 규칙). 옛 폰은 모르는 칸이라 지금처럼 그려요.
- * e.allParts: 폰에 보내기 전에 걸러 낸 조각이 있으면 거르기 전의 조각(멈춘 줄의 글 조각)
  */
 /**
  * 끼워 넣은 말에 따로 답한 차례(답이 여럿): 앞 묶음에 이미 보인 답을 가리는 판단을 Mac 이 해서 결과만 보내요(steerOrder.js shownAnswer).
- * shownFrom: 마지막 줄에 그릴 글의 시작 글자 · hideParts: 앞 묶음에서 뺄 폰 쪽 조각 번호(잘린 첫 답 등). 옛 폰은 모르는 칸이라 예전처럼 그려요.
+ * shown: { from: 마지막 줄에 그릴 글의 시작 글자, hide: 뺄 폰 쪽 조각 번호(잘린 첫 답 등) }. shownFrom·hideParts: 마지막 묶음을 견주지 않은 같은 값(1.0.0 폰용)
  */
-function phoneShown(e, slim) {
+function phoneShown(e, slim, cap) {
   const texts = answersOf(e);
-  if (!texts || !slim.steers?.length) return slim;
-  const segs = splitParts(slim.parts, slim.steers.map((s) => s.after));
-  const { from, hide } = shownAnswer(segs.slice(0, -1), texts);
-  return { ...slim, ...(from > 0 ? { shownFrom: from } : {}), ...(hide.length ? { hideParts: hide } : {}) };
+  if (!texts || !slim.parts?.length) return slim;
+  const segs = splitParts(slim.parts, (slim.steers || []).map((s) => s.after));
+  const { from, hide } = shownAnswer(segs.slice(0, -1), texts, null, cap); // 옛 폰(마지막 묶음의 글을 접음)
+  const whole = shownAnswer(segs.slice(0, -1), texts, segs.at(-1), cap);
+  return { ...slim, ...(from > 0 ? { shownFrom: from } : {}), ...(hide.length ? { hideParts: hide } : {}), ...(whole.from > 0 || whole.hide.length ? { shown: whole } : {}) };
 }
 
 const STEERS_MAX = 200; // 한 차례에 끼워 넣은 말의 자리(넘는 말은 예전처럼 답 줄 위에 그려요)
 function phoneSteers(e, kept = [], num = new Map()) {
   if (!Array.isArray(e?.steers) || !e.steers.length) return {};
-  const all = Array.isArray(e.allParts) ? e.allParts : Array.isArray(e.parts) ? e.parts : [];
+  const all = Array.isArray(e.parts) ? e.parts : [];
   const pos = new Map(all.map((p, i) => [String(p?.id ?? '').slice(0, 80), i]));
   const steers = e.steers.slice(0, STEERS_MAX).map((x) => {
     const after = String(x?.after ?? '').slice(0, 80);
@@ -588,7 +612,7 @@ function phoneSteers(e, kept = [], num = new Map()) {
 }
 
 // ---------- 보조 에이전트 상세(task.log, 설계 agent-activity P4)
-// 기록 줄과 같은 규칙으로 줄여요: 생각 글·diff 본문은 빼고(제목·+/− 만), 입력·출력은 명령 단계만 앞뒤를 남겨요. 그 에이전트의 글은 답처럼 2000자까지.
+// 기록 줄과 같은 규칙으로 줄여요: 생각 글·diff 본문은 빼고(제목·+/− 만), 입력·출력은 명령 단계만 앞뒤를 남겨요. 그 에이전트의 글은 대화처럼 모두(자리가 모자라면 오래된 글부터 첫머리만).
 // 조각은 AGENT_PARTS_MAX 개(돌고 있는 것·새것부터), 지시 4000자·결과 8000자, 고친 파일 30개. 다 합쳐 PAGE_BYTES 를 넘으면 오래된 조각부터 뺍니다.
 export const AGENT_PARTS_MAX = 120;
 const AGENT_PROMPT = 4000;
@@ -601,9 +625,9 @@ export function slimAgentLog(log, { budget = PAGE_BYTES - 8000 } = {}) {
   if (!log || typeof log !== 'object') return null;
   if (log.same) return { same: true, rev: str(log.rev, 200) };
   const items = Array.isArray(log.items) ? log.items : [];
-  const texts = new Set(items.filter((p) => p?.kind === 'text'));
-  const all = items.map((p) => turnPart(p, { answerText: texts })).filter(Boolean);
+  const all = items.map((p) => turnPart(p)).filter(Boolean);
   const { parts, dropped } = capParts(all, AGENT_PARTS_MAX);
+  fitTexts(parts, TURN_TEXT_BYTES);
   fitIO(parts, AGENT_IO);
   // 고친 파일: 같은 파일은 한 줄로 +/− 를 더해요(경로는 이름만 보이고 [검토]는 Mac 의 변경 사항으로)
   const byFile = new Map();
@@ -655,7 +679,7 @@ export function slimChange(change, thought = '') {
 
 // 보낼 값에서 기록 줄의 조각(parts·partsDropped·counts)을 뺀 사본(뺄 것이 없으면 null)
 function withoutParts(value) {
-  const strip = (e) => { if (!e || !e.parts) return e; const { parts, partsDropped, counts, ...rest } = e; return rest; };
+  const strip = (e) => { if (!e || !e.parts) return e; const { parts, partsDropped, counts, shown, shownFrom, hideParts, ...rest } = e; return rest; };
   const v = value?.value;
   if (v && (Array.isArray(v.entries) || Array.isArray(v.recent))) return { ...value, value: { ...v, ...(v.entries ? { entries: v.entries.map(strip) } : {}), ...(v.recent ? { recent: v.recent.map(strip) } : {}) } };
   if (value?.entry) return { ...value, entry: strip(value.entry) };
@@ -713,7 +737,7 @@ export function slimTaskChange(c) {
 }
 
 /** 기록 한 줄을 폰용으로(내 말·답·오류·알림 줄). cap: 글의 상한. io: 명령 단계의 입력·출력에 쓸 바이트(slimTurnParts) */
-export function slimEntry(entry, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET } = {}) {
+export function slimEntry(entry, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET, texts = TURN_TEXT_BYTES } = {}) {
   if (!entry || typeof entry !== 'object') return null;
   const e = withoutDeliveryRow(entry); // 앞 판이 남긴 기록과 플랫폼 기록에서 읽은 답에도 폰이 보이고 복사할 글에 남지 않게
   const text = String(e.text ?? '');
@@ -764,11 +788,10 @@ export function slimEntry(entry, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET }
     ...(e.type === 'session' && e.resume && typeof e.resume === 'object' ? { resume: { at: Number(e.resume.at) || 0, n: Number(e.resume.n) || 0 } } : {}),
     // 작업 공간 바꿈 구분 줄: 글(text)은 한국어로 남고, 폰은 이 값으로 자기 언어의 줄을 그려요.
     ...(e.type === 'session' && e.wsSwitch && typeof e.wsSwitch === 'object' && typeof e.wsSwitch.to === 'string' ? { wsSwitch: { to: str(e.wsSwitch.to, 40), name: str(shortAiName(e.wsSwitch.to), 60), count: Number.isSafeInteger(e.wsSwitch.count) && e.wsSwitch.count > 0 ? e.wsSwitch.count : 0 } } : {}),
-    ...(e.type === 'ai' ? workNote(e.parts) : {}),
-    // 끝난 차례의 조각과 걸린 시간: 폰이 Mac 처럼 일을 "작업함 · 3분 12초" 한 줄로 접어요. 없으면(옛 줄) 폰은 위의 note 한 줄을 그대로 그려요.
-    // 멈춘 줄의 글은 said 로 따로 가므로 조각에서는 뺍니다.
-    ...(e.type === 'ai' ? phoneShown(e, slimTurnParts(e, { io })) : {}),
-    ...((e.type === 'error' && e.stopped) ? slimTurnParts(e.type === 'error' ? { ...e, parts: (e.parts || []).filter((p) => p?.kind !== 'text'), allParts: e.parts } : e, { io }) : e.type === 'error' ? phoneSteers(e) : {}),
+    ...(e.type === 'ai' || (e.type === 'error' && Array.isArray(e.parts)) ? workNote(e.parts) : {}),
+    // 끝난 차례의 조각과 걸린 시간: 폰이 Mac 처럼 글은 모두, 글 사이의 일은 한 줄로 그려요. 없으면(옛 줄) 폰은 위의 note 한 줄을 그대로 그려요.
+    // 멈추거나 실패한 줄도 그때까지 쓴 글과 한 일을 그 자리 그대로 보내요(Mac 과 같게). 멈춘 줄의 said 는 복사할 글이자 옛 폰이 그리는 글이에요.
+    ...(e.type === 'ai' ? phoneShown(e, slimTurnParts(e, { io, text: texts }), cap) : e.type === 'error' ? slimTurnParts(e, { io, text: texts }) : {}),
     ...((e.type === 'ai' || e.type === 'error') && Math.round(took || Number(e.took)) > 0 ? { took: Math.round(took || Number(e.took)) } : {}),
     // 그 차례의 번호: 폰이 도는 동안 펼친 목록을 끝난 뒤에도 펼친 채로 이어요(steerOrder.js foldOf). 옛 폰은 모르는 칸
     ...((e.type === 'ai' || e.type === 'error') && typeof e.streamId === 'string' && e.streamId ? { turn: str(e.streamId, 80) } : {}),
@@ -777,7 +800,7 @@ export function slimEntry(entry, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET }
     // AI 가 물은 질문(읽기 전용 카드): 폰도 Mac 처럼 질문·보기·고른 답을 보입니다. 실패하거나 한도로 멈춘 줄에도 실어요(옛 폰은 그 줄에서 그리지 않음)
     ...((e.type === 'ai' || e.type === 'error') && Array.isArray(e.parts) && e.parts.some((p) => p?.kind === 'question') ? { questions: e.parts.filter((p) => p?.kind === 'question').slice(0, 20).map(slimQuestion) } : {}),
     // 멈춘 줄(error·stopped)은 멈추기 전까지 쓴 답 글과 한 일 요약을 함께 보냅니다. 폰에서 멈추면 쓰던 답이 사라지고 빨간 한 줄만 남았음(실제 Codex 로 확인).
-    ...(e.type === 'error' && e.stopped && Array.isArray(e.parts) ? { ...workNote(e.parts), ...said(e.parts, cap) } : {}),
+    ...(e.type === 'error' && e.stopped && Array.isArray(e.parts) ? said(e.parts, cap) : {}),
     // 넘겨받은 요청(3b): 내 줄은 제목·요청한 사람·상태, 답 줄은 [방에 올리기]에 쓸 카드 여부·올린 글 번호. 넘긴 항목 전체(요청 글·인용)는 Mac 에만 둬요.
     ...(e.handoff && typeof e.handoff === 'object' ? { handoff: {
       title: str(e.handoff.title, 200), ...(e.type === 'me' ? { requester: str(e.handoff.requester, 120), state: str(e.handoff.state, 20),
@@ -813,31 +836,57 @@ const SHOWN = new Set(['me', 'ai', 'error', 'session', 'shell']);
  * 두 기기의 시계가 달라도 같은 시간이 보여요(startedAt 은 옛 폰을 위해 그대로 둠).
  */
 export function liveView(live, now = Date.now()) {
-  const { parts, dropped } = capParts((live.parts || []).map((p) => slimPart(p)).filter(Boolean));
-  fitIO(parts, LIVE_IO_BUDGET); // 명령 출력은 새 단계부터 자리만큼
+  const all = (live.parts || []).map((p) => slimPart(p)).filter(Boolean);
+  let parts, dropped;
+  for (const [steps, texts] of [[TURN_PARTS_MAX, TURN_PARTS_MAX], [30, TURN_PARTS_MAX], [12, TURN_PARTS_MAX], [12, 24], [6, 8]]) { // 그래도 크면 오래된 단계부터, 그다음 오래된 글을 더 빼요
+    ({ parts, dropped } = capParts(all.map((p) => ({ ...p })), steps, texts));
+    // 마지막 글은 지금 쓰는 중일 수 있어 자르지 않아요(폰은 길이가 맞아야 이어 붙임). 앞의 글은 새 글부터 자리만큼
+    const now = parts.findLast(isSaid);
+    fitTexts(parts.filter((p) => p !== now), Math.max(0, TURN_TEXT_BYTES - (now ? jsonBytes(now.text) : 0)));
+    fitIO(parts, LIVE_IO_BUDGET); // 명령 출력은 새 단계부터 자리만큼
+    if (jsonBytes(parts) <= LIVE_BYTES) break;
+  }
   const started = Number(live.startedAt) || 0;
   // droppedIds: 뺀 조각의 번호(폰이 그 조각의 늦은 바뀜을 맨 뒤에 새로 붙이지 않게 알아 둠)
   return { streamId: live.streamId, kind: str(live.kind, 20), ...(live.auto === true ? { auto: true } : {}), startedAt: started || null, ...(started > 0 ? { elapsed: Math.max(0, now - started) } : {}), parts, ...(dropped.length ? { partsDropped: dropped.length, droppedIds: dropped.slice(-500) } : {}) };
 }
 /**
- * 기록 한 쪽(여러 줄)을 폰용으로. 줄마다 글 상한을 나누고, took 이 없으면 내 말 시각부터 셉니다.
- * 조각은 마지막에 얹습니다: 조각 없는 쪽의 바이트를 재고, room(보낼 수 있는 바이트) 안에서 새 줄부터 채우며 안 들어가는 줄은 조각 없이(note 한 줄만) 둡니다.
+ * 한 쪽의 줄마다 글 상한(글자). 자리의 3/4 안에서 새 줄부터 온전히(20000자까지) 두고, 자리가 모자란 오래된 줄만 짧게요.
+ * 예전에는 줄 수로 똑같이 나눠, 줄이 많은 대화에서는 방금 받은 긴 답도 4000자에서 잘렸어요.
+ */
+function pageCaps(list, room) {
+  const bytes = (e) => Buffer.byteLength(JSON.stringify(e.stopped ? (e.parts || []).filter((p) => p?.kind === 'text').map((p) => p.text).join('\n\n') : String(e.text ?? '')).slice(0, 60000));
+  let left = Math.floor(room * 3 / 4) - list.length * PAGE_TEXT_MIN;
+  return list.map((e) => [e, bytes(e)]).reverse().map(([, n]) => {
+    if (n <= left) { left -= n; return 20000; }
+    const cap = Math.max(PAGE_TEXT_MIN / 3, Math.floor(left / 3));
+    left = Math.max(0, left - cap * 3);
+    return Math.floor(cap);
+  }).reverse();
+}
+
+/**
+ * 기록 한 쪽(여러 줄)을 폰용으로. took 이 없으면 내 말 시각부터 셉니다.
+ * 조각은 마지막에 얹습니다: 조각 없는 쪽의 바이트를 재고, room(보낼 수 있는 바이트) 안에서 새 줄부터 채우며 안 들어가는 줄은 쓴 글만, 그래도 안 되면 조각 없이(note 한 줄만) 둡니다. 남은 자리에는 중간 글을 새 줄부터 온전히 얹어요.
  * 명령 단계의 입력·출력은 그다음에 남은 자리(PAGE_IO_BUDGET 까지)에 새 줄·새 단계부터 얹고, 자리가 모자란 오래된 단계는 입력·출력 없이 둡니다.
  * room: 이 쪽이 쓸 수 있는 JSON 바이트(기본 PAGE_BYTES, 같은 답에 다른 것이 실리면 그만큼 뺀 값)
  */
 export function slimPage(entries, { room = PAGE_BYTES } = {}) {
   const list = (Array.isArray(entries) ? entries : []).filter((e) => SHOWN.has(e?.type) && !e.rewound);
-  const cap = Math.max(1000, Math.floor(PAGE_BUDGET / Math.max(1, list.length)));
+  const caps = pageCaps(list, room);
   const tooks = entryTook(list); // 줄의 took 이 없으면 내 말 시각부터(예전 기록·가져온 기록)
-  const out = list.map((e, i) => slimEntry(e, cap, { took: tooks[i], io: Infinity }));
+  const out = list.map((e, i) => slimEntry(e, caps[i], { took: tooks[i], io: Infinity, texts: Infinity }));
   const extra = out.map((e) => {
     if (!e.parts) return null;
     const x = { parts: e.parts, partsDropped: e.partsDropped, counts: e.counts };
     delete e.parts; delete e.partsDropped; delete e.counts;
     // 입력·출력은 따로 떼어 두었다가 조각을 다 얹은 뒤 남은 자리에 얹어요(조각 자리를 먼저 지킴)
-    const io = x.parts.map((p) => (typeof p.output === 'string' ? { input: p.input, output: p.output } : null));
+    const io = new Map(x.parts.filter((p) => typeof p.output === 'string').map((p) => [p, { input: p.input, output: p.output }]));
     for (const p of x.parts) if (typeof p.output === 'string') dropIO(p);
-    return { x, io };
+    // 중간 글도 첫머리만 두고 남은 자리에 온전히. 앞 묶음에 이미 보인 답(shownFrom)은 답 줄에서 뺐으므로 줄이지 않아요
+    const full = e.shown?.from > 0 || e.shownFrom > 0 ? null : x.parts.filter(isSaid).map((p) => ({ p, text: p.text, cut: p.cut }));
+    if (full) fitTexts(x.parts, 0);
+    return { x, io, full };
   });
   const base = jsonBytes(out);
   const partsRoom = Math.min(PAGE_PARTS_BUDGET, room - base);
@@ -845,22 +894,37 @@ export function slimPage(entries, { room = PAGE_BYTES } = {}) {
   for (let i = out.length - 1; i >= 0; i--) {
     if (!extra[i]) continue;
     const { x } = extra[i];
-    const n = jsonBytes(x) + 12;
-    if (n > left) { extra[i] = null; continue; } // 이 줄은 안 들어감: 더 오래된(작은) 줄은 들어갈 수 있어 계속
+    let n = jsonBytes(x) + 12;
+    // 안 들어가면 단계를 빼고 쓴 글만이라도(끼워 넣은 말의 자리는 조각 번호로 찾으므로 그런 줄은 그대로)
+    if (n > left && !out[i].steers && x.parts.some(isSaid)) {
+      const said = x.parts.filter(isSaid);
+      x.partsDropped = (x.partsDropped || 0) + x.parts.length - said.length;
+      x.parts = said;
+      n = jsonBytes(x) + 12;
+    }
+    if (n > left) { extra[i] = null; delete out[i].shown; delete out[i].shownFrom; delete out[i].hideParts; continue; } // 이 줄은 안 들어감: 더 오래된(작은) 줄은 들어갈 수 있어 계속
     left -= n;
     out[i].parts = x.parts;
-    if (x.partsDropped) { out[i].partsDropped = x.partsDropped; out[i].counts = x.counts; }
+    if (x.partsDropped) { out[i].partsDropped = x.partsDropped; if (x.counts) out[i].counts = x.counts; }
   }
-  let ioLeft = Math.min(PAGE_IO_BUDGET, room - base - (partsRoom - left));
+  // 남은 자리에 새 줄의 글부터 온전히, 그다음 명령의 입력·출력
+  let rest = room - base - (partsRoom - left);
+  for (let i = out.length - 1; i >= 0 && rest > 0; i--) {
+    if (!extra[i]?.full) continue;
+    for (const { p, text, cut } of extra[i].full) { p.text = text; if (cut) p.cut = true; else delete p.cut; }
+    rest -= fitTexts(extra[i].x.parts, rest);
+  }
+  let ioLeft = Math.min(PAGE_IO_BUDGET, rest);
   for (let i = out.length - 1; i >= 0 && ioLeft > 0; i--) {
     if (!extra[i]) continue;
     const { x, io } = extra[i];
     for (let k = x.parts.length - 1; k >= 0; k--) {
-      if (!io[k]) continue;
-      const n = ioBytes(io[k]);
+      const own = io.get(x.parts[k]);
+      if (!own) continue;
+      const n = ioBytes(own);
       if (n > ioLeft) continue; // 이 단계는 출력 없이(폰은 "Mac에서 볼 수 있어요")
       ioLeft -= n;
-      Object.assign(x.parts[k], io[k]);
+      Object.assign(x.parts[k], own);
     }
   }
   return out;

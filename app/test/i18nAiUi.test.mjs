@@ -202,15 +202,15 @@ const approvalParts = [
   { id: 'ap3', kind: 'approval', approvalId: 11, state: 'denied', tool: 'Edit', summary: 'a.js' },
 ];
 
-test('조각 목록(PartList): 생각·묶음·접은 줄의 정확한 글(ko)과 영어', () => {
+test('조각 목록(PartList): 생각·묶음 줄의 정확한 글(ko)과 영어, 글 사이의 일을 접지 않음', () => {
   const props = { parts: toolParts, sid: 's1', approvals: new Map(), onToast() {} };
   const ko = draw('ko', m.PartList, props);
-  for (const text of ['생각함 · 3초', '파일 2개 읽음 · 명령 1개 실행함']) assert.ok(ko.includes(text), `ko: ${text}`);
+  for (const text of ['생각함 · 3초', '파일 2개 읽음', '명령 실행', 'Here is the result.']) assert.ok(ko.includes(text), `ko: ${text}`);
   const en = draw('en', m.PartList, props);
   noHangul(en, 'parts en');
   assert.ok(!en.includes('생각함'));
   assert.match(en, /Thought for 3s|Thought · 3s|Thinking.*3/i);
-  assert.match(en, /Read 2 files · Ran 1 command|2 files read · 1 command run/i);
+  assert.match(en, /Read 2 files|2 files read/i);
 });
 
 test('승인 카드(대기·승인함·거절)와 승인 주어: 영어에는 한글이 없고 한국어는 그대로', () => {
@@ -265,19 +265,17 @@ const chatEntries = [
 ];
 const chatProps = { api: chatApi, scopeKey: 'k1', ai: 'claude', ready: true, working: false, activity: null, entries: chatEntries, live: { on: false, parts: [], queue: [] }, approvals: [], draftKey: 'k1', folder: '/w', loaded: true, onToast() {} };
 
-test('끝난 차례(TurnParts): 간단히는 "N초 동안 작업함" 한 줄로 접고, 보통은 지금 모양, 자세히는 묶지 않음(생각 줄은 닫힌 채)', () => {
+test('끝난 차례(TurnParts): 간단히는 글은 그대로, 글 사이의 일만 한 줄, 자세히는 묶지 않음(생각 줄은 닫힌 채)', () => {
   const done = toolParts.slice(0, 5); // 생각·읽기 2개·명령·중간 글
-  const view = (mode, locale = 'ko') => draw(locale, (p) => React.createElement(m.PartsView.Provider, { value: mode }, React.createElement(m.TurnParts, p)), { parts: done, sid: `tp-${mode}`, took: 192000, onToast() {} });
+  const view = (mode, locale = 'ko') => draw(locale, (p) => React.createElement(m.PartsView.Provider, { value: mode }, React.createElement(m.TurnParts, p)), { parts: done, sid: `tp-${mode}`, onToast() {} });
   const compact = view('compact');
-  assert.ok(compact.includes('3분 12초 동안 작업함') && !compact.includes('파일 2개 읽음'), '접은 줄은 걸린 시간만, 무엇을 했는지는 펼친 목록에서');
-  assert.ok(!compact.includes('생각함') && !compact.includes('Here is the result.'), '접힌 안은 그리지 않음');
+  assert.ok(compact.includes('파일 2개 읽음, 명령 1개 실행') && compact.includes('Here is the result.'), '글은 접지 않고 일만 한 줄');
+  assert.ok(compact.indexOf('파일 2개 읽음') < compact.indexOf('Here is the result.'), '온 차례대로');
+  assert.ok(!compact.includes('생각함') && !compact.includes('npm test'), '생각은 숨기고 접힌 안은 그리지 않음');
   assert.match(compact, /class="turn-fold-line" aria-expanded="false"/);
-  assert.ok(view('compact', 'en').includes('Worked for 3m 12s'));
-  const normal = view('normal');
-  assert.ok(!normal.includes('작업함') && normal.includes('생각함 · 3초') && normal.includes('Here is the result.'));
-  assert.ok(normal.includes('part-run'), '보통은 이어진 일을 지금처럼 한 줄로');
+  assert.ok(view('compact', 'en').includes('Read 2 files, ran 1 command'));
   const verbose = view('verbose');
-  assert.ok(!verbose.includes('part-run') && !verbose.includes('part-group'), '자세히는 묶지 않음');
+  assert.ok(!verbose.includes('turn-fold') && !verbose.includes('part-group'), '자세히는 묶지 않음');
   assert.equal((verbose.match(/class="part part-tool/g) || []).length, 3, '도구마다 한 줄');
   assert.ok(!verbose.includes('Plan the change'), '생각 칸도 닫힌 채 시작(2026-12-16 소유자: 누르면 펼침)');
   assert.match(verbose, /class="part part-think"/);

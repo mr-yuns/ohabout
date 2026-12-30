@@ -269,6 +269,8 @@ test('멈춘 까닭을 열면: 묶음 이름이 "멈춤"이라 줄에는 까닭�
     assert.equal(listTitle(rowsOf(cut), t), ko('ai.tasks.title'));
     assert.equal(listTitle(rowsOf(cut, run), t), ko('ai.tasks.nowTitle'));
     assert.equal(listTitle(null, t), ko('ai.tasks.nowTitle'));
+    assert.equal(listTitle(rowsOf(cut), t, { shown: [{}], over: false }), ko('ai.tasks.nowTitle'));
+    assert.equal(listTitle(rowsOf(cut), t, { shown: [{}], over: true }), ko('ai.fold.steps'), '끝난 차례의 한 일');
     // 여는 줄의 화면 읽기 설명도 같은 말
     const strip = (tasks) => draw('ko', React.createElement(StatusStrip, { tasks, onOpen() {} }));
     assert.match(strip([cut]), new RegExp(`aria-description="${ko('ai.tasks.title')}"`));
@@ -299,12 +301,19 @@ test('"지금 하는 일" 판을 연 채 다 끝나면 따로 말하지 않고, 
     const seen = [[was, turn1], [none, turn1], [none, done1], [none, turn2], [none, fail2], [was, turn2], [none, fail2]].map(([rows, entries]) => { held = heldRows(held, rows, entries); return (held.shown.live[0] || held.shown.done[0]).state; });
     assert.deepEqual(seen, ['running', 'done', 'done', 'done', 'done', 'running', 'failed']);
     assert.equal(heldRows({}, none, fail2).shown, undefined, '본 일이 없으면 남길 것도 없음');
+    // 지금 하는 일을 연 채 차례가 끝나면 돌던 줄이 끝난 모습으로 바뀌고, 다음 차례의 새 일이 보일 때까지 그대로예요
+    const { heldSteps } = await load('@app/lib/turnProgress.js');
+    const doing = [{ id: 'a', kind: 'tool', status: 'error' }, { id: 'b', kind: 'tool', status: 'running' }];
+    let kept = {};
+    const looks = [[doing, turn1], [[], done1], [[], turn2], [[], fail2], [doing, turn2], [[], fail2]].map(([list, entries]) => { kept = heldSteps(kept, list, entries); return `${kept.shown.map((x) => x.status).join()} ${kept.over}`; });
+    assert.deepEqual(looks, ['error,running false', 'error,done true', 'error,done true', 'error,done true', 'error,running false', 'error,stopped true']);
+    assert.deepEqual(heldSteps({}, [], done1), {}, '본 일이 없으면 남길 것도 없음');
     assert.match(page(overRows(was, 'stopped')), /<h3>멈춤 <span>1<\/span>[\s\S]*now-row bad stopped[\s\S]*서버 확인/, '사람이 멈춘 것은 빨갛지 않게(Mac 과 같음)');
     assert.match(page(overRows(was, 'failed')), /now-row bad[\s\S]*서버 확인[\s\S]*실패/);
   });
   const src = readFileSync(new URL('../src/ui/WorkSheet.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /nowOver/);
-  assert.match(src, /last\.current = heldRows\(last\.current, rows, snap\.entries\)/);
+  assert.match(src, /last\.current = \{ \.\.\.last\.current, \.\.\.heldRows\(last\.current, rows, snap\.entries\) \}/);
 });
 
 test('보조 에이전트 판을 연 채 끝나면 한 번 더 새로 읽어 결과가 나옴(작업판이 없는 플랫폼), 늦게 온 앞 답은 버리고, 처음 읽기가 안 되면 다시 읽음', async (t) => {

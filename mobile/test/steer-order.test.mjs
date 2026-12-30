@@ -55,16 +55,17 @@ test('그린 순서: 끝난 차례와 일하는 중 진행 칸 모두 끼워 넣
     const me = { name: '나' };
     const list = (rows, locale = 'ko') => draw(locale, React.createElement(React.Fragment, null, rows.map((e) => React.createElement(AiEntry, { key: e.id, e, ai: 'claude', me }))));
     const before = (html, a, b) => { const i = html.indexOf(a); const j = html.indexOf(b); assert.ok(i >= 0 && j >= 0 && i < j, `${a} 가 ${b} 보다 위`); };
-    // 간단히 보기: 묶음마다 접은 줄(그 묶음에 걸린 시간), 그 앞까지 쓴 중간 글은 접은 줄 밖에
+    // 간단히 보기: 묶음마다 쓴 글은 그대로, 일은 한 줄. 걸린 시간은 답 아래에
     const done = list(steer.placeSteers([FIRST, STEER, ANSWER]).rows);
-    before(done, '첫 요청', '20초 동안 작업함');
-    before(done, '20초 동안 작업함', '먼저 읽었어요');
+    before(done, '첫 요청', 'a.js');
+    before(done, 'a.js', '먼저 읽었어요');
     before(done, '먼저 읽었어요', '테스트도 돌려 줘');
-    before(done, '테스트도 돌려 줘', '40초 동안 작업함');
-    before(done, '40초 동안 작업함', '다 했어요');
+    before(done, '테스트도 돌려 줘', 'test.js');
+    before(done, 'test.js', '다 했어요');
+    before(done, '다 했어요', '40초');
     assert.match(done, /<time class="ai-when">[^<]+<\/time><div class="ai-bubble selectable"><span class="ai-bubble-text">테스트도 돌려 줘/); // 시각은 말풍선 왼쪽 아래
     assert.match(done, /<span class="ai-meta">진행 중에 보냄<\/span>/);
-    assert.equal((done.match(/작업함/g) || []).length, 2);
+    assert.equal((done.match(/class="turn-fold"/g) || []).length, 2);
     assert.match(list(steer.placeSteers([FIRST, STEER, ANSWER]).rows, 'en'), /Sent while working/);
     // 일하는 중: 진행 칸이 그 말 앞뒤로 나뉨
     const live = { on: true, streamId: 'c1', since: Date.now() - 5000, dropped: 0, parts: [tool('x1', 'a.js'), tool('x2', 'b.js'), tool('x3', 'c.js')] };
@@ -72,7 +73,7 @@ test('그린 순서: 끝난 차례와 일하는 중 진행 칸 모두 끼워 넣
     assert.deepEqual(types(placed.rows), ['me:m1']);
     const card = draw('ko', React.createElement(LiveCard, { ai: 'claude', live, activity: null, me, steered: placed.live }));
     before(card, '파일 2개 읽음', '테스트도 돌려 줘');
-    before(card, '테스트도 돌려 줘', '파일 1개 읽음');
+    before(card, '테스트도 돌려 줘', 'c.js');
     assert.equal((card.match(/ai-row ai live/g) || []).length, 2);
     // 끼워 넣은 말이 없으면 예전 그대로(카드 하나)
     const plain = draw('ko', React.createElement(LiveCard, { ai: 'claude', live, activity: null, me }));
@@ -90,7 +91,7 @@ test('그린 순서: 끝난 차례와 일하는 중 진행 칸 모두 끼워 넣
     assert.deepEqual(types(doneCut), ['me:m1', 'aiSteps:a1~0', 'me:s1', 'ai:a1']);
     const cutHtml = list(doneCut);
     before(cutHtml, '앞의 단계 70개는 숨겼어요', '테스트도 돌려 줘');
-    before(cutHtml, '테스트도 돌려 줘', '작업함');
+    before(cutHtml, '테스트도 돌려 줘', 'test.js');
     // 답이 여럿(Mac 이 판단한 shownFrom): 앞 묶음에 보인 첫 답은 마지막 줄에 다시 그리지 않음, 복사는 원래 글(copyRow(e.text))
     const A = '먼저 읽었어요';
     const multi = list(steer.placeSteers([FIRST, STEER, { ...ANSWER, text: `${A}\n\n다 했어요`, shownFrom: A.length + 2 }]).rows);

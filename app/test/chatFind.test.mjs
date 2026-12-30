@@ -42,8 +42,9 @@ test('화면 연결: ⌘F 는 그 대화 안(기록·입력칸)에서만 받고,
   assert.match(chat, /focused/);
   const parts = readFileSync(new URL('../src/components/AiParts.jsx', import.meta.url), 'utf8');
   assert.match(parts, /const open = own \|\| match;/);
-  // 이어진 일을 접은 줄(RunPart)도 안에 찾는 말이 있으면 펼치므로 6곳(생각·도구·묶음·고친 파일·활동·접은 줄)
-  assert.equal((parts.match(/match=\{useFound\(/g) || []).length, 6);
+  // 생각·도구·묶음·고친 파일·활동 5곳(글 사이의 일 한 줄은 TurnProgress.jsx StepFold 가 useFoundAny 로)
+  assert.equal((parts.match(/match=\{useFound\(/g) || []).length, 5);
+  assert.match(readFileSync(new URL('../src/components/TurnProgress.jsx', import.meta.url), 'utf8'), /const open = useFoundAny\(parts\) \|\| own;/);
 });
 
 test('찾기는 그린 글을 봐요: 끼워 넣은 말로 나눈 마지막 줄은 앞 묶음에 보인 첫 답을 뺀 글(shownText)로 셈', () => {

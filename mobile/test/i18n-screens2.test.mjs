@@ -155,10 +155,10 @@ test('AI: 작업 목록(TaskList)과 진행 카드(LiveCard)(en/ko)', async () =
     has(en, ['Meeting notes', 'Fix login bug', 'Claude Code', 'Codex', 'Yesterday']);
     assert.doesNotMatch(all(en), hangul);
     has(list('ko', rows('회의록', '로그인 버그')), ['회의록', '로그인 버그', '어제']);
-    const live = (locale, label) => draw(locale, React.createElement(parts.LiveCard, { ai: 'claude', live: { on: true, parts: [{ id: 't2', kind: 'tool', group: 'command', label, target: 'npm test', status: 'running' }, { id: 'b', kind: 'tool', group: 'read', status: 'error' }] }, activity: null }));
-    has(live('en', 'Run command'), ['Read 1 file']); // 이름 줄은 없음(설계 agent-activity P5), 도는 명령은 입력칸 위 상태 줄이 말함
+    const live = (locale, label) => draw(locale, React.createElement(parts.LiveCard, { ai: 'claude', live: { on: true, parts: [{ id: 't2', kind: 'tool', group: 'command', label, target: 'npm test', status: 'running' }, { id: 'b', kind: 'tool', group: 'read', target: 'a.js', status: 'done' }, { id: 'c', kind: 'tool', group: 'read', target: 'b.js', status: 'done' }] }, activity: null }));
+    has(live('en', 'Run command'), ['Read 2 files']); // 이름 줄은 없음(설계 agent-activity P5), 도는 명령은 입력칸 위 상태 줄이 말함
     assert.doesNotMatch(all(live('en', 'Run command')), hangul);
-    has(live('ko', '명령 실행'), ['파일 1개 읽음']);
+    has(live('ko', '명령 실행'), ['파일 2개 읽음']);
   });
 });
 

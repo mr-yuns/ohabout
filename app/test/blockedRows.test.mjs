@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blockedText, groupLabel, groupStatus, runCounts, runSummary, toolMeta } from '../src/lib/aiParts.js';
-import { didSummary, quietTurn, stepRows } from '../src/lib/turnProgress.js';
+import { didSummary, flowTurn, stepRows } from '../src/lib/turnProgress.js';
 import { joinAsks } from '../src/lib/askRows.js';
 import { chatMarkdown } from '../electron/exportChat.mjs';
 import { slimPart, slimTurnParts } from '../electron/remoteAi.mjs';
@@ -35,7 +35,7 @@ test('셈: 막힌 일은 한 일로도 거절로도 세지 않고 따로 말해�
   const parts = [tool('t1'), tool('t2'), push, ...no];
   assert.equal(didSummary(parts), '명령 2개 실행, 1개 거절함, 1개 막힘');
   assert.deepEqual((({ kinds, error, denied, blocked, stopped }) => ({ kinds, error, denied, blocked, stopped }))(runCounts(parts)), { kinds: [['command', 2]], error: 0, denied: 1, blocked: 1, stopped: 0 });
-  assert.equal(quietTurn(parts).label, didSummary(parts), '도는 중의 한 줄(승인을 묶은 목록)도 거절 하나를 한 번만 세요');
+  assert.equal(flowTurn(parts)[0].label, didSummary(parts), '대화의 한 줄(승인을 묶은 목록)도 거절 하나를 한 번만 세요');
   const g = { kind: 'group', group: 'command', items: [tool('t1'), push] };
   assert.match(groupLabel(g), /1개 막힘/);
   assert.doesNotMatch(groupLabel(g), /거절/);

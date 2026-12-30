@@ -1,20 +1,21 @@
 /* 간단히 보기의 진행 화면(TurnProgress.jsx): 접은 한 줄·펼친 목록·할 일 카드. 값은 확정 시안(design/agent-progress/v3/v3.css·v3b.css)과 같고 색·글자는 앱 토큰만 써요. */
 .turn-fold { min-width: 0; }
 .turn-fold-line { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 28px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-ui); color: var(--sub); opacity: .82; text-align: left; cursor: pointer; transition: opacity var(--dur-fast) var(--ease-out); }
-.turn-fold-line:not(.plain):hover { opacity: 1; }
+.turn-fold-line:hover { opacity: 1; }
 .turn-fold-line:focus-visible { opacity: 1; border-radius: var(--r-chip); }
 .turn-fold-line svg { flex: none; }
 .turn-fold-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.turn-fold-note { flex: none; opacity: .8; white-space: nowrap; }
 
-.turn-steps { list-style: none; margin: 4px 0 12px; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.turn-steps { container: turn-steps / inline-size; list-style: none; margin: 4px 0 12px; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .turn-step + .turn-step { border-top: 1px solid var(--line-soft); }
 .turn-step-line { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 0 14px; border: 0; background: none; font: inherit; font-size: var(--fs-ui); color: var(--ink-2); text-align: left; cursor: pointer; }
-.turn-step-line:not(.plain):hover { background: var(--hover-soft); }
-:is(.turn-step-line, .turn-fold-line).plain { margin: 0; cursor: default; }
+.turn-step-line:hover { background: var(--hover-soft); }
 .turn-step-line:focus-visible { outline-offset: -2px; }
 .turn-step-line > svg { flex: none; color: var(--sub); opacity: .6; }
 .turn-step-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .turn-step-sub { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); opacity: .8; }
+@container turn-steps (max-width: 300px) { .turn-step-name + .turn-step-sub { display: none; } } /* 좁은 칸(작업 공간): 이름이 먼저. 종류는 펼치면 보여요 */
 .turn-step-bad { flex: none; color: var(--danger-ink); }
 .turn-step-end { flex: none; margin-left: auto; padding-left: 8px; font-size: var(--fs-meta); color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .turn-step-why { margin: -4px 14px 10px; color: var(--sub); font-size: var(--fs-meta); overflow-wrap: anywhere; } /* 실패한 까닭 */
@@ -75,6 +76,8 @@
 
 /* 맨 아래 한 줄: 누르는 줄이 아니면 대화 글과 같은 왼쪽 끝에 맞춤 */
 .ai-status.quiet > .ai-status-line.static { padding: 0; }
+.ai-status-line.now { flex: 0 1 auto; margin-left: calc(-1 * var(--sp-2)); } /* 글은 같은 왼쪽 끝, 바탕은 글만큼만 */
+.turn-now > .turn-steps { margin: 0; }
 
 /* 답 끝의 바뀐 파일 카드(AiParts.jsx ChangedFiles) */
 .part-files { min-width: 0; margin: 4px 0 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); }

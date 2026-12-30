@@ -9,14 +9,14 @@ import { Icon } from '../lib/icons.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { span, spent, stateWord } from '../lib/aiTasks.js';
 import { agentFlow, agentView, findAgentPart, firstLine, partLists, shortAgentType, stateLook } from '../lib/agentDetail.js';
-import { foldLine, nowDoing, stepRows } from '../lib/turnProgress.js';
+import { nowDoing, stepsLine } from '../lib/turnProgress.js';
 import { stopTasks } from '../lib/stopTasks.js';
 import { openReviewPane } from '../lib/review.js';
 import { goAgentTurn } from '../lib/agentPane.js';
 import { useSharedOpener } from '../lib/filePane.js';
-import { ChangedFiles, DiffCount, FileOpener, MemoMarkdown, PartList, ReviewOpen } from './AiParts.jsx';
+import { ChangedFiles, FileOpener, MemoMarkdown, PartList, ReviewOpen } from './AiParts.jsx';
 import { useSecond } from '../lib/useSecond.js';
-import { StepFold, StepLink } from './TurnProgress.jsx';
+import { StepsLine } from './TurnProgress.jsx';
 import { usePaneWidth } from './PaneHandle.jsx';
 import './filePane.css';
 import './agentPane.css';
@@ -175,13 +175,9 @@ export default function AgentPane({ api, scopeKey, request, entries, liveParts =
     if (b.kind === 'compact') return <Rule key={b.id} label={t('ai.agentLog.compacted')} body={b.body} open={opened.has(b.id)} onToggle={() => toggle(b.id)} />;
     if (b.kind === 'message') return <QuoteFold key={b.id} icon={Icon.Mail} label={t('ai.agentLog.messageLabel')} text={b.text} open={opened.has(b.id)} onToggle={() => toggle(b.id)} />;
     const parts = b.parts || [b.part];
-    if (b.kind === 'part' && !['tool', 'diff', 'thinking'].includes(b.part.kind)) return <PartList key={b.id} parts={parts} sid={sid} runs={false} onToast={onToast} />;
-    const line = foldLine(parts, board);
-    if (!line.label) return null;
-    const extra = <DiffCount added={line.added} removed={line.removed} />;
-    const [only, more] = stepRows(parts, { boardById: board });
-    if (only && !more) return <StepLink key={b.id} r={only} label={line.label} extra={extra} sid={sid} onToast={onToast} />;
-    return <StepFold key={b.id} k={`${sid}:${b.id}`} link={`${sid}:step:w:${parts[0].id}`} label={line.label} extra={extra} parts={parts} sid={sid} onToast={onToast} />;
+    if (b.kind === 'part' && !['tool', 'diff', 'thinking'].includes(b.part.kind)) return <PartList key={b.id} parts={parts} sid={sid} onToast={onToast} />;
+    const line = stepsLine(parts, { boardById: board, live: view.live });
+    return line && <StepsLine key={b.id} line={line} k={`${sid}:${b.id}`} parts={parts} sid={sid} withTodo={!view.live} onToast={onToast} />;
   };
 
   return (

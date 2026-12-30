@@ -1497,7 +1497,7 @@ export class SoloRunner {
       if (!answer || gen !== this.gen) return;
       const text = (answer.texts || []).length > 1 ? answer.texts.join('\n\n') : answer.text;
       if (saidNothing(answer, text)) return;
-      const row = this.appendReply(key, { text, streamId, auto: true, ...o.autoOf?.(key, answer), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
+      const row = this.appendReply(key, { text, ...(answer.texts?.length > 1 ? { answerTexts: answer.texts } : {}), streamId, auto: true, ...o.autoOf?.(key, answer), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       background?.bind(row);
       o.limitWait?.succeeded(key);
     }, { private: true, long: true, limitWait: true });
@@ -1515,7 +1515,7 @@ export class SoloRunner {
       const answer = await this.inSlot(key, signal, () => (gen !== this.gen ? undefined : this.run(key, RESUME_PROMPT, { streamId, signal, gen, onBackgroundParts: background?.record, promptUuid: crypto.randomUUID() })));
       if (!answer || gen !== this.gen) return;
       const text = (answer.texts || []).length > 1 ? answer.texts.join('\n\n') : answer.text;
-      const row = this.appendReply(key, { text, streamId, auto: 'resume', ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
+      const row = this.appendReply(key, { text, ...(answer.texts?.length > 1 ? { answerTexts: answer.texts } : {}), streamId, auto: 'resume', ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       background?.bind(row);
       if (!signal.aborted) o.limitWait?.succeeded(key);
     }, { private: true, long: true, limitWait: true });

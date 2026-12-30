@@ -1,7 +1,7 @@
 // 내 AI 화면의 일하는 과정(단계 줄)과 입력칸 위 칸. Mac(app/src/components/AiParts.jsx)과 같은 흐름을 손가락에 맞게 그립니다.
-//   · 계산은 모두 공용 순수 함수(@app/lib/aiParts.js: turnFold·groupParts·runParts·runSummary·todoStrip·dockParts …)를 그대로 씁니다.
-//   TurnParts   끝난 차례: 간단히면 "6분 24초 동안 작업함 ›"(눌러 한 일 목록, TurnProgress.jsx) + 답 아래 밖에 둘 것, 보통·자세히는 접지 않음(자세히는 묶지 않고 모두)
-//   PartList    단계 줄 목록(도구 한 줄마다 종류 아이콘·이름·대상·상태·+/−, 같은 종류 묶음·이어진 일 접기). 일하는 중에도 같은 줄을 차례대로 그림
+//   · 계산은 모두 공용 순수 함수(@app/lib/aiParts.js: groupParts·todoStrip·dockParts …)를 그대로 씁니다.
+//   TurnParts   끝난 차례: 간단히면 글은 모두 그대로, 글 사이의 일은 한 줄(눌러 목록, TurnProgress.jsx TurnFlow), 자세히는 모든 일을 한 줄씩
+//   PartList    단계 줄 목록(도구 한 줄마다 종류 아이콘·이름·대상·상태·+/−, 같은 종류 묶음). 일하는 중에도 같은 줄을 차례대로 그림
 //   LiveText    일하는 중 글 "명령을 실행하는 중 · 1분 3초"(지금 하는 일은 lib/aiDoing.js, 1초마다 이 글만 다시 그림): 입력칸 위 상태 줄(AiTasks.jsx StatusStrip)의 앞부분
 //   TodoStrip   일하는 중 입력칸 위의 할 일 줄 · AiDock 입력칸 위에 모은 기다리는 승인·질문·계획 카드
 import React, { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -9,16 +9,16 @@ import { Markdown } from '@app/lib/markdown.jsx';
 import { usePacedText } from '@app/lib/pacedReveal.js';
 import { useT } from '@app/lib/i18n.jsx';
 import {
-  APPROVAL_STATE, STATUS_LABEL, askedText, blockedText, dockIndex, dockedGroup, dockedWaitKind, dockedWaitText, dockParts, dockStep, showPlan, elapsedText, groupLabel, groupParts, keptPlan, groupStatus, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, nestParts, runParts, runSummary,
-  failNote, partTarget, shownTarget, thinkingLabel, todoLabel, todoStrip, toolMeta, turnFold,
+  APPROVAL_STATE, STATUS_LABEL, askedText, blockedText, dockIndex, dockedGroup, dockedWaitKind, dockedWaitText, dockParts, dockStep, showPlan, elapsedText, groupLabel, groupParts, keptPlan, groupStatus, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, nestParts,
+  failNote, partTarget, shownTarget, thinkingLabel, todoLabel, todoStrip, toolMeta,
 } from '@app/lib/aiParts.js';
 import { Icon, haptic } from './parts.jsx';
 import { DiffN } from './Review.jsx';
 import { AgentOpen } from './agentOpen.js';
 import { agentRefOf } from '@app/lib/agentPane.js';
 import { joinAsks, toldAsks } from '@app/lib/askRows.js';
-import { doneLabel, liveAgents, nowDoing } from '@app/lib/turnProgress.js';
-import { QuietTurn, StepFold } from './TurnProgress.jsx';
+import { liveAgents, nowDoing } from '@app/lib/turnProgress.js';
+import { TurnFlow } from './TurnProgress.jsx';
 import { usePressGuard } from '@app/lib/pressGuard.js';
 import { useKeyboardHold, yieldKeyboard } from './keyboard.js';
 import { usePlanSight } from '@app/lib/planSight.js';
@@ -64,7 +64,7 @@ function TaskTail({ p }) {
 // 단계 줄 안에서 필요한 바깥 값: 누구의 대화인지(승인 줄의 주어)·글을 어떻게 그릴지·자세히인지·기다리는 승인 칸 연결
 // 안에 든 것이 있는 줄을 모두 펼친 채 그려요: 펼친 모양을 한꺼번에 볼 때(시험·견본 그림)와 승인한 일 하나만 연 판(WorkSheet.jsx). 그 밖의 화면은 늘 닫힌 채 시작해요.
 export const StepsOpen = createContext(false);
-const Steps = createContext({ ai: '', scope: null, textAs: 'quiet', verbose: false, awaiting: false, me: null, streamingId: '' });
+const Steps = createContext({ ai: '', scope: null, verbose: false, awaiting: false, me: null, streamingId: '' });
 // 입력칸 위 승인 칸에 올라가 있는 요청 번호들({ ids: Set, focus(id) }): 말풍선 안에는 그 자리의 한 줄만 남기고, 누르면 승인 칸으로 갑니다.
 const Docked = createContext(null);
 
@@ -117,7 +117,7 @@ function stepNames(parts) {
 }
 const stepName = (memo, p) => {
   if (!memo?.turn || !p) return '';
-  if (p.items?.length && (p.kind === 'run' || p.kind === 'group')) { const first = stepName(memo, p.items[0]); return first && `${p.kind}:${first}`; }
+  if (p.items?.length && p.kind === 'group') { const first = stepName(memo, p.items[0]); return first && `${p.kind}:${first}`; }
   const name = memo.names.get(p.id);
   return name ? `${memo.turn}|${name}` : '';
 };
@@ -239,19 +239,6 @@ function GroupRow({ g }) {
   return <Step p={g} mark={<Mark status={status} kind={g.group} />} label={groupLabel(g)} target={targets} why={failNote(g)} whyShut kids={<div className="ai-step-list">{g.items.map((x) => <ToolRow key={x.id} p={x} />)}</div>} />;
 }
 
-// 이어진 일이 모두 같은 종류면 그 종류 아이콘, 섞였으면 겹친 칸 아이콘(고친 파일은 edit)
-const runKind = (items) => {
-  const kinds = new Set(items.flatMap((x) => (x.kind === 'group' ? x.items : [x])).map((x) => (x.kind === 'diff' ? 'edit' : x.kind === 'approval' ? 'run' : x.group)));
-  return kinds.size === 1 ? [...kinds][0] : 'run';
-};
-// 글 사이에 이어진 일(2개 이상)을 접은 한 줄: "명령 2개 실행함 · 파일 3개 읽음", 하는 중이면 "명령을 실행하는 중 · npm test"
-function RunRow({ r }) {
-  useT();
-  const s = runSummary(r.items);
-  const tail = s.tail.map((x) => <span key={x.status} className={`ai-step-state ${x.status}`}>{x.text}</span>);
-  return <Step p={r} mark={<Mark status={['error', 'denied', 'blocked'].includes(s.status) ? 'done' : s.status} kind={runKind(r.items)} />} label={s.label} target={shownTarget(s.target)} tail={tail} why={failNote(r)} whyShut kids={<PartRows parts={r.items.flatMap((x) => (x.kind === 'group' ? x.items : [x]))} nested />} />; // 펼치면 단계가 바로(정함 166)
-}
-
 function ThinkingRow({ p }) {
   useT();
   const { offAt } = useContext(Board);
@@ -275,14 +262,12 @@ const PacedText = memo(function PacedText({ text, live, me }) {
 });
 
 function TextRow({ p }) {
-  const { textAs, me, streamingId, live } = useContext(Steps);
+  const { me, streamingId, live } = useContext(Steps);
   const { t } = useT();
   const note = p.cut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null; // Mac 이 길어서 줄여 보낸 글
   // 일하는 중인 진행의 글은 Mac 과 같이 고르게 드러내요(PacedText, @app/lib/pacedReveal.js). 지난 기록은 바로 다 보여요.
-  if (textAs === 'md' && live) return <><PacedText text={p.text} live={streamingId === p.id} me={me} />{note}</>;
-  if (textAs === 'md') return <><Markdown html text={p.text} names={[]} me={me?.name} streaming={streamingId === p.id} />{note}</>;
-  const text = String(p.text || '').trim();
-  return text ? <><p className="ai-step-text">{text}</p>{note}</> : null; // Mac 이 중간 글은 첫머리만 보내므로 세 줄까지만(CSS)
+  if (live) return <><PacedText text={p.text} live={streamingId === p.id} me={me} />{note}</>;
+  return <><Markdown html text={p.text} names={NO_NAMES} me={me?.name} />{note}</>;
 }
 
 function TodoRow({ p }) {
@@ -380,7 +365,6 @@ export function QuestionCard({ p }) {
 
 function PartRow({ p, kids, docked = null }) {
   switch (p.kind) {
-    case 'run': return <RunRow r={p} />;
     case 'group': return <GroupRow g={p} />;
     case 'tool': return <ToolRow p={p} kids={kids?.get(p.id)} />;
     case 'diff': return <DiffRow p={p} />;
@@ -401,14 +385,14 @@ function PartRows({ parts, nested = false }) {
 }
 
 /**
- * 단계 줄 목록. grouped: 같은 종류 묶음과 이어진 일 접기(보통·간단히·일하는 중), 아니면 도구마다 한 줄(자세히).
+ * 단계 줄 목록. grouped: 같은 종류 묶음, 아니면 도구마다 한 줄(자세히).
  * skip: 그리지 않을 종류(일하는 중 할 일은 입력칸 위 줄이 맡음)
  */
 export function PartList({ parts, grouped = true, skip = null }) {
   const { top, kids } = useMemo(() => nestParts(joinAsks(parts)), [parts]); // 승인한 요청은 그 단계의 줄에
   const list = useMemo(() => {
     const own = top.filter((p) => (p.kind !== 'question' || asked(p)) && !(skip && skip.includes(p.kind)));
-    return grouped ? runParts(groupParts(own)) : own;
+    return grouped ? groupParts(own) : own;
   }, [top, grouped, skip]);
   const dock = useContext(Docked);
   const docked = dockedGroup(list, dock?.ids);
@@ -424,7 +408,7 @@ export function useOpen(key) {
 
 function Dropped({ n }) {
   const { t } = useT();
-  return n > 0 ? <p className="ai-step-text dropped">{t('mobile.aiParts.dropped', { n })}</p> : null;
+  return n > 0 ? <p className="ai-step-dropped">{t('mobile.aiParts.dropped', { n })}</p> : null;
 }
 
 /** 이 차례(turn)의 단계 줄마다 펼침을 기억할 이름표. 늘 같은 객체라 글이 흘러나와도 줄을 다시 그리지 않아요 */
@@ -435,45 +419,34 @@ function useStepMemo(turn, parts) {
 }
 
 /**
- * 끝난 차례의 조각(기록 줄): 간단히면 답 글 앞의 일을 "6분 24초 동안 작업함 ›" 한 줄로 접고(turnFold, TurnProgress.jsx StepFold), 기다리는 승인·오류 알림은 그 아래에 둡니다.
- * 보통은 접지 않고(같은 종류 묶음·이어진 일만 접음), 자세히는 묶지 않고 모든 도구를 한 줄씩 보입니다.
- * @param {object} p foldKey: 펼침을 기억하는 열쇠(도는 동안과 같은 것, steerOrder.js foldOf) · parts: 줄인 조각 · took: 걸린 시간(ms, 모르면 0) · answer: 답 글이 따로 있는지 · dropped: 60개를 넘어 앞을 뺀 개수(펼친 목록 위에 한 줄)
+ * 끝난 차례의 조각(기록 줄): 간단히면 쓴 글 사이의 일을 한 줄씩 접고(TurnProgress.jsx TurnFlow, 도는 중과 같은 모양), 자세히면 묶지 않고 모든 일을 한 줄씩 보여요.
+ * @param {object} p foldKey: 펼침을 기억하는 열쇠(도는 동안과 같은 것, steerOrder.js foldOf) · parts: 줄인 조각 · dropped: 다 보내지 못해 뺀 단계 수(맨 위에 한 줄)
  */
-export function TurnParts({ foldKey, parts, took = 0, answer = true, mode = 'compact', dropped = 0, ai = '', scope = null, me = null }) {
-  const base = useMemo(() => ({ ai, scope, textAs: answer ? 'quiet' : 'md', verbose: mode === 'verbose', awaiting: false, me, streamingId: '' }), [ai, scope, answer, mode, me]);
-  const { work, after } = turnFold(joinAsks(parts), { mode, answer });
-  const grouped = mode !== 'verbose';
+export function TurnParts({ foldKey, parts, mode = 'compact', dropped = 0, ai = '', scope = null, me = null }) {
+  const verbose = mode === 'verbose';
+  const base = useMemo(() => ({ ai, scope, verbose, awaiting: false, me, streamingId: '' }), [ai, scope, verbose, me]);
   const memo = useStepMemo(foldKey, parts);
   return (
     <Steps.Provider value={base}><StepMemo.Provider value={memo}>
-      {work.length ? (
-        <>
-          <StepFold k={`${foldKey}:work`} label={doneLabel(took)} head={<Dropped n={dropped} />} parts={work} withTodo />
-          <PartList parts={after} grouped={grouped} />
-        </>
-      ) : (
-        <>
-          {mode === 'compact' ? null : <Dropped n={dropped} />}
-          <PartList parts={after} grouped={grouped} />
-        </>
-      )}
+      <Dropped n={dropped} />
+      {verbose ? <PartList parts={parts} grouped={false} /> : <TurnFlow parts={parts} foldKey={foldKey} />}
     </StepMemo.Provider></Steps.Provider>
   );
 }
 
 /** 진행 판(WorkSheet.jsx·AgentDetail.jsx) 안의 한 일: 글은 답처럼(마크다운), 단계는 묶지 않고 한 줄씩 */
 export function AgentSteps({ parts, ai = '', me = null }) {
-  const ctx = useMemo(() => ({ ai, scope: null, textAs: 'md', verbose: true, awaiting: false, me, streamingId: '' }), [ai, me]);
+  const ctx = useMemo(() => ({ ai, scope: null, verbose: true, awaiting: false, me, streamingId: '' }), [ai, me]);
   return <Steps.Provider value={ctx}><PartList parts={parts} grouped={false} /></Steps.Provider>;
 }
 
 const LIVE_SKIP = ['todo']; // 할 일은 카드(간단히)나 입력칸 위 줄이 맡아요
-/** 일하는 중인 진행. quiet(간단히 보기): 지난 일은 한 줄로 접고 마지막 말 하나만(TurnProgress.jsx QuietTurn), foldKey: 그 줄의 펼침 열쇠, hold: 위로 올려 읽는 동안 접지 않을 것 */
-export function LiveParts({ parts, on, ai = '', scope = null, me = null, awaiting = false, quiet = false, foldKey = '', hold = null }) {
+/** 일하는 중인 진행. quiet(간단히 보기): 글은 모두, 한 일은 한 줄로(TurnFlow), foldKey: 그 줄의 펼침 열쇠, now: 마지막 말 뒤의 일은 하는 중 줄을 눌러 봐요 */
+export function LiveParts({ parts, on, ai = '', scope = null, me = null, awaiting = false, quiet = false, foldKey = '', now = false }) {
   const last = [...parts].reverse().find((p) => p.kind === 'text' && !p.sub && p.text)?.id;
-  const ctx = useMemo(() => ({ ai, scope, textAs: 'md', verbose: false, awaiting, me, streamingId: on ? last || '' : '', live: true }), [ai, scope, awaiting, me, on, last]);
+  const ctx = useMemo(() => ({ ai, scope, verbose: !quiet, awaiting, me, streamingId: on ? last || '' : '', live: true }), [ai, scope, quiet, awaiting, me, on, last]);
   const memo = useStepMemo(foldKey, parts);
-  return <Steps.Provider value={ctx}><StepMemo.Provider value={memo}>{quiet ? <QuietTurn parts={parts} foldKey={foldKey} hold={hold} /> : <PartList parts={parts} skip={LIVE_SKIP} />}</StepMemo.Provider></Steps.Provider>;
+  return <Steps.Provider value={ctx}><StepMemo.Provider value={memo}>{quiet ? <TurnFlow live now={now} parts={parts} foldKey={foldKey} /> : <PartList parts={parts} grouped={false} skip={LIVE_SKIP} />}</StepMemo.Provider></Steps.Provider>;
 }
 
 // ---------- 일하는 중 줄과 입력칸 위 칸
