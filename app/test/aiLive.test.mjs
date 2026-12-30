@@ -372,7 +372,7 @@ test('조정부: 질문 조사는 늘 일회용(앞 세션을 잇지 않음), �
 test('조정부: 시간 제한이 있는 일도 승인 카드를 기다리는 동안은 시간을 세지 않고, 늦게 답해도 이어 감', async () => {
   let answer;
   const { orch } = await startOrch({ runner: async () => ({ text: '', sessionId: 's', blocked: [] }), askApproval: () => new Promise((go) => { answer = go; }) });
-  orch.jobTimeoutMs = 80;
+  orch.jobTimeoutMs = 700; // 일하는 60ms 보다 넉넉히(바쁜 컴퓨터에서도 넘지 않게)
   const done = orch.enqueue(1, '질문 조사', async (signal) => {
     await sleep(30);
     const a = await orch.approvalFor(1, { streamId: null, title: '방', cwd: '/x', context: { kind: 'question' }, signal })({ tool: 'Bash' });
@@ -380,11 +380,11 @@ test('조정부: 시간 제한이 있는 일도 승인 카드를 기다리는 �
     return { a, aborted: signal.aborted };
   }, { questionId: 5 });
   await until(() => answer, '승인 카드');
-  await sleep(250); // 시간 제한(80ms)보다 오래 기다림
+  await sleep(900); // 시간 제한보다 오래 기다림
   answer('once');
   assert.deepEqual(await done, { a: 'once', aborted: false });
   // 카드 없이 일만 길면 시간 제한은 그대로 걸려요
-  const slow = orch.enqueue(1, '질문 조사', async (signal) => { await sleep(250); return signal.aborted; }, { questionId: 6 });
+  const slow = orch.enqueue(1, '질문 조사', async (signal) => { await sleep(900); return signal.aborted; }, { questionId: 6 });
   assert.equal(await slow, true);
 });
 

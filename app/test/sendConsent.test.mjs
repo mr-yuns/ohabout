@@ -591,7 +591,7 @@ test('Mac 화면의 보내기마다 확인을 거침', () => {
     assert.ok(sends.includes(`'${name}'`), name);
     assert.ok(main.includes(`handle('${name}'`), name);
   }
-  assert.match(main, /await askConsent\(channel, args\);\n\s*mustBeSender\(channel, by\);[^\n]*\n\s*return \{ ok: true/);
+  assert.match(main, /await askConsent\(channel, args\);\n\s*mustBeSender\(channel, by\);[^\n]*\n\s*const \{ missed \} = kept;\n\s*const data = await \(sender \? fn/);
   // 연결되거나 바뀌었다고 하면 다시 읽고, 읽을 때마다 도는 일을 멈춤
   assert.match(main, /if \(\['hello', 'consents\.changed'\]\.includes\(raw\?\.type\)\) sendConsent\.refresh\(\);/);
   // 연결을 끊으면 채널·작업·서비스 봇·묻기를 모두 멈춤

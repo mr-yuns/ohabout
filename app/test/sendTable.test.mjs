@@ -136,8 +136,8 @@ function wires({ consent = async () => {}, allow = async () => true } = {}) {
   const orchestrator = { get me() { return at.me; } }; const conn = { get serverUrl() { return at.url; } };
   const part = (a, b) => { const i = main.indexOf(a); const j = main.indexOf(b, i); assert.ok(i > 0 && j > i, a); return main.slice(i, j); };
   const bound = `${part('const BY_SENDER = ', 'async function askConsent(')}\n${part('const sentBy = ', "\nhandle('api'")}`;
-  const handle = new Function('orchestrator', 'conn', 'SENDS', 'askConsent', 'ipcMain', 'SIGN_IN_CALLS', 'trustedSender', 'isLocalError', 'saidError', 'ipcErrorKey', 'localError', 't', 'appLog', `${bound}\n${part('function handle(channel', '\n// 각 ohabout 창은')}\nreturn handle;`)(
-    orchestrator, conn, { 'ai:chat': 1, 'solo:chat': 1, 'solo:steer': 1 }, (channel) => consent(at, channel), { handle: (name, fn) => calls.set(name, fn) }, new Set(), () => true, isLocalError, saidError, () => ({}), (m, x) => Object.assign(new Error(m), x), (k) => k, { warn: (...a) => warned.push(a) });
+  const handle = new Function('orchestrator', 'conn', 'SENDS', 'askConsent', 'ipcMain', 'SIGN_IN_CALLS', 'trustedSender', 'isLocalError', 'saidError', 'ipcErrorKey', 'localError', 't', 'appLog', 'kept', 'HAND_SAVES', `${bound}\n${part('function handle(channel', '\n// 각 ohabout 창은')}\nreturn handle;`)(
+    orchestrator, conn, { 'ai:chat': 1, 'solo:chat': 1, 'solo:steer': 1 }, (channel) => consent(at, channel), { handle: (name, fn) => calls.set(name, fn) }, new Set(), () => true, isLocalError, saidError, () => ({}), (m, x) => Object.assign(new Error(m), x), (k) => k, { warn: (...a) => warned.push(a) }, { missed: 0 }, new Set());
   for (const name of ['ai:chat', 'solo:chat', 'solo:steer', 'ai:shell', 'solo:shell', 'solo:log']) handle(name, async (...args) => { got.push([at.me.id, name, ...args]); return true; });
   handle('solo:manage', async (fail) => { throw fail(); });
   const window = {};

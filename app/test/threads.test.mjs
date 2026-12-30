@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Threads, relatedThreads } from '../electron/threads.mjs';
+import { KeptSave } from '../electron/keptSave.mjs';
 
 const ME = 1;
 const SCOPE = JSON.stringify(['https://one.example', ME]);
@@ -103,17 +104,19 @@ test('상한으로 자를 때 최근 활동을 남기고, 끊은 표시는 따�
 
 test('디스크가 가득 차 적지 못해도 목록에서 뺀 스레드는 빠져 있고, 그것만 한 번 말함', async () => {
   const data = {}, lost = [], settle = () => new Promise((r) => { setTimeout(r, 5); });
-  const store = { get: (k) => data[k], set: (k, v) => { data[k] = v; throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC', syscall: 'write' }); } }; // store.mjs 처럼 메모리에는 남기고 던짐
-  const th = new Threads({ store, session: () => ({ serverUrl: 'https://one.example', userId: ME }), onLost: (e) => lost.push(e.code) });
+  const kept = new KeptSave({ onLost: () => lost.push('저장하지 못했어요.'), waits: [1e6] });
+  const store = { get: (k) => data[k], set: (k, v, press) => { data[k] = v; return kept.keep('config', () => { throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC', syscall: 'write' }); }, { press }); } }; // store.mjs 와 같음
+  const th = new Threads({ store, session: () => ({ serverUrl: 'https://one.example', userId: ME }) });
   assert.equal(th.note([{ roomId: 2, threadId: 10, strong: true }]), true, '새로 낀 스레드는 화면에 알리게 바뀜으로 답함');
   th.unfollow(2, 10);
   th.unfollow(2, 10);
   await settle();
-  assert.deepEqual([th.hidden(), lost], [[{ roomId: 2, threadId: 10 }], ['ENOSPC']]);
+  assert.deepEqual([th.hidden(), lost], [[{ roomId: 2, threadId: 10 }], ['저장하지 못했어요.']]);
   assert.deepEqual(th.dropRoom(2), []);
   await settle();
   assert.equal(lost.length, 1);
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
-  for (const name of ['Bookmarks', 'Reminders', 'Threads']) assert.match(main, new RegExp(`new ${name}\\(\\{[^;]*?onLost: \\(e\\) => sayLost\\(`), name);
-  assert.match(main, /function sayLost\(log, e\) \{\n[^\n]*\n  send\('ai:notice', \{ roomId: null, text: t\('core\.sealed\.stale'\), tone: 'error' \}\);/);
+  assert.match(main, /new Bookmarks\(\{[^;]*?onLost: \(e\) => sayLost\(e\)/);
+  assert.match(main, /\nkept\.onLost = sayLost;/);
+  assert.match(main, /function sayLost\(e\) \{\n[^\n]*\n  send\('ai:notice', \{ roomId: null, text: t\('core\.sealed\.stale'\), tone: 'error' \}\);/);
 });

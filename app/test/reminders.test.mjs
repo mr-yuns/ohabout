@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Reminders } from '../electron/reminders.mjs';
+import { KeptSave } from '../electron/keptSave.mjs';
 import { inputValue, remindChoices, remindFromInput, reminderOf } from '../src/lib/reminders.js';
 import { whenText } from '../src/lib/format.js';
 import { localTurn, turnKey, turnLists } from '../src/lib/myTurn.js';
@@ -57,8 +58,9 @@ test('시각이 된 것만 한 번 알리고, 다음 시각은 아직 알리지 
 test('디스크가 가득 차 적지 못해도 걸고 지운 대로 알리고, 누른 것마다 한 번만 말함. 때가 된 것을 알린 뒤 다음 것도 이어서 알림', async () => {
   const data = {}, lost = [], settle = () => new Promise((r) => { setTimeout(r, 5); });
   let full = false;
-  const store = { get: (k) => data[k], set: (k, v) => { data[k] = v; if (full) throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC', syscall: 'write' }); } }; // store.mjs 처럼 메모리에는 남기고 던짐
-  const r = new Reminders({ store, session: () => ({ serverUrl: 'https://one.example', userId: 1 }), onLost: (e) => lost.push(e.code) });
+  const kept = new KeptSave({ onLost: () => lost.push('저장하지 못했어요.'), waits: [1e6] });
+  const store = { get: (k) => data[k], set: (k, v, press) => { data[k] = v; return kept.keep('config', () => { if (full) throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC', syscall: 'write' }); }, { press }); } }; // store.mjs 와 같음
+  const r = new Reminders({ store, session: () => ({ serverUrl: 'https://one.example', userId: 1 }) });
   r.set(2, 3, null, iso(NOW + 60e3), NOW);
   full = true;
   assert.deepEqual(r.set(2, 4, null, iso(NOW + 120e3), NOW).map((x) => x.messageId), [3, 4]);
@@ -67,7 +69,7 @@ test('디스크가 가득 차 적지 못해도 걸고 지운 대로 알리고, �
   r.set(2, 4, null, null, NOW);
   r.set(2, 4, null, iso(NOW + 120e3), NOW);
   await settle();
-  assert.deepEqual([r.refs().map((x) => x.messageId), lost], [[3, 4], ['ENOSPC']], '글마다 한 번');
+  assert.deepEqual([r.refs().map((x) => x.messageId), lost], [[3, 4], ['저장하지 못했어요.']], '글마다 한 번');
   assert.deepEqual(r.fireDue(NOW + 61e3).map((x) => x.messageId), [3]);
   assert.deepEqual([r.fireDue(NOW + 61e3), r.next()], [[], NOW + 120e3], '같은 것을 두 번 알리지 않고 다음 때도 앎');
   assert.deepEqual(r.set(2, 3, null, null, NOW).map((x) => x.messageId), [4], '알린 것을 내 차례에서 열면 지워짐');

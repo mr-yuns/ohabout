@@ -88,6 +88,10 @@ export const releases = [
             },
             {
               "text": "서비스 봇의 커밋을 거절하면 앱도 커밋하지 않고, 고친 파일은 봇 폴더에 그대로 둬요."
+            },
+            {
+              "app": "Mac",
+              "text": "저장 공간이 가득 차도 하던 일이 멈추지 않고, 공간이 생기면 저절로 저장돼요."
             }
           ]
         }
@@ -178,6 +182,10 @@ export const releases = [
             },
             {
               "text": "When you deny a commit by a service bot, the app no longer commits either, and the changed files stay in the bot folder."
+            },
+            {
+              "app": "Mac",
+              "text": "Work now carries on when your Mac runs out of storage and saves by itself once there is room."
             }
           ]
         }
