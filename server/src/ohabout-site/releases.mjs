@@ -74,6 +74,12 @@ export const releases = [
             {
               "app": "Mac",
               "text": "로그인한 직후에 연 채널에서 모델 목록이 비어 보이던 문제를 고쳤어요."
+            },
+            {
+              "text": "봇이 쓰는 플랫폼에 보내는 것을 철회하면, 다른 사람이 불러도 내 봇이 일하지 않아요."
+            },
+            {
+              "text": "서비스 봇의 커밋을 거절하면 앱도 커밋하지 않고, 고친 파일은 봇 폴더에 그대로 둬요."
             }
           ]
         }
@@ -150,6 +156,12 @@ export const releases = [
             {
               "app": "Mac",
               "text": "Fixed the model list looking empty in a channel opened right after signing in."
+            },
+            {
+              "text": "After you withdraw permission to send to a platform, your bots on it no longer work when someone else calls them."
+            },
+            {
+              "text": "When you deny a commit by a service bot, the app no longer commits either, and the changed files stay in the bot folder."
             }
           ]
         }

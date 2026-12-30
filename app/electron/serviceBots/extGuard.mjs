@@ -150,13 +150,17 @@ const method = (args) => {
 };
 const isFlag = (t) => t.startsWith('-') && t !== '-';
 
-/** 셸 글 하나 → { what } | { unsure } | {} */
-function judgeText(text, depth) {
+/**
+ * 셸 글 하나 → { what } | { unsure } | {}
+ * see: 만나는 git 하위 명령마다 부르는 함수(commitRequest). 있으면 판정이 정해져도 멈추지 않고 뒤의 명령까지 모두 봐요. 판정에는 영향이 없어요
+ */
+function judgeText(text, depth, see = null) {
   if (depth > MAX_DEPTH) return unsure(tr('main.extGuard.shellNestedTooDeeply'));
   const p = parseShell(text);
   let doubt = p.problems.length ? unsure(p.problems[0]) : null;
   for (const c of p.commands) {
-    const r = judgeCommand(c, depth);
+    const r = judgeCommand(c, depth, see);
+    if (see) continue;
     if (r.what) return r;
     if (r.unsure && !doubt) doubt = r;
   }
@@ -184,11 +188,12 @@ function pureSub(inner, depth) {
 const fixedWord = (w) => !!w && !w.dynamic && (!w.glob || /^(?:\[\[?|\]\]?)$/.test(w.text));
 
 /** 단순 명령 하나(낱말들) */
-function judgeCommand(c, depth) {
+function judgeCommand(c, depth, see = null) {
   // 치환 안의 명령: 글만 내는 읽기가 아니면 판정 불가
   const subs = [...c.words.flatMap((w) => w.subs), ...c.redirects.flatMap((r) => r.target.subs), ...c.heredocs.flatMap((h) => h.subs || [])];
   let doubt = subs.some((s) => !pureSub(s, depth + 1)) ? unsure(tr('main.extGuard.commandSubstitution')) : null;
-  const r = judgeWords(c.words, { piped: c.piped, stdin: c.heredocs.length > 0 || c.redirects.some((x) => ['<', '<<<', '<>', '<&'].includes(x.op)) }, depth);
+  if (see) for (const s of subs) judgeText(s, depth + 1, see);
+  const r = judgeWords(c.words, { see, docs: c.heredocs.map((h) => h.body), piped: c.piped, stdin: c.heredocs.length > 0 || c.redirects.some((x) => ['<', '<<<', '<>', '<&'].includes(x.op)) }, depth);
   if (r.what) return r;
   return doubt || r;
 }
@@ -199,7 +204,7 @@ function judgeWords(words, ctx, depth) {
   // 앞의 VAR=값
   while (w.length && ASSIGN.test(w[0].text) && !w[0].text.startsWith('=')) {
     const name = ASSIGN.exec(w[0].text)[1];
-    if (RISKY_ENV.test(name)) return unsure(tr('main.extGuard.environmentVariableChangesCommands', { name }));
+    if (RISKY_ENV.test(name) && !ctx.see) return unsure(tr('main.extGuard.environmentVariableChangesCommands', { name }));
     w = w.slice(1);
   }
   if (!w.length) return {};
@@ -207,7 +212,7 @@ function judgeWords(words, ctx, depth) {
   for (let loop = 0; loop < 16 && w.length; loop++) {
     if (!fixedWord(w[0])) return unsure(tr('main.extGuard.commandSetVariablesGlobs'));
     const head = w[0].text;
-    if (KEYWORDS.has(head) || PRECOMMANDS.has(head)) { w = w.slice(1); continue; }
+    if (KEYWORDS.has(head) || PRECOMMANDS.has(head) || (ctx.see && head === '{')) { w = w.slice(1); continue; }
     if (KEYWORD_ENDS.has(head) && w.length === 1) return {};
     if (head === 'for' && gitVar([w[1]?.text || ''])) return unsure(tr('main.extGuard.environmentVariableChangesCommands', { name: w[1].text }));
     if (head === 'for') return {}; // for x in 낱말…: 낱말은 자료(치환은 judgeCommand 가 따로 봐요)
@@ -222,7 +227,7 @@ function judgeWords(words, ctx, depth) {
       if (t === '--') { k++; break; }
       if (spec.assign && ASSIGN.test(t)) {
         const name = ASSIGN.exec(t)[1];
-        if (RISKY_ENV.test(name)) return unsure(tr('main.extGuard.environmentVariableChangesCommands', { name }));
+        if (RISKY_ENV.test(name) && !ctx.see) return unsure(tr('main.extGuard.environmentVariableChangesCommands', { name }));
         k++;
         continue;
       }
@@ -249,11 +254,12 @@ function judgeWords(words, ctx, depth) {
   if (prog === '{' || prog === '}') return unsure(tr('main.extGuard.subshellGrouping'));
   if (prog.includes('/')) {
     const dir = prog.slice(0, prog.lastIndexOf('/')) || '/';
-    if (!prog.startsWith('/') || !SYSTEM_DIRS.has(dir)) return unsure(tr('main.extGuard.runningScript'));
+    if (!ctx.see && (!prog.startsWith('/') || !SYSTEM_DIRS.has(dir))) return unsure(tr('main.extGuard.runningScript'));
     prog = prog.slice(prog.lastIndexOf('/') + 1);
   }
   const rest = w.slice(1);
   const texts = rest.map((x) => x.text);
+  if (ctx.see && prog === 'eval') judgeText(texts.join(' '), depth + 1, ctx.see);
   if (EVALS.has(prog)) return unsure(prog);
   // xargs 는 표준 입력의 글을 인자로 붙여요: 바깥 쓰기를 할 수 있는 도구·셸·인터프리터면 무엇을 할지 알 수 없어요
   // 다만 붙이기 전 명령만으로도 분명한 바깥 쓰기(xargs git push -f 등)면 그것으로 판정해요(재검토: 감싸는 명령 뒤 명령도 봄).
@@ -279,9 +285,9 @@ function judgeWords(words, ctx, depth) {
     return unsure(tr('main.extGuard.runningInterpreter', { prog }));
   }
   if (AWKS.has(prog)) return texts.some((t) => /\bsystem\s*\(|\|\s*(?:["'$]|getline)|\|&|>\s*["']\/dev/.test(t)) || rest.some((x) => !fixedWord(x) && !isFlag(x.text)) ? unsure(tr('main.extGuard.runningCommandInside', { prog })) : {};
-  if (RUNNERS.has(prog)) return unsure(tr('main.extGuard.runningAnotherCommand', { prog }));
+  if (RUNNERS.has(prog) && !ctx.see) return unsure(tr('main.extGuard.runningAnotherCommand', { prog }));
   if (prog === 'find' || prog === 'gfind' || prog === 'fd') return judgeFind(rest, ctx, depth);
-  if (prog === 'git') return gitWhat(rest);
+  if (prog === 'git') return gitWhat(rest, ctx.see);
   if (prog === 'gh' || prog === 'glab') return cliWhat(prog, rest);
   if (['curl', 'wget', 'http', 'https', 'xh', 'xhs'].includes(prog)) return httpWhat(prog, rest);
   if (rest.some((x) => !fixedWord(x)) && ['jira', 'acli', 'gcalcli', 'gam', 'gog', 'gws', 'slack'].includes(prog)) return unsure(tr('main.extGuard.argumentsSetShell', { prog }));
@@ -296,6 +302,10 @@ function judgeWords(words, ctx, depth) {
     if (sub && (list ? list.includes(sub) : !PM_BUILTINS.has(sub))) return unsure(tr('main.extGuard.runsScript', { prog, sub }));
   }
   if (PASSIVE.has(prog)) return {};
+  if (ctx.see) { // 다른 프로그램이나 case·함수 안에 이어진 git(xcrun git commit)
+    const at = rest.findIndex((x) => !x.dynamic && /^(?:.*\/)?git$/.test(x.text));
+    return at < 0 ? {} : judgeWords(rest.slice(at), ctx, depth + 1);
+  }
   // 모르는 프로그램 뒤에 바깥 쓰기 도구·셸·인터프리터 이름이 있으면 그 프로그램이 대신 실행할 수 있어요(arch -arm64 gh …, rlwrap gh …, sed '1e gh …')
   for (const x of rest) {
     if (x.dynamic) continue;
@@ -328,9 +338,10 @@ function judgeShell(prog, rest, ctx, depth) {
   const args = rest.slice(k);
   if (c) {
     if (!args.length || !fixedWord(args[0])) return unsure(tr('main.extGuard.textCSetShell', { prog }));
-    return judgeText(args[0].text, depth + 1);
+    return judgeText(args[0].text, depth + 1, ctx.see);
   }
   if (args.length && !s) return unsure(tr('main.extGuard.runningScript2', { prog }));
+  if (ctx.see) for (const doc of ctx.docs || []) judgeText(doc, depth + 1, ctx.see); // bash <<EOF
   return unsure(tr('main.extGuard.feedingCommandViaStandard', { prog }));
 }
 
@@ -339,29 +350,29 @@ function judgeFind(rest, ctx, depth) {
     if (!['-exec', '-execdir', '-ok', '-okdir', '-x', '--exec', '-X', '--exec-batch'].includes(rest[i].text)) continue;
     const sub = [];
     for (i++; i < rest.length && ![';', '+', '\;'].includes(rest[i].text); i++) sub.push(rest[i]);
-    const r = judgeWords(sub, {}, depth + 1);
-    if (r.what || r.unsure) return r;
+    const r = judgeWords(sub, { see: ctx.see }, depth + 1);
+    if ((r.what || r.unsure) && !ctx.see) return r;
   }
   return {};
 }
 
-function gitWhat(rest) {
+function gitWhat(rest, see = null) {
   let k = 0;
   for (; k < rest.length && isFlag(rest[k].text); k++) {
-    if (!fixedWord(rest[k])) return unsure(tr('main.extGuard.gitOptionSetVariable'));
+    if (!fixedWord(rest[k]) && !see) return unsure(tr('main.extGuard.gitOptionSetVariable'));
     const t = rest[k].text;
     if (t === '-c' || /^-c./.test(t)) {
       const kv = t === '-c' ? rest[++k] : { text: t.slice(2), dynamic: false, glob: false };
-      if (!fixedWord(kv) || !safeGitKey(kv.text.split('=')[0]) && !safeGitKey(kv.text)) return { what: tr('main.extGuard.gitCSettingAlias') };
+      if (!see && (!fixedWord(kv) || !safeGitKey(kv.text.split('=')[0]) && !safeGitKey(kv.text))) return { what: tr('main.extGuard.gitCSettingAlias') };
       continue;
     }
     if (['-C', '--git-dir', '--work-tree', '--namespace', '--attr-source'].includes(t)) {
       const v = rest[++k];
-      if (v && !fixedWord(v) && !v.quoted) return unsure(tr('main.extGuard.gitOptionSetVariable')); // 따옴표 없는 변수는 여러 낱말이 될 수 있어요
+      if (v && !fixedWord(v) && !v.quoted && !see) return unsure(tr('main.extGuard.gitOptionSetVariable')); // 따옴표 없는 변수는 여러 낱말이 될 수 있어요
       continue;
     }
     // 값을 받는지 모르는 옵션을 지나치면 그 값을 하위 명령으로 잘못 읽어요(--shallow-file status push -f). 아는 것만 지나가요
-    if (!GIT_FLAG.test(t)) return unsure(tr('main.extGuard.gitExecPathConfig'));
+    if (!GIT_FLAG.test(t) && !see) return unsure(tr('main.extGuard.gitExecPathConfig'));
   }
   const subW = rest[k];
   if (!subW) return {};
@@ -370,6 +381,7 @@ function gitWhat(rest) {
   if (!GIT_SUBS.has(sub)) return unsure(tr('main.extGuard.gitSubcommandMayAlias', { sub }));
   const argW = rest.slice(k + 1);
   const args = argW.map((x) => x.text);
+  see?.(sub, args);
   if (sub === 'merge') return has(args, '--abort', '--quit') ? {} : { what: tr('main.extGuard.gitMerge') };
   if (sub === 'push') {
     if (argW.some((x) => !fixedWord(x))) return unsure(tr('main.extGuard.gitPushTargetSet'));
@@ -744,6 +756,35 @@ export function forcedRequest(req, opts = {}) {
     return command === undefined || command === null || command === '' ? null : forcedApproval('Bash', { command }, opts);
   }
   return forcedApproval(tool, r.input ?? r, opts);
+}
+
+const COMMAND_FIELDS = new Set(['command', 'cmd', 'commands', 'argv', 'script']);
+// 커밋하지 않고 무엇을 커밋할지만 보는 git commit(--short·--porcelain·--long 은 --dry-run 을 뜻해요)과 도움말
+const NO_COMMIT = ['--dry-run', '--short', '--porcelain', '--long', '--help', '-h'];
+const COMMIT_VALUES = ['-m', '--message', '-F', '--file', '-C', '--reuse-message', '-c', '--reedit-message', '-t', '--template', '--author', '--date', '--fixup', '--squash', '--trailer']; // 뒤의 낱말이 값인 것: 메시지가 '--dry-run' 이어도 커밋이에요
+/**
+ * 승인 요청 하나가 git commit 을 하는지(runner.mjs: 주인이 커밋을 거절했으면 앱도 커밋하지 않아요). 요청 모양은 forcedRequest 와 같게, 명령은 위의 판정과 같은 해석으로 봐요:
+ * git -C x commit · a && git commit · sh -c '…' · 변수나 -c 설정이 앞에 온 것까지. git 별칭과 스크립트 안의 커밋은 알 수 없어요
+ */
+export function commitRequest(req) {
+  const r = isObj(req) ? req : {};
+  if (['network', 'stdin', 'permissions'].includes(r.request) || /^mcp__/.test(mcpToolName(r))) return false; // 접속·글자 넣기·권한을 묻는 것은 커밋을 묻는 것이 아니에요
+  const i = isObj(r.input) ? r.input : isObj(r.rawInput) ? r.rawInput : {};
+  // ACP 는 받은 값을 칸(parts.fields)으로만 줘요(ai/acp.mjs describePermission). 목록은 JSON 글이에요
+  const told = (r.kind === 'command' || r.kind === 'other' ? r.parts?.fields || [] : []).filter(([k]) => COMMAND_FIELDS.has(k)).flatMap(([, v]) => {
+    let list; try { list = JSON.parse(v); } catch { return [v]; }
+    return Array.isArray(list) ? [list, ...list] : [v];
+  });
+  let found = false;
+  const see = (sub, args) => {
+    const end = args.indexOf('--');
+    found ||= sub === 'commit' && !(end < 0 ? args : args.slice(0, end)).some((a, n, all) => NO_COMMIT.includes(a) && !COMMIT_VALUES.includes(all[n - 1]));
+  };
+  for (const c of [i.command, i.cmd, ...(Array.isArray(i.commands) ? i.commands : []), ...(r.kind === 'command' ? [r.argv ?? r.parts?.command ?? r.detail, ...titleCommands(r.parts?.command ?? r.tool)] : []), ...told]) {
+    if (Array.isArray(c)) { if (c.length && c.every((a) => typeof a === 'string')) judgeWords(argvWords(c), { see }, 0); }
+    else if (typeof c === 'string' && c.trim()) judgeText(c, 0, see);
+  }
+  return found;
 }
 
 /** 확인 카드에 보일 까닭 한 줄. 무엇을 바꿀지 모르는 명령은 명령 자체가 카드에 있어 까닭만 적어요 */

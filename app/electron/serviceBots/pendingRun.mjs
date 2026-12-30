@@ -2,6 +2,7 @@
 // PR·메일·일정이 두 번 나가지 않게 해요. [다시 시도]는 실행 번호가 바뀌지만 요청 번호는 그대로라 요청마다 둬요.
 //   { run: 이 일을 시작한 실행 번호(작업 폴더·브랜치 이름. 실패한 것을 새로 하면 그 번호로 바뀜),
 //     did: 바깥에 쓴 일. 시작하기 전에 { at } 를 적고 끝나면 번호를 더해요: push { at, head, own?(함께 올라가는 봇이 만들지 않은 커밋 수), commits?, files? } · pr { at, url?, number? } · draft { at, draftId?, extId? } · send { at, done? } · note { at, extId? } · reply { at }
+//     noCommit: 주인이 봇의 git commit 을 거절했고 그 뒤 허용하지 않음(앱도 커밋·push·PR 을 하지 않아요, runner.mjs #askNoting),
 //     turn: 봇의 답과 작업 폴더(커밋·push·PR 이 남음), outcome: 끝난 결과(서버에 알릴 것이 남음), replied: 원본 답의 결과(sent·held·failed·unsure), 그 밖에 카드·기록을 이어 그릴 것(runner.mjs #save) }
 // 봇의 답이 들어 있어 실행 요약과 같은 방법(core/sealed.mjs, 주인의 열쇠와 서명)으로 잠가요. 봇 폴더는 에이전트가 쓸 수 있으므로 서명이 맞지 않으면 쓰지 않아요.
 // 서버가 끝(done)을 받으면 지워요. 실패한 것은 [다시 시도]할 수 있어 남겨요. 지운 봇의 것과 오래된 것은 연결될 때(tidyPending), 계정 자료를 지우면 봇 폴더와 함께 지워요.

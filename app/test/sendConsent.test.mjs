@@ -125,6 +125,21 @@ test('서비스 봇: 거둔 곳의 일만 막고, 채널 없이 도는 일은 �
   assert.equal((await m.off(service(null))).length, 0, '다시 허용함');
 });
 
+test('모든 곳에서 거둔 봇: 사람이 부르는 일만 막고, 지금 허용한 채널은 빼며, 모르는 옛 앱의 견주기에는 걸리지 않음', async () => {
+  const bot = (roomId, scope = 'service', provider = 'claude') => [{ provider, scope, roomId, version: 1 }];
+  let grants = [...bot(5), { provider: 'claude', scope: 'service', version: 1, spaceId: 2, roomIds: [6, 7] }];
+  const m = mac({ reply: () => ({ grants, everywhere: [{ provider: 'claude', scope: 'service', version: 1 }] }) });
+  const off = async (g, called = true) => (await m.off(g, { called })).length;
+  assert.deepEqual([await off(bot(3)), await off(bot(5)), await off(bot(7)), await off(bot(null)), await off(bot(3, 'bot')), await off(bot(3, 'service', 'codex'))], [1, 0, 0, 0, 0, 0]);
+  assert.equal(await off(bot(3), false), 0, '스스로 시작한 일은 그 채널의 허용으로만 봄');
+  m.online = false; // 끊긴 동안에도 마지막으로 안 채널들로 가려요
+  assert.deepEqual([await off(bot(3)), await off(bot(7))], [1, 0]);
+  m.online = true;
+  grants = bot(3);
+  m.now += 60e3;
+  assert.deepEqual([await off(bot(3)), await off(bot(5))], [0, 1], '다시 허용한 채널만 풀림');
+});
+
 test('다시 허용하면 바로 보내고, 확인하지 못하면 마지막으로 안 상태를 따르며, 계정이 바뀌면 반영하지 않음', async () => {
   let rows = [row('private', { roomId: null })];
   const m = mac({ reply: () => ({ grants: [], revoked: rows }) });

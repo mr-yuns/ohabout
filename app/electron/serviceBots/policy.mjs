@@ -291,7 +291,7 @@ export function systemRules({ botName, ownerName, where, mode, branch = '', remo
     lines.push('- 저장소 병합(gh pr merge 등)·force push·브랜치 지우기·배포는 주인이 이번 요청에서 직접 시킨 경우가 아니면 하지 않아요.');
   }
   if (web) lines.push(...WEB_RULES.map((x) => `- ${x}`));
-  if (branch) lines.push(`- 이번 작업 폴더는 새 git worktree 예요(브랜치 ${branch}). 바꾼 것은 이 폴더에서 커밋까지만 해 두세요.${remote ? ' push 하거나 PR 을 만들지 않아요(끝난 뒤 앱이 해요).' : ' 이 저장소에는 올릴 곳(origin)이 없어 push·PR 은 없어요.'} 브랜치 이름과 커밋·push·PR 이야기는 앱이 결과 아래에 따로 보여 주니 결과 글에 쓰지 않아요.`);
+  if (branch) lines.push(`- 이번 작업 폴더는 새 git worktree 예요(브랜치 ${branch}). 바꾼 것은 이 폴더에서 커밋까지만 해 두세요. 봇 주인이 커밋을 허용하지 않으면 다시 하지 말고 고친 채로 두세요(앱도 커밋하지 않아요).${remote ? ' push 하거나 PR 을 만들지 않아요(끝난 뒤 앱이 해요).' : ' 이 저장소에는 올릴 곳(origin)이 없어 push·PR 은 없어요.'} 브랜치 이름과 커밋·push·PR 이야기는 앱이 결과 아래에 따로 보여 주니 결과 글에 쓰지 않아요.`);
   if (mention) lines.push(`- 맥락이 모자라면 답 대신 <ohabout-more/> 하나만 내요. Oh! About이 봇이 이 채널에 놓인 뒤의 앞 메시지를 더 넣어 다시 물어요(${MORE_MAX}번까지).`, `- ${BOT_HELD_RULE}`, `- ${BOT_PLAIN_RULE}`);
   if (sourceRules) lines.push(sourceRules);
   if (setup) lines.push(setup);

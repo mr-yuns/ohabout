@@ -24,7 +24,7 @@ const put = (user, body) => raw('PUT', path, body, user.token);
 const view = (user, id = roomId, provider = 'claude') => get(user, `/api/rooms/${id}/ai-consents?provider=${provider}`);
 const grant = (scope, id = null, provider = 'claude') => ({ provider, scope, roomId: id, version: 1 });
 // An answer also carries what was withdrawn, as the reading does.
-const given = ({ revoked, tells, auto, together, allowAll, ...answer }) => { assert.deepEqual([tells, auto, together, allowAll], [true, true, true, true]); return answer; };
+const given = ({ revoked, everywhere, tells, auto, together, allowAll, ...answer }) => { assert.deepEqual([tells, auto, together, allowAll], [true, true, true, true]); return answer; };
 const allow = (user, g) => put(user, { ...g, allowed: true });
 
 before(async () => {
@@ -48,7 +48,7 @@ before(async () => {
 after(() => srv.close());
 beforeEach(async () => {
   for (const user of [owner, peer]) assert.deepEqual(given(await put(user, { clear: true })), { status: 200, grants: [] });
-  srv.db.prepare("DELETE FROM user_settings WHERE key = 'ai-work-revoked'").run(); // clearing also turns off every work area
+  srv.db.prepare("DELETE FROM user_settings WHERE key IN ('ai-work-revoked', 'ai-everywhere-revoked')").run(); // clearing also turns off every work area and every bot
 });
 
 test('requires authentication, current membership and explicit choices, even with a configured AI', async () => {
@@ -59,7 +59,7 @@ test('requires authentication, current membership and explicit choices, even wit
   assert.equal((await view(peer, other)).status, 404);
   assert.equal((await allow(peer, grant('bot', other))).status, 404);
   assert.equal((await allow(peer, { ...grant('ask'), userId: owner.id })).status, 400);
-  assert.deepEqual(await get(owner), { status: 200, grants: [], tells: true, auto: true, together: true, allowAll: true });
+  assert.deepEqual(await get(owner), { status: 200, grants: [], everywhere: [], tells: true, auto: true, together: true, allowAll: true });
 });
 
 test('a service grant remembers that automations were asked about too, and an older choice never takes that away', async () => {
@@ -112,7 +112,7 @@ test('personal grants stay private, idempotent and separate from settings sync',
   }
   assert.equal((await allow(peer, grant('rewrite'))).grants.length, 5);
   assert.deepEqual((await get(peer, '/api/me/settings')).settings, before);
-  assert.deepEqual(await get(owner), { status: 200, grants: [], tells: true, auto: true, together: true, allowAll: true });
+  assert.deepEqual(await get(owner), { status: 200, grants: [], everywhere: [], tells: true, auto: true, together: true, allowAll: true });
   assert.deepEqual(await view(owner), empty);
   assert.equal((await put(peer, { ...grant('ask'), allowed: false })).grants.length, 4);
   assert.deepEqual(given(await put(peer, { clear: true })), { status: 200, grants: [] });
@@ -745,6 +745,69 @@ test('withdrawing the last service bot grant of a provider also stops its runs o
   assert.deepEqual(await outside(), [own]);
   await allow(peer, grant('service', e.id));
   assert.deepEqual(await outside(), [], 'it was the last one, so any place counts');
+});
+
+test('withdrawing a channel bot is recorded for its channel only, and never for a member who did not choose', async () => {
+  const off = async (user = peer) => ((await get(user)).revoked || []).filter((r) => r.scope === 'bot').map(({ at, ...r }) => r);
+  const bot = grant('bot', roomId);
+  await put(peer, { ...bot, allowed: false });
+  assert.deepEqual(await off(), [], 'nothing was allowed');
+  await allow(peer, bot);
+  await allow(peer, grant('bot', roomId, 'codex'));
+  await put(peer, { ...bot, allowed: false });
+  assert.deepEqual([await off(), await off(owner)], [[bot], []]);
+  assert.deepEqual((await get(peer)).everywhere, [], 'one channel does not reach the others');
+  assert.ok(!JSON.stringify(await view(owner)).includes('revoked'), 'the channel does not see it');
+  await allow(peer, bot);
+  assert.deepEqual(await off(), []);
+  // A channel taken out of a whole workspace is turned off, the others stay allowed.
+  const { room } = await app('POST', '/api/rooms', { title: 'Bot off', visibility: 'private', invite: [{ userId: peer.id }] }, owner.token);
+  const space = { provider: 'claude', scope: 'bot', spaceId: room.spaceId, version: 1 };
+  await allow(peer, space);
+  await put(peer, { ...grant('bot', room.id), allowed: false });
+  assert.deepEqual(await off(), [grant('bot', room.id)]);
+  await allow(peer, space);
+  assert.deepEqual(await off(), []);
+  await put(peer, { ...space, allowed: false });
+  assert.ok((await get(peer)).revoked.find((r) => r.scope === 'bot' && r.spaceId === room.spaceId).roomIds.includes(room.id));
+});
+
+test('withdrawing the bot home or everything is told apart from withdrawing one channel, until it is allowed everywhere again', async () => {
+  const wide = async (user = peer) => (await get(user)).everywhere.map((r) => `${r.scope}:${r.provider}`).sort();
+  const own = grant('service');
+  const withdraw = (g) => put(peer, { ...g, allowed: false });
+  await withdraw(own);
+  assert.deepEqual(await wide(), [], 'nothing was allowed');
+  // The last channel withdrawn on its own also stops runs outside channels, but it is not everywhere.
+  await allow(peer, grant('service', roomId));
+  await withdraw(grant('service', roomId));
+  assert.ok((await get(peer)).revoked.some((r) => r.scope === 'service' && r.roomId === null));
+  assert.deepEqual(await wide(), []);
+  // The bot home: that provider only, and a channel allowed again leaves the others covered.
+  await allow(peer, own);
+  await allow(peer, grant('service', null, 'codex'));
+  await withdraw(own);
+  assert.deepEqual(await wide(), ['service:claude']);
+  await allow(peer, grant('service', roomId));
+  assert.deepEqual(await wide(), ['service:claude']);
+  await allow(peer, own);
+  assert.deepEqual(await wide(), []);
+  // Everything: every provider and both kinds of bot.
+  await put(peer, { clear: true });
+  assert.equal((await wide()).length, CONSENT_PROVIDERS.length * 2);
+  assert.deepEqual(await wide(owner), [], 'only the member');
+  await allow(peer, own);
+  assert.deepEqual((await wide()).filter((x) => x.endsWith(':claude')), ['bot:claude']);
+  await put(peer, { allow: ['claude'] });
+  assert.deepEqual((await wide()).filter((x) => x.endsWith(':claude')), []);
+  assert.ok((await wide()).includes('bot:codex'), 'another provider keeps its choice');
+  // Another server version may leave its own rows: a live grant wins, and an older personal row counts only when it is known to come from the bot home.
+  const save = (name, rows) => srv.db.prepare('INSERT OR REPLACE INTO user_settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?)').run(peer.id, name, rows, new Date().toISOString());
+  save('ai-everywhere-revoked', JSON.stringify([{ provider: 'claude', scope: 'service', version: 1, at: 'x' }]));
+  assert.deepEqual(await wide(), []);
+  save('ai-everywhere-revoked', '{broken');
+  save('ai-work-revoked', JSON.stringify([{ ...grant('service', null, 'grok'), at: 'x' }, { ...grant('service', null, 'kiro'), at: 'x', all: true }]));
+  assert.deepEqual(await wide(), ['service:grok']);
 });
 
 test('a changed grant tells only the devices of that member, without contents', async () => {
