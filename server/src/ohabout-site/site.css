@@ -309,7 +309,7 @@ body { background: var(--paper); color: var(--ink); }
 .shot { min-width: 0; }
 .shot figcaption { margin-block: 18px; color: var(--quiet); font-size: 15px; display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; align-items: baseline; }
 .shot figcaption > span:first-child { flex: 1 1 290px; }
-.shot-links { display: inline-flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; }
+.shot-links { display: inline-flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
 .handoff,.phones,.answers { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: clamp(36px,5vw,80px); }
 .handoff .textlink,.answers .textlink { margin-top: 20px; }
 .phones { grid-template-columns: 1fr 1fr; background: linear-gradient(125deg,var(--card),var(--accent-tint)); border: 1px solid var(--line); border-radius: 40px; padding: 52px 7% 32px; }
