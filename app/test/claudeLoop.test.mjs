@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as claudeLive from '../electron/ai/claudeLive.mjs';
+import { CodexLate } from '../electron/ai/codexLate.mjs';
 import { runClaude, setClaudeDepsForTest } from '../electron/ai/claude.mjs';
 import { LOOP, fakeLoop, startLoop, tick } from './support/loopHarness.mjs';
 import { onFakeTime } from './support/fakeTime.mjs';
@@ -160,7 +161,16 @@ live('Claude 연결 끊기: 한 곳을 멈추지 못해도 나머지 일과 세�
   first.close = (why) => { close(why); boom(); };
   orch.disconnectPlatform('claude');
   assert.deepEqual([stopped, made.map((q) => q.closed), orch.claudeLive.hosts.size], [['보내기', 'solo:claude:x2'], [true, true], 0]);
-  orch.jobs.clear(); orch.sending.clear();
+  // [멈추기]: 줄을 다시 보이지 못해도 도는 일은 멈춤
+  orch.waiting.set('solo:claude:x2', [{ kind: 'chat' }]);
+  orch.showQueue = boom;
+  assert.equal(orch.cancel('solo:claude:x2'), true);
+  assert.deepEqual(stopped, ['보내기', 'solo:claude:x2', 'solo:claude:x2']);
+  // Codex 의 보조 에이전트도 한 곳이 실패해도 나머지를 멈춤
+  const late = [];
+  await CodexLate.prototype.closeAll.call({ scopes: new Map([['a', 1], ['b', 1]]), asks: new Map(), close: (scope) => { if (scope === 'a') boom(); late.push(scope); } });
+  assert.deepEqual(late, ['b']);
+  orch.waiting.clear(); orch.jobs.clear(); orch.sending.clear();
 });
 
 live('저절로 시작되는 차례는 연결이 끊겼거나 세션을 연 계정이 바뀌었으면 시작하지 않고 세션을 닫음', {}, async ({ made, orch, talk, allowed, logs }) => {

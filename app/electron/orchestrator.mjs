@@ -4568,7 +4568,7 @@ export class Orchestrator extends EventEmitter {
   // 지금 이 방에서 도는 내 AI 작업을 멈춥니다. 흐름 작업이 돌고 있으면 그 방의 흐름 작업도 멈춥니다(진행 현황의 [멈추기]와 같음).
   // 줄 서 있던 내 요청은 버리지 않되 바로 시작하지 않고, 내 AI 창에서 [보내기]를 누를 때 이어 보냅니다.
   cancel(roomId) {
-    this.holdWaiting(roomId, ['chat', 'summary', 'shell']);
+    try { this.holdWaiting(roomId, ['chat', 'summary', 'shell']); } catch (e) { appLog.warn('ai', '줄 선 것을 보류로 보이지 못했어요', e); } // hangul-ok: 이 Mac 의 기록(appLog). 이것이 잘못돼도 도는 일은 멈춰요
     // 도는 일이 막 끝나 다음 [시작]을 준비하는 사이에 누른 [멈추기]도 흐름을 멈춰요
     if (this.flow.active.has(roomId) || (this.flow.starting.has(roomId) && !this.jobs.has(roomId))) return this.flow.halt(roomId);
     return this.abortJob(roomId);
