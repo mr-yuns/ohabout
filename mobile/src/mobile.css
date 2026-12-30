@@ -836,13 +836,13 @@ span.composer-ask-who { line-height: 2.25rem; } /* 한 명뿐이라 단추가 �
 .sheet-back.covered { visibility: hidden; }
 /* 덮여도 남는 시트(Sheet stay): 그 화면 층 안에 있어 위 화면이 밀려 나가면 그대로 드러나요 */
 .layer > .sheet-back.covered.stay { visibility: inherit; }
-.sheet { --sheet-end: calc(12px + var(--bottom)); width: 100%; max-width: 34rem; max-height: 92%; overflow: hidden; display: flex; flex-direction: column; padding: 0 calc(var(--gut) + var(--right)) var(--sheet-end) calc(var(--gut) + var(--left)); border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--surface); box-shadow: 0 -8px 30px rgba(0, 0, 0, .12); outline: none; } /* 시트(3-12): 위 둥글기 20·손잡이 36×5·제목 20/600·닫기 28 회색 원(누름 자리 44) */
+.sheet { --sheet-gap: 12px; --sheet-end: calc(12px + var(--bottom)); width: 100%; max-width: 34rem; max-height: 92%; overflow: hidden; display: flex; flex-direction: column; padding: 0 calc(var(--gut) + var(--right)) var(--sheet-end) calc(var(--gut) + var(--left)); border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--surface); box-shadow: 0 -8px 30px rgba(0, 0, 0, .12); outline: none; } /* 시트(3-12): 위 둥글기 20·손잡이 36×5·제목 20/600·닫기 28 회색 원(누름 자리 44) */
 .sheet-grip { flex: none; display: flex; justify-content: center; padding: 8px 0 8px; touch-action: none; }
 .sheet-grip span { width: 36px; height: 5px; border-radius: var(--r-pill); background: var(--line-strong); }
 button.sheet-grip { position: relative; width: 100%; min-height: 0; border: 0; background: none; } /* 작게 여는 시트(peek): 손잡이를 눌러도 커지고 작아져요 */
 button.sheet-grip::after { content: ''; position: absolute; inset: 0 0 -23px; } /* 누름 자리 44 */
 .sheet.small, .sheet.small > .sheet-items { overflow: hidden; touch-action: none; }
-.sheet-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex: none; }
+.sheet-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: var(--sheet-gap); flex: none; }
 .sheet-heading > :first-child { min-width: 0; flex: 1; }
 .sheet-title { margin: 0; text-align: start; font-size: var(--fs-xl); line-height: var(--lh-tight); letter-spacing: -.012em; font-weight: 600; text-wrap: balance; }
 /* 제목 앞 아이콘(플랫폼 시트 등): 글과 한 줄, 사이 8 */
@@ -853,10 +853,10 @@ button.sheet-grip::after { content: ''; position: absolute; inset: 0 0 -23px; } 
 .sheet:focus, .sheet-title:focus, [tabindex="-1"]:is(h1, h2, h3):focus { outline: none; }
 .sheet-items { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: none; margin-inline: calc(-1 * var(--sp-2)); padding: 0 var(--sp-2); } /* 목록 끝선은 시트 머리와 같게. 초점 고리는 안쪽으로(스크롤 칸에 잘리지 않게) */
 .sheet-items:has(+ .sheet-footer:empty) { margin-bottom: calc(-1 * var(--sheet-end)); padding-bottom: var(--sheet-end); scroll-padding-bottom: var(--sheet-end); } /* 아래 단추가 없으면 목록이 화면 끝까지 이어져요(끝에서 뚝 잘리지 않게). 마지막 줄 아래 여백은 그대로 */
-/* 줄 목록은 제목 아래로 흐려지며 올라가요: 제목과 첫 줄 사이 12px 를 목록 쪽에 두고 그 위에 옅어지는 판 */
+/* 줄 목록은 제목 아래로 흐려지며 올라가요: 제목과 첫 줄 사이(--sheet-gap)를 목록 쪽에 두고 그 위에 옅어지는 판 */
 .sheet-heading:has(+ .sheet-items > .rows:first-child) { position: relative; z-index: 1; margin-bottom: 0; }
-.sheet-heading:has(+ .sheet-items > .rows:first-child)::after { content: ''; position: absolute; inset: 100% calc(-1 * var(--sp-2)) auto; height: 12px; background: linear-gradient(var(--surface), transparent); pointer-events: none; }
-.sheet-items:has(> .rows:first-child) { padding-top: 12px; scroll-padding-top: 12px; }
+.sheet-heading:has(+ .sheet-items > .rows:first-child)::after { content: ''; position: absolute; inset: 100% calc(-1 * var(--sp-2)) auto; height: var(--sheet-gap); background: linear-gradient(var(--surface), transparent); pointer-events: none; }
+.sheet-items:has(> .rows:first-child) { padding-top: var(--sheet-gap); scroll-padding-top: var(--sheet-gap); }
 .sheet-items :focus-visible { outline-offset: -2px; }
 /* 시트 목록은 튕기지 않아요(맨 위에서 아래로 당기면 시트가 따라 내려옴, parts.jsx). 당겨서 새로 고침이 있는 시트만 그 당김이 튕김 위에서 돌아요. */
 .sheet-items:has(> .pull) { overscroll-behavior-y: contain; }
@@ -1369,9 +1369,9 @@ html.kb-fit .ai-screen > :is(.ap-strip, .mac-banner):has(+ .msg-area) { margin-b
 .large-text .room-screen > .bar .room-details-trigger { min-height: var(--tap); padding: 0 8px; } /* 스레드·에이전트 머리와 같은 높이 */
 @media (orientation: landscape) and (max-height: 500px) {
   .large-text.kb .room-screen > .bar :is(.bar-title p, .room-details-trigger-sub) { display: none; }
-  .large-text .sheet { --tap: 44px; --sheet-end: calc(8px + var(--bottom)); }
+  .large-text .sheet { --tap: 44px; --sheet-gap: 8px; --sheet-end: calc(8px + var(--bottom)); }
   .large-text .sheet-grip { padding: 8px 0; }
-  .large-text .sheet-heading { gap: 12px; margin-bottom: 8px; }
+  .large-text .sheet-heading { gap: 12px; }
 }
 :where(html[data-reduced-motion]) :is(.layer:is(.enter, .leave), .screen.pushed) { box-shadow: none; }
 :where(html[data-reduced-motion]) .layer:is(.leave, .under) { visibility: hidden; transform: none; }

@@ -18,7 +18,10 @@ test('시트의 줄은 제목과 같은 왼쪽 선에서 시작하고, 카드 �
   assert.match(read('ui/poll.css'), /\.poll-form \.switch-row \{ padding-inline: 0; \}/);
 });
 
-test('시트 안 붙박이 아래 줄은 목록이 넓힌 만큼만 넓어져 옆으로 밀리지 않아요', () => {
+test('시트의 아래 단추는 스크롤 밖(SheetFooter)에. 단추가 없을 때만 목록이 화면 끝까지 이어져요', () => {
   assert.match(read('mobile.css'), /\.sheet-items \{[^}]*margin-inline: calc\(-1 \* var\(--sp-2\)\); padding: 0 var\(--sp-2\); \}/);
-  assert.match(read('ui/roomDetails.css'), /\.invite-foot \{[^}]*margin: 12px calc\(-1 \* var\(--sp-2\)\) 0; padding: 12px var\(--sp-2\) /);
+  assert.match(read('mobile.css'), /\.sheet-items:has\(\+ \.sheet-footer:empty\) \{ margin-bottom: calc\(-1 \* var\(--sheet-end\)\); padding-bottom: var\(--sheet-end\);/);
+  // 목록 안에 붙박이(sticky)로 두면 단추 밑으로 줄이 비쳐요
+  for (const f of ['ui/Workspace.jsx', 'ui/RoomInvite.jsx']) assert.match(read(f), /<SheetFooter>/, f);
+  for (const f of ['ui/workspaceSheet.css', 'ui/roomDetails.css']) assert.doesNotMatch(read(f), /position: sticky; bottom/, f);
 });

@@ -11,7 +11,7 @@ import { dateText } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { myNameIn } from '@core/botName.mjs';
 import { canShareText, shareText } from '../bridge/shareFile.js';
-import { Busy, ConfirmSheet, FailRow, IconButton, LoadingLine, Sheet, SlideGroup, errorText, haptic } from './parts.jsx';
+import { Busy, ConfirmSheet, FailRow, IconButton, LoadingLine, Sheet, SheetFooter, SlideGroup, errorText, haptic } from './parts.jsx';
 import { PickList, usePeople } from './PeoplePick.jsx';
 
 const STATUS_KEY = { expired: 'chat.invite.status.expired', revoked: 'chat.invite.status.revoked', accepted: 'chat.invite.status.accepted' };
@@ -183,10 +183,10 @@ export default function RoomInvite({ room, roomId, info, members = [], lite = fa
       {mode === 'people' ? (
         <>
           {allIn ? <div className="invite-all-in"><p>{t('room.dlg.allIn')}</p><button type="button" className="btn" onClick={() => { haptic('select'); setMode('link'); }}>{t('mobile.invite.segLink')}</button></div> : <PickList people={shown} query={query} onQuery={setQuery} favorites={[]} user={user} mode="multi" picked={picked} onPick={toggle} onProfile={toggle} offOf={(u) => pending.has(u.id)} subOf={(u) => [u.title, u.email].filter(Boolean).join(' · ')} boxed />}
-          {allIn ? null : <div className="invite-foot">{/* 더 초대할 사람이 없으면 누를 수 없는 줄도 두지 않아요 */}
+          {allIn ? null : <SheetFooter>{/* 더 초대할 사람이 없으면 누를 수 없는 줄도 두지 않아요 */}
             {picked.length ? <span className="invite-picked">{picked.map((p) => p.name).join(', ')}</span> : null}
             <Busy className="btn primary lg wide" disabled={!picked.length} onClick={invite}>{picked.length ? t('room.dlg.inviteN', { n: picked.length }) : t('room.dlg.inviteBtn')}</Busy>
-          </div>}
+          </SheetFooter>}
         </>
       ) : <LinkPane room={room} roomId={roomId} userId={user?.id} members={members} title={info?.title} toast={toast} />}
     </Sheet>
