@@ -161,8 +161,8 @@ test('세션 범위 저장: 그 세션에 저장하고 플랫폼마다 마지막
   assert.match(main, /function rememberOptions\(ai, scope, picked\) \{\n\s*if \(scope\?\.use === 'bot'\) return;/, '채널 봇 칸은 기억하지 않음');
   const solo = readFileSync(new URL('../electron/soloRunner.mjs', import.meta.url), 'utf8');
   assert.match(solo, /const options = \{ \.\.\.scopedAiOptions\(this\.orch\.prefs\(\), ai, null\), \.\.\.\(model \? \{ model \} : \{\}\) \};/, '새 작업은 기억한 값을 모두 그 작업 칸에 적고 시작');
-  // 연결한 모델(llm)의 참여 채널 범위(llmJoinedRooms)를 없애 두 곳 모두 search.rooms 로 확인합니다.
-  assert.equal((main.match(/const scope = aiOptionScope\(ai, rawScope, soloStore, search\.rooms\);/g) || []).length, 3, '모델 조회·저장·ACP 목록 받기에서 동일한 범위 검사를 적용');
+  // 연결한 모델(llm)의 참여 채널 범위(llmJoinedRooms)를 없애 모두 myRooms(찾기 색인 + 화면이 받은 채널 목록)로 확인합니다.
+  assert.equal((main.match(/const scope = aiOptionScope\(ai, rawScope, soloStore, myRooms\);/g) || []).length, 3, '모델 조회·저장·ACP 목록 받기에서 동일한 범위 검사를 적용');
 });
 
 test('지침 파일: 폴더 안 폴더가 바로 가기로 밖을 가리키면 그 안의 파일은 없는 것으로, 채널 쪽 통로는 로그인 확인', () => {

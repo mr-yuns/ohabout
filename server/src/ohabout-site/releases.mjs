@@ -55,6 +55,15 @@ export const releases = [
               "text": "새 작업을 시작할 때 Mac에서 작업했던 폴더를 더 많이 고를 수 있어요."
             }
           ]
+        },
+        {
+          "title": "수정",
+          "items": [
+            {
+              "app": "Mac",
+              "text": "로그인한 직후에 연 채널에서 모델 목록이 비어 보이던 문제를 고쳤어요."
+            }
+          ]
         }
       ]
     },
@@ -108,6 +117,15 @@ export const releases = [
             {
               "app": "iPhone",
               "text": "Start a new task in more of the folders you have worked in on your Mac."
+            }
+          ]
+        },
+        {
+          "title": "Fixes",
+          "items": [
+            {
+              "app": "Mac",
+              "text": "Fixed the model list looking empty in a channel opened right after signing in."
             }
           ]
         }

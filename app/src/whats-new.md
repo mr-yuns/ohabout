@@ -61,6 +61,10 @@
 - (phone) 새 작업을 시작할 때 Mac에서 작업했던 폴더를 더 많이 고를 수 있어요.
   - en Start a new task in more of the folders you have worked in on your Mac.
 
+### 수정
+- (mac) 로그인한 직후에 연 채널에서 모델 목록이 비어 보이던 문제를 고쳤어요.
+  - en Fixed the model list looking empty in a channel opened right after signing in.
+
 ## 1.0.0 · 2026-12-29
 
 Oh! About의 첫 정식 버전이에요. 팀원 각자의 AI 에이전트와 한 채널에서 함께 일하는 Mac·iPhone 메신저예요.
