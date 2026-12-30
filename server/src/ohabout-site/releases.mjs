@@ -27,6 +27,9 @@ export const releases = [
               "text": "에이전트가 일하는 중간에 쓴 글도 줄이지 않고 Mac과 똑같이 보여요."
             },
             {
+              "text": "에이전트에 보내는 자료를 모든 플랫폼에서 한 번에 허용하거나 철회할 수 있어요."
+            },
+            {
               "text": "에이전트 작업의 보기 방식을 간단히와 자세히 둘로 정리했어요."
             },
             {
@@ -63,6 +66,9 @@ export const releases = [
             {
               "app": "iPhone",
               "text": "What an agent writes along the way now shows in full, just like on your Mac."
+            },
+            {
+              "text": "Allow or withdraw what you send to agents on every platform at once."
             },
             {
               "text": "The agent task view now has two choices, Compact and Verbose."

@@ -24,7 +24,7 @@ const put = (user, body) => raw('PUT', path, body, user.token);
 const view = (user, id = roomId, provider = 'claude') => get(user, `/api/rooms/${id}/ai-consents?provider=${provider}`);
 const grant = (scope, id = null, provider = 'claude') => ({ provider, scope, roomId: id, version: 1 });
 // An answer also carries what was withdrawn, as the reading does.
-const given = ({ revoked, tells, auto, together, ...answer }) => { assert.deepEqual([tells, auto, together], [true, true, true]); return answer; };
+const given = ({ revoked, tells, auto, together, allowAll, ...answer }) => { assert.deepEqual([tells, auto, together, allowAll], [true, true, true, true]); return answer; };
 const allow = (user, g) => put(user, { ...g, allowed: true });
 
 before(async () => {
@@ -59,7 +59,7 @@ test('requires authentication, current membership and explicit choices, even wit
   assert.equal((await view(peer, other)).status, 404);
   assert.equal((await allow(peer, grant('bot', other))).status, 404);
   assert.equal((await allow(peer, { ...grant('ask'), userId: owner.id })).status, 400);
-  assert.deepEqual(await get(owner), { status: 200, grants: [], tells: true, auto: true, together: true });
+  assert.deepEqual(await get(owner), { status: 200, grants: [], tells: true, auto: true, together: true, allowAll: true });
 });
 
 test('a service grant remembers that automations were asked about too, and an older choice never takes that away', async () => {
@@ -112,7 +112,7 @@ test('personal grants stay private, idempotent and separate from settings sync',
   }
   assert.equal((await allow(peer, grant('rewrite'))).grants.length, 5);
   assert.deepEqual((await get(peer, '/api/me/settings')).settings, before);
-  assert.deepEqual(await get(owner), { status: 200, grants: [], tells: true, auto: true, together: true });
+  assert.deepEqual(await get(owner), { status: 200, grants: [], tells: true, auto: true, together: true, allowAll: true });
   assert.deepEqual(await view(owner), empty);
   assert.equal((await put(peer, { ...grant('ask'), allowed: false })).grants.length, 4);
   assert.deepEqual(given(await put(peer, { clear: true })), { status: 200, grants: [] });
@@ -839,6 +839,78 @@ test('every grant the apps save can be withdrawn just as the permission lists sh
   const { grants, revoked } = await readConsents(api);
   assert.ok(!grants.some((g) => g.roomId === roomId || g.roomIds?.includes(roomId)), JSON.stringify(grants));
   assert.ok(!revoked.length || revoked.every((g) => g.scope !== 'ask'));
+});
+
+test('allowing everything covers every purpose, workspace and direct message of the named platforms, and undoes what was turned off', async () => {
+  const dm = (await app('POST', '/api/dm', { userId: peer.id }, owner.token)).room.id;
+  const spaceId = spaceOf(roomId);
+  await put(peer, { ...grant('private'), allowed: true });
+  await put(peer, { ...grant('context', roomId), allowed: false });
+  await put(peer, { ...grant('game', roomId, 'grok'), allowed: true });
+  await put(peer, { clear: true });
+  const { grants, revoked = [], status } = await put(peer, { allow: ['claude', 'codex'] });
+  assert.equal(status, 200);
+  assert.deepEqual(revoked.filter((g) => ['claude', 'codex'].includes(g.provider)), [], 'nothing of theirs is left as withdrawn');
+  assert.ok(revoked.some((g) => g.provider === 'grok' && g.scope === 'workspace'), 'another platform keeps its choice');
+  assert.ok(grants.every((g) => ['claude', 'codex'].includes(g.provider)));
+  for (const provider of ['claude', 'codex']) {
+    const mine = grants.filter((g) => g.provider === provider);
+    const scopes = (test) => mine.filter(test).map((g) => g.scope).sort();
+    assert.deepEqual(scopes((g) => g.roomId === null), ['ask', 'files', 'images', 'private', 'rewrite', 'service']);
+    for (const at of [(g) => g.spaceId === spaceId, (g) => g.roomId === dm]) assert.deepEqual(scopes(at), ['bot', 'context', 'game', 'service', 'workspace']);
+    assert.ok(mine.filter((g) => g.scope === 'service').every((g) => g.auto), 'automations too');
+    for (const id of [roomId, dm]) assert.deepEqual(await view(owner, id, provider), { status: 200, authors: [peer.id], callers: [peer.id], serviceCallers: [peer.id], workspaceCallers: [peer.id], gameAuthors: [peer.id] });
+  }
+  assert.deepEqual((await put(peer, { allow: ['codex', 'claude'] })).grants.length, grants.length, 'again changes nothing');
+  assert.equal((await put(peer, { clear: true })).grants.length, 0);
+});
+
+test('allowing everything takes known platforms only, and nothing else in the same request', async () => {
+  for (const body of [{ allow: [] }, { allow: 'claude' }, { allow: ['nope'] }, { allow: ['claude', 'claude'] }, { allow: null }, { allow: ['claude'], clear: true }, { allow: ['claude'], ...grant('ask') }]) {
+    assert.equal((await put(peer, body)).status, 400, JSON.stringify(body));
+  }
+  assert.deepEqual((await get(peer)).grants, []);
+});
+
+test('allowing everything leaves room for later choices however many direct messages there are', async () => {
+  const add = srv.db.prepare("INSERT INTO rooms (title, kind, space_id, created_by, created_at, updated_at) SELECT 'dm', kind, space_id, created_by, created_at, updated_at FROM rooms WHERE id = ?");
+  const join = srv.db.prepare('INSERT INTO members (room_id, user_id, joined_at) VALUES (?, ?, 1)');
+  const dm = (await app('POST', '/api/dm', { userId: peer.id }, owner.token)).room.id;
+  const made = [];
+  try {
+    for (let i = 0; i < 300; i++) { const id = Number(add.run(dm).lastInsertRowid); made.push(id); join.run(id, peer.id); }
+    const all = await put(peer, { allow: ['claude'] });
+    assert.equal(all.status, 200);
+    assert.ok(all.grants.filter((g) => made.includes(g.roomId)).length === 1500);
+    assert.equal((await allow(peer, grant('ask', null, 'codex'))).status, 200);
+  } finally {
+    await put(peer, { clear: true });
+    for (const id of made) { srv.db.prepare('DELETE FROM members WHERE room_id = ?').run(id); srv.db.prepare('DELETE FROM rooms WHERE id = ?').run(id); }
+  }
+});
+
+test('allowing everything past the limit saves nothing, and a workspace that was left or deleted is never included', async () => {
+  const add = srv.db.prepare("INSERT INTO spaces (name, created_by, created_at) VALUES ('many', ?, '2026-01-01')");
+  const join = srv.db.prepare("INSERT INTO space_members (space_id, user_id, joined_at) VALUES (?, ?, '2026-01-01')");
+  const made = [];
+  try {
+    for (let i = 0; i < 257; i++) { const id = Number(add.run(owner.id).lastInsertRowid); made.push(id); if (i) join.run(id, peer.id); }
+    await allow(peer, grant('ask'));
+    const before = await get(peer);
+    assert.equal((await put(peer, { allow: ['claude'] })).status, 409);
+    assert.deepEqual(await get(peer), before);
+    const [gone] = made.splice(1, 1);
+    for (const id of made.splice(3)) { srv.db.prepare('DELETE FROM space_members WHERE space_id = ?').run(id); srv.db.prepare('DELETE FROM spaces WHERE id = ?').run(id); }
+    srv.db.prepare("UPDATE spaces SET deleted_at = '2026-01-02' WHERE id = ?").run(gone);
+    const { status, grants } = await put(peer, { allow: ['claude'] });
+    assert.equal(status, 200);
+    const spaces = new Set(grants.map((g) => g.spaceId).filter(Boolean));
+    assert.deepEqual([made[0], gone, made[1], made[2]].map((id) => spaces.has(id)), [false, false, true, true], 'not joined, deleted, joined, joined');
+    made.push(gone);
+  } finally {
+    await put(peer, { clear: true });
+    for (const id of made) { srv.db.prepare('DELETE FROM space_members WHERE space_id = ?').run(id); srv.db.prepare('DELETE FROM spaces WHERE id = ?').run(id); }
+  }
 });
 
 test('account deletion removes all consent records and invalidates the old session', async () => {

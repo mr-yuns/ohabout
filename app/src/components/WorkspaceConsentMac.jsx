@@ -40,7 +40,7 @@ function Uses({ uses, disabled }) {
   return uses.map((u) => <div className="consent-use" key={u.scope}><span>{u.label}</span>{u.note && <span className="consent-note">{u.note}</span>}<Toggle label={u.label} checked={u.checked} disabled={disabled} onChange={u.change} /></div>);
 }
 // failed(바꾸지 못했어요)는 바꾼 스위치 묶음 아래의 늘 비워 두는 칸(.consent-slot)에 나와요: 나타나고 사라져도 스위치가 움직이지 않아야 같은 자리를 다시 눌러도 다른 자료가 허용되지 않아요.
-function Board({ disabled, failed, failedAt = null, space, spaceName, ids, picked, onPick, whole, reach, differs, others, dms = null }) {
+function Board({ disabled, failed, failedAt = null, space, spaceName, ids, picked, onPick, whole, reach, differs, others, dms = null, mine = null }) {
   const { t } = useT();
   const [rest, setRest] = useState({}); // 펼친 묶음: 채널 all · 다이렉트 메시지 dm
   const [open, setOpen] = useState(null);
@@ -81,6 +81,7 @@ function Board({ disabled, failed, failedAt = null, space, spaceName, ids, picke
         {rest[g.id] && <div className="consent-lines">{g.others.map(row)}</div>}
       </div>}
     </React.Fragment>)}
+    {mine}
     <p className="set-row-desc">{t('composer.permissions.summary')}</p>
   </>;
 }

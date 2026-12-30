@@ -85,6 +85,8 @@ test('AI consent updates transmit only the selected metadata on the exact PUT ro
   assert.deepEqual(await content.seal('PUT', path, { changes: [auto] }), { changes: [auto] });
   assert.ok(!('auto' in await content.seal('PUT', path, { ...auto, auto: 'private' })), '표지는 true 만');
   assert.deepEqual(await content.seal('PUT', path, { clear: true, note: 'private' }), { clear: true });
+  assert.deepEqual(await content.seal('PUT', path, { allow: ['claude', 'codex'], note: 'private' }), { allow: ['claude', 'codex'] }, '[모두 허용]은 플랫폼 이름만');
+  for (const body of [{ allow: [] }, { allow: 'claude' }, { allow: [{ note: 'private' }] }, { allow: ['내가 쓴 글'] }, { allow: ['claude'], clear: true }]) await assert.rejects(content.seal('PUT', path, body), { code: 'not_sealed' }, JSON.stringify(body));
   await assert.rejects(content.seal('POST', path, { clear: true }), { code: 'not_sealed' });
   await assert.rejects(content.seal('PUT', path + '/extra', { clear: true }), { code: 'not_sealed' });
 });

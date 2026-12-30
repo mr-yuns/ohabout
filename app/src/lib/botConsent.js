@@ -130,14 +130,14 @@ function changeOf({ spaceId, roomId, provider, scope, version, allowed }) {
   return { ...(spaceId === undefined ? { roomId } : { spaceId }), provider, scope, version, allowed, ...(marks && allowed && scope === 'service' ? { auto: true } : {}) };
 }
 async function consentsOf(api, change) {
-  const body = change?.changes ? { changes: change.changes.map(changeOf) } : change?.clear ? change : change && changeOf(change);
+  const body = change?.allow ? { allow: change.allow } : change?.changes ? { changes: change.changes.map(changeOf) } : change?.clear ? change : change && changeOf(change);
   const result = body ? await api('PUT', CONSENT_PATH, body) : await api('GET', CONSENT_PATH);
   if (!Array.isArray(result?.grants)) throw new Error('invalid_ai_consents');
   marks = result.auto === true;
   return result;
 }
 export const readGrants = async (api, change) => (await consentsOf(api, change)).grants;
-/** 설정 화면이 보는 동의 기록 { grants: 허용한 것, revoked: 거둔 것, together: 봇 부르기와 내 글을 함께 저장하는 서버 }. change 를 주면 바꾸고 그 뒤의 것 */
+/** 설정 화면이 보는 동의 기록 { grants: 허용한 것, revoked: 거둔 것, together: 봇 부르기와 내 글을 함께 저장하는 서버, allowAll: [모두 허용]({ allow: 플랫폼들 })을 받는 서버 }. change 를 주면 바꾸고 그 뒤의 것 */
 export async function readConsents(api, change) {
   // 내 글은 다른 용도와 따로 저장해요: 서버는 봇 부르기하고만 함께 받고, 그때는 일부러 끈 대화를 켜지 않아요(봇을 부르며 묻는 창의 규칙)
   const posts = (change?.changes || []).filter((g) => g.scope === 'context');
@@ -147,7 +147,7 @@ export async function readConsents(api, change) {
   }
   let result = await consentsOf(api, change);
   if (change && result.tells !== true) result = await consentsOf(api); // 바꾼 답에 거둔 것이 없는 옛 서버
-  return { grants: result.grants, revoked: Array.isArray(result.revoked) ? result.revoked : [], ...(result.together === true ? { together: true } : {}) };
+  return { grants: result.grants, revoked: Array.isArray(result.revoked) ? result.revoked : [], ...(result.together === true ? { together: true } : {}), ...(result.allowAll === true ? { allowAll: true } : {}) };
 }
 
 /**
@@ -165,6 +165,37 @@ export function openWork(saved, rooms, spaces, ids) {
   const targets = [...mine.map((spaceId) => ({ spaceId })), ...rooms.filter((r) => r.joined !== false && !r.archived && mine.includes(r.spaceId)).map((r) => ({ roomId: r.id }))];
   return (ids || CHAT_PLATFORM_IDS).flatMap((provider) => targets.map((x) => ({ ...x, provider, scope: 'workspace', version: 1 }))).filter((g) => sendsNow(saved, g));
 }
+
+/**
+ * [모두 허용]으로 더 켤 것이 없는지: 이 플랫폼들(ids)의 모든 워크스페이스·채널·다이렉트 메시지의 모든 용도가 켜져 있고, 거둔 개인 요청도 없음.
+ * 아직 물은 적이 없는 개인 요청(첨부한 파일 등)은 화면에 줄이 없어, 스위치를 모두 켰는데 단추가 남아 보이지 않게 여기서는 세지 않아요(누르면 함께 허용해요).
+ */
+export function allAllowed(saved, rooms, spaces, ids) {
+  const mine = (spaces || []).filter((s) => s.joined !== false && !s.deleted).map((s) => s.id);
+  const targets = [...mine.map((spaceId) => ({ spaceId })), ...rooms.filter((r) => r.joined !== false && !r.archived && mine.includes(r.spaceId)).map((r) => ({ roomId: r.id }))];
+  return !saved.revoked.some((g) => ids.includes(g.provider) && g.spaceId === undefined && (g.roomId ?? null) === null)
+    && ids.every((provider) => ['bot', 'context', 'service', 'workspace', 'game'].every((scope) => {
+      const pick = (list) => list.filter((g) => g.provider === provider && g.scope === scope);
+      const on = placesOf(pick(saved.grants));
+      const off = scope === 'workspace' ? placesOf(pick(saved.revoked)) : null;
+      return targets.every((x) => { const at = x.spaceId === undefined ? x.roomId : 's' + x.spaceId; return on.has(at) || (off && !off.has(at)); });
+    }));
+}
+/** 이 허용들이 닿는 곳(대화 번호, 워크스페이스는 's번호'): 대화가 많아도 하나하나 다시 훑지 않게 */
+function placesOf(list) {
+  const at = new Set();
+  for (const g of list) {
+    if (g.version !== 1) continue;
+    if (g.spaceId === undefined) at.add(g.roomId);
+    else { at.add('s' + g.spaceId); for (const id of g.roomIds || []) at.add(id); }
+  }
+  return at;
+}
+
+/** [모두 허용]을 물을 때 받는 곳을 이름으로 말해요 */
+export const allowAllNote = (t, ids) => t('composer.consent.allowAllNote', { names: ids.map(platformName).join(', ') });
+/** 스위치 줄에 없는 허용(separateGrants)을 [그 줄에서 고를 수 있는 플랫폼에 내가 직접 시킬 때의 것, 나머지]로 */
+export const splitOwn = (rows, ids) => [true, false].map((own) => rows.filter((g) => (g.spaceId === undefined && g.roomId === null && ids.includes(g.provider)) === own));
 
 /** 철회가 됐는지: 그 줄이 목록에서 정말 빠졌는지로 봐요(모르는 모양의 줄이라도 남아 있으면 철회된 것이 아니에요). */
 export const grantGone = (rows, g) => !rows.some((x) => x.provider === g.provider && x.scope === g.scope
