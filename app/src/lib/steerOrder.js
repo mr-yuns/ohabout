@@ -39,7 +39,7 @@ export function splitParts(parts, afters) {
 
 const timeOf = (e) => Date.parse(e?.at || '') || 0;
 
-// 묶음 끝의 본 글 조각(접은 일 밖에 두는 글, aiParts.js turnFold 와 같은 규칙: 끝에 붙은 승인·질문·알림·훅 줄은 건너뜀)
+// 묶음 끝의 본 글 조각(답으로 보는 글: 끝에 붙은 승인·질문·알림·훅 줄은 건너뜀)
 const skipEnd = (p) => (p?.kind === 'approval' && p.state === 'pending') || p?.kind === 'question' || p?.kind === 'notice' || (p?.kind === 'tool' && p.group === 'hook');
 function endTexts(seg) {
   let end = seg.length;
@@ -51,25 +51,35 @@ function endTexts(seg) {
 
 /**
  * 답이 여럿인 차례(answerTexts, 기록 글은 그 답들을 빈 줄로 이은 것)에서 앞 묶음에 이미 보인 답을 가려요(순수).
- * 앞 묶음마다 끝의 본 글만 앞에서부터 차례로 답과 견줘요(answerTexts[0..j]). 마지막 답은 늘 마지막 줄에 남겨요.
+ * 보이는 글을 앞에서부터 차례로 답과 견줘요(answerTexts[0..j]). 마지막 답은 늘 마지막 줄에 남겨요.
  * 잘리지 않은 조각이 답과 똑같으면 마지막 줄 글에서 그 답을 빼요(from: 글의 몇 번째 글자부터 그릴지).
  * 조각이 잘렸으면(폰, cut) 그 조각을 앞 묶음에서 빼고(hide) 답 전체는 마지막 줄에 둬요. 그 뒤로 맞은 조각도 앞 묶음에서 빼요(글은 앞에서부터만 뺌).
+ * tail: 답 줄에 붙는 마지막 묶음(말을 끼워 넣지 않고 답이 여럿인 차례 포함). 글은 어디에 있든 모두 보이므로 모든 묶음의 글을 견줘요.
+ * 주지 않으면 앞 묶음마다 끝의 글만 봐요(나머지 글을 접는 1.0.0 폰용).
+ * cap: 마지막 줄에 실리는 글의 상한(폰). 그 안에 조각만큼 실리지 않는 답은 조각을 빼지 않아요(빼면 어디에도 안 보임).
  * → { from, hide: [조각 번호] }
  */
-export function shownAnswer(heads, texts) {
+export function shownAnswer(heads, texts, tail = null, cap = Infinity) {
   const none = { from: 0, hide: [] };
   if (!Array.isArray(texts) || texts.length < 2) return none;
   let j = 0;
   let taken = 0; // 글에서 뺀 답 수
   let kept = false; // 잘린 조각이 맞아 그 뒤의 답은 마지막 줄에 둠
+  let start = 0; // texts[j] 가 글에서 시작하는 자리
   const hide = [];
-  for (const seg of heads) {
-    for (const p of endTexts(seg)) {
+  const wrote = (p) => p?.kind === 'text' && !p.parent && !p.sub && String(p.text || '').trim();
+  for (const list of tail ? [...heads, tail].map((seg) => seg.filter(wrote)) : heads.map(endTexts)) {
+    for (const p of list) {
       if (j >= texts.length - 1) break;
       const have = String(p.text).trim();
       const want = String(texts[j] ?? '').trim();
-      if (p.cut !== true && have === want) { j += 1; if (kept) hide.push(p.id); else taken = j; }
-      else if (p.cut === true && want.startsWith(have)) { j += 1; kept = true; hide.push(p.id); }
+      const same = p.cut !== true && have === want;
+      if (!same && !(p.cut === true && want.startsWith(have))) continue;
+      if (!same) kept = true;
+      if (kept && Math.min(cap - start, want.length) >= have.length) hide.push(p.id);
+      start += String(texts[j]).length + 2;
+      j += 1;
+      if (!kept) taken = j;
     }
   }
   const from = texts.slice(0, taken).reduce((n, x) => n + String(x).length + 2, 0);
@@ -80,7 +90,9 @@ export function answersOf(e) {
   const texts = Array.isArray(e.answerTexts) && e.answerTexts.length > 1 ? e.answerTexts.map((x) => String(x ?? '')) : null;
   return texts && String(e.text ?? '').trimEnd() === texts.join('\n\n').trimEnd() ? texts : null;
 }
-const answerDedupe = (e, heads) => shownAnswer(heads, answersOf(e));
+const answerDedupe = (e, segs) => shownAnswer(segs.slice(0, -1), answersOf(e), segs.at(-1));
+// 끼워 넣은 말이 없어도 답이 여럿이라 조각에 앞의 답이 남은 줄
+const manyAnswers = (e) => isTurn(e) && Array.isArray(e.parts) && (!!e.shown || !!answersOf(e));
 
 /**
  * 차례의 펼침 열쇠: 도는 동안 펼친 목록이 끝난 뒤의 기록 줄에서도 펼친 채 이어지게, 두 자리가 같은 열쇠를 써요.
@@ -130,7 +142,7 @@ export function placeSteers(entries, { liveStreamId = null } = {}) {
   const all = Array.isArray(entries) ? entries : [];
   const inCard = (e) => e?.inCard === true && e.steered === true; // 질문 카드에 답으로 보이는 말(withCards)은 차례를 나누지 않아요
   const list = all.some(inCard) ? all.filter((e) => !inCard(e)) : all;
-  if (!list.some((e) => hasSpot(e) || (isTurn(e) && Array.isArray(e.steers) && e.steers.length))) return { rows: list, live: [] };
+  if (!list.some((e) => hasSpot(e) || manyAnswers(e) || (isTurn(e) && Array.isArray(e.steers) && e.steers.length))) return { rows: list, live: [] };
   const byId = new Map(list.map((e) => [e?.id, e]));
   const order = new Map(list.map((e, i) => [e, i]));
   const links = new Map(); // 답 줄 → [{ me, after }]
@@ -157,23 +169,25 @@ export function placeSteers(entries, { liveStreamId = null } = {}) {
     if (turn) link(turn, e, e.afterPart);
     else if (liveStreamId && e.streamId === liveStreamId) { live.push({ entry: e, after: e.afterPart }); moved.add(e); }
   });
-  if (!moved.size) return { rows: list, live };
+  if (!moved.size && !list.some(manyAnswers)) return { rows: list, live };
   const rows = [];
   for (const e of list) {
     if (moved.has(e)) continue;
-    const spots = links.get(e);
+    const spots = links.get(e) || (manyAnswers(e) ? [] : null);
     if (!spots) { rows.push(e); continue; }
     spots.sort((a, b) => order.get(a.me) - order.get(b.me));
     const segs = splitParts(e.parts, spots.map((s) => s.after));
     // 끼워 넣은 말에 따로 답한 차례(답이 여럿): 앞 묶음에 이미 보인 답은 마지막 줄에 다시 그리지 않아요(shownAnswer).
-    // 폰은 Mac 이 판단한 결과(shownFrom·hideParts)를 받아 씀(remoteAi.mjs slimEntry)
-    // 폰이 그 차례에 끼워 넣은 말을 아직 다 받지 않았으면(지난 쪽에 일부가 있음) 묶음이 Mac 의 판단과 달라 예전처럼 그려요
+    // 폰은 Mac 이 판단한 결과(shown, 옛 Mac 은 shownFrom·hideParts)를 받아 씀(remoteAi.mjs slimEntry)
+    // shown 은 어느 묶음의 글이든 견준 것이라 늘 맞고, 옛 값은 끼워 넣은 말을 다 받지 않았으면(지난 쪽에 일부가 있음) 묶음이 Mac 의 판단과 달라 쓰지 않아요
     const linked = new Set(spots.map((s) => s.me.id));
     const whole = !Array.isArray(e.steers) || e.steers.every((s) => linked.has(s?.id));
-    const dedupe = typeof e.shownFrom === 'number' || Array.isArray(e.hideParts)
-      ? (whole ? { from: Number(e.shownFrom) || 0, hide: Array.isArray(e.hideParts) ? e.hideParts : [] } : { from: 0, hide: [] })
-      : answerDedupe(e, segs.slice(0, -1));
-    if (dedupe.hide.length) { const hide = new Set(dedupe.hide); for (let k = 0; k < segs.length - 1; k++) segs[k] = segs[k].filter((p) => !hide.has(p?.id)); }
+    const told = e.shown || (typeof e.shownFrom === 'number' || Array.isArray(e.hideParts) ? { from: e.shownFrom, hide: e.hideParts } : null);
+    const dedupe = told
+      ? (whole || e.shown ? { from: Number(told.from) || 0, hide: Array.isArray(told.hide) ? told.hide : [] } : { from: 0, hide: [] })
+      : answerDedupe(e, segs);
+    if (!spots.length && !dedupe.from && !dedupe.hide.length) { rows.push(e); continue; }
+    if (dedupe.hide.length) { const hide = new Set(dedupe.hide); for (let k = 0; k < segs.length; k++) segs[k] = segs[k].filter((p) => !hide.has(p?.id)); }
     // 걸린 시간: 시작(끝 시각 - took)부터 끼워 넣은 때마다. 시각이 어긋나면(모름·거꾸로) 나누지 않음
     const end = timeOf(e);
     const took = Number(e.took) || 0;

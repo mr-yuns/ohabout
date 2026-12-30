@@ -108,9 +108,9 @@
 /* 승인 카드: 에이전트가 적은 까닭의 이름표 */
 
 /* 질문 카드에 답을 쓰는 동안(keyboard.js 의 kb-ask): 머리 아래 띠(다른 곳의 승인·실행할 Mac)를 접어 그 자리를 카드에 줘요 */
-html.kb-ask .ai-screen :is(.ap-strip, .mac-row) { display: none; }
+html.kb-ask .ai-screen .ap-strip { display: none; }
 /* 아래 입력칸에 쓰는 동안 카드가 있으면: 다른 작업의 승인·실행할 Mac·한도 알림 띠를 접어 그 자리에 대화가 보이게(띠 하나만 접으면 대화는 한 줄도 안 보였어요). 키보드를 내리거나 답하면 돌아와요 */
-html.kb-fit .ai-screen:has(> .ai-dock > .pm-card) > :is(.ap-strip, .mac-row, .limit-note) { display: none; }
+html.kb-fit .ai-screen:has(> .ai-dock > .pm-card) > :is(.ap-strip, .limit-note) { display: none; }
 /* 키 812 인 폰에서 쓰는 동안: 위아래 여백만 조금 줄여 띠가 있어도 한 줄 명령과 까닭이 다 보이게 */
 @media (min-height: 701px) and (max-height: 820px) {
   html.kb-fit .ai-dock:has(> .pm-card) { padding-bottom: 4px; }
@@ -143,14 +143,14 @@ html.kb-fit .ai-screen:has(> .ai-dock > .pm-card) > :is(.ap-strip, .mac-row, .li
 }
 /* 큰 글씨로 카드에 답할 때: 카드의 단추와 입력칸이 늘 화면 안에 있게, 급하지 않은 것부터 접어요. 답하면 돌아와요.
    키보드를 뺀 화면 높이가 30rem 이 안 되는데(textSize.js 의 text-snug) Mac 꺼짐·한도·할 일 띠까지 있으면 머리 아래 두 띠(다른 곳의 승인·실행할 Mac)를 접어요. 한도 카드는 키보드가 떠 있을 때처럼 한 줄로 */
-.text-snug .ai-screen:has(> .ai-dock > .pm-card):has(> :is(.mac-banner, .limit-note, .ai-limit-card, .ai-todo-strip)) > :is(.ap-strip, .mac-row) { display: none; }
+.text-snug .ai-screen:has(> .ai-dock > .pm-card):has(> :is(.mac-banner, .limit-note, .ai-limit-card, .ai-todo-strip)) > .ap-strip { display: none; }
 :is(.large-text, .kb-fit) .ai-screen:has(> .ai-dock > .pm-card) > .msg-area { overflow: hidden; } /* 대화 칸이 거의 없어질 때 그 안의 여백이 카드 위로 비치지 않게 */
 .large-text .ai-dock:has(> .pm-card) ~ .ai-limit-card { margin-block: 0 var(--sp-1); padding: 4px var(--sp-3); }
 .large-text .ai-dock:has(> .pm-card) ~ .ai-limit-card .ai-limit-body { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .large-text .ai-dock:has(> .pm-card) ~ .ai-limit-card :is(.ai-limit-line2, .ai-limit-note, .ai-limit-actions) { display: none; }
 .text-snug .ai-screen:has(> .ai-dock > .pm-card) > .mac-banner { flex: 0 1 auto; min-height: 72px; align-items: flex-start; overflow-y: auto; margin-block: 4px; } /* 긴 안내는 띠 안에서 굴러가요 */
 /* 24rem 도 안 되면(text-tight): 두 띠는 늘 접고, 단추 글자는 화면 폭에 한 줄로 들어오는 만큼만 커지고, 질문은 제목까지 카드째 굴러가요 */
-.text-tight .ai-screen:has(> .ai-dock > .pm-card) > :is(.ap-strip, .mac-row) { display: none; }
+.text-tight .ai-screen:has(> .ai-dock > .pm-card) > .ap-strip { display: none; }
 .text-tight .ai-screen:has(> .ai-dock > .pm-card) > .composer { --tap: 56px; --composer-control: 56px; }
 .text-tight .ai-screen:has(> .ai-dock > .pm-card) > .composer .stop-square { width: 20px; height: 20px; }
 .text-tight .ai-dock:has(> .pm-card) { min-height: 0; }
@@ -176,14 +176,14 @@ html.kb-fit .ai-screen:has(> .ai-dock > .pm-card) > :is(.ap-strip, .mac-row, .li
   html.text-tight.kb-fit .ai-dock > .pm-card .ap-btns { margin: 0; padding-block: 2px; }
   html.text-tight.kb-fit .ai-dock > .pm-card .ap-btns > .btn { padding: 4px; font-size: min(var(--fs-body), 6vw); }
   /* 보통 글씨도: 키가 작은 폰에서 쓰는 동안 띠가 셋이면 두 띠를 접어요. 가장 낮은 화면은 둘이어도 */
-  html.kb-fit .ai-screen:has(> .ai-dock > .pm-card):has(> :is(.mac-banner, .limit-note, .ai-limit-card, .ai-todo-strip)) > :is(.ap-strip, .mac-row) { display: none; }
+  html.kb-fit .ai-screen:has(> .ai-dock > .pm-card):has(> :is(.mac-banner, .limit-note, .ai-limit-card, .ai-todo-strip)) > .ap-strip { display: none; }
 }
 /* 키 812 까지(폭 375 폰)는 띠가 둘 겹쳐 넷이 됐을 때만 */
 @media (max-height: 812px) {
-  html.kb-fit .ai-screen:has(> .ai-dock > .pm-card):has(> :is(.mac-banner, .limit-note, .ai-limit-card, .ai-todo-strip) ~ :is(.mac-banner, .limit-note, .ai-limit-card, .ai-todo-strip)) > :is(.ap-strip, .mac-row) { display: none; }
+  html.kb-fit .ai-screen:has(> .ai-dock > .pm-card):has(> :is(.mac-banner, .limit-note, .ai-limit-card, .ai-todo-strip) ~ :is(.mac-banner, .limit-note, .ai-limit-card, .ai-todo-strip)) > .ap-strip { display: none; }
 }
 @media (max-height: 600px) {
-  html.kb-fit .ai-screen:has(> .ai-dock > .pm-card) > :is(.ap-strip, .mac-row), .text-tight .ai-screen:has(> .ai-dock > .pm-card) > .limit-note { display: none; }
+  html.kb-fit .ai-screen:has(> .ai-dock > .pm-card) > .ap-strip, .text-tight .ai-screen:has(> .ai-dock > .pm-card) > .limit-note { display: none; }
   .text-tight.kb-fit .ai-screen:has(> .ai-dock > .pm-card) > .bar .bar-title h1 { font-size: min(var(--fs-lg), 8.8vw); }
 }
 /* 가장 낮은 화면(320×568)에서 쓰는 동안: 카드 위아래 여백을 줄여요 */

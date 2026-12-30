@@ -12,6 +12,9 @@ export const inviteOwner = (serverUrl, userId) => `${serverUrl || ''}#${userId |
 /** 로그아웃·계정 바꾸기: 만든 주소를 이 기기의 메모리에 남기지 않아요(그때 만들고 있던 것도 넣지 않음) */
 export function clearInviteUrls() { session += 1; urls.clear(); }
 
+/** 그 링크의 받는 사람으로 보일 글: 다른 사람이 만든 링크는 받는 사람이 이메일을 비공개로 두었으면 주소가 비어 와요 */
+export const inviteTo = (t, invite) => invite?.email || t('chat.invite.privateEmail');
+
 export const inviteStatusAt = (invite, now = Date.now()) => (invite.status === 'active' && Date.parse(invite.expiresAt) <= now ? 'expired' : invite.status);
 
 /** 쓸 수 있는 링크는 받는 사람과 역할마다 한 줄(가장 새 것). ids: 그 줄의 링크 번호 모두([사용 중지]가 함께 멈춰요) */
@@ -25,7 +28,7 @@ export function inviteRows(invites, now = Date.now()) {
     const joined = `${invite.email}\n${invite.revokedAt || invite.acceptedAt}`;
     if (joinedAt.has(joined)) { if (invite.revokedAt || shown.has(joined)) continue; shown.add(joined); }
     if (inviteStatusAt(invite, now) !== 'active') { rows.push({ ...invite, ids: [invite.id] }); continue; }
-    const key = `${String(invite.email).toLowerCase()}\n${invite.role || ''}`;
+    const key = invite.email ? `${String(invite.email).toLowerCase()}\n${invite.role || ''}` : `#${invite.id}`; // 주소를 모르면 같은 사람인지 알 수 없어 따로 두어요([사용 중지]가 남의 링크까지 멈추지 않게)
     const same = active.get(key);
     if (same) { same.ids.push(invite.id); continue; }
     const row = { ...invite, ids: [invite.id] };

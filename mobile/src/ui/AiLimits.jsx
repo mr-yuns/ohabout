@@ -3,7 +3,7 @@
 // app/core/aiLimits.mjs 의 limitState)로 보이고, 작업 화면의 한 줄은 그리지 않아요.
 // 값은 Mac 이 받아 둔 것을 'limits' 요청으로 받아요(1분 동안은 폰도 다시 묻지 않음). Mac 이 꺼져 있으면 머리 줄의 고리만 마지막 값을 보여요.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Icon, RefreshButton, Sheet, haptic } from './parts.jsx';
+import { Icon, Sheet, haptic } from './parts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
@@ -139,52 +139,49 @@ function Bar({ used, level }) {
 /**
  * 플랫폼별 자세히(Claude·Codex 앱의 사용량 화면 모양, Mac 사용 한도 창과 같은 차례): 플랫폼 머리(아이콘 · 이름) 아래
  * "5시간 한도 ···· 42%" / 가는 막대 / 흐린 "오후 3:20에 다시 채워져요", 주간 한도도 같게. 값이 없는 플랫폼은 흐린 글 한 줄. only 가 있으면 그 플랫폼만. at: 지금 받은 값이 아니면(Mac 꺼짐) 언제 값인지 맨 위 한 줄.
- * 새로고침: 시트를 아래로 당기거나 머리 오른쪽의 ↻(RefreshButton, 받는 동안 돌아요). 시트 당기기는 닫기 손짓과 겹쳐 단추도 둬요.
+ * lead: 이 플랫폼만 먼저 작게 보이고(고리에 보이는 값), 위로 올리면 나머지도 보여요(2026-12-30 소유자).
+ * 새로고침: 전체로 커진 시트의 내용을 아래로 당겨요(머리를 끌면 닫혀요). 폰은 당겨서 새로 고치는 화면에 ↻ 단추를 또 두지 않아요(2026-12-30 소유자).
  */
-export function LimitSheet({ open, onClose, data, only = '', at = 0, onRefresh = null }) {
+export function LimitSheet({ open, onClose, data, only = '', lead = '', at = 0, onRefresh = null }) {
   const { t } = useT();
-  const head = (
-    <div className="limit-sheet-head">
-      <h2 tabIndex={-1} className="sheet-title">{t('ai.chat.limits')}</h2>
-      {onRefresh ? (
-        <RefreshButton className="limit-refresh" onClick={() => Promise.resolve(onRefresh()).catch(() => {})} />
-      ) : null}
-    </div>
-  );
+  // 작게 열지는 여는 순간에 정해요: 보는 동안 값이 새로 와도 앞에 둔 플랫폼과 높이가 바뀌지 않게. 그 플랫폼이 없어지면 전체로 둬요
+  const first = useRef({ open: false, lead: '' });
+  if (open && !first.current.open) first.current.lead = lead;
+  first.current.open = open;
+  const peek = !!first.current.lead && data?.platforms?.length > 1 && data.platforms.some((p) => p.id === first.current.lead);
+  if (open && !peek) first.current.lead = '';
   return (
-    <Sheet open={open} onClose={onClose} title={t('ai.chat.limits')} head={head} onPull={onRefresh}>
+    <Sheet open={open} onClose={onClose} title={t('ai.chat.limits')} onPull={onRefresh} peek={peek}>
       {at ? <p className="limit-none limit-at">{t('mobile.aiState.limitsAt', { when: whenText(new Date(at).toISOString()) })}</p> : null}
-      <LimitGroups data={data} only={only} />
+      <LimitGroups data={data} only={only} lead={peek ? first.current.lead : ''} />
     </Sheet>
   );
 }
 
-/** 플랫폼별 한도 묶음(LimitSheet) */
-export function LimitGroups({ data, only = '' }) {
+/** 플랫폼별 한도 묶음(LimitSheet). lead: 맨 앞에 둘 플랫폼, 나머지는 작게 연 시트에서 감춰 두는 묶음으로 */
+export function LimitGroups({ data, only = '', lead = '' }) {
   const { t } = useT();
   const list = (data?.platforms || []).filter((p) => !only || p.id === only);
-  return (
-    <>
-      {list.map((p) => (
-        <div key={p.id} className="limit-group" role="group" aria-label={p.name}>
-          <div className="limit-group-head"><AgentIcon icon={agentIconOf(p.id)} label={p.name} size={16} /><span>{p.name}</span></div>
-          {!p.limits.length ? <p className="limit-none">{t(limitStateKey(p, true))}</p> : null}
-          {p.limits.map((l, i) => {
-            const level = limitLevel(l.used, data.warnAt);
-            const reset = resetText(l.resetsAt);
-            return (
-              <div key={`${l.label}:${i}`} className={`limit-row ${level}`} role="group" aria-label={limitLabel(l)}>
-                <span className="limit-row-head"><span>{limitTitle(l)}</span><b>{l.used}%</b></span>
-                <Bar used={l.used} level={level} />
-                {reset ? <small>{reset}</small> : null}
-              </div>
-            );
-          })}
-          {p.stale && p.limits.length ? <p className="limit-none">{t('ai.chat.limitStale', { when: whenText(p.readAt) })}</p> : null}
-        </div>
-      ))}
-    </>
+  const group = (p) => (
+    <div key={p.id} className="limit-group" role="group" aria-label={p.name}>
+      <div className="limit-group-head"><AgentIcon icon={agentIconOf(p.id)} label={p.name} size={16} /><span>{p.name}</span></div>
+      {!p.limits.length ? <p className="limit-none">{t(limitStateKey(p, true))}</p> : null}
+      {p.limits.map((l, i) => {
+        const level = limitLevel(l.used, data.warnAt);
+        const reset = resetText(l.resetsAt);
+        return (
+          <div key={`${l.label}:${i}`} className={`limit-row ${level}`} role="group" aria-label={limitLabel(l)}>
+            <span className="limit-row-head"><span>{limitTitle(l)}</span><b>{l.used}%</b></span>
+            <Bar used={l.used} level={level} />
+            {reset ? <small>{reset}</small> : null}
+          </div>
+        );
+      })}
+      {p.stale && p.limits.length ? <p className="limit-none">{t('ai.chat.limitStale', { when: whenText(p.readAt) })}</p> : null}
+    </div>
   );
+  if (!lead) return <>{list.map(group)}</>;
+  return <>{list.filter((p) => p.id === lead).map(group)}<div data-peek-rest="">{list.filter((p) => p.id !== lead).map(group)}</div></>;
 }
 
 /** 새 작업·작업 화면의 한 줄: 이 에이전트의 한도. 경고 기준을 넘으면 주의 색으로 안내 글도 붙여요. 한도를 모르는 에이전트(빈 limits)는 그리지 않아요.
@@ -214,14 +211,15 @@ const RING_C = 2 * Math.PI * RING_R;
 /**
  * 머리 줄의 사용 한도 고리(홈·채널·DM·에이전트 탭 TabUsage.jsx, 작업 화면 AiParts.jsx): Mac 위 막대의 알약(AgentLimits.jsx UsagePill)과 같은 값·같은 규칙이에요.
  * 기본 플랫폼에서 가장 많이 쓴 한도의 숫자(usageFor)이고, 누르면 연결한 플랫폼 모두의 사용 한도 시트가 열려요. 지금 받은 값(data)이 없으면(Mac 꺼짐·받는 중) 마지막 값(lastLimits)을 보여요.
+ * ai: 그 에이전트와 하는 대화면 그 에이전트의 값(한도를 모르는 에이전트면 기본 플랫폼). 80%를 넘으면 고리가 주의 색이에요.
  * 한 번도 받지 못했으면 자리를 두지 않아요.
  */
-export function UsageRing({ room = null, data: now, onRefresh = null }) {
+export function UsageRing({ room = null, data: now, ai = '', onRefresh = null }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const last = useLastLimits(room, !now);
   const data = now || last?.data || null;
-  const peak = usageFor(data, data?.platform);
+  const peak = usageFor(data, data?.platforms?.some((p) => p.id === ai && p.limits.length) ? ai : data?.platform);
   if (!peak && !open) return null;
   const none = !peak || peak.level === 'none';
   const name = none ? t('ai.chat.limitPillNone', { name: peak?.p.name || '' })
@@ -237,7 +235,7 @@ export function UsageRing({ room = null, data: now, onRefresh = null }) {
         </svg>
         <span aria-hidden="true">{none ? '–' : Math.min(100, peak.used)}</span>
       </button>
-      <LimitSheet open={open} onClose={() => setOpen(false)} data={data} at={last?.at || 0} onRefresh={last ? null : onRefresh} />
+      <LimitSheet open={open} onClose={() => setOpen(false)} data={data} lead={peak?.p.id || ''} at={last?.at || 0} onRefresh={last ? null : onRefresh} />
     </>
   );
 }

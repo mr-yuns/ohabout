@@ -111,7 +111,7 @@ test('비밀번호 재설정과 서버를 바꿀 수 있는 사람의 한계, �
 });
 
 test('개인정보처리방침에만 시행일을 보여요', () => {
-  assert.ok(publicInfoPage('/privacy', options).includes('<time datetime="2026-12-29">Effective December 29, 2026</time>'));
-  assert.ok(publicInfoPage('/ko/privacy', options).includes('<time datetime="2026-12-29">시행일 2026년 12월 29일</time>'));
+  assert.ok(publicInfoPage('/privacy', options).includes('<time datetime="2026-12-30">Effective December 30, 2026</time>'));
+  assert.ok(publicInfoPage('/ko/privacy', options).includes('<time datetime="2026-12-30">시행일 2026년 12월 30일</time>'));
   for (const path of ['/support', '/terms', '/ko/support', '/ko/terms']) assert.doesNotMatch(publicInfoPage(path, options), /<time /);
 });

@@ -7,16 +7,15 @@ import React, { memo, useCallback, useContext, useImperativeHandle, useLayoutEff
 import { useT } from '@app/lib/i18n.jsx';
 import { LIVE_STATES, spent, stateWord, taskNote, taskTail } from '@app/lib/aiTasks.js';
 import { STATUS_LABEL, askedOnce, failNote, isCommandTask, taskCommand, toolMeta } from '@app/lib/aiParts.js';
-import { joinAsks } from '@app/lib/askRows.js';
 import { stopTasks } from '@app/lib/stopTasks.js';
-import { heldRows, nowList, saysState } from '@app/lib/turnProgress.js';
+import { freshParts, heldRows, heldSteps, nowList, nowSteps, sawParts, saysState } from '@app/lib/turnProgress.js';
 import { useSecond } from '@app/lib/useSecond.js';
 import { Busy, Icon, Sheet, errorText, haptic } from './parts.jsx';
 import { AgentOpen, StepOpen } from './agentOpen.js';
 import { AgentSteps, AskLines, Board, StepsOpen, diffLabel, hasAsks, imageCount, toolInput, toolOutput } from './AiSteps.jsx';
 import { stepLabel } from '../../../app/electron/ai/toolSteps.mjs';
 import { shownStatus } from '../../../app/electron/ai/denyText.mjs';
-import { Elapsed, StopAll, TodoList } from './TurnProgress.jsx';
+import { Elapsed, StepList, StopAll, TodoList } from './TurnProgress.jsx';
 import AgentPage from './AgentDetail.jsx';
 import { ReviewBody } from './Review.jsx';
 import { macGone } from './macWhy.js';
@@ -51,8 +50,8 @@ const NowRow = memo(function NowRow({ r, onOpen, onStop }) {
   );
 });
 
-/** remote: 끊긴 동안(offAt) 왜인지 묻는 곳(macWhy.js). 판은 화면의 띠를 가려서 "Mac 꺼짐"만 한 번 말해요(D-39) */
-export function NowPage({ rows, remote = null, onOpen, onStop }) {
+/** steps: 이 차례에 지금 하고 있는 일(명령·읽은 파일…, @app/lib/turnProgress.js nowSteps). 보조 에이전트는 아래 묶음이 보여요 · remote: 끊긴 동안(offAt) 왜인지 묻는 곳(macWhy.js). 판은 화면의 띠를 가려서 "Mac 꺼짐"만 한 번 말해요(D-39) */
+export function NowPage({ rows, steps = null, remote = null, onOpen, onStop }) {
   const { t } = useT();
   const group = (title, list, tail = null) => (list.length ? (
     <section className="now-group">
@@ -63,7 +62,10 @@ export function NowPage({ rows, remote = null, onOpen, onStop }) {
   const { offAt } = useContext(Board);
   const gone = offAt && rows.live.length + rows.bg.length ? macGone(remote) : '';
   const cut = rows.done.filter((r) => r.state === 'stopped'), done = rows.done.filter((r) => r.state !== 'stopped'); // 멈춘 것을 "끝남"이라고 하지 않아요
-  return <>{gone ? <p className="agent-detail-hint now-gone" role="status">{t(gone)}</p> : null}{group(t('ai.tasks.nowLive'), rows.live, <StopAll rows={rows.live} onStop={onStop} />)}{group(t('ai.did.bgTitle'), rows.bg)}{group(t('ai.tasks.state.stopped'), cut)}{group(t('ai.tasks.state.done'), done)}</>;
+  const other = rows.live.length + rows.bg.length + rows.done.length > 0;
+  return <>{gone ? <p className="agent-detail-hint now-gone" role="status">{t(gone)}</p> : null}
+    {steps?.length ? <section className="now-group">{other ? <header><h3>{t('ai.fold.steps')}</h3></header> : null}<StepList parts={steps} /></section> : null}
+    {group(t('ai.tasks.nowLive'), rows.live, <StopAll rows={rows.live} onStop={onStop} />)}{group(t('ai.did.bgTitle'), rows.bg)}{group(t('ai.tasks.state.stopped'), cut)}{group(t('ai.tasks.state.done'), done)}</>;
 }
 
 /** 보조 에이전트가 아닌 백그라운드 작업: 상태와 최근 단계, 명령이면 명령과 지금까지 받은 결과(run: taskCommand) */
@@ -155,10 +157,15 @@ function StepPage({ step, parts, me }) {
   );
 }
 
+/** 보조 에이전트와 그 안의 일은 빼고 */
+const withoutAgents = (parts) => { const out = new Set(parts.filter((p) => p.kind === 'tool' && p.group === 'agent').map((p) => p.id)); return parts.filter((p) => !out.has(p.id) && !out.has(p.parent)); };
 const pageKind = (v) => (v?.list ? 'list' : v?.agent ? 'agent' : v?.task ? 'task' : v?.file ? 'file' : 'step');
 /** 목록 판의 제목: 도는 것이 없으면(끝나거나 멈춘 것뿐) "지금 하는 일"이라 하지 않아요 */
-export const listTitle = (rows, t) => t(rows?.done.length && !rows.live.length && !rows.bg.length ? 'ai.tasks.title' : 'ai.tasks.nowTitle');
-const pageTitle = (v, t, rows) => (v?.list ? listTitle(rows, t) : v?.agent ? v.agent.title || t('ai.agentLog.title') : v?.file ? String(v.file).split('/').pop() : v?.title || (v?.step?.parts?.[0]?.kind === 'text' ? t('ai.fold.steps') : v?.step?.name) || ''); // 말의 온 글이 안에 있으면 그 첫 줄을 제목으로 되풀이하지 않아요
+export const listTitle = (rows, t, steps = null) => {
+  const busy = rows?.live.length || rows?.bg.length || (steps?.shown?.length && !steps.over);
+  return t(busy ? 'ai.tasks.nowTitle' : steps?.over ? 'ai.fold.steps' : rows?.done.length ? 'ai.tasks.title' : 'ai.tasks.nowTitle');
+};
+const pageTitle = (v, t, rows, steps) => (v?.list ? listTitle(rows, t, steps) : v?.agent ? v.agent.title || t('ai.agentLog.title') : v?.file ? String(v.file).split('/').pop() : v?.title || (v?.step?.parts?.[0]?.kind === 'text' ? t('ai.fold.steps') : v?.step?.name) || ''); // 말의 온 글이 안에 있으면 그 첫 줄을 제목으로 되풀이하지 않아요
 /** 처음부터 큰 판: 내용이 뒤에 오거나 자라는 보조 에이전트와 파일. 한 일 하나와 목록은 앱의 다른 판처럼 내용만큼만 올라와요 */
 const isTall = (v) => !!(v.agent || v.file || v.files);
 
@@ -226,13 +233,17 @@ export function WorkSheet({ ctl, remote, scope, snap, me = null, toast }) {
   const listed = open && stack.some((v) => v.list);
   const rows = useMemo(() => (listed ? nowList(snap.parts, { board: snap.board, boardKnown: !!snap.board, dismissed: snap.dismissed }) : null), [listed, snap.parts, snap.board, snap.dismissed]);
   const last = useRef({}); // 닫히는 동안에도 보던 것이 그대로 남게
-  if (rows) last.current = heldRows(last.current, rows, snap.entries);
+  if (rows) last.current = { ...last.current, ...heldRows(last.current, rows, snap.entries) };
+  // 이 차례에 지금 하고 있는 일. 차례가 끝나도 보던 것은 남아요
+  const steps = useMemo(() => (listed && snap.steps ? withoutAgents(nowSteps(snap.parts)) : []), [listed, snap.steps, snap.parts]);
+  if (listed) last.current.steps = heldSteps(last.current.steps || {}, steps, snap.entries);
+  if (open && snap.parts) last.current.saw = sawParts(last.current.saw, snap.parts, snap.entries);
   // 한 일 판은 누른 때의 조각을 보이되, 아직 도는 차례면 지금 조각으로 바꿔 결과가 바로 이어지게
-  const fresh = (parts) => { const now = new Map(joinAsks(snap.parts || []).map((p) => [p.id, p])); return parts.map((p) => { const n = now.get(p.id); return n && n.kind === p.kind && n.target === p.target ? n : p; }); };
+  const fresh = (parts) => freshParts(last.current.saw, parts, snap.entries);
   const taskOf = (id) => (snap.board || []).find((x) => x.id === id) || null;
 
   const render = (v, active) => {
-    if (v.list) return <NowPage rows={last.current.shown || { live: [], bg: [], done: [] }} remote={remote} onOpen={openRow} onStop={stopIds} />;
+    if (v.list) return <NowPage rows={last.current.shown || { live: [], bg: [], done: [] }} steps={last.current.steps?.over ? fresh(last.current.steps.shown) : last.current.steps?.shown} remote={remote} onOpen={openRow} onStop={stopIds} />;
     if (v.agent) return <AgentPage id={`${v.agent.taskId || v.agent.toolUseId || v.key}`} remote={remote} scope={scope} agentRef={v.agent} active={active && open} snap={snap} me={me} toast={toast}
       onHead={(h) => setHeads((cur) => ({ ...cur, [v.key]: h }))} onFile={(f) => push(f)} onFiles={() => push({ files: true, title: t('review.title') })} />;
     if (v.task) return <TaskPage x={taskOf(v.task)} remote={remote} skew={snap.skew} run={taskCommand(taskOf(v.task), { entries: snap.entries, live: snap.parts })} />;
@@ -242,7 +253,7 @@ export function WorkSheet({ ctl, remote, scope, snap, me = null, toast }) {
   const headOf = heads[top?.key];
   const task = top?.task ? taskOf(top.task) : null;
   const stop = headOf?.stop || (task && LIVE_STATES.has(task.state) && stopIds ? () => stopIds([task.id]) : null);
-  const name = headOf?.title || pageTitle(top, t, last.current.shown);
+  const name = headOf?.title || pageTitle(top, t, last.current.shown, last.current.steps);
   return (
     <Sheet open={open} onClose={close} title={name} head={(
       <div className="work-head">

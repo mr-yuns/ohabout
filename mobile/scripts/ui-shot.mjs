@@ -86,7 +86,7 @@ const SEED = `(async () => {
     const shift = ${NOW} - Date.now();
     const RealDate = Date;
     window.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + shift); } static now() { return RealDate.now() + shift; } };
-    for (const m of ${JSON.stringify(fixture?.memos || MEMOS)}) { try { await seed.memoAdd(m.text, m.pinned === true); } catch (e) { out.memoError = String(e.message || e); } }
+    for (const m of ${JSON.stringify(fixture?.memos || MEMOS)}) { try { const d = new Date(); if (m.day != null) d.setDate(d.getDate() + m.day); await seed.memoAdd(m.text, m.pinned === true, m.day == null ? '' : [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-')); } catch (e) { out.memoError = String(e.message || e); } }
     return out;
   } catch (e) { out.error = String(e.message || e); return out; }
 })()`;
@@ -390,7 +390,7 @@ try {
   const extra = opt['server-options'] ? JSON.parse(opt['server-options']) : {};
   if (extra.mailer) extra.mailer = { ...extra.mailer, send: async () => {} };
   const clock = makeClock(); // 서버 시계: 견본 자료를 넣는 동안은 장면마다 돌리고, 끝나면 기준 날짜에서 이어서 흐름
-  room = createRoomServer({ dbPath: join(dir, 'shot.sqlite'), allowedDomain: 'example.com', appOrigins: [origin], allowedHosts: [`localhost:${port}`], clock: clock.now, rateLimit: false, serviceBots: true, svcConnectors: true, ...extra });
+  room = createRoomServer({ dbPath: join(dir, 'shot.sqlite'), allowedDomain: 'example.com', privateProfiles: false, appOrigins: [origin], allowedHosts: [`localhost:${port}`], clock: clock.now, rateLimit: false, serviceBots: true, svcConnectors: true, ...extra });
   await new Promise((ok, fail) => { room.server.once('error', fail); room.server.listen(0, '127.0.0.1', ok); });
   const upstream = room.server.address().port;
   front = https.createServer({ key: readFileSync(join(dir, 'leaf.key')), cert: readFileSync(join(dir, 'leaf.pem')) }, (req, res) => {

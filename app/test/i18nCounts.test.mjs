@@ -27,7 +27,7 @@ const NOT_COUNT = [
   /^games\.(record\.day|raceUi\.rankLabel|wordUi\.quizMine|secretUi\.nightPanelNote) n$/, /^games\.wheel\.result rounds$/, // 몇째 날·몇 등·고른 번호·몇 회차
   /^games\.wordUi\.answered(Mine|Count) b$/, // 게임에 든 사람 수(천이 될 수 없음)
   /^errors\.sched_cron_range (min|max)$/, // cron 칸에 쓰는 값
-  /^desktop\.dialog\.confirm\.(switch|add)Ask more$/, /^desktop\.dialog\.busy\.message\w+ ask$/, /^notes\.svc\.(card\.needsOwner|wait) wait$/, /^notes\.local\.svc\.\w+ files$/, /^main\.worktree\.note\.\w+ files$/, /^notes\.local\.flowRun\.planSummary lines$/, /^misc\.schedule\.lateRooms rooms$/, // 문장·이름 목록
+  /^desktop\.dialog\.confirm\.(switch|add)Ask more$/, /^desktop\.dialog\.busy\.message\w+ ask$/, /^notes\.svc\.(card\.needsOwner|wait) wait$/, /^notes\.local\.svc\.\w+ files$/, /^main\.worktree\.note\.\w+ files$/, /^main\.worktree\.note\.commitDeclined left$/, /^notes\.local\.flowRun\.planSummary lines$/, /^misc\.schedule\.lateRooms rooms$/, // 문장·이름 목록
 ];
 const used = new Set();
 const allowed = (key, name) => { const r = NOT_COUNT.find((x) => x.test(`${key} ${name}`)); if (r) used.add(r); return !!r; };

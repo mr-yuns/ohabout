@@ -17,7 +17,6 @@ const MARK = /role="(?:radiogroup|tablist)"|role=\{[^}]*'(?:radiogroup|tablist)'
 const EXEMPT = {
   // 색 견본: 고르면 화면 전체 색이 바뀌고, 견본 둘레 고리가 톡 나타나는 움직임(pop)을 그대로 둬요.
   'app/src/components/Onboarding.jsx|swatches ob-tones': '색 견본(고리가 톡 나타남, 화면 색이 통째로 바뀜)',
-  'app/src/components/Onboarding.jsx|swatches': '색 견본',
   'app/src/components/ThemePicker.jsx|accent-picker': '색 견본',
   'app/src/dialogs/Settings.jsx|tone-picks': '색 견본',
   'mobile/src/ui/Me.jsx|accent-picker': '색 견본',
@@ -80,7 +79,7 @@ test('Mac·폰의 하나만 고르는 묶음은 모두 SlideGroup·useSlideThumb
 test('지킴이가 실제 묶음을 알아봐요: 폰 분할·칩 줄·카드, Mac 분할·탭', () => {
   const keys = new Set(scan().filter((x) => x.slides).map((x) => x.key));
   for (const k of [
-    'mobile/src/ui/Me.jsx|seg seg-n', 'mobile/src/ui/ListRoot.jsx|side-parts', 'mobile/src/ui/RoomShelf.jsx|chat-chips', 'mobile/src/ui/PeoplePick.jsx|preset-cards',
+    'mobile/src/ui/Me.jsx|seg seg-n', 'mobile/src/ui/RoomShelf.jsx|chat-chips', 'mobile/src/ui/PeoplePick.jsx|preset-cards',
     'mobile/src/ui/Approvals.jsx|pm-opts', 'app/src/components/AskQuestion.jsx|pm-opts', 'app/src/components/WorkspaceConsentMac.jsx|consent-tabs', 'mobile/src/ui/Game.jsx|marble-maps phone', 'app/src/components/MiniSeg.jsx|mini-seg fit',
     'app/src/components/ServiceBots.jsx|svc-tabs', 'app/src/App.jsx|compact-pane-switch', 'app/src/ui.jsx|seg', 'app/src/components/GameBodies.jsx|rps-hands',
   ]) assert.ok(keys.has(k), k);

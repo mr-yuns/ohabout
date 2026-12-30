@@ -42,6 +42,7 @@ import { markHabit, pickPersonal, styleRowsOf } from './myStyleFlow.mjs';
 import { styleSafe } from '../core/myStyle.mjs';
 import { stoppedBy } from './aiError.mjs';
 import { withoutActivity } from '../core/activityRequest.mjs';
+import { myNameIn } from '../core/botName.mjs';
 import { sentTaskNote, sentTaskTitle } from '../core/content.mjs';
 import { fence, oneLineName } from './prompts.mjs';
 import { connectorDocuments, followedDocuments, referencePrompt } from './referenceDocuments.mjs';
@@ -2276,7 +2277,7 @@ export class FlowRunner {
     try {
       // My style (piece 4) goes only into my own first draft; a member who finds a direction already there gets none.
       personal = drafting ? await this.personalFor(snap.room.stages || []) : [];
-      sources = await referencePrompt(snap, briefPrompt({snap, meId:o.me.id, extraFolders:o.extraFolders?.(roomId) || [], sources:listed, corrections, direction, draft: drafting, personal, myDecisions: this.myDecisions(roomId, cur?.stage?.id)}), {name:o.me.name, readDocument:o.readDocument, signal});
+      sources = await referencePrompt(snap, briefPrompt({snap, meId:o.me.id, extraFolders:o.extraFolders?.(roomId) || [], sources:listed, corrections, direction, draft: drafting, personal, myDecisions: this.myDecisions(roomId, cur?.stage?.id)}), {name:myNameIn(snap.members, o.me), readDocument:o.readDocument, signal});
       if (!current() || signal?.aborted) throw friendly(t('notes.local.flowRun.researchStopped'), 'session_changed');
       const {prompt, documents} = sources;
       const own = links.some(url => !documents.some(doc => doc.url === url));
@@ -3782,7 +3783,7 @@ export class FlowRunner {
     // 모든 권한 건너뛰기 + 남의 글이면 [시작]이 실행 전에 확인 카드를 거쳤어야 해요(gated, 아니면 runAi 가 실행하지 않음).
     const brief = this.briefFor(roomId, snap, task);
     const workRequest = await referencePrompt(snap, workPrompt({ snap, meId, task, answers: answers?.answers || null, selfReplies, extraFolders: o.extraFolders?.(roomId) || [], brief, extra, ...this.workScope(roomId, snap) }), {
-      name:o.me.name, readDocument:o.readDocument, signal,
+      name:myNameIn(snap.members, o.me), readDocument:o.readDocument, signal,
       contextLimit:120000,
       roomInfoOptions: brief ? { guideMode: 'compact', guideDigest: flowHash(snap.room) } : {},
     });

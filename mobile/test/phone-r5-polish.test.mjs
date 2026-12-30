@@ -8,10 +8,13 @@ import { ko, en } from './support/dict.mjs';
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const css = read('../src/mobile.css');
 
-test('아래 탭 막대와 접힌 머리줄은 불투명 판: 뒤 줄 글이 비쳐 읽히지 않음', () => {
+test('아래 탭 아래와 접힌 머리줄은 불투명: 뒤 줄 글이 비쳐 읽히지 않음', () => {
   const bar = /\n\.tabbar \{([^}]*)\}/.exec(css)?.[1] || '';
-  assert.match(bar, /background: linear-gradient\(160deg, var\(--sheen\), transparent 42%\), var\(--glass-strong-solid\);/);
   assert.doesNotMatch(bar, /backdrop-filter/, '흐림 유리 아님');
+  // 2026-12-30: 탭 막대는 판 없이 그림만. 대신 목록·대화가 탭 자리에 닿기 전에 바탕색으로 옅어져요
+  const side = read('../src/ui/sidePanel.css');
+  assert.match(side, /\.list-root > \.tab-body::after \{[^}]*height: calc\(var\(--foot-h\) \+ 44px\);[^}]*var\(--tray\) 56px\)/, '목록: 아래는 바탕색 그대로');
+  assert.match(side, /\.msg-area::after \{ top: calc\(100% - 26px\); background: linear-gradient\(transparent, color-mix\(in srgb, var\(--tray\) 92%, transparent\) 46px\)/, '대화: 입력창과 탭 뒤');
   // 2026-12 움직임 2차: 판은 머리줄 뒤 한 겹(::before)에 두고 스크롤한 만큼(--collapse) 짙어져요. 다 접히면 같은 불투명 판.
   assert.match(css, /\.tab-top::before \{ [^}]*background: var\(--glass-strong-solid\); border-bottom: \.5px solid var\(--sep\); opacity: var\(--collapse\);/);
 });
@@ -122,7 +125,7 @@ test('사람 고르기 상자·줄 나눔선, 채널 글의 플랫폼 이름 줄
   assert.match(room, /\.room-screen \.msg-role\.msg-platform \{ display: inline-flex; align-items: baseline; gap: 4px; \}/, '이름과 시각이 같은 글 기준선');
   assert.match(room, /\.room-screen \.msg-role\.msg-platform::after \{ margin-left: 2px; \}/, '이름 뒤 · 앞 간격');
   // 칩 안 select·새 작업 칸은 어두운 화면에서도 투명(칩 위 어긋난 회색 상자, 칸 끝에 붙은 글 없음)
-  assert.match(css, /:root\[data-theme="dark"\] :is\(\.sheet, \.section-body, \.ap-card\) :is\(input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\):not\(\[type="range"\]\), textarea, select\):not\(:is\(\.task-compose, \.chat-chip, \.task-pick, \.rv-select, \.search, \.ms-field, \.pm-own, \.gs-step, \.composer, \.memo-field, \.accent-pick\) \*, \.task-compose\) \{ background-color: var\(--chip\); \}/);
+  assert.match(css, /:root\[data-theme="dark"\] :is\(\.sheet, \.section-body, \.ap-card\) :is\(input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\):not\(\[type="range"\]\), textarea, select\):not\(:is\(\.task-compose, \.chat-chip, \.task-pick, \.rv-select, \.search, \.ms-field, \.pm-own, \.gs-step, \.composer, \.accent-pick\) \*, \.task-compose\) \{ background-color: var\(--chip\); \}/);
   const chip = read('../src/ui/aiChip.css');
   assert.match(chip, /\.bs-note:has\(> \.spin:first-child\) \{ gap: var\(--sp-3\); \}/, '불러오는 중 글이 위 줄 이름과 같은 선');
   assert.match(chip, /\.bs-note > \.spin\.md:first-child \{ margin-inline: 2px; \}/, '스피너가 아이콘 칸 가운데');

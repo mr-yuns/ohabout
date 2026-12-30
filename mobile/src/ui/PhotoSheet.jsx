@@ -10,6 +10,7 @@ import { whenText } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { phonePicker } from '../bridge/pickFile.js';
 import { canListPhotos, phonePhotos } from '../bridge/recentPhotos.js';
+import { keepOriginal } from '../bridge/videoFit.js';
 import { glide, motionToken } from './glide.js';
 import { prefersInstantSheet } from './motion.js';
 import PartRing from '@app/components/PartRing.jsx';
@@ -164,7 +165,7 @@ function Albums({ open, onClose, source, now, onPick }) {
 
 /**
  * send: 고르고 [보내기]로 바로 감(채널·DM·스레드), 아니면 [추가]로 입력칸에 담음(에이전트)
- * limit: 더 고를 수 있는 수 · left: iOS 고르기 창에서 고를 수 있는 수(고른 것은 입력칸에 담겨서, 바로 보내는 최근 사진과 다를 수 있음) · limitText: 넘게 고르면 알릴 글 · max: 파일 하나의 크기 한도 · fit: 한도를 넘는 동영상도 고를 수 있음(보낼 때 줄여요)
+ * limit: 더 고를 수 있는 수 · left: iOS 고르기 창에서 고를 수 있는 수(고른 것은 입력칸에 담겨서, 바로 보내는 최근 사진과 다를 수 있음) · limitText: 넘게 고르면 알릴 글 · max: 파일 하나의 크기 한도 · fit: 한도를 넘는 것도 고를 수 있음(보낼 때 줄여요). [파일]로 고른 것은 원본으로 봐요(keepOriginal)
  * added·onRemove(key): 입력칸에 이미 담긴 것 [{ key, blob }]. 이 판에서 담은 사진은 골라진 것으로 보이고, 다시 누르면 바로 빠져요
  * onPhotos(files): 판에서 고른 사진·동영상 · onFiles(files): 카메라·iOS 고르기 창·파일에서 가져온 것(늘 입력칸에 담아요: 그 창들의 단추는 '보내기'가 아니라서)
  * children: [사진]·[파일] 아래에 둘 줄 묶음(.sheet-group)
@@ -300,13 +301,14 @@ export default function PhotoSheet({ open, onClose, title, send = false, limit =
         : got.big.length ? t('mobile.aiParts.fileTooBig', { name: got.big.join(', '), mb: Math.floor(max / 1024 / 1024) })
         : got.over ? limitText || t('mobile.composer.tooManyFiles') : '';
       if (bad) { haptic('bad'); say(bad, 'bad'); }
+      if (kind === 'files') keepOriginal(got.files);
       if (got.files.length) how.current.onFiles(got.files); // 가져오는 사이 입력칸이 바뀌었을 수 있어 지금의 것을 불러요
     } catch (e) {
       console.error('[pick] failed', e?.code || e?.message || e);
       if (live.current) from(input); // 창을 열지 못했으면 지금까지의 길로
     } finally { clearTimeout(slow); }
   };
-  const picked = (e) => { const list = [...(e.target.files || [])]; e.target.value = ''; if (list.length) onFiles(list); };
+  const picked = (e) => { const list = [...(e.target.files || [])]; e.target.value = ''; if (e.target === files.current) keepOriginal(list); if (list.length) onFiles(list); };
   const use = async () => {
     haptic('tap');
     const got = await kit.picks.take();

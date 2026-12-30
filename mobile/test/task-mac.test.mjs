@@ -271,3 +271,15 @@ test('보낸 Mac 이 목록에서 없어져도 다른 Mac 의 같은 글을 간 
     }
   } finally { mock.timers.reset(); }
 });
+
+test('다른 탭에 둔 동안 다른 화면에서 고른 Mac 은 작업이 따라가지 않고, 이 화면에서 고른 것은 다녀와도 그대로', () => {
+  const [a, b, c] = [home(), mac('b'), mac('c')]; const p = join(RemoteAi, [a, b, c]); const own = p.remote.forTask({ mac: a.sid });
+  own.rest(true); p.remote.pickMac(b.sid); assert.equal(own.mac.sid, a.sid);
+  own.rest(false); assert.deepEqual([own.mac.sid, own.picked, own.byHand], [a.sid, a.sid, false]);
+  own.pickMac(c.sid); assert.deepEqual([own.mac.sid, own.byHand], [c.sid, true]);
+  own.rest(true); p.remote.pickMac(b.sid); own.rest(false); assert.deepEqual([own.mac.sid, own.byHand], [c.sid, true]);
+  own.pickMac(null); assert.equal(own.mac.sid, a.sid, '자동이면 다시 만든 Mac');
+  own.pickMac(c.sid); own.rest(true); own.rest(false); assert.equal(own.mac.sid, c.sid);
+  p.remote.onMessage({ type: 'mac_status', macs: p.remote.macs.filter((m) => m.sid !== c.sid) });
+  assert.equal(own.mac?.sid, a.sid, '고른 Mac 이 로그아웃해 없어지면 만든 Mac 으로');
+});

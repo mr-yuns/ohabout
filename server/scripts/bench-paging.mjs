@@ -39,7 +39,7 @@ const sockets = [];
 try {
   const path = join(dir, 'scale.db');
   let t0 = performance.now();
-  let db = openDb(path);
+  let db = openDb(path, { privateProfiles: false });
   const info = fillScale(db, { scale });
   const sample = [...info.heavy, ...Array.from({ length: 16 }, (_, i) => 5 + Math.floor((i * (Math.min(info.users, 2000) - 5)) / 16))];
   const wsUsers = Array.from({ length: Math.min(wsCount, info.users) }, (_, i) => i + 1);
@@ -49,7 +49,7 @@ try {
   db.close();
   console.log(`자료(scale ${scale}): 사용자 ${counts.users}, 채널 ${counts.channels}, DM ${counts.dms}, 글 ${counts.messages}, 방 구성원 줄 ${counts.members} (넣는 데 ${Math.round(performance.now() - t0)}ms)`);
 
-  srv = createRoomServer({ dbPath: path, rateLimit: false, backupDir: '', presenceAwayMs: 0, presencePerMin: 1e9, purgeEmptyRooms: false,
+  srv = createRoomServer({ dbPath: path, privateProfiles: false, rateLimit: false, backupDir: '', presenceAwayMs: 0, presencePerMin: 1e9, purgeEmptyRooms: false,
     dueCheckMs: 3600e3, sessionCheckMs: 3600e3, watchMs: 3600e3, gitlabTickMs: 3600e3, requestLog: 'off' });
   await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${srv.server.address().port}`;

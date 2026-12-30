@@ -214,12 +214,12 @@ test('받기는 맨 위 화면만: 물어보기·작업·작업 공간도 보고
 });
 
 test('새 작업 시트: 제목 줄 오른쪽에 고리만, 다른 ⋯ 는 없어요', () => {
-  assert.match(read('ui/HomeAi.jsx'), /<Sheet full open=\{open\}[^\n]*title=\{t\('solo\.newTask'\)\} titleEnd=\{<UsageRing room=\{room\} data=\{limits\} onRefresh=\{refreshLimits\} \/>\}>/);
+  assert.match(read('ui/HomeAi.jsx'), /<Sheet full open=\{open\}[^\n]*title=\{t\('solo\.newTask'\)\} titleEnd=\{<UsageRing room=\{room\} data=\{limits\} ai=\{connection\} onRefresh=\{refreshLimits\} \/>\}>/);
 });
 
 test('방 안 찾기를 닫으면 초점이 ⋯ 로 돌아와요(스레드·채널·다이렉트 메시지)', () => {
   const src = read('ui/RoomScreen.jsx');
-  assert.match(src, /if \(!searched\.current \|\| !active\) return;\s*searched\.current = false;\s*screenRef\.current\?\.querySelector\('\.bar \.head-more'\)\?\.focus\(\{ preventScroll: true \}\);/);
+  assert.match(src, /if \(!searched\.current \|\| !active\) return;\s*searched\.current = false;\s*softFocus\(screenRef\.current\?\.querySelector\('\.bar \.head-more'\)\);/);
   assert.match(src, /<div ref=\{screenRef\} className="screen room-screen"/);
   assert.match(src, /menuRow \? <IconButton icon="More" label=\{t\('chat\.room\.more'\)\} className="head-more"/);
   assert.match(read('ui/TabUsage.jsx'), /className="head-more"/);

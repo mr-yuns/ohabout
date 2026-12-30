@@ -1,6 +1,6 @@
 // 폰의 간단히 보기 진행 화면(설계 design/agent-progress 넷째 판, 2026-12-22 소유자 확정). 계산은 @app/lib/turnProgress.js(Mac 과 공용), 모양은 turnProgress.css.
-//  · QuietTurn: 도는 답. 지난 일은 회색 한 줄("파일 8개 읽음, 명령 5개 실행 ›")로 접고, 마지막 말 하나와 기다리는 승인·질문·오류만 보여요.
-//  · StepFold·StepList: 그 한 줄과 펼친 목록(끝난 답의 "6분 24초 동안 작업함 ›"도 같은 것). 목록의 줄은 아래에서 올라오는 판으로(WorkSheet.jsx).
+//  · TurnFlow: 답. AI 가 쓴 글은 모두 그대로 보이고, 글 사이에 한 일만 회색 한 줄("파일 8개 읽음, 명령 5개 실행 ›")로 접어요(2026-12-30 소유자). 도는 중과 끝난 뒤가 같아요.
+//  · StepsLine·StepList: 그 한 줄과 펼친 목록(보조 에이전트 판·지금 하는 일 판도 같은 것). 목록의 줄은 아래에서 올라오는 판으로(WorkSheet.jsx).
 //  · ProgressCard: 할 일과 그 일을 맡은 보조 에이전트. 줄을 누르면 판, 둘 이상이면 [모두 멈추기].
 // O 고리는 입력칸 위 상태 줄 하나에만 둬요. 시각은 Mac 시계라 skew(폰 − Mac)를 빼고, 1초 시계 하나를 모든 줄이 함께 써서 그 글자만 다시 그려요.
 import React, { memo, useContext, useMemo, useRef, useState } from 'react';
@@ -8,12 +8,13 @@ import { useT } from '@app/lib/i18n.jsx';
 import { STATUS_LABEL } from '@app/lib/aiParts.js';
 import { fileAt } from '@app/lib/review.js';
 import { LIVE_STATES, span, stateWord } from '@app/lib/aiTasks.js';
-import { cardItems, cardRows, keepRows, noMore, quietTurn, stepRows, stopIds } from '@app/lib/turnProgress.js';
+import { cardItems, cardRows, flowTurn, keepBlocks, keepRows, stepRows, stopIds } from '@app/lib/turnProgress.js';
 import { agentRefOf } from '@app/lib/agentPane.js';
 import { useSecond } from '@app/lib/useSecond.js';
 import { Busy, Icon, haptic } from './parts.jsx';
 import { AgentOpen, StepOpen } from './agentOpen.js';
 import { Board, PartList, useOpen } from './AiSteps.jsx';
+import { DiffN } from './Review.jsx';
 import './turnProgress.css';
 import { num } from '@app/lib/format.js';
 
@@ -40,7 +41,6 @@ const StepRow = memo(function StepRow({ r }) {
   const { t } = useT();
   const go = useStepOpen();
   const note = r.kind === 'agent' ? t('ai.did.agentName') : r.sub;
-  if (noMore(r.parts)) return <li className="turn-step-line plain"><span className="turn-step-name">{r.name}</span></li>;
   return (
     <li>
       <button type="button" className="turn-step-line" aria-haspopup="dialog" onClick={() => go(r)}>
@@ -63,44 +63,37 @@ export function StepList({ parts, withTodo = false }) {
   return <ul className="turn-steps" role="list">{rows.map((r) => <StepRow key={r.id} r={r} />)}</ul>;
 }
 
-/** 더 볼 것이 없는 한 줄("생각함 · 3초"): 누르는 표시 없이 글만 */
-const PlainLine = ({ label }) => <div className="turn-fold"><p className="turn-fold-line plain"><span className="turn-fold-label">{label}</span></p></div>;
-
-/** 한 일이 하나뿐인 줄("cart.js 고침 +6 −2 ›"): 펼치지 않고 바로 그 일의 판으로 */
-export function StepLink({ r, label, extra = null }) {
+/** 이어서 한 일의 접은 한 줄(line: @app/lib/turnProgress.js stepsLine). 일이 하나면 펼치지 않고 바로 그 일의 판으로, 여럿이면 목록을 펼쳐요. k: 펼침 열쇠 */
+export function StepsLine({ line, k, parts, withTodo = false }) {
   const go = useStepOpen();
-  if (noMore(r.parts)) return <PlainLine label={label} />;
-  return <div className="turn-fold"><button type="button" className="turn-fold-line" aria-haspopup="dialog" onClick={() => go(r)}><span className="turn-fold-label">{label}</span>{extra}<Icon.Right size={12} /></button></div>;
-}
-
-/** 지난 일 한 줄 + 펼친 목록. k: 펼침을 기억하는 열쇠(도는 중에 펼친 것이 끝난 뒤에도 이어지게 같은 열쇠) · head: 목록 위에 둘 줄(앞에서 뺀 단계 수) */
-export function StepFold({ k, label, extra = null, head = null, parts, withTodo = false, className = '' }) {
   const [open, toggle] = useOpen(k);
-  if (parts.length === 1 && noMore(parts) && stepRows(parts)[0]?.name === label) return <PlainLine label={label} />;
+  const head = (
+    <>
+      <span className="turn-fold-label">{line.label}</span>
+      {line.note ? <span className="turn-fold-note">{line.note}</span> : null}
+      {line.failed ? <span className="turn-step-bad">{STATUS_LABEL.error}</span> : null}
+      <DiffN added={line.added} removed={line.removed} />
+    </>
+  );
+  if (line.only) return <div className="turn-fold"><button type="button" className="turn-fold-line" aria-haspopup="dialog" onClick={() => go(line.only)}>{head}<Icon.Right size={12} /></button></div>;
   return (
-    <div className={`turn-fold${className ? ` ${className}` : ''}`}>
-      <button type="button" className="turn-fold-line" aria-expanded={open} onClick={() => { haptic('select'); toggle(); }}><span className="turn-fold-label">{label}</span>{extra}<Icon.Chevron open={open} size={12} /></button>
-      {open ? <>{head}<StepList parts={parts} withTodo={withTodo} /></> : null}
+    <div className="turn-fold">
+      <button type="button" className="turn-fold-line" aria-expanded={open} onClick={() => { haptic('select'); toggle(); }}>{head}<Icon.Chevron open={open} size={12} /></button>
+      {open ? <StepList parts={parts} withTodo={withTodo} /> : null}
     </div>
   );
 }
 
-/** 도는 답(간단히 보기). foldKey: 끼워 넣은 말로 나눈 묶음마다 따로 · hold: 위로 올려 읽는 동안 접지 않을 것(@app/lib/turnHold.js) */
-export const QuietTurn = memo(function QuietTurn({ parts, foldKey, hold = null }) {
+/**
+ * 간단히 보기의 답(도는 중 live 와 끝난 뒤가 같음, Mac 의 TurnFlow): AI 가 쓴 글은 모두 그대로, 글 사이에 한 일만 한 줄.
+ * foldKey: 접은 줄의 펼침 열쇠(끼워 넣은 말로 나눈 묶음마다 따로) · now: 마지막 말 뒤의 일은 하는 중 줄을 눌러 봐요
+ */
+export const TurnFlow = memo(function TurnFlow({ parts, foldKey, live = false, now = false }) {
   const { byId } = useContext(Board);
-  const q = useMemo(() => quietTurn(parts, { boardById: byId, hold }), [parts, byId, hold]);
-  return (
-    <>
-      {q.past.length ? <StepFold k={`${foldKey}:work`} label={q.label} parts={q.past} /> : null}
-      <PartList parts={q.shown} />
-      {q.more?.map((g) => (
-        <React.Fragment key={g.id}>
-          {g.past.length ? <StepFold k={`${foldKey}:work:${g.id}`} label={g.label} parts={g.past} /> : null}
-          <PartList parts={g.shown} />
-        </React.Fragment>
-      ))}
-    </>
-  );
+  const keep = useRef(null);
+  if (!keep.current) keep.current = new Map();
+  const blocks = useMemo(() => keepBlocks(flowTurn(parts, { boardById: byId, live, now }), keep.current), [parts, byId, live, now]);
+  return blocks.map((b) => (b.kind === 'show' ? <PartList key={b.id} parts={b.parts} /> : <StepsLine key={b.id} line={b} k={`${foldKey}:work:${b.n}`} parts={b.parts} withTodo={!live} />));
 });
 
 // 할 일 카드의 보조 에이전트(백그라운드 명령) 한 줄: 이름 · 시간 › 과 아래 하는 일. 누르면 판(보조 에이전트의 대화, 다른 작업은 최근 단계와 [멈추기])

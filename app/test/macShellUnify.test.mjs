@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 
 const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
 
-test('U-013: 홈 보드·알림 목록(종 판·알림 목록 화면)·내 차례·북마크·스레드 창이 맨 위 당기기로 새로 읽어요', () => {
-  for (const file of ['components/HomeBoard.jsx', 'components/AlertsList.jsx', 'dialogs/MyTurnDialog.jsx', 'dialogs/BookmarksDialog.jsx', 'dialogs/ThreadsDialog.jsx']) {
+test('U-013: 홈(메모 목록)·알림 목록(종 판·알림 목록 화면)·내 차례·북마크·스레드 창이 맨 위 당기기로 새로 읽어요', () => {
+  for (const file of ['components/HomeBook.jsx', 'components/AlertsList.jsx', 'dialogs/MyTurnDialog.jsx', 'dialogs/BookmarksDialog.jsx', 'dialogs/ThreadsDialog.jsx']) {
     const s = src(file);
     assert.match(s, /usePullRefresh\(/, `${file}: 당기기 훅`);
     assert.match(s, /<PullRefresh pull=\{pull\} \/>/, `${file}: 당기기 표시`);
@@ -15,49 +15,38 @@ test('U-013: 홈 보드·알림 목록(종 판·알림 목록 화면)·내 차�
   assert.match(app, /const refreshAlerts = \(\) => Promise\.all\(\[pullTurn\(\), alertThreads\.refresh\(\), reloadAgentUnread\(\)/);
   assert.match(app, /const refreshHome = \(\) => Promise\.all\(\[loadRooms\(undefined, true\), pullTurn\(\)/);
   assert.match(app, /onRefresh: refreshAlerts/);
-  assert.match(app, /onStat=\{boardStat\} onRefresh=\{refreshHome\}/);
+  assert.match(app, /<HomeBook [^>]*onRefresh=\{refreshHome\}/);
   assert.match(app, /<MyTurnDialog [^\n]*onRefresh=\{pullTurn\}/);
-  // 홈을 당기면 내 메모도 같이 다시 읽어요
-  assert.match(src('components/HomeMemo.jsx'), /addEventListener\(HOME_REFRESH_EVENT, later\)/);
+  // 홈을 당기면 메모와 방 목록·내 차례를 같이 다시 읽어요
+  assert.match(src('components/HomeBook.jsx'), /usePullRefresh\(\(\) => Promise\.all\(\[memos\.reload\(true\), onRefresh\?\.\(\)\]\)\)/);
 });
 
-test('U-027: 홈 보드의 방 목록 실패는 안 읽은 메시지 카드의 한 줄 하나(FailRow, 2026-12-23)', () => {
-  const s = src('components/HomeBoard.jsx');
-  assert.match(s, /if \(failedRooms\) return <div className="board-fail"><FailRow onRetry=\{onRetryRooms\} \/><\/div>;/);
+test('U-027: 홈의 실패는 그 자리의 한 줄 하나(메모를 못 받았을 때 FailRow), 방 목록은 홈에 있는 동안에도 조용히 다시 읽어요', () => {
+  const s = src('components/HomeBook.jsx');
+  assert.equal((s.match(/<FailRow /g) || []).length, 1);
+  assert.match(s, /none \? <FailRow onRetry=\{memos\.reload\} \/> : null/);
   assert.doesNotMatch(s, /ErrorLine/);
-  assert.match(src('App.jsx'), /<HomeBoard [^\n]*onRetryRooms=\{retryRooms\}/);
-  assert.match(src('App.jsx'), /<HomeMemo [^\n]*quiet=\{roomsLoad === 'failed' && !rooms\.length\}/, '홈에서 알리는 곳은 하나');
+  assert.match(src('App.jsx'), /useQuietRetry\(\(roomsStale \|\| \(boardOn && roomsLoad === 'failed'\)\) && !config\.windowRoomId && \(sideClosed \|\| boardOn \|\|/);
 });
 
-test('U-014: 홈에는 안 읽은 것만(채널·다이렉트 메시지 전체 카드 없음), 에이전트 카드는 안쪽 스크롤 없이 최근 5개, 방 줄 우클릭·⋯ = 방 동작 목록', () => {
-  const s = src('components/HomeBoard.jsx');
-  assert.doesNotMatch(s, /BoardSection id="channel"/);
-  assert.doesNotMatch(s, /BoardSection id="dm"/);
-  assert.match(s, /BoardSection id="unread"/);
-  assert.match(s, /className="board-card board-list board-fixed"/);
-  assert.match(s, /max: Math\.max\(0, BOARD_MAX - terms\.length\)/);
-  assert.match(s, /onContextMenu=\{canMenu \? \(e\) => \{ e\.preventDefault\(\); setMenu\(/);
-  assert.match(s, /<RoomMenu anchor=\{menu\} info=\{r\} user=\{user\}/);
-  assert.match(src('homeBoard.css'), /\.board-list\.board-fixed \{ max-height: none; overflow: visible; \}/);
-  assert.match(src('App.jsx'), /onList=\{showList\} user=\{user\} onRoomAction=\{roomAction\}/);
+test('U-014: 홈에는 달력과 메모장만(할 일·방·에이전트 카드 없음)', () => {
+  const s = src('components/HomeBook.jsx');
+  for (const part of ['<MonthCalendar ', '<MemoIndex ', '<DayPad ']) assert.ok(s.includes(part), part);
+  assert.doesNotMatch(s, /board-card|BoardSection|RoomMenu|home\.board\.card/);
 });
 
-test('U-015: 홈·종에는 결정 단추가 없고 한 줄 요약 + 그 자리로, 홈 카드는 창 없이 그 자리로 바로, 수는 waitCounts 한 곳', () => {
+test('U-015: 종에는 결정 단추가 없고 한 줄 요약 + 그 자리로', () => {
   const list = src('components/AlertsList.jsx');
   assert.doesNotMatch(list, /ExtAskRow/);
   assert.match(list, /onOpen=\{\(\) => \{ onSeeAsk\?\.\(extAskKey\(a\)\); onSvcExt\?\.\(a\); \}\}/);
   const app = src('App.jsx');
-  assert.match(app, /if \(key === 'wait'\) return agentWaiting\.length \? openAgentWaiting\(agentWaiting\[0\]\) : svcWaits \? openSvc\(\{[^;]+\}\) : showList\('agent'\);/);
   assert.match(app, /onSvcExt: \(a\) => openSvc\(\{ botId: a\.botId, tab: 'home' \}\)/);
   assert.doesNotMatch(app, /queueKind/, '서비스 봇 화면의 모아 보기 목록은 없어요(r3)');
   assert.doesNotMatch(app, /onSvcExtAct: svcExtAct/);
   assert.doesNotMatch(app, /turnWaits/, '알림 판 머리 아래 내역 줄 없음(숫자는 머리 하나)');
   const dlg = src('dialogs/MyTurnDialog.jsx');
   assert.match(dlg, /<Modal title=\{t\('chat\.turn\.title'\)\}/);
-  assert.doesNotMatch(dlg, /\bonly\b|ONLY|asksOnly/, '홈 카드가 걸러 여는 창은 없어요');
-  const board = src('components/HomeBoard.jsx');
-  assert.match(board, /card\('wait', t\('home\.board\.cardWait'\), waitN, waitCardSub\(waits\)/);
-  assert.match(board, /card\('ask', t\('home\.board\.cardAsk'\), askN, stats\.askSub/); // 어디서 온 질문인지(채널 이름, 2026-12-23 확정 시안 01)
+  assert.doesNotMatch(dlg, /\bonly\b|ONLY|asksOnly/, '걸러 여는 창은 없어요');
   assert.doesNotMatch(src('components/AlertsBell.jsx'), /waitTotalLabel|waitBreakdown|alerts-turn/);
   assert.doesNotMatch(src('components/AlertsList.jsx'), /turnCount/, '묶음 제목에도 수 없음');
 });
@@ -82,17 +71,19 @@ test('U-016: 알림 판의 모두 읽음은 머리 ✓✓ 하나, 거르기는 F
   assert.match(src('App.jsx'), /bookmarks: \(\) => openCover\('bookmarks'\)/);
 });
 
-test('U-017: 홈 보드·서비스 봇 화면도 연결 안내는 앱 맨 위 띠 한 곳, 끊긴 동안 서버 단추는 흐림 + 말풍선, 다시 붙으면 보이는 칸을 새로 읽어요', () => {
+test('U-017: 홈·서비스 봇 화면도 연결 안내는 앱 맨 위 띠 한 곳, 끊긴 동안 서버 단추는 흐림 + 말풍선, 다시 붙으면 보이는 칸을 새로 읽어요', () => {
   const app = src('App.jsx');
   assert.match(app, /const shellStripsOn = boardOn \|\| \(svc\.enabled && list === 'svcbot'\);/);
   assert.match(app, /const stripAt = shellStripsOn \? 'shell' : stripPlace\(\{/);
   assert.match(app, /const shellStrips = stripAt === 'shell' && topStrip \? topStrip : null;/, '연결 띠는 칸마다 두지 않고 앱 맨 위 안내 띠 하나');
-  assert.equal((app.match(/strips=\{shellStrips\}/g) || []).length, 2, '홈 보드·서비스 봇 화면');
+  assert.equal((app.match(/strips=\{shellStrips\}/g) || []).length, 2, '홈·서비스 봇 화면');
   assert.match(app, /else if \(connected && connWasDown\.current\) \{ connWasDown\.current = false; refreshVisible\(\{ silent: true \}\); \}/);
   assert.match(app, /offline: !connected,/);
-  assert.match(src('components/HomeBoard.jsx'), /\{strips && <div className="shell-strips">\{strips\}<\/div>\}/);
+  assert.match(src('components/HomeBook.jsx'), /\{strips && <div className="shell-strips">\{strips\}<\/div>\}/);
   assert.match(src('components/ServiceBots.jsx'), /\{strips && <div className="shell-strips">\{strips\}<\/div>\}/);
-  for (const file of ['components/AlertsBell.jsx', 'components/AlertsList.jsx', 'components/HomeMemo.jsx']) assert.match(src(file), /t\('misc\.conn\.needed'\)/, file);
+  for (const file of ['components/AlertsBell.jsx', 'components/AlertsList.jsx']) assert.match(src(file), /t\('misc\.conn\.needed'\)/, file);
+  // 메모장은 끊겨도 적을 수 있어요(남겨 두었다가 이어지면 저장, test/memoSaver.test.mjs)
+  assert.doesNotMatch(src('components/DayBook.jsx') + src('components/HomeBook.jsx'), /misc\.conn\.needed/);
   // 끊김 띠에는 단추가 없고, 앱 전체의 실패일 때만 글자 단추 [다시 시도] 하나
   assert.equal((src('components/AppNotice.jsx').match(/<button /g) || []).length, 1);
 });
@@ -197,7 +188,7 @@ test('U-026: 워크스페이스 메뉴는 이름 ⌄ 와 우클릭이 같고, �
   assert.match(app, /parentId=\{overlay\.parentId\} pickParent/);
   const dlg = src('dialogs/SpaceDialogs.jsx');
   assert.match(dlg, /const \[ask, setAsk\] = useState\(initialAsk \? \{ type: initialAsk \} : null\);/);
-  assert.match(dlg, /const parentChoices = pickParent \? newSpaceParents\(spaces\) : \[\];/);
+  assert.match(dlg, /const parentChoices = pickParent \? newSpaceParents\(spaces, user\) : \[\];/);
 });
 
 test('시작 목록은 홈 맨 위 한 줄 카드(다 끝내기 전까지): 떠 있는 판 없이, 머리 줄을 누르면 카드 안에서 펼치고 접어요', () => {
@@ -207,15 +198,11 @@ test('시작 목록은 홈 맨 위 한 줄 카드(다 끝내기 전까지): 떠 
   assert.match(app, /start=\{startCard\} \/><\/ErrorBoundary>\}/);
   assert.doesNotMatch(app, /startPeek/);
   assert.equal((app.match(/<StartList /g) || []).length, 1);
-  const board = src('components/HomeBoard.jsx');
-  assert.ok(board.indexOf('{start}') < board.indexOf('<div className="board-stats">'), '숫자 카드 위');
+  const board = src('components/HomeBook.jsx');
+  assert.ok(board.indexOf('{start}</div>') > 0 && board.indexOf('{start}</div>') < board.indexOf('<Book {...rest} />'), '달력과 메모장 위');
   const ob = src('components/Onboarding.jsx') + src('components/OnboardingCards.jsx'); // 시작 목록 카드는 OnboardingCards.jsx(홈에서 바로 그려요)
   assert.match(ob, /<button type="button" className="ob-chtoggle" aria-expanded=\{!folded\} onClick=\{onFold\}>/);
   assert.doesNotMatch(ob, /ob-float|ob-chdone|ob-chbar/);
-});
-
-test('홈 줄 ⋯ 가 보일 때는 시각·안 읽은 수를 숨겨 그 위에 겹쳐 그리지 않아요', () => {
-  assert.match(src('homeBoard.css'), /\.board-row-wrap:hover :is\(\.board-when, \.board-count\), \.board-row-wrap\.menu-open :is\(\.board-when, \.board-count\)[^{]*\{ visibility: hidden; \}/);
 });
 
 test('설정 화면의 당겨서 새로고침 표시는 머리(타일·제목·설명) 아래에 와요(실패는 안내 띠)', () => {

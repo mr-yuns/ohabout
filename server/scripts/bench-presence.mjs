@@ -18,7 +18,7 @@ const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); r
 // ---------- 자식: 서버 ----------
 if (process.argv.includes('--child')) {
   const { createRoomServer } = await import(pathToFileURL(resolve(arg('server', ''))).href);
-  const srv = createRoomServer({ dbPath: arg('db', ''), rateLimit: false, backupDir: '', presenceAwayMs: 0, presencePerMin: 1e9, purgeEmptyRooms: false,
+  const srv = createRoomServer({ dbPath: arg('db', ''), privateProfiles: false, rateLimit: false, backupDir: '', presenceAwayMs: 0, presencePerMin: 1e9, purgeEmptyRooms: false,
     dueCheckMs: 3600e3, sessionCheckMs: 3600e3, watchMs: 3600e3, gitlabTickMs: 3600e3, requestLog: 'off' });
   srv.server.maxConnections = 1e5;
   await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
@@ -55,7 +55,7 @@ async function main() {
   let tokens = null;
   try {
     const base = join(dir, 'base.db');
-    let db = openDb(base);
+    let db = openDb(base, { privateProfiles: false });
     fillScale(db, { scale: 1 });
     tokens = sessionsFor(db, users, sessionKey);
     db.close();

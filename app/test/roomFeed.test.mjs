@@ -12,6 +12,7 @@ import { createRoomFeed, lastIdNewer, nearListEnd, roomContrib, wheelGesture } f
 import { readFileSync } from 'node:fs';
 import { applyMessageCreated, byRecent } from '../src/lib/roomListEvents.js';
 import { railCounts } from '../src/lib/navLists.js';
+import { badgeCount } from '../electron/notifyRules.mjs';
 import { elsewhereBadge, elsewhereFromCounts, spaceBadges } from '../src/lib/spaces.js';
 import { liveGroupUnread, spaceGroups } from '../src/lib/spaceGroups.js';
 
@@ -991,7 +992,7 @@ test('방 600개 상황: 첫 쪽·counts·스크롤로 끝까지·사건·ids= �
     assert.ok(full.length >= 600, `방 ${full.length}개`);
     // 폰 아래 탭 숫자(mobile navLists.js tabCounts 와 같은 규칙: 알림 끈 방을 뺀 안 읽은 글만)
     const tab = (list, kind) => list.filter((r) => r.joined && !r.archived && !r.muted && (kind === 'dm' ? !!r.dm : !r.dm)).reduce((n, r) => n + (r.unread || 0), 0);
-    const want = (list) => ({ ...railCounts(list), bySpace: spaceBadges(list, spaces), unread: { channel: tab(list, 'channel'), dm: tab(list, 'dm') }, mentions: list.filter((r) => r.joined && !r.archived && !r.dm).reduce((n, r) => n + (r.mentions || 0), 0) });
+    const want = (list) => ({ home: badgeCount(list), ...railCounts(list), bySpace: spaceBadges(list, spaces), unread: { channel: tab(list, 'channel'), dm: tab(list, 'dm') }, mentions: list.filter((r) => r.joined && !r.archived && !r.dm).reduce((n, r) => n + (r.mentions || 0), 0) });
     const liveOf = (f) => { const l = f.live(homeId); return { home: l.home, channel: l.channel, dm: l.dm, bySpace: Object.fromEntries(spaces.map((x) => [x.id, { unread: l.bySpace[x.id].unread, waiting: l.bySpace[x.id].waiting }])), unread: l.unread, mentions: l.mentions }; };
     // 접힌 묶음 배지(전체 워크스페이스 채널 목록: 즐겨찾기가 아닌 채널을 공간별로)와 팀 공간에서 본 '다른 곳' 표시가 전체 목록으로 센 값과 같은지
     const sideOf = (f, list) => {

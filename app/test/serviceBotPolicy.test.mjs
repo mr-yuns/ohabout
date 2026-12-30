@@ -176,7 +176,7 @@ test('플랫폼 층(가짜 실행부): 안전 모드는 격리·읽기 전용·�
   assert.equal(r.text, 'claude 답');
   assert.equal(r.usage.inputTokens, 3);
   let c = seen.at(-1);
-  assert.equal(c.mode, 'summary', '도구 없는 안전 실행(사람의 봇의 남이 부른 호출과 같음)');
+  assert.equal(c.mode, 'summary', '웹만 되는 안전 실행(사람의 봇의 남이 부른 호출과 같음)');
   assert.deepEqual(c.isolation, {});
   assert.equal(await c.askApproval({}), 'deny', '안전 모드는 묻지 않고 거절');
   assert.equal(c.noRecord, true);

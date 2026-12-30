@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import React, { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
-import { knownRooms, RoomStates } from '../electron/notifyRules.mjs';
+import { joinedIn, knownRooms, RoomStates } from '../electron/notifyRules.mjs';
 import { useKnownRooms } from '../src/lib/useKnownRooms.js';
 import { mountMini } from './support/miniDom.mjs';
 
@@ -72,4 +72,20 @@ test('머리: 아직 열지 못한 대화의 뼈대도 같은 이름을 씀', ()
   assert.match(app, /const skelRow = rooms\.find\(\(r\) => r\.id === currentId\) \|\| \(archived \|\| \[\]\)\.find\(\(r\) => r\.id === currentId\) \|\| knownOf\(currentId\);/);
   assert.match(app, /const knownOf = useKnownRooms\(user && `\$\{config\.serverUrl\}\|\$\{user\.id\}`, \[\.\.\.chatRooms\(chatDesk\), currentId\], rooms, \(ids\) => window\.room\.roomNames\?\.\(ids\)\);/);
   assert.match(app, /<ChatDesk behind=\{floating\} [^\n]* knownOf=\{knownOf\} /);
+});
+
+test('로그인 직후 찾기 색인이 비어 있어도 화면이 받은 채널이면 그 채널의 모델 설정을 읽어요', async () => {
+  const { aiOptionScope } = await import('../electron/ipcGuard.mjs');
+  const index = { rooms: new Map() };
+  const states = new RoomStates();
+  const rooms = joinedIn(index, states);
+  const read = (roomId) => aiOptionScope('claude', { roomId }, { get: () => null }, rooms);
+  assert.throws(() => read(3));
+  states.replace([{ id: 3, title: '기획', joined: true }, { id: 4, title: '공개', joined: false }]);
+  assert.deepEqual(read(3), { roomId: 3 });
+  assert.throws(() => read(4), '들어가지 않은 공개 채널은 그대로 막음');
+  index.rooms = new Map([[5, { title: '색인' }]]); // 색인은 목록을 받으면 새 Map 으로 바뀌어요
+  assert.deepEqual(read(5), { roomId: 5 });
+  states.merge([], [3]);
+  assert.throws(() => read(3), '나간 채널');
 });

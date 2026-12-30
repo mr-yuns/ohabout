@@ -38,7 +38,7 @@
 ]
 },
 {
-"name": "home.end",
+"name": "home.big",
 "size": [
 960,
 640
@@ -74,7 +74,9 @@
 "wait": 700
 },
 {
-"eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>300).forEach(e=>{e.scrollTop=e.scrollHeight})"
+"click": {
+"key": "home.cal.big"
+}
 },
 {
 "wait": 500
@@ -4060,6 +4062,11 @@
 "theme": "dark",
 "steps": [
 {
+"clickIf": {
+"key": "home.cal.small"
+}
+},
+{
 "key": "Escape"
 },
 {
@@ -5991,9 +5998,7 @@
 {
 "auth": {
 "error": {
-"message": {
-"key": "misc.auth.code.tooOften"
-},
+"message": {"key": "misc.auth.code.tooOften"},
 "field": "code"
 }
 }

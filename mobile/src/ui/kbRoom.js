@@ -9,7 +9,7 @@ export const ROOM_EVENT = 'ohabout-kb-room'; // 남은 자리가 바뀌었으니
 const LINES = 4.5; // rem. 글 세 줄
 const STRIP = 3; // 승인 띠를 접는 단계
 const STRIP_BAR = ':scope > .ap-strip';
-const BANDS = ':scope > :is(.mac-row, .room-chips, .limit-note)';
+const BANDS = ':scope > :is(.room-chips, .limit-note)';
 
 let at = null; // 지금 쓰는 화면 { screen, area, list, dock, due, cap, strip, keep, typed, card, full }. due: 키보드가 오르는 동안 아직 배치에 반영하지 않은 높이 · cap: 자리와 상관없는 입력칸 한도 · strip: 승인 띠의 높이 · keep: 새 승인이라 [보내기]가 가려질 때만 접어요 · typed: 쓰던 글이 있음 · card, full: 승인 카드와 눌리지 않았을 때의 높이
 let watch = null;

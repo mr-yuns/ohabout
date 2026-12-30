@@ -1,12 +1,14 @@
-// 강조색 계산(Mac·폰·시험이 함께 씀). 정해 둔 9종의 값은 theme/tokens.css 의 [data-accent] 에 있고,
+// 강조색 계산(Mac·폰·시험이 함께 씀). 정해 둔 15종의 값은 theme/tokens.css 의 [data-accent] 에 있고,
 // 직접 고른 색은 여기서 밝게·어둡게 값(채움·글자로 쓸 때·채움 위 글자)과 그것에서 섞어 만든 옅은 바탕 같은 값을 만들어 <html> 에 꽂습니다.
 // 채움 위 글자는 4.5:1, 채움은 바탕과 3:1 이 되도록 색의 밝기만 조금 옮기고, 옮겼으면 adjusted 로 알립니다.
 // 기준 바탕 값은 tokens.css 의 --bg · --surface · --ink · --on-ink 와 같아야 합니다(test/accent.test.mjs 가 봄).
 export const ACCENT_PRESETS = Object.freeze([
   // hangul-ok-start: 옛 한국어 이름표(데이터): 화면은 settings.accent.* 사전으로 그려요(test/accent.test.mjs 가 이 값을 지켜요)
   { value: 'blue', label: '파랑' }, { value: 'indigo', label: '남색' }, { value: 'violet', label: '보라' },
-  { value: 'pink', label: '핑크' }, { value: 'red', label: '빨강' }, { value: 'orange', label: '주황' },
-  { value: 'green', label: '초록' }, { value: 'teal', label: '청록' }, { value: 'mono', label: '흑연' },
+  { value: 'purple', label: '자주' }, { value: 'pink', label: '핑크' }, { value: 'rose', label: '장미' },
+  { value: 'red', label: '빨강' }, { value: 'orange', label: '주황' }, { value: 'brown', label: '갈색' },
+  { value: 'mustard', label: '겨자' }, { value: 'olive', label: '올리브' }, { value: 'green', label: '초록' },
+  { value: 'teal', label: '청록' }, { value: 'sky', label: '하늘' }, { value: 'mono', label: '흑연' },
   // hangul-ok-end
 ]);
 export const ACCENT_CUSTOM_LABEL = '직접 고르기'; // hangul-ok: 옛 한국어 이름표(데이터): 화면은 settings.accent.* 사전으로 그려요(test/accent.test.mjs 가 이 값을 지켜요)

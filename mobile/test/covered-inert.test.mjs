@@ -21,7 +21,9 @@ test('쌓인 화면은 덮여 있는 동안만 막혀요', async (t) => {
 
 test('MobileApp 은 처음 설정과 기본 워크스페이스 정하기가 떠 있는 동안 쌓인 화면을 막아요', () => {
   const app = readFileSync(new URL('../src/ui/MobileApp.jsx', import.meta.url), 'utf8');
-  assert.match(app, /<Nav stack=\{stack\} onBack=\{back\} covered=\{!!setupOpen \|\| needHome\}/);
+  assert.match(app, /<SideShell [^\n]*covered=\{!!setupOpen \|\| needHome\}/);
+  assert.match(app, /<Nav stack=\{stack\} parked=\{parkedLayers\} onBack=\{back\} covered=\{!!setupOpen \|\| needHome\}/);
+  assert.match(app, /<TabBar [^\n]*hidden=\{!tabbed \|\| !!setupOpen \|\| needHome\}/);
   assert.match(app, /\{needHome \? <OrgHomeGate /);
   assert.match(app, /\{setupOpen \? <Setup /);
 });

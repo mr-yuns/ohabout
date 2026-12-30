@@ -102,7 +102,7 @@ const SEED = `(async () => {
       const users = (await window.room.api('GET', '/api/users?q=&limit=50')).users || [];
       await window.room.setPrefs({ favoritePeople: users.filter((u) => ['이동료', '최유나'].includes(u.name)).map((u) => u.id) });
     } catch (e) { out.favoriteError = String(e.message || e); }
-    for (const m of ${JSON.stringify(opt.world === 'empty' ? [] : MEMOS)}) { try { await window.roomBridge.memoAdd(m.text, m.pinned === true); } catch (e) { out.memoError = String(e.message || e); } }
+    for (const m of ${JSON.stringify(opt.world === 'empty' ? [] : MEMOS)}) { try { const d = new Date(); if (m.day != null) d.setDate(d.getDate() + m.day); await window.roomBridge.memoAdd(m.text, m.pinned === true, m.day == null ? '' : [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-')); } catch (e) { out.memoError = String(e.message || e); } }
     return out;
   } catch (e) { out.error = String(e.message || e); return out; }
 })()`;

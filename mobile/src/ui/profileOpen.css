@@ -1,0 +1,6 @@
+/* 공개 스위치는 바로 위 칸과 한 묶음으로 보이게 카드 여백 안에, 칸에 붙여서 */
+.profile-open { margin-top: -8px; }
+.profile-open > .switch-row { min-height: var(--tap); padding: 0; }
+.profile-open .nav-text { overflow-wrap: anywhere; }
+.profile-alias { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); margin: -4px 0 0; color: var(--sub); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.profile-alias .link-btn { flex: none; min-height: var(--tap); padding-inline: 0; color: var(--accent-ink); }

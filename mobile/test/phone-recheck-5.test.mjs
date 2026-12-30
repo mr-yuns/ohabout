@@ -7,7 +7,7 @@ const parts = await load('ui/parts.jsx');
 const details = await load('ui/RoomDetails.jsx');
 const { default: RoomIntro } = await load('ui/RoomIntro.jsx');
 const { default: Profile } = await load('ui/Profile.jsx');
-const { OnlineLine } = await load('ui/OnlinePeople.jsx');
+const { OnlineKey, OnlineProvider } = await load('ui/OnlinePeople.jsx');
 const { PickList, usePeople } = await load('ui/PeoplePick.jsx');
 const { TurnList } = await load('ui/Notices.jsx');
 const { default: Message } = await load('ui/Message.jsx');
@@ -83,21 +83,20 @@ test('사람 고르기: 받은 목록의 사진이 기억한 값보다 새것이
   assert.equal(s.shown(), true);
 });
 
-test('접속 중인 사람 줄과 구성원 시트: 사진이 있는 사람은 사진으로, 열어 둔 동안 올리고 지운 것도 바로', async (t) => {
+test('구성원 시트: 사진이 있는 사람은 사진으로, 열어 둔 동안 올리고 지운 것도 바로', async (t) => {
   let photoV = 0;
   const row = () => ({ id: YUNA, name: '최유나', title: '디자이너', tone: 3, photoV, online: true });
   const s = await world(t, (path) => (path.startsWith('/api/online') ? { members: true, paged: true, users: [row()], onlineIds: [1, YUNA], total: 2, next: null, hasMore: false } : {}));
   const c = { room: s.room, conn: { status: 'connected' }, user: { id: 1, name: '나', tone: 0, photoV: 0 }, space: { id: 7, name: '디자인' }, spaces: [{ id: 7, memberIds: [1, YUNA] }], go: noop, toast: noop };
-  await s.open(OnlineLine, { c });
-  await s.page.press(/접속/);
-  // 얼굴 줄(나를 뺀 접속 중인 사람)이 앞, 시트의 구성원이 뒤
-  const at = () => s.page.all('.side-face').length + s.page.all('.sheet-person').findIndex((b) => /최유나/.test(b.textContent));
-  assert.deepEqual([s.page.all('.side-face').length, at()], [1, 2], s.page.text());
+  await s.open((p) => h(OnlineProvider, { ...p, active: true }, h(OnlineKey)), { c });
+  await s.page.press('현재 접속자 2명');
+  const at = () => s.page.all('.sheet-person').findIndex((b) => /최유나/.test(b.textContent));
+  assert.equal(at(), 1, s.page.text());
   assert.equal(s.shown(at()), false);
   await s.hear(1);
-  assert.deepEqual([s.shown(0), s.shown(at())], [true, true], '올린 사진');
+  assert.equal(s.shown(at()), true, '올린 사진');
   await s.hear(0);
-  assert.deepEqual([s.shown(0), s.shown(at())], [false, false], '지운 사진');
+  assert.equal(s.shown(at()), false, '지운 사진');
   photoV = 7; // 소식을 받지 못하는 사람: 목록을 다시 받을 때
   await s.emit({ type: 'hello' });
   await new Promise((r) => setTimeout(r, 600));

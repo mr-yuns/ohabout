@@ -2,26 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as aiState from '../src/ui/aiState.js';
-import { approvalCardSummary, approvalRoomName, approvalWhere, directAllow, dockScope, stripApprovals } from '../src/ui/aiState.js';
+import { approvalCardSummary, approvalRoomName, approvalWhere, directAllow } from '../src/ui/aiState.js';
 
 const ask = (id, key, extra = {}) => ({ id, scope: { kind: 'solo', key }, canRespond: true, kind: 'tool', tool: 'Bash', detail: 'npm test', lines: 1, ...extra });
-
-test('승인 띠: 시트가 저절로 열리지 않으므로 다른 방·작업의 요청까지 모두 알리고, 보고 있는 작업의 것만 뺌(2026-12-23 확정 5번)', () => {
-  const room = (id, roomId) => ({ id, scope: { kind: 'room', roomId }, ai: 'claude', canRespond: true, kind: 'tool', tool: 'Bash', detail: 'npm test', lines: 1 });
-  const list = [room('r5', 5), room('r6', 6), ask('a', 's1', { ai: 'claude' }), ask('b', 's2', { ai: 'claude' })];
-  assert.deepEqual(stripApprovals(list).map((a) => a.id), ['r5', 'r6', 'a', 'b'], '어느 화면이든 모두');
-  assert.deepEqual(stripApprovals(list, dockScope({ kind: 'homeAi.chat', params: { key: 's1' } })).map((a) => a.id), ['r5', 'r6', 'b'], '보고 있는 작업의 요청은 입력칸 위 카드에 있어 띠에서 빼요');
-  assert.deepEqual(stripApprovals(null), []);
-  const app = readFileSync(new URL('../src/ui/MobileApp.jsx', import.meta.url), 'utf8');
-  assert.match(app, /const seen = dockScope\(stack\.at\(-1\)\);[^]*const stripList = stripApprovals\(approvals\.list, seen\);/);
-  // 채널 작업 공간도 그 채널의 것은 입력칸 위 카드에 있어요(S2A-84). 채널 화면에는 카드가 없어 띠로 알려요
-  assert.deepEqual(stripApprovals(list, dockScope({ kind: 'channelAi.room', params: { roomId: 5 } })).map((a) => a.id), ['r6', 'a', 'b']);
-  assert.deepEqual(stripApprovals(list, dockScope({ kind: 'room', params: { roomId: 5 } })).map((a) => a.id), ['r5', 'r6', 'a', 'b']);
-  // 서비스 봇의 요청은 그 봇 화면에서만 빼요(그 화면의 입력칸 위 카드에 있어요)
-  const bots = [...list, { ...room('v3', 5), svcBot: { botId: 3 } }, { ...room('v4', 5), svcBot: { botId: 4 } }];
-  assert.deepEqual(stripApprovals(bots, dockScope({ kind: 'svcBot.chat', params: { botId: 3 } })).map((a) => a.id), ['r5', 'r6', 'a', 'b', 'v4']);
-  assert.deepEqual(stripApprovals(bots, dockScope({ kind: 'homeAi.chat', params: { key: 's1' } })).map((a) => a.id), ['r5', 'r6', 'b', 'v3', 'v4']);
-});
 
 test('폰 작업 화면 카드도 목록 카드처럼 바로 허용은 directAllow 이고 접히거나 잘린 것이 없을 때만', () => {
   assert.equal(directAllow(ask('a', 's1')), true);

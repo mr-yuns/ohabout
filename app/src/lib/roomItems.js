@@ -165,7 +165,7 @@ export function liveLast(data) {
 }
 
 /**
- * (화면에서는 부르지 않음: Mac 목록 줄은 homeBoard.roomPreview 를 써요. 시험들이 이 규칙을 보려고 남겨 둠)
+ * (화면에서는 부르지 않음. 시험들이 이 규칙을 보려고 남겨 둠)
  * 방 목록의 마지막 글 미리보기에 쓸 글(Markdown 기호는 걷어 냄). 이 Mac 에 없는 글이면 비워 둡니다(빈 글자). 마지막 글이 아예 없으면 null.
  * 본문은 보는 사람 언어로(번역 칸·게임 줄, core/l10n.mjs messageText).
  */

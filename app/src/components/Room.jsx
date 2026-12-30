@@ -31,6 +31,7 @@ import { memoHandlers } from '../lib/memoHandlers.js';
 const Composer = memoHandlers(ComposerView);
 import { RoomStatusLine } from './StatusLine.jsx';
 import { liveBotCalls, stopBots, stoppableCalls } from '../lib/statusLine.js';
+import { onWeb, useWebCalls } from '../lib/botDoing.js';
 import { sharersOf } from '../lib/heldQuote.js';
 import { aiMentionLabel, aiMentionStatus, replyMentionOf } from '../../electron/aiMentionText.mjs';
 import { botCallStateText } from '../../core/botName.mjs';
@@ -1024,11 +1025,12 @@ export default function Room({ onStaleRetry = null, onConfirmIdentity = null, on
   for (const m of members) if (m.aiStatus === 'busy' && !working.some((w) => w.id === m.userId)) working.push({ id: m.userId, name: m.name, label: '' });
   // 입력칸 위 상태 줄(StatusLine.jsx): 지나가는 상태는 목록 안에 줄을 넣지 않고 모두 이 한 줄에 모아요(목록이 움직이지 않고 서로 겹치지 않게).
   // 입력 중 · 작업 공간 에이전트 진행(받은 질문 조사·흐름 작업, 사람이 에이전트 답을 확인하는 중) · 봇끼리 대화 · 봇 답변 대기/준비 중.
-  // 봇 호출의 답(멘션)은 방에 진행을 알리지 않아요(private). 그래서 에이전트 진행의 주어는 늘 "내 에이전트"·"○○님의 에이전트"예요.
+  // 봇 호출의 답(멘션)은 방에 진행 문구를 알리지 않아요(private, 웹을 찾는 중인지만 따로 알림: lib/botDoing.js). 그래서 에이전트 진행의 주어는 늘 "내 에이전트"·"○○님의 에이전트"예요.
   // 봇 연결 대기(봇 주인이 꺼져 있음)는 오래 남는 안내라 지금처럼 글 아래 봇 줄(BotWaitRow)로 둬요.
   const botMember = (id) => members.find((x) => x.userId === id);
   const botOffline = (m) => !m || m.disabled || aiMentionStatus(m) === 'offline';
   const liveCalls = liveBotCalls(snap.messages, botMember, botOffline);
+  const webNow = useWebCalls(room.id);
   const stopCalls = stoppableCalls(snap.messages, botMember, botOffline, { meId: user.id, features: user.features });
   // say: 화면 읽기 프로그램에 알릴 글(StatusLine summary). 진행 문구·답변 대기/준비처럼 자주 바뀌는 부분은 빼고 어떤 일이 진행 중인지만 적어요.
   const statusItems = [
@@ -1043,7 +1045,7 @@ export default function Room({ onStaleRetry = null, onConfirmIdentity = null, on
     ...liveCalls.map((c) => {
       const bot = c.member ? aiMentionLabel(c.member) : t('chat.msg.bot');
       return { key: `call-${c.id}`, busy: true,
-        text: t('chat.room.botCallLive', { bot, state: c.state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(c.state, { owner: c.member, mine: c.id === user.id }, t) }),
+        text: t('chat.room.botCallLive', { bot, state: c.state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(c.state, { owner: c.member, mine: c.id === user.id, web: onWeb(webNow, c.id, c.messageId) }, t) }),
         say: t('chat.room.botCallLive', { bot, state: t('chat.msg.waitingReply') }) };
     }),
   ];

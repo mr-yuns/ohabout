@@ -296,7 +296,7 @@ export default function Ask({ c, active = true, question, spaceId, status }) {
       showTask(null);
       if (sameMac) c.go('homeAi.chat', { key, ai: agent.id, name: turn.q.slice(0, 40), cwd: '', mac: sid });
     } catch (e) {
-      if (e?.code === 'consent_declined') return; // 보내지 않기로 했어요: 글은 시트에 그대로
+      if (e?.code === 'consent_declined' || e?.code === 'cancelled') return; // 보내지 않기로 했어요: 글은 시트에 그대로
       haptic('bad'); c.toast(e?.message || t('mobile.ask.taskFailed'), 'bad');
     } finally {
       draft.set('sending', false);

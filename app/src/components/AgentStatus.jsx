@@ -34,9 +34,10 @@ function useNow(active, ms = TICK_MS) {
  * live: 지금 차례의 글(LiveClock 등, 없으면 null) · waiting: 그 글이 사람을 기다리는 정지 글인지(고리 없음) · tasks: 작업판(extra.tasks) · scope: 범위 키(닫은 줄 기억)
  * since: 내 마지막 말의 시각(이 뒤에 끝난 작업만 "끝남"으로 셈) · open·onOpen(bool): 목록 팝오버(대화 안 끝남 줄도 열어요)
  * quiet: 간단히 보기. 도는 일의 목록은 대화 안 할 일 카드가 보이므로 줄은 누르는 줄이 아니고, 잘 끝난 뒤에는 줄을 두지 않아요(실패는 그대로 알리고 눌러 목록)
+ * now: 지금 하는 일을 펼치는 손잡이 { open, toggle }(대화 끝에 펼쳐짐, 없으면 누르는 줄이 아님)
  * canStop·onStop(task)·onGoTurn(task)·resetAt: 목록 줄의 동작 · hasTurn(task): 대화에 그것을 시작한 줄이 있는지(없으면 [시작한 차례로 가기]를 두지 않음) · onDetail(task): 보조 에이전트 줄을 누르면 상세 창(설계 agent-activity P4) · stop: 입력칸 없는 대화의 [중지]
  */
-export const AgentStatus = memo(function AgentStatus({ live = null, waiting = false, tasks, scope, since = 0, open = false, onOpen, canStop = false, onStop, hasTurn, onGoTurn, onDetail = null, resetAt = 0, stop = null, quiet = false }) {
+export const AgentStatus = memo(function AgentStatus({ live = null, waiting = false, tasks, scope, since = 0, open = false, onOpen, canStop = false, onStop, hasTurn, onGoTurn, onDetail = null, resetAt = 0, stop = null, quiet = false, now: steps = null }) {
   const { t } = useT();
   const [, bump] = useState(0);
   const dismissed = dismissedOf(scope);
@@ -88,6 +89,10 @@ export const AgentStatus = memo(function AgentStatus({ live = null, waiting = fa
       {canOpen ? (
         <button type="button" className="ai-status-line" aria-expanded={open} aria-haspopup="dialog" title={t('ai.tasks.openList')} onClick={() => onOpen(!open)}>
           {mark}{text}<span className="ai-status-chev"><Icon.Right size={12} /></span>
+        </button>
+      ) : steps ? (
+        <button type="button" className="ai-status-line now" aria-expanded={steps.open} aria-controls={steps.open && steps.list ? 'turn-now' : undefined} aria-description={t('ai.tasks.nowTitle')} onClick={steps.toggle}>
+          {mark}{text}<span className="ai-status-chev"><Icon.Chevron open={steps.open} size={12} /></span>
         </button>
       ) : <div className="ai-status-line static" role={live && !waiting ? undefined : 'status'}>{mark}{text}</div>}
       {doneOnly && <IconButton className="sm" label={t('ai.tasks.dismiss')} onClick={() => { for (const x of view.done) dismissed.add(x.id); onOpen?.(false); bump((n) => n + 1); }}><Icon.Close size={12} /></IconButton>}

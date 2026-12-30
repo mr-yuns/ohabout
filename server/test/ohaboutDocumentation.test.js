@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createRoomServer } from '../src/server.js';
 import { OHABOUT_SITE_ORIGIN } from '../src/ohabout-site/site-origin.mjs';
 import { documentationRoutes } from '../src/ohabout-site/routes.mjs';
+import { escapeHtml } from '../src/ohabout-site/standalone.mjs';
 import { releaseHistory, releaseWords } from '../../app/src/lib/whatsNew.js';
 
 async function listen(t) {
@@ -102,7 +103,7 @@ test('공식 문서에서 의미 있는 양국어 경로와 현재 항목을 안
 test('서비스 봇 문서는 기능 제공 조건, 배치와 호출 권한, 폰에서 가능한 일, 이전 메시지를 양국어로 안내한다', async t => {
   const base = await listen(t);
   for (const [prefix, expected] of [
-    ['/ko', ['기본적으로 꺼져', '별도로 활성화', '주인만 부를 수', '선택한 사람', '폰의 에이전트 탭', '옛 서비스 봇', '처음 켤 때는 봇이 사용할 에이전트에 자료를 보내도 되는지 물어요', '허용을 철회하면 자동 실행도 멈춰요']],
+    ['/ko', ['기본적으로 꺼져', '별도로 활성화', '주인만 부를 수', '선택한 사람', '폰의 서비스 봇 탭', '옛 서비스 봇', '처음 켤 때는 봇이 사용할 에이전트에 자료를 보내도 되는지 물어요', '허용을 철회하면 자동 실행도 멈춰요']],
     ['', ['off by default', 'separate server setting', 'Only you can call', 'selected people', 'On your phone', '“Old service bot” badge', 'asks whether the bot can send data', 'automations stop too']],
   ]) {
     const html = await (await fetch(base + prefix + '/docs/service-bots')).text();
@@ -117,8 +118,8 @@ test('채널·작업 공간·계정 문서는 지금 앱의 이름과 동작을 
   for (const [path, right, wrong] of [
     ['/ko/docs/channels-and-dms', ['공개 채널은 워크스페이스의 누구나', '채널 둘러보기'], /새 채널은 비공개예요/],
     ['/docs/channels-and-dms', ['Anyone in the workspace can find a public channel'], /New channels created on Mac are private/],
-    ['/ko/docs/home-and-notifications', ['iPhone에서 찾고 확인하기', '에이전트 사용 한도 보기'], /undefined/],
-    ['/docs/home-and-notifications', ['Search and check notifications on iPhone', 'Check your agent usage limits'], /undefined/],
+    ['/ko/docs/home-and-notifications', ['iPhone 화면 둘러보기', '에이전트 사용 한도 보기'], /undefined/],
+    ['/docs/home-and-notifications', ['Find your way around on iPhone', 'Check your agent usage limits'], /undefined/],
     ['/ko/docs/threads-files-and-search', ['쓴 차례대로 저절로 보내요'], /undefined/],
     ['/docs/threads-files-and-search', ['in the order you wrote them'], /undefined/],
     ['/ko/docs/agents', ['마지막으로 선택한 값으로 시작하고'], /줄을 펼치면 기본 모델/],
@@ -154,7 +155,7 @@ test('변경 내역은 앱의 릴리스 노트(app/src/whats-new.md)와 같은 �
     for (const note of notes) {
       const { intro, groups } = releaseWords(note, language);
       for (const words of [intro, ...groups.flatMap(({ title: group, items }) => [group, ...items.flatMap(item => [item.name, item.text])])].filter(Boolean)) {
-        assert.ok(text.includes(words), `${path}: ${words} (whats-new.md 를 고쳤으면 node app/scripts/release-notes.mjs --site)`);
+        assert.ok(text.includes(escapeHtml(words)), `${path}: ${words} (whats-new.md 를 고쳤으면 node app/scripts/release-notes.mjs --site)`);
       }
     }
     assert.doesNotMatch(html, /1\.0\.(?:4[1-9]|[5-9]\d)\b/, '번호를 새로 시작하기 전의 버전은 싣지 않음');

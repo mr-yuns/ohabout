@@ -14,6 +14,7 @@ import * as e2ee from './e2ee.mjs';
 import { safeBox } from './keyStore.mjs';
 import { t } from '../core/i18n/index.mjs';
 import { localError } from './localError.mjs';
+import { kept } from './keptSave.mjs';
 
 const KIND = 'local.scheduled';
 export const SCHEDULE_MAX = 100; // 한 계정에 걸어 둘 수 있는 예약 수
@@ -138,8 +139,9 @@ export class Scheduled {
     } catch {}
     if (!key || generation !== this.generation) return false;
     let items = [];
-    const file = join(dir, 'scheduled.bin');
-    if (existsSync(file)) {
+    const file = join(dir, 'scheduled.bin'), late = kept.value(file);
+    if (late) items = restoreOnLoad(late.items); // 디스크가 가득 차 아직 적지 못한 채 계정을 바꿨다 돌아옴
+    else if (existsSync(file)) {
       try {
         items = restoreOnLoad(JSON.parse(e2ee.decryptBytes(key, readFileSync(file), about).toString('utf8')));
       } catch {
@@ -182,6 +184,7 @@ export class Scheduled {
 
   /**
    * 보낼 차례인 것 가운데 가장 이른 하나를 '보내는 중'으로 적고(디스크까지) 돌려줍니다. 없으면 null. 같은 것을 두 번 꺼내지 않습니다.
+   * 디스크가 가득 차 적지 못해도 꺼냅니다: 켤 때는 '보내는 중'도 기다림으로 돌리니(restoreOnLoad) 디스크에 어느 쪽이 남아도 같고, 다시 보내도 같은 clientId 라 서버가 한 번만 만듭니다.
    * 한 번에 하나씩 꺼내므로, 앞의 것을 보내는 사이 지운 예약(내 자료 지우기·대화 나가기·취소)은 꺼내지 않고, 아직 꺼내지 않은 예약은 취소할 수 있습니다.
    */
   claimNext(now = Date.now()) {
@@ -204,7 +207,9 @@ export class Scheduled {
   wipe() {
     const scope = this.scope;
     if (!scope) return;
-    try { rmSync(join(scope.dir, 'scheduled.bin'), { force: true }); } catch {}
+    const file = join(scope.dir, 'scheduled.bin');
+    kept.drop(file);
+    try { rmSync(file, { force: true }); } catch {}
     scope.items = [];
   }
 
@@ -213,18 +218,23 @@ export class Scheduled {
     return this.scope;
   }
 
-  // 잠가서 임시 파일에 쓰고 디스크까지 내린 뒤 바꿔 넣습니다. 쓰지 못하면 메모리도 바꾸지 않고 오류를 냅니다.
+  // 못 적어도 앱이 켜져 있는 동안은 바뀐 목록으로 이어 가고 스스로 다시 적습니다(keptSave.mjs).
   #save(scope, items) {
+    scope.items = items;
     const file = join(scope.dir, 'scheduled.bin');
+    kept.keep(file, () => this.#write(scope, file), { value: scope });
+  }
+
+  // 잠가서 임시 파일에 쓰고 디스크까지 내린 뒤 바꿔 넣습니다. 쓰지 못하면 던집니다.
+  #write(scope, file) {
     mkdirSync(scope.dir, { recursive: true, mode: 0o700 });
     const fd = openSync(`${file}.tmp`, 'w', 0o600);
     try {
-      writeSync(fd, e2ee.encryptBytes(scope.key, Buffer.from(JSON.stringify(items), 'utf8'), scope.about));
+      writeSync(fd, e2ee.encryptBytes(scope.key, Buffer.from(JSON.stringify(scope.items), 'utf8'), scope.about));
       fsyncSync(fd);
     } finally {
       closeSync(fd);
     }
     renameSync(`${file}.tmp`, file);
-    scope.items = items;
   }
 }

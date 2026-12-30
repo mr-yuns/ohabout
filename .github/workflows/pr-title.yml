@@ -1,12 +1,13 @@
-# Pull requests are squash-merged, so the title becomes the commit message on main.
+# Pull requests are squash-merged, so the title becomes the commit message on the branch they merge into.
+# Work is collected on the release branch (release/1-0-1), and only that branch is merged into main (see CONTRIBUTING.md).
 # Titles must be English Conventional Commits: <type>(<scope>): <summary>.
 # Branches must be named <type>/<short-description>, and commit messages must not be in Korean (see CONTRIBUTING.md).
-# The same rules apply to everyone: maintainers, contributors and forks. Only Dependabot, which names its own branches, is exempt.
+# The same rules apply to everyone: maintainers, contributors and forks. Only Dependabot is exempt: it names its own branches and opens its updates against main.
 name: PR conventions
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'release/*']
     types: [opened, edited, synchronize, reopened]
 
 permissions:
@@ -21,13 +22,15 @@ jobs:
         env:
           TITLE: ${{ github.event.pull_request.title }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+          FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
           GH_TOKEN: ${{ github.token }}
           COMMITS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
         run: |
           set -eu
           TYPES='feat|fix|docs|refactor|test|perf|build|ci|chore|revert'
-          printf 'Title: %s\nBranch: %s\n' "$TITLE" "$BRANCH"
+          printf 'Title: %s\nBranch: %s -> %s\n' "$TITLE" "$BRANCH" "$BASE"
           fail() { echo "::error title=PR conventions::$1 See CONTRIBUTING.md."; exit 1; }
           bot=false; [ "$AUTHOR" = "dependabot[bot]" ] && bot=true
 
@@ -37,9 +40,18 @@ jobs:
             || fail "Start the title with a lowercase Conventional Commits type and summary, for example 'fix(server): limit push sender names to 40 characters'."
           case "$TITLE" in *.) fail "Do not end the title with a period." ;; esac
 
+          release=false # only the release branch goes into main, except for Dependabot updates
+          if [ "$BASE" = main ] && [ "$bot" = false ]; then
+            { [ "$FORK" = false ] && printf '%s' "$BRANCH" | grep -Eq '^release/[0-9]+-[0-9]+-[0-9]+$'; } \
+              || fail "Only the release branch is merged into main. Edit this pull request and change its base to the current release branch, for example 'release/1-0-1'."
+            WANT="feat: release Oh! About $(printf '%s' "${BRANCH#release/}" | tr - .)"
+            [ "$TITLE" = "$WANT" ] || fail "Title the release pull request '$WANT'."
+            release=true
+          fi
+
           if [ "$bot" = false ]; then
             [ "${#BRANCH}" -le 50 ] || fail "Keep the branch name within 50 characters (now ${#BRANCH}). Push to a new branch and open the pull request again."
-            printf '%s' "$BRANCH" | grep -Eq "^($TYPES)/[a-z0-9]+(-[a-z0-9]+)*$" \
+            [ "$release" = true ] || printf '%s' "$BRANCH" | grep -Eq "^($TYPES)/[a-z0-9]+(-[a-z0-9]+)*$" \
               || fail "Name the branch <type>/<short-description> in lowercase words joined by hyphens, for example 'fix/push-sender-name'. Push to a new branch and open the pull request again."
             MESSAGES=$(gh api --paginate "$COMMITS" --jq '.[].commit.message') || fail "Could not read the commit messages. Run this check again."
             printf '%s\n' "$MESSAGES" | perl -CS -ne 'if (/\p{Hangul}/) { print "Korean: $_"; $bad = 1 } END { exit($bad ? 1 : 0) }' \

@@ -14,7 +14,7 @@
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { lstat, readFile, readdir, readlink } from 'node:fs/promises';
 import { createHash, randomBytes } from 'node:crypto';
-import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { addNamedWorktree, BRANCH_RE, git as gitDefault } from './taskWorktree.mjs';
 import { lfsDiff, lfsFiles, readyFiles } from './lfsFiles.mjs';
 import { adminDir, commonDir, folderGit, linkedAdmin, movedFrom, repoGit, worktreeAt, worktreeGit } from './workspaceGit.mjs';
@@ -22,6 +22,7 @@ import { t } from '../core/i18n/index.mjs';
 import { localError } from './localError.mjs';
 import { tellFreed } from './freed.mjs';
 import { readKept } from './readKept.mjs';
+import { kept as keptSave } from './keptSave.mjs';
 import * as appLog from './appLog.mjs';
 
 export const WORKSPACE_STATES = ['idle', 'working', 'waiting'];
@@ -160,9 +161,17 @@ export function workspaceDir(root, server, userId, roomId) {
 function writeAtomic(file, data) {
   const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`;
   const fd = openSync(tmp, 'wx', 0o600);
-  try { writeFileSync(fd, data); fsyncSync(fd); } finally { closeSync(fd); }
-  renameSync(tmp, file);
+  try {
+    try { writeFileSync(fd, data); fsyncSync(fd); } finally { closeSync(fd); }
+    renameSync(tmp, file);
+  } catch (e) {
+    try { rmSync(tmp, { force: true }); } catch {} // 디스크가 가득 차 다시 적을 때마다 반쯤 쓴 것이 쌓이지 않게
+    throw e;
+  }
 }
+
+/** 이미 있는 작업 공간의 파일을 적어요. 디스크가 가득 차 못 적으면 들고 이어 가며 다시 적고(keptSave.mjs), 그사이 닫혀 폴더가 없으면 적지 않아요. value: 그동안 읽을 것 */
+const keepFile = (file, data, value) => keptSave.keep(file, () => { if (existsSync(dirname(file))) writeAtomic(file, data); }, { value });
 
 const realOr = (p) => { try { return realpathSync.native(p); } catch { return resolve(p); } };
 const inside = (base, p) => { const r = relative(base, p); return r === '' || (!!r && !r.startsWith('..') && !isAbsolute(r)); };
@@ -251,7 +260,7 @@ export class Workspaces {
     }
     if (!st || !st.isFile()) return { state: 'bad', home, why: 'file' };
     try {
-      const rec = cleanRecord(JSON.parse(readFileSync(file, 'utf8')), roomId);
+      const rec = cleanRecord(JSON.parse(keptSave.value(file) ?? readFileSync(file, 'utf8')), roomId);
       return rec ? { state: 'ok', home, rec: { ...rec, home } } : { state: 'bad', home, why: 'shape' };
     } catch { return { state: 'bad', home, why: 'read' }; }
   }
@@ -278,7 +287,8 @@ export class Workspaces {
     const cur = this.get(roomId);
     if (!cur) return null;
     const { home, ...rest } = { ...cur, ...patch };
-    writeAtomic(join(home, FILE), JSON.stringify(rest, null, 2));
+    const text = JSON.stringify(rest, null, 2);
+    keepFile(join(home, FILE), text, text);
     const next = { ...rest, home };
     try { this.onChange(posInt(roomId), next, why); } catch {}
     return next;
@@ -370,7 +380,7 @@ export class Workspaces {
         rec = { ...base, mode: 'direct', cwd: real };
         if (carry) { rec.sessions = sessions; rec.migrated = at; }
       }
-      writeAtomic(join(home, FILE), JSON.stringify(rec, null, 2));
+      keptSave.now(join(home, FILE), () => writeAtomic(join(home, FILE), JSON.stringify(rec, null, 2)));
       const out = { ...rec, home };
       this.journal(room, { kind: 'note', platform: rec.platform, summary: carry ? t('main.workspace.continuedWorkAreaEarlier') : rec.mode === 'worktree' ? t('main.workspace.openedWorkAreaBranch', { branch: rec.branch }) : t('main.workspace.openedWorkAreaFolder') });
       try { this.onChange(room, out, 'open'); } catch {}
@@ -608,6 +618,7 @@ export class Workspaces {
       } finally { pass(); }
     }
     // 앱 폴더(레코드·일지·작업 기억·worktree 남은 것)를 지워요. 앱 폴더 안의 것만 지우고 링크는 따라가지 않아요(rmSync).
+    keptSave.drop(rec.home);
     if (inside(realOr(this.rootFn()), realOr(rec.home))) rmSync(rec.home, { recursive: true, force: true });
     this.memJournal.delete(room);
     this.sizes.delete(room); // 닫은 방의 크기 기억도 지워요(다시 열면 새로 잼)
@@ -680,6 +691,7 @@ export class Workspaces {
     if (this.busy.has(room)) throw friendly(t('main.workspace.workAreaBeingPrepared2'), 'ws_busy');
     if (print === null && !(typeof confirm === 'function' && await confirm(null))) return { closed: false, cancelled: true };
     const home = this.dirOf(room);
+    if (home) keptSave.drop(home);
     if (home && inside(realOr(this.rootFn()), realOr(home))) rmSync(home, { recursive: true, force: true });
     try { this.onChange(room, null, 'close'); } catch {}
     return { closed: true, keptBranch: '', mode: '' };
@@ -762,9 +774,10 @@ export class Workspaces {
   // ---------- 일지(잠김)
   journalFile(roomId) { const d = this.dirOf(roomId); return d ? join(d, JOURNAL) : ''; }
 
-  // 적혀 있는 일지. null: 파일이 있는데 이번에 읽지 못했어요(그 위에 쓰면 앞의 항목을 모두 잃어요)
+  // 적혀 있는 일지(디스크가 가득 차 아직 적지 못한 것이 있으면 그것). null: 파일이 있는데 이번에 읽지 못했어요(그 위에 쓰면 앞의 항목을 모두 잃어요)
   savedJournal(room) {
-    const file = this.journalFile(room);
+    const file = this.journalFile(room), late = file && keptSave.value(file);
+    if (late) return [...late];
     let raw = null;
     try { raw = file && lstatSync(file).isFile() ? readKept(file) : null; } catch (e) { if (e?.code !== 'ENOENT') return null; }
     try {
@@ -797,7 +810,7 @@ export class Workspaces {
       ...(item.kind === 'switch' ? { from: String(item.from || '').slice(0, 40), to: String(item.to || '').slice(0, 40), count: Number.isSafeInteger(item.count) && item.count > 0 ? item.count : 0 } : {}) };
     const next = [...list, e].slice(-JOURNAL_MAX);
     const sealed = this.seal(room, 'wsjournal', Buffer.from(JSON.stringify(next), 'utf8'));
-    if (sealed) { writeAtomic(this.journalFile(room), sealed); this.memJournal.delete(room); } else this.memJournal.set(room, next);
+    if (sealed) { keepFile(this.journalFile(room), sealed, next); this.memJournal.delete(room); } else this.memJournal.set(room, next);
     return e;
   }
 
@@ -836,7 +849,7 @@ export class Workspaces {
     if (!list?.some((e) => want.has(e.seq) && (!e.shared || (summary !== null && e.summary !== String(summary).slice(0, 2000))))) return false;
     const next = list.map((e) => (want.has(e.seq) ? { ...e, shared: true, ...(summary !== null ? { summary: String(summary).slice(0, 2000) } : {}) } : e));
     const sealed = this.seal(room, 'wsjournal', Buffer.from(JSON.stringify(next), 'utf8'));
-    if (sealed) { writeAtomic(this.journalFile(room), sealed); this.memJournal.delete(room); } else this.memJournal.set(room, next);
+    if (sealed) { keepFile(this.journalFile(room), sealed, next); this.memJournal.delete(room); } else this.memJournal.set(room, next);
     return true;
   }
 }

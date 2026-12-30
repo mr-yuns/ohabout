@@ -93,7 +93,7 @@ export function parseBotReply(raw) {
 
 /** 남은 횟수 안내(매 차례 끝에 붙임) */
 export function statusNote({ more, search, final = false }) {
-  if (final) return '더 읽기와 검색을 더 쓸 수 없어요. 블록을 내지 말고 지금 있는 대화로 답하세요. 끝내 찾지 못한 것은 찾지 못했다고 짧게 말하세요.'; // hangul-ok: AI-facing context
+  if (final) return '더 읽기와 검색을 더 쓸 수 없어요. 블록을 내지 말고 지금 있는 대화와 웹에서 찾은 것으로 답하세요. 끝내 찾지 못한 것은 찾지 못했다고 짧게 말하세요.'; // hangul-ok: AI-facing context
   const m = Math.max(0, MORE_MAX - more);
   const s = Math.max(0, SEARCH_MAX - search);
   return `남은 횟수: 더 읽기 ${m}번 · 채널 검색 ${s}번.${m ? '' : ' 더 읽기는 다 썼어요.'}${!m && s ? ' 더 필요하면 검색 블록을 쓰세요.' : ''}`; // hangul-ok: AI-facing context

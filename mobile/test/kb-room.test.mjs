@@ -114,7 +114,7 @@ test('쓰는 동안 줄이 늘면 그 자리에서 접고, 그래도 모자라�
   assert.equal(s.screen.dataset.kbFold, 3, '줄 하나를 오가는 동안 띠가 들락거리지 않아요');
   room.closeRoom();
 
-  const big = use(screenOf({ free: 290, bands: { 'mac-row': 60 }, sub: 70, rem: 53, line: 97 }));
+  const big = use(screenOf({ free: 290, bands: { 'limit-note': 60 }, sub: 70, rem: 53, line: 97 }));
   room.openRoom(big.screen, big.parts);
   room.makeRoom();
   assert.equal(big.screen.dataset.kbFold, 2, '승인 띠가 없으면 거기까지');
@@ -417,8 +417,8 @@ test('작업 화면에서 쓰는 동안 자리가 모자라면 붙인 사진은 
 
 test('단추·입력칸은 56 에서 멈추고(S5P-42) 보통 글자에서는 그대로, 접는 모양은 모든 대화 화면이 같아요', () => {
   assert.match(css, /--tap: min\(2\.75rem, 56px\);/);
-  for (const src of [css, read('../src/ui/home.css')]) assert.match(src, /--composer-control: clamp\(44px, 2\.75rem, 56px\);/);
-  assert.match(css, /\.screen\[data-kb-fold\] > :is\(\.mac-row, \.room-chips, \.limit-note\), \.screen\[data-kb-fold="3"\]:not\(\[data-kb-ask\]\) > \.ap-strip \{ display: none; \}/);
+  assert.match(css, /--composer-control: clamp\(44px, 2\.75rem, 56px\);/);
+  assert.match(css, /\.screen\[data-kb-fold\] > :is\(\.room-chips, \.limit-note\), \.screen\[data-kb-fold="3"\]:not\(\[data-kb-ask\]\) > \.ap-strip \{ display: none; \}/);
   const shield = css.match(/\.screen\[data-kb-fold="3"\]\[data-kb-ask\] > button\.ap-strip \{([^}]*)\}/)[1];
   assert.match(shield, /width: 44px; height: 40px; min-height: 0; margin-block: 0 -40px;/, '방패만 남은 단추는 자리를 차지하지 않아요');
   assert.match(shield, /top: 2px;/, '머리가 낮아 방패가 뒤로 단추를 덮지 않고 머리 아래에 있어요');

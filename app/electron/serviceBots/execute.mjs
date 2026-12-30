@@ -39,7 +39,7 @@
 //   안전 모드는 원래 안전 실행(임시 홈)이라 어느 플랫폼이든 개인 설정이 실리지 않아요.
 // ACP 안전 모드의 도구 감시(보안 검토 2): 안전 실행은 443 을 막지 않고, 권한을 묻지 않고 도는 도구(웹 가져오기 등)는 앱이 거절할 기회가 없어요.
 //   그래서 AI에게 묻기처럼 안전 실행 확인의 도구 시험을 통과한 에이전트만 쓰고(acpReady, 아니면 acp_unchecked),
-//   도는 중에도 묻지 않고 돈 웹·실행 도구를 보면 바로 끊어요(toolGuard). 메일·웹훅처럼 이 서비스 밖 사람이 시작한 실행과 둘러보기·기억 정리처럼 필요한 것이 모두 프롬프트에 든 실행(toolless)은 도구를 하나도 쓰지 않게 해요(noTools).
+//   도는 중에도 묻지 않고 돈 실행 도구를 보면 바로 끊어요(toolGuard). 웹 찾기·읽기는 Claude·Codex 의 안전 모드처럼 열어요(web). 메일·웹훅처럼 이 서비스 밖 사람이 시작한 실행과 둘러보기·기억 정리처럼 필요한 것이 모두 프롬프트에 든 실행(toolless)은 도구를 하나도 쓰지 않게 해요(noTools).
 //   묻지 않고 도구를 쓴 것이 드러나면(autoRan) 그 에이전트를 막아 다음부터 쓰지 않아요(onAcpTools → 안전 실행 상태의 markTools, acp_tools).
 // 시험: test/serviceBotPolicy.test.mjs(가짜 실행부)
 import { readFile } from 'node:fs/promises';
@@ -220,13 +220,13 @@ export function createExecute({ runners, models: modelsOf = async () => [], owne
       if (typeof runners.acp !== 'function') throw friendly(t('main.execute.botsAgentPlatformCant'), 'platform_unavailable');
       if (mode !== 'safe' && foreign) throw friendly(t('main.execute.runsStartedOtherPeoples'), 'acp_foreign');
       if (mode === 'safe') {
-        const st = await Promise.resolve().then(() => acpReady(platform)).catch(() => null);
+        const st = await Promise.resolve().then(() => acpReady(platform, { web: !toolless })).catch(() => null);
         if (st?.ready !== 'ok') throw friendly(t('bots.fail.acp_unchecked'), 'acp_unchecked');
         if (verifyConsent) await verifyConsent();
       }
       try {
         r = mode === 'safe'
-          ? await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, safe: true, isolation: { readDirs: toolless ? [] : dirs }, approval: '', askApproval: deny, ...(toolless ? { noTools: true } : { toolGuard: true }), signal })
+          ? await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, safe: true, isolation: { readDirs: toolless ? [] : dirs }, approval: '', askApproval: deny, ...(toolless ? { noTools: true } : { toolGuard: true, web: foreign ? 'public' : true, onProgress }), signal })
           : await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, approval: forcedAccess(platform, permission, !!forceAsk, lenient).approval, askApproval: markedAsk, memoryFile, signal, ...(procs ? { procs } : {}), ...(lenient && force ? { forceAsk: (title, call) => forcedAcpCall(title, call, { judge: force }), guardFree: true } : {}) });
       } catch (e) {
         if (mode === 'safe' && e?.code === 'tools') {
@@ -266,7 +266,7 @@ export function createExecute({ runners, models: modelsOf = async () => [], owne
       const ask = platform === 'codex' && lenient && forceAsk ? lenientCodexAsk(markedAsk, { cwd, mark }) : markedAsk;
       try {
         r = mode === 'safe'
-          ? await run({ mode: 'summary', cwd, prompt, system, model, aiOptions: { ...tuned }, askApproval: deny, onProgress, signal, noRecord: true, isolation: {} })
+          ? await run({ mode: 'summary', cwd, prompt, system, model, aiOptions: { ...tuned }, askApproval: deny, onProgress, signal, noRecord: true, isolation: {}, ...(toolless ? {} : { web: foreign ? 'public' : true }) })
           : await run({
             mode: 'chat', cwd, prompt, system, model, aiOptions: { ...tuned, ...forcedAccess(platform, permission, !!forceAsk) }, askApproval: ask, memoryFile, onProgress, signal, noRecord: true, readDirs: readDirs.filter(Boolean), readOnlyDirs: readOnlyDirs.filter(Boolean), botRun: true, ...(procs ? { procs } : {}), ...(platform === 'codex' && forceAsk ? { botForced: true } : {}),
             ...(platform === 'claude' && force ? { forceAsk: force } : {}), ...(platform === 'claude' && lenient ? { botLenient: true } : {}),

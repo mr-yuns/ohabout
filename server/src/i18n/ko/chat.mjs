@@ -451,6 +451,7 @@ export default {
     loading: '초대 링크를 불러오는 중',
     section: '이메일 초대 링크',
     email: '받는 사람 이메일',
+    privateEmail: '비공개 이메일',
     role: '담당 역할',
     hint: '지정한 이메일 계정만 참여할 수 있어요.',
     make: '초대 링크 만들기',

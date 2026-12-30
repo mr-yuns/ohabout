@@ -89,7 +89,7 @@ export function sheetKeyboardPlan({ sheetHeight, area, full = false, from, to, c
 
 // 열린 시트(.sheet-back, 문서 끝에 그려짐)를 키보드와 함께 옮길 준비: --kb 가 바뀌기 전에 지금 높이를 재고 아래 끝을 지금 자리에 묶어 둬요.
 // skip: 지금 막 여는 시트(처음부터 새 자리에서 올라옴). 닫히는 시트는 있던 자리에 묶어 두기만 해요('stay').
-export function sheetsOf(from, to, skip = null, list = document.querySelectorAll('body > .sheet-back:not(.covered)')) {
+export function sheetsOf(from, to, skip = null, list = document.querySelectorAll('.sheet-back:not(.covered)')) {
   return [...list].filter((back) => back !== skip).map((back) => {
     if (back.classList.contains('closing')) { back.style.bottom = `${from}px`; return { back, plan: 'stay' }; }
     const panel = back.querySelector(':scope > .sheet');
@@ -167,6 +167,34 @@ export function fieldShift(field, box, view) {
   return Math.min(box.bottom - view.bottom + 8, top - view.top);
 }
 
+const TWIN = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'wordSpacing', 'tabSize', 'wordBreak', 'overflowWrap', 'lineBreak', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'];
+/** 여러 줄 칸에서 커서가 있는 줄의 자리(화면 기준). 같은 모양의 보이지 않는 글로 줄바꿈까지 똑같이 재요 */
+function caretLine(el) {
+  const box = el.getBoundingClientRect(), look = getComputedStyle(el), twin = document.createElement('div'), after = document.createElement('span');
+  for (const k of TWIN) twin.style[k] = look[k];
+  Object.assign(twin.style, { position: 'fixed', top: '0', left: '0', visibility: 'hidden', boxSizing: 'border-box', width: `${el.clientWidth}px`, whiteSpace: 'pre-wrap' });
+  const at = el.selectionEnd ?? 0, rest = el.value.slice(at);
+  twin.textContent = el.value.slice(0, at);
+  after.textContent = !rest || rest.startsWith('\n') ? `\u200b${rest}` : rest;
+  twin.appendChild(after);
+  document.body.appendChild(twin);
+  const line = after.getClientRects()[0], top = twin.getBoundingClientRect().top;
+  twin.remove();
+  if (!line) return null;
+  const y = box.top + line.top - top - el.scrollTop;
+  return { top: y, bottom: y + line.height };
+}
+/** 보이는 자리보다 긴 글 칸(내 메모)은 칸이 아니라 커서가 있는 줄을 보이게 해요. 옮길 칸이 아니면 false */
+export function showCaret(el, bottom, lineOf = caretLine) {
+  const list = el.tagName === 'TEXTAREA' && el.closest?.('.scroll');
+  if (!list) return false;
+  const field = el.getBoundingClientRect(), view = { top: Math.max(0, list.getBoundingClientRect().top), bottom };
+  if (field.bottom - field.top <= view.bottom - view.top) return false;
+  const line = lineOf(el), by = line ? fieldShift(line, line, view) : 0;
+  if (by) list.scrollTop += by;
+  return true;
+}
+
 /** 아래에 단추 칸(.dock-action)이나 입력칸(.composer)이 붙은 화면에서 목록 안의 글 칸과 그 설명을 보이는 자리로 옮겨요. */
 export function showField(el) {
   const list = el?.closest?.('.scroll');
@@ -229,10 +257,14 @@ export function keyboardFollows() {
 export function followKeyboard() {
   const root = document.documentElement;
   // 아래 안전 영역(홈 막대 자리) 높이. 키보드가 뜨면 입력칸은 이만큼의 아래 여백을 내려놓습니다(mobile.css 의 .kb-fit).
-  const probe = document.createElement('div');
-  probe.className = 'kb-probe';
-  probe.setAttribute('aria-hidden', 'true');
-  document.body.appendChild(probe);
+  // 아래 탭이 있는 화면의 입력칸은 그 위에 떠 있어, 내려놓는 여백이 탭 높이만큼 더 커요(tabsProbe).
+  const [probe, tabsProbe] = ['kb-probe', 'kb-probe tabs'].map((name) => {
+    const el = document.createElement('div');
+    el.className = name;
+    el.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(el);
+    return el;
+  });
 
   let height = 0; // 배치에 반영한 키보드 높이
   let guessed = 0; // 알림보다 먼저 내려가는 것으로 본 앞 높이(leaves). 알림이 오면 지워요
@@ -287,7 +319,7 @@ export function followKeyboard() {
     }
     const r = el.getBoundingClientRect();
     if (r.top >= 0 && r.bottom <= window.innerHeight - height - 8) return;
-    el.scrollIntoView({ block: 'center' });
+    if (!showCaret(el, window.innerHeight - height - 8)) el.scrollIntoView({ block: 'center' });
   };
   const revealLater = (ms) => { revealDue = true; clearTimeout(revealTimer); revealTimer = setTimeout(reveal, ms); };
   const onTouchMove = () => { byHand = true; revealDue = false; clearTimeout(revealTimer); }; // 기다리는 사이 손으로 굴리면 그 자리가 먼저예요
@@ -327,7 +359,7 @@ export function followKeyboard() {
     root.classList.toggle('kb', to > 0);
     if (from === 0) { screen = document.activeElement?.closest?.('.screen') || null; keep(); }
     const p = partsOf(screen);
-    const safe = probe.offsetHeight;
+    const safe = (p?.dock?.closest('.layer.tabbed') && !p.dock.closest('.screen.pushed, [aria-modal="true"]') ? tabsProbe : probe).offsetHeight;
     const lift = (h) => (h > 0 ? Math.max(0, h - safe) : 0); // 키보드 높이 h 일 때 입력칸이 올라가는 거리
     const up = lift(to) - lift(from);
     openRoom(screen, p, up);
@@ -416,5 +448,6 @@ export function followKeyboard() {
     finish?.();
     subs.forEach((s) => s.remove());
     probe.remove();
+    tabsProbe.remove();
   };
 }

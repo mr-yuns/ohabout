@@ -17,6 +17,10 @@ export async function readDecisionQuestion({ room, roomId, meId, review, t }) {
   return question;
 }
 
+// My name as this question shows it: the asked people's names are the ones of its channel, which can differ from my account name.
+export const askedNameOf = (question, me) => (question?.meta?.targets || []).find((x) => x.userId === me.id)?.name
+  || (question?.targetUserId === me.id && question.targetName) || me.name;
+
 // The account changed while this was running: that screen is already gone, so nothing is said.
 const leftAccount = () => Object.assign(new Error(''), { code: 'session_changed', quiet: true });
 

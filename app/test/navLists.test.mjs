@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GROUP_PREFIX, RECENT_KEEP, RECENT_SHOWN, groupLists, groupsForList, homeSections, isRecentStorageKey, kindIndex, listGroupSel, mergeGroupRooms, pushRecent, railCounts, myTurnCount, turnAsks, readRecent, recentStorageKey, roomKind, unreadRooms, writeRecent } from '../src/lib/navLists.js';
+import { GROUP_PREFIX, RECENT_KEEP, RECENT_SHOWN, groupLists, groupsForList, homeSections, isRecentStorageKey, kindIndex, listGroupSel, mergeGroupRooms, pushRecent, railCounts, turnAsks, readRecent, recentStorageKey, roomKind, unreadRooms, writeRecent } from '../src/lib/navLists.js';
 import { sidebarOrder } from '../src/lib/roomNav.js';
 import { newGroupId, cleanChatGroups } from '../src/lib/chatGroups.js';
 import { sessionKeys } from '../src/lib/draftKey.js';
@@ -24,28 +24,21 @@ const ROOMS = [
   { id: 30, joined: false, unread: 9 },
 ];
 
-test('홈의 빨간 점: 내 답을 기다리는 것(승인·판정·질문·보기 요청)만 세고 안 읽은 글은 세지 않아요', () => {
-  assert.equal(myTurnCount(), 0);
-  assert.equal(myTurnCount({ approvals: 2, decisions: 1, questions: 3, asks: 1 }), 7);
-  assert.equal(myTurnCount({ unread: 40, mentions: 3, channel: 9, threads: 2 }), 0);
-});
-
 test('나에게 온 판정·질문: 내용이 어디에도 없는 옛 글(locked gone)은 제목 없는 줄이 되므로 두 앱 모두 세지도 보이지도 않아요', () => {
   assert.deepEqual(turnAsks(null), { decisions: [], questions: [] });
   const t = { decisions: [{ messageId: 1 }, { messageId: 2, locked: 'gone' }], questions: [{ messageId: 3, locked: 'waiting' }, { messageId: 4, locked: 'gone' }], waiting: [{ messageId: 5 }] };
   assert.deepEqual(turnAsks(t), { decisions: [{ messageId: 1 }], questions: [{ messageId: 3, locked: 'waiting' }] });
 });
 
-test('막대 배지: 홈 = Dock 배지와 같은 합, 채널·다이렉트 메시지 = 같은 함수에 그 종류만 거른 배열', () => {
+test('막대 배지: 채널·다이렉트 메시지 = Dock 배지와 같은 함수에 그 종류만 거른 배열(더하면 Dock 의 합)', () => {
   const c = railCounts(ROOMS);
-  assert.equal(c.home, badgeCount(ROOMS));
   assert.equal(c.channel, badgeCount(ROOMS.filter((r) => !r.dm)));
   assert.equal(c.dm, badgeCount(ROOMS.filter((r) => r.dm)));
-  assert.deepEqual(c, { home: 3 + 1 + 2 + 1, channel: 6, dm: 1 }); // 알림 끔·보관·참여 안 함은 빼고, 판정 요청은 셈
-  assert.equal(c.home, c.channel + c.dm);
+  assert.deepEqual(c, { channel: 3 + 1 + 2, dm: 1 }); // 알림 끔·보관·참여 안 함은 빼고, 판정 요청은 셈
+  assert.equal(c.channel + c.dm, badgeCount(ROOMS));
   // 배지 끄기·방해 금지면 모두 0(같은 함수라 같은 규칙)
-  assert.deepEqual(railCounts(ROOMS, { dnd: true }), { home: 0, channel: 0, dm: 0 });
-  assert.deepEqual(railCounts(null), { home: 0, channel: 0, dm: 0 });
+  assert.deepEqual(railCounts(ROOMS, { dnd: true }), { channel: 0, dm: 0 });
+  assert.deepEqual(railCounts(null), { channel: 0, dm: 0 });
   assert.equal(roomKind({ dm: {} }), 'dm');
   assert.equal(roomKind({}), 'channel');
 });
@@ -53,7 +46,6 @@ test('막대 배지: 홈 = Dock 배지와 같은 합, 채널·다이렉트 메�
 test('알림 종 단추의 수: 알림 목록과 같은 자료로 안 읽은 줄만 세요(lib/readAlerts.js freshCount, 읽은 내 차례는 빠짐)', () => {
   // App: 막대의 수는 목록과 같은 자료(lib/useAlertSources.js)로 세요. 최근 알림의 새 알림 점은 없어요.
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  assert.match(app, /const svcWaits = svc\.enabled \? svc\.counts\.asks : 0;/);
   assert.match(app, /const alertAsks = \{ turn: turns, svcAsks: svc\.enabled \? svc\.asks : \[\], svcExtAsks: svc\.enabled \? svc\.extAsks : \[\], askSeen: askRead\.seen \};/);
   assert.match(app, /const alertsTotal = freshCount\(\{ \.\.\.alertAsks, threads: alertThreads, agents: alertAgents \}\);/);
   assert.match(app, /alertsCount=\{alertsTotal\}/); // 위 막대 종 단추의 배지(빈 오른쪽 칸 안내도 같은 수, U-018)

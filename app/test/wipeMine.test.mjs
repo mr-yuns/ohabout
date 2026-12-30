@@ -41,7 +41,7 @@ const soft = (own) => new Proxy(own, { has: () => true, get: (t, k) => (k === Sy
 
 /** 앱을 한 번 켠 것. data: 설정 파일(껐다 켜도 남음), me: 로그인한 사용자 번호(없으면 로그인 전) */
 function mac(ud, data, { me = null, ...more } = {}) {
-  const store = soft({ get: (k) => data[k], set: (k, v) => { data[k] = structuredClone(v); }, scopeBase: () => A });
+  const store = soft({ get: (k) => data[k], set: (k, v) => { data[k] = structuredClone(v); }, scopeBase: () => A, flush: () => !more.full, dropAside: () => [] });
   const waits = scope.limitWaitsFile(ud);
   const limitWait = new LimitWaits({ load: () => (existsSync(waits) ? JSON.parse(readFileSync(waits, 'utf8')) : []), save: (list) => { try { writeFileSync(waits, JSON.stringify(list)); } catch { /* 앱도 기록만 남김 */ } }, account: () => (me ? scope.scopeKeyOf(A, me) : ''), setTimer: () => 0, clearTimer() {} });
   const orchestrator = soft({ epoch: 1, limitWait, me: me && { id: me }, handledKey: () => scope.scopeKeyOf(A, me), dropMyWork: async () => {}, sync: async () => {}, ...more.orchestrator });

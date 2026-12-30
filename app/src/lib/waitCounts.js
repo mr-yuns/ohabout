@@ -1,6 +1,6 @@
-// 기다리는 일 수 세기 하나(U-008, 설계 ACTION-MAP §8). 종·폰 알림 머리·홈 카드·막대 배지·폰 탭 배지가 이 함수 하나로 세요.
+// 기다리는 일 수 세기 하나(U-008, 설계 ACTION-MAP §8). 막대 배지·폰 탭 배지가 이 함수 하나로 세요.
 // 세는 규칙은 예전 그대로이고, 무엇을 넣고 빼는지를 묶음 이름으로 드러내요(서비스 봇 확인은 svc 로 따로).
-// 순수 함수라 화면 없이 시험해요(test/waitCounts.test.mjs). 이름(글)은 misc.turn.*.
+// 순수 함수라 화면 없이 시험해요(test/waitCounts.test.mjs).
 //
 // 묶음
 //   total          내 차례            아래 모두(approvals + agentQuestions + svc + decisions + questions)
@@ -10,8 +10,7 @@
 //   svc            서비스 봇 확인      서비스 봇 외부 요청
 //   decisions      판정               나에게 온 판정
 //   questions      사람 질문          나에게 온 질문(사람)
-// 막대 배지: 에이전트 = agentTasks, 서비스 봇 = svc. 폰 에이전트 탭 배지와 홈 카드 '답을 기다리는 작업' = agentTasks + svc(S2B-25). 홈 카드 '나에게 온 질문' = decisions + questions.
-import { t as tNow } from '../../core/i18n/index.mjs';
+// 막대 배지: 에이전트 = agentTasks, 서비스 봇 = svc. 폰 에이전트 탭 배지 = agentTasks + svc(S2B-25).
 
 const count = (x) => (Array.isArray(x) ? x.length : Math.max(0, Number(x) || 0));
 /** 에이전트 요청이 걸린 작업 열쇠(같은 작업의 요청은 같은 열쇠). roomId(작업 열쇠 'solo:…' 또는 방 번호)가 없으면 요청마다 따로. */
@@ -46,16 +45,5 @@ export function waitCounts({ agentRequests = [], agentApprovals = 0, agentQuesti
   return { total: out.approvals + out.agentQuestions + out.svc + out.decisions + out.questions, ...out };
 }
 
-/** 홈 카드 '답을 기다리는 작업' 부제: '승인 N · 질문 N'(0 인 것은 빼요). 한 작업이 여러 건을 물어 합이 작업 수와 다르면 '작업 N' 하나로.
- *  부제에 적힌 수를 더하면 늘 카드의 큰 수예요(5 옆의 '요청 3개 · 서비스 봇 확인 4'는 7 로 읽혔어요, 2026-12-28 소유자 눈) */
-export const waitTasksSub = (c) => ((c?.approvals || 0) + (c?.agentQuestions || 0) > (c?.agentTasks || 0) ? tNow('misc.turn.subTasks', { n: c.agentTasks || 0 }) : tNow('misc.turn.breakdown', { parts: [c?.approvals > 0 && tNow('misc.turn.subApprovals', { n: c.approvals }), c?.agentQuestions > 0 && tNow('misc.turn.subQuestions', { n: c.agentQuestions })].filter(Boolean) }));
-
-/** 홈 카드 '나에게 온 질문' 수와 부제: '판정 N · 질문 N' */
-export const waitAsksCount = (c) => (c?.decisions || 0) + (c?.questions || 0);
-export const waitAsksSub = (c) => tNow('misc.turn.breakdown', { parts: [c?.decisions > 0 && tNow('misc.turn.subDecisions', { n: c.decisions }), c?.questions > 0 && tNow('misc.turn.subQuestions', { n: c.questions })].filter(Boolean) });
-
-/** 홈 카드 부제: 위의 글에 서비스 봇이 기다리는 것도 이어 붙여요('승인 1 · 서비스 봇 확인 1') */
-export const waitCardSub = (c) => tNow('misc.turn.breakdown', { parts: [waitTasksSub(c), c?.svc > 0 && tNow('misc.turn.svc', { n: c.svc })].filter(Boolean) });
-
-/** 폰 에이전트 탭 배지·홈 카드 수(= agentTasks + svc) */
+/** 폰 에이전트 탭 배지 수(= agentTasks + svc) */
 export const waitAgentTabCount = (c) => (c?.agentTasks || 0) + (c?.svc || 0);

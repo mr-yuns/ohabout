@@ -274,6 +274,7 @@ export function freshQuery(snap, view = null, stale = false) {
  */
 export function mergeFresh(cur, fresh, { stale = false, atBottom = true, before = cur } = {}) {
   if (!cur || !fresh || cur.room?.id !== fresh.room?.id) return fresh;
+  if (cur.room.companyPlace !== fresh.room.companyPlace) return fresh; // 1:1 대화가 회사 워크스페이스와 그 밖 사이를 옮겨 사람들의 이름이 달라짐: 옛 이름이 실린 글을 섞지 않아요
   const fm = fresh.messages || [];
   const cm = cur.messages || [];
   if (cur.hasNewer) {
@@ -430,9 +431,9 @@ export function createDraftMemo({ note = () => {}, release = () => {} } = {}) {
       noted(key);
       return ticket;
     },
-    /** 줄이는 중인 동영상(begin 의 fit)을 다 줄였어요: 이제 여느 파일처럼 올리는 중 */
-    fitted(ticket) { const run = runs(ticket.key).find((r) => r.ticket === ticket); if (run) { delete run.fit; setRuns(ticket.key, [...runs(ticket.key)]); notify(ticket.key); } },
-    /** 줄이는 중인 동영상을 보낼 줄에 넘겨요(줄이기는 멈추지 않음). → [{ uploadId, name, file, size, order }] */
+    /** 줄이는 중인 파일(begin 의 fit)을 다 줄였어요: 이제 여느 파일처럼 올리는 중. look: 그려 둔 그림이 있을 수 있음 */
+    fitted(ticket, name) { const run = runs(ticket.key).find((r) => r.ticket === ticket); if (run) { delete run.fit; Object.assign(run, { look: true, ...(name ? { name } : {}) }); setRuns(ticket.key, [...runs(ticket.key)]); notify(ticket.key); } },
+    /** 줄이는 중인 파일을 보낼 줄에 넘겨요(줄이기는 멈추지 않음). → [{ uploadId, name, file, size, image?, order }] */
     hand(key) {
       const list = runs(key).filter((r) => r.fit);
       for (const { ticket } of list) Object.assign(ticket, { cancelled: true, handed: true });
@@ -444,7 +445,7 @@ export function createDraftMemo({ note = () => {}, release = () => {} } = {}) {
       noted(key);
       return list.map(({ uploadId, name, fit, ticket }) => ({ uploadId, name, ...fit, order: ticket.order }));
     },
-    /** match(key) 가 참인 입력칸에서 기다리던 보내기(mark)를 그만두고 줄이는 중인 동영상을 멈춰 둬요: 붙인 칸은 다시 올릴 수 있는 실패로 남고(draftUploads.js shrink), 올리는 중인 파일은 그대로 이어져요. → 멈출 번호들 */
+    /** match(key) 가 참인 입력칸에서 기다리던 보내기(mark)를 그만두고 줄이는 중인 파일을 멈춰 둬요: 붙인 칸은 다시 올릴 수 있는 실패로 남고(draftUploads.js shrink), 올리는 중인 파일은 그대로 이어져요. → 멈출 번호들 */
     pause: (match) => { for (const k of stops.keys()) if (match(k)) stops.set(k, stops.get(k) + 1); return [...running.keys()].filter(match).flatMap(runs).filter((r) => r.fit).map((r) => { r.ticket.paused = true; return r.uploadId; }); },
     /** 올리는 중(또는 차례를 기다리는) 첨부 하나를 그만둡니다. 끝나도 받지 않고, 그만둔 항목을 돌려줍니다. */
     cancel(key, uploadId) {

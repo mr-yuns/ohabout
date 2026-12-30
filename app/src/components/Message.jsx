@@ -19,7 +19,7 @@ const GameCard = lazyScreen(() => import('./Game.jsx'), { pick: (m) => m.GameCar
 import { Markdown } from '../lib/markdown.jsx';
 import { SvcAvatar } from './ServiceBotParts.jsx';
 import { PlatformIcon } from './AgentIcon.jsx';
-import { num, aiLabelOf, DECISION_KIND, deletedLine, outcomeTone, clock, dateText, linksOf, outcomeLabel, shortWhen, mailId, whenText } from '../lib/format.js';
+import { num, aiLabelOf, DECISION_KIND, deletedLine, outcomeTone, clock, dateText, linksOf, outcomeLabel, shortWhen, nameHint, whenText } from '../lib/format.js';
 import { MessageFiles } from './Attach.jsx';
 import { useDue } from '../lib/useDue.js';
 import { linkKind } from '../lib/linkKind.js';
@@ -38,6 +38,7 @@ import { createClickGate } from '../lib/people.js';
 import { aiMentionLabel, aiMentionStatus } from '../../electron/aiMentionText.mjs';
 import { waitingBotIds } from '../lib/botWait.js';
 import { isLiveCall, stopBots } from '../lib/statusLine.js';
+import { onWeb, useWebCalls } from '../lib/botDoing.js';
 import { mentionTarget } from '../lib/members.js';
 import { botCallStateText, botHeldText, authorLabelOf, botFailureText, callAgainOver, canCallBotAgain, canStopBotCall, botMentionNames, requestByLabel, legacyBotAuthor, botSkippedText } from '../../core/botName.mjs';
 import { useMentionHighlights } from '../lib/useMentionHighlights.js';
@@ -171,6 +172,7 @@ function BotWaitRow({ id, message, members }) {
 function MentionProgress({ message, members, meId, canAct, roomId, liveInStatus = false, features, onToast }) {
   const { t } = useT();
   const states = message.meta?.aiMentionStates || {};
+  const webNow = useWebCalls(roomId || message.roomId, message.id);
   const [busy, setBusy] = useState(false);
   const skipped = Array.isArray(message.meta?.botCallsSkipped) ? message.meta.botCallsSkipped : [];
   if ((!message.meta?.aiMentionStates && !skipped.length) || message.pending) return null;
@@ -183,7 +185,7 @@ function MentionProgress({ message, members, meId, canAct, roomId, liveInStatus 
     if (!why && (state === 'pending' || state === 'working') && offline) return null; // 봇 연결 대기 중: 봇 글 한 줄로 따로(BotWaitRow)
     // 답변 대기·준비 중은 지나가는 상태라 글 아래 줄 대신 입력칸 위 상태 줄(Room StatusLine, lib/statusLine.js)에 보여요(줄이 생겼다 없어지며 목록이 움직이지 않게).
     if (liveInStatus && !why && isLiveCall(state)) return null;
-    const label = why || (state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(state, { owner: member, mine: id === meId, chain: !!message.authorIsAi || message.meta?.botContinued > 0 }, t));
+    const label = why || (state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(state, { owner: member, mine: id === meId, chain: !!message.authorIsAi || message.meta?.botContinued > 0, web: onWeb(webNow, id, message.id) }, t));
     if (!label) return null;
     const again = canAct && canCallBotAgain(message, id, { meId, features });
     return <div key={id} className={`msg-context ai-mention-state${why ? ' warn' : ''}`} role="status"><span>{member ? aiMentionLabel(member) : t('chat.msg.bot')}{'\u00a0'}· {label}</span>
@@ -1689,8 +1691,8 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
             {m.authorId
               ? <button type="button" className="msg-name who-btn name" title={t('chat.msg.profileOf', { name: m.authorName })} onClick={() => showProfile(m, ctx)}>{authorLabel(m, members)}</button>
               : <span className="msg-name">{authorLabel(m, members)}</span>}
-            {/* 이 방에 같은 이름이 또 있으면 메일 앞부분으로 누구인지 알려 줍니다. */}
-            {ctx.dupNames?.has(m.authorName) && member?.email && <span className="msg-mail" title={member.email}>{mailId(member.email)}</span>}
+            {/* 이 방에 같은 이름이 또 있으면 메일 앞부분(비공개면 직함)으로 누구인지 알려 줍니다. */}
+            {member && nameHint(member, ctx.dupNames) && <span className="msg-mail" title={member.email || undefined}>{nameHint(member, ctx.dupNames)}</span>}
             {/* 없앤 옛 서비스 봇(예전 토큰 봇)이 쓴 옛 글: 서버가 authorBot 으로 알려 줘요(서비스 봇 v2 설계안 8.1) */}
             {legacyBotAuthor(m) && <span className="me-tag">{t('bots.core.legacyServiceBot')}</span>}
             {/* 봇 글은 그 글을 쓴 플랫폼(서버가 남긴 meta.botPlatform)을 플랫폼 아이콘 + 이름 칩으로 보여요(시안 chat.room: 이름 · 플랫폼 · 요청자 · 시각). 플랫폼을 바꿔도 지난 글은 그대로예요. 옛 글(기록 없음)은 비워 둬요. */}

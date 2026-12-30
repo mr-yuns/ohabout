@@ -32,14 +32,35 @@ const PARTS = [
   tool('u1', 'agent', '화면 합계 확인', { status: 'running' }), tool('u2', 'agent', '서버 합계 확인', { status: 'running' }),
 ];
 
-test('도는 답(ko·en): 지난 일 한 줄은 닫혀 있고 마지막 말만 보이며, 답 안에는 O 고리가 없음', async () => {
+test('도는 답(ko·en): 쓴 글은 모두 보이고 사이의 일은 닫힌 한 줄, 답 안에는 O 고리가 없음', async () => {
   await withVite(async (load, draw) => {
-    const { QuietTurn } = await load('/src/ui/TurnProgress.jsx');
-    const html = draw('ko', h(QuietTurn, { parts: PARTS, foldKey: 's1' }));
-    assert.match(html, /class="turn-fold-line" aria-expanded="false"><span class="turn-fold-label">파일 2개 읽음, 명령 1개 실행<\/span>/);
-    assert.match(html, /합계가 다른 곳을 찾았어요/);
-    assert.doesNotMatch(html, /먼저 볼게요|npm test|코드 읽기|class="spin|turn-steps/);
-    assert.match(draw('en', h(QuietTurn, { parts: PARTS, foldKey: 's1' })), /Read 2 files, ran 1 command/);
+    const { TurnFlow } = await load('/src/ui/TurnProgress.jsx');
+    const html = draw('ko', h(TurnFlow, { parts: PARTS, foldKey: 's1', live: true }));
+    assert.match(html, /먼저 볼게요[\s\S]*class="turn-fold-line" aria-expanded="false"><span class="turn-fold-label">파일 2개 읽음, 명령 1개 실행<\/span>[\s\S]*합계가 다른 곳을 찾았어요/);
+    assert.equal((html.match(/class="turn-fold"/g) || []).length, 1, '아직 도는 일은 줄이 아님');
+    assert.doesNotMatch(html, /npm test|코드 읽기|class="spin|turn-steps/);
+    assert.match(draw('en', h(TurnFlow, { parts: PARTS, foldKey: 's1', live: true })), /Read 2 files, ran 1 command/);
+  });
+});
+
+test('도는 답·끝난 답: 중간 글의 표와 코드는 마크다운 본문 그대로, 사이의 일은 한 줄씩. 마지막 말 뒤의 일은 하는 중 줄이 맡으면 빠짐', async () => {
+  await withVite(async (load, draw) => {
+    const { TurnParts, LiveParts } = await load('/src/ui/AiSteps.jsx');
+    const parts = [
+      { id: 't0', kind: 'text', text: '| 항목 | 금액 |\n| --- | --- |\n| 사과 | 3 |' }, tool('r1', 'read', 'a.js'), tool('r2', 'read', 'b.js'),
+      { id: 't1', kind: 'text', text: '```js\nconst total = 3;\n```' }, tool('c1', 'command', 'npm test'), tool('c2', 'command', 'npm run lint'),
+    ];
+    const done = draw('ko', h(TurnParts, { foldKey: 'd', parts }));
+    const live = draw('ko', h(LiveParts, { parts, on: true, quiet: true, foldKey: 'l' }));
+    for (const html of [done, live]) {
+      assert.match(html, /<table[\s\S]*사과[\s\S]*파일 2개 읽음[\s\S]*<pre[\s\S]*total[\s\S]*명령 2개 실행/);
+      assert.equal((html.match(/class="turn-fold"/g) || []).length, 2);
+      assert.doesNotMatch(html, /ai-step-text|npm test/);
+    }
+    const taken = draw('ko', h(LiveParts, { parts, on: true, quiet: true, foldKey: 'n', now: true }));
+    assert.match(taken, /total/);
+    assert.equal((taken.match(/class="turn-fold"/g) || []).length, 1);
+    assert.doesNotMatch(taken, /명령 2개/);
   });
 });
 
@@ -147,18 +168,16 @@ test('Mac 이 끊기면(P1): 고리와 시계 없이 판을 여는 길만 남고
   });
 });
 
-test('더 볼 것이 없는 생각(폰은 생각 글을 받지 않음)은 누르는 줄이 아님: 목록의 줄, 한 줄뿐인 지난 일', async () => {
+test('생각(폰은 생각 글을 받지 않음)은 간단히 보기에서 보이지 않음: 목록의 줄에도, 답에도', async () => {
   await withVite(async (load, draw) => {
-    const { QuietTurn, StepList, StepFold } = await load('/src/ui/TurnProgress.jsx');
+    const { TurnFlow, StepList } = await load('/src/ui/TurnProgress.jsx');
     const thought = { id: 'th', kind: 'thinking', done: true, ms: 3000 };
     const list = draw('ko', h(StepList, { parts: [thought, tool('c1', 'command', 'npm test')] }));
-    assert.match(list, /<li class="turn-step-line plain"><span class="turn-step-name">생각함 · 3초<\/span><\/li>/);
-    assert.equal((list.match(/<button/g) || []).length, 1, '명령만 누름');
-    const quiet = draw('ko', h(QuietTurn, { parts: [thought, { id: 't', kind: 'text', text: '고칠게요.' }], foldKey: 'q' }));
-    assert.match(quiet, /<p class="turn-fold-line plain"><span class="turn-fold-label">생각함 · 3초<\/span><\/p>/);
-    assert.doesNotMatch(quiet, /aria-expanded/);
-    assert.match(draw('ko', h(StepFold, { k: 'x', label: '5초 동안 작업함', parts: [thought] })), /aria-expanded="false"/, '글이 다르면 펼쳐 볼 수 있음');
-    assert.match(draw('ko', h(StepList, { parts: [{ ...thought, text: '합계부터 볼게요' }] })), /<button/, '생각 글이 있으면 누름');
+    assert.doesNotMatch(list, /생각/);
+    assert.equal((list.match(/<li>/g) || []).length, 1);
+    const flow = draw('ko', h(TurnFlow, { parts: [thought, { id: 't', kind: 'text', text: '고칠게요.' }], foldKey: 'q' }));
+    assert.match(flow, /고칠게요/);
+    assert.doesNotMatch(flow, /생각|turn-fold/);
   });
 });
 

@@ -16,12 +16,12 @@ import { useLeaveSave, worthTelling } from '../lib/leaveSave.js';
 import PullRefresh from '../components/PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import { shownName } from '../../core/displayNames.mjs';
-import { newSpaceParents } from '../lib/spaceMenu.js';
+import { canCreateTop, newSpaceParents, opensToAll } from '../lib/spaceMenu.js';
 import { keepPeople } from '../lib/profiles.js';
 
 const api = (...args) => window.room.api(...args);
 
-// 공간 만들기(서버 관리자). 만든 사람이 첫 공간 관리자가 됩니다.
+// 공간 만들기. 만든 사람이 첫 공간 관리자가 됩니다.
 // pickParent: 창 안에서 '어디 아래'(맨 위 또는 관리할 수 있는 워크스페이스)를 고르기(위 막대 메뉴의 '새 워크스페이스' 하나, U-026). parentId 는 처음 고른 값.
 export function NewSpaceDialog({ onClose, onCreated, spaces = [], parentId: firstParent = null, pickParent = false, user = null }) {
   const { t } = useT();
@@ -32,8 +32,9 @@ export function NewSpaceDialog({ onClose, onCreated, spaces = [], parentId: firs
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const running = useRef(false);
-  const [parentId, setParentId] = useState(firstParent);
-  const parentChoices = pickParent ? newSpaceParents(spaces) : [];
+  const top = canCreateTop(user);
+  const parentChoices = pickParent ? newSpaceParents(spaces, user) : [];
+  const [parentId, setParentId] = useState(pickParent && !parentChoices.some((s) => s.id === firstParent) ? (top ? null : parentChoices[0]?.id ?? null) : firstParent);
   const parent = parentId ? spaces.find((s) => s.id === parentId) : null;
   const memberIds = selectedMembers.map(({ id }) => id);
   async function submit() {
@@ -73,14 +74,14 @@ export function NewSpaceDialog({ onClose, onCreated, spaces = [], parentId: firs
       </Field>
       {parentChoices.length > 0 && (
         <Field label={t('nav.space.parentLabel')}>
-          <Select value={parentId ?? 0} onChange={(v) => setParentId(v || null)} options={[{ value: 0, label: t('nav.space.parentNone') }, ...parentChoices.map((s) => ({ value: s.id, label: s.name }))]} />
+          <Select value={parentId ?? 0} onChange={(v) => setParentId(v || null)} options={[...(top ? [{ value: 0, label: t('nav.space.parentNone') }] : []), ...parentChoices.map((s) => ({ value: s.id, label: s.name }))]} />
         </Field>
       )}
       {parent && !pickParent && <p className="hint">{t('space.dlg.parent', { name: parent.name })}</p>}
-      {parent && <label className="check-line"><input type="checkbox" checked={project} onChange={(e) => setProject(e.target.checked)} />{t('space.dlg.projectCheck')}</label>}
+      {parent && user?.orgAdmin && <label className="check-line"><input type="checkbox" checked={project} onChange={(e) => setProject(e.target.checked)} />{t('space.dlg.projectCheck')}</label>}
       {/* 선택 칸 표기는 모든 창에서 Field optional(라벨 옆 "(선택)") 하나로 */}
       <Field label={t('space.dlg.initialMembers')} optional>
-        <UserSearch exclude={[user?.id, ...memberIds].filter(Boolean)} spaceId={parent && project ? spaces.find((s) => s.isDefault)?.id : undefined} autoFocus={false} placeholder={t('space.dlg.searchAdd')} renderAction={(person) => <button type="button" className="btn sm" onClick={() => setSelectedMembers((rows) => rows.some((row) => row.id === person.id) ? rows : [...rows, person])}>{t('space.dlg.add')}</button>} />
+        <UserSearch exclude={[user?.id, ...memberIds].filter(Boolean)} spaceId={opensToAll(user, parent, project) ? spaces.find((s) => s.isDefault)?.id : undefined} autoFocus={false} placeholder={t('space.dlg.searchAdd')} renderAction={(person) => <button type="button" className="btn sm" onClick={() => setSelectedMembers((rows) => rows.some((row) => row.id === person.id) ? rows : [...rows, person])}>{t('space.dlg.add')}</button>} />
         {selectedMembers.map((person) => <button key={person.id} type="button" className="btn sm" aria-label={t('space.dlg.removeMember', { name: person.name })} onClick={() => setSelectedMembers((rows) => rows.filter((row) => row.id !== person.id))}>{person.name} <Icon.Close size={12} /></button>)}
       </Field>
       {error && <div ref={showError} className="error-text" role="alert">{sentenceLines(error)}</div>}
@@ -333,7 +334,8 @@ export function SpaceSettingsDialog({ space, user, online, fresh, initialAsk = n
   const unsaved = adds.length > 0 || (!saving && (conflicts.length > 0 || ((dirty || stagesDirty) && !canSave))); // 닫을 때 저장되지 않는 것이 남음
   const desc = space.isDefault || manage ? undefined : space.description || undefined;
   // 회사 기본 워크스페이스는 그 회사 사람이 나갈 수 없어요(서버도 막음). 다른 회사에서 초대받은 사람은 나갈 수 있어요.
-  const homeMate = (m) => !!space.orgHome && !!space.org && String(m?.email || '').toLowerCase().endsWith(`@${space.org}`);
+  // 이메일이 비공개인 사람은 서버가 관리하는 사람에게 알려 준 표시(homeMate)로 봐요.
+  const homeMate = (m) => m?.homeMate === true || !!space.orgHome && !!space.org && String(m?.email || '').toLowerCase().endsWith(`@${space.org}`);
   const homeLocked = homeMate(user);
   const rowOf = row && members?.find((m) => m.id === row.id);
   // 내보낼 수 없는 까닭(없으면 ''): 확인 창까지 누른 뒤에야 알려 주지 않게 메뉴에서 먼저 말해요(MA2-11)
@@ -419,7 +421,7 @@ export function SpaceSettingsDialog({ space, user, online, fresh, initialAsk = n
               <span className="avatar-wrap"><Avatar id={m.id} name={m.name} />{online?.has(m.id) && <i className="presence" />}</span>
               <span className="member-text">
                 <span className="member-name">{m.name}{m.id === user.id && <span className="me-tag">{t('room.info.me')}</span>}{m.spaceAdmin && <span className="me-tag">{t('space.dlg.spaceAdmin')}</span>}{m.disabled && <span className="me-tag" title={t('space.dlg.disabledTip')}>{t('room.people.disabled')}</span>}{m.hidden && <span className="me-tag" title={t('space.dlg.hiddenTip')}>{t('space.dlg.hidden')}</span>}{m.selfHidden && <span className="me-tag" title={t('space.dlg.selfHiddenTip')}>{t('space.dlg.selfHidden')}</span>}</span>
-                <span className="member-sub">{[m.title, m.email].filter(Boolean).join(' · ')}</span>
+                {(m.title || m.email) && <span className="member-sub">{[m.title, m.email].filter(Boolean).join(' · ')}</span>}
               </span>
               {manage && (m.id !== user.id || m.spaceAdmin || !m.disabled) && (
                 <button type="button" className="icon-btn" aria-label={t('space.dlg.memberMenu', { name: m.name })} title={t('nav.row.more')} aria-haspopup="menu" aria-expanded={row?.id === m.id}

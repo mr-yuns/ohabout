@@ -47,7 +47,7 @@ const NOT_SENDING = [
     ai:queueKeptList ai:queueKeptDone ai:agentLog ai:terminals ai:gitInfo ai:gitRefs ai:reviewList ai:reviewDiff ai:reviewAct ai:commands ai:mentions ai:memory
     ai:memoryOpen ai:live ai:reviews ai:log ai:reviewEdit ai:clearLog ai:taskEdit ai:taskClose ai:taskUpload ai:tools ai:info ai:limits ai:limitsAll ai:setOptions
     aiFile:add aiFile:posted aiFile:discard aiFile:again aiFile:preview aiFile:save folder:exists folder:preview folder:saveAs folder:check folder:upload folder:reveal
-    folder:open ai:session ai:renameSession ai:newSession ai:homeSessions ai:roomStops ai:spaceStops ai:consentStops ai:adoptSession ai:context solo:context solo:unread solo:list solo:names solo:new solo:forgetFolder
+    folder:open ai:session ai:renameSession ai:newSession ai:homeSessions ai:roomStops ai:spaceStops ai:consentStops ai:adoptSession ai:context solo:context solo:unread solo:failed solo:list solo:names solo:new solo:forgetFolder
     solo:importList solo:import solo:contentSearch solo:info solo:routine solo:pin solo:allowHome solo:manage solo:manageScope solo:scopeRepeats solo:manageState
     solo:history solo:readReply solo:log solo:live solo:activity solo:commands solo:mentions solo:memory solo:memoryOpen solo:newHere solo:agentLog solo:terminals
     solo:gitInfo solo:gitRefs solo:reviewList solo:reviewDiff solo:reviewAct solo:fork solo:rename solo:resume soloFile:add soloFile:move soloFile:discard soloFile:again
@@ -61,7 +61,7 @@ const NOT_SENDING = [
   ['대화방의 글과 파일(봇을 부르면 봇 동의)', `
     kept:list kept:drop api room:local room:setFolder room:setExtraFolders room:setReview room:aiChosen room:agentOn room:setAutoAnswer reminders:list reminders:set
     threads:hidden threads:unfollow scheduled:list scheduled:add scheduled:sendNow scheduled:cancel scheduled:dismissLate bookmarks:refs bookmarks:list bookmarks:set room:botAliases
-    room:clear room:delete file:cancelDraft file:upload file:places file:keep file:again file:image file:look file:video video:open video:write video:fit video:stop
+    room:clear room:delete file:cancelDraft file:upload file:places file:keep file:again file:image file:look file:video video:open video:write video:fit video:stop photo:heic
     file:save file:preview search:messages search:thread search:rooms search:status room:names room:shelf text:save link:preview room:applyDefaultFolder room:typing`],
   ['계정·기기·열쇠', `
     invite:pending invite:title invite:dismiss invite:share invite:accept auth:restore auth:login auth:resetFinish auth:recoveryStart auth:recoveryCheck auth:recoveryFinish
@@ -136,8 +136,8 @@ function wires({ consent = async () => {}, allow = async () => true } = {}) {
   const orchestrator = { get me() { return at.me; } }; const conn = { get serverUrl() { return at.url; } };
   const part = (a, b) => { const i = main.indexOf(a); const j = main.indexOf(b, i); assert.ok(i > 0 && j > i, a); return main.slice(i, j); };
   const bound = `${part('const BY_SENDER = ', 'async function askConsent(')}\n${part('const sentBy = ', "\nhandle('api'")}`;
-  const handle = new Function('orchestrator', 'conn', 'SENDS', 'askConsent', 'ipcMain', 'SIGN_IN_CALLS', 'trustedSender', 'isLocalError', 'saidError', 'ipcErrorKey', 'localError', 't', 'appLog', `${bound}\n${part('function handle(channel', '\n// 각 ohabout 창은')}\nreturn handle;`)(
-    orchestrator, conn, { 'ai:chat': 1, 'solo:chat': 1, 'solo:steer': 1 }, (channel) => consent(at, channel), { handle: (name, fn) => calls.set(name, fn) }, new Set(), () => true, isLocalError, saidError, () => ({}), (m, x) => Object.assign(new Error(m), x), (k) => k, { warn: (...a) => warned.push(a) });
+  const handle = new Function('orchestrator', 'conn', 'SENDS', 'askConsent', 'ipcMain', 'SIGN_IN_CALLS', 'trustedSender', 'isLocalError', 'saidError', 'ipcErrorKey', 'localError', 't', 'appLog', 'kept', 'HAND_SAVES', `${bound}\n${part('function handle(channel', '\n// 각 ohabout 창은')}\nreturn handle;`)(
+    orchestrator, conn, { 'ai:chat': 1, 'solo:chat': 1, 'solo:steer': 1 }, (channel) => consent(at, channel), { handle: (name, fn) => calls.set(name, fn) }, new Set(), () => true, isLocalError, saidError, () => ({}), (m, x) => Object.assign(new Error(m), x), (k) => k, { warn: (...a) => warned.push(a) }, { missed: 0 }, new Set());
   for (const name of ['ai:chat', 'solo:chat', 'solo:steer', 'ai:shell', 'solo:shell', 'solo:log']) handle(name, async (...args) => { got.push([at.me.id, name, ...args]); return true; });
   handle('solo:manage', async (fail) => { throw fail(); });
   const window = {};

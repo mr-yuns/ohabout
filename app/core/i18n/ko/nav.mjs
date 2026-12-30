@@ -34,7 +34,6 @@ export default {
   rail: {
     main: '주 메뉴',
     working: '{label}, 일하는 중',
-    turnDot: '{label}, 내 차례 있음',
     needsReview: '확인 필요',
     account: '{name} 계정',
     accountMenu: '계정 메뉴',

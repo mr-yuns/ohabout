@@ -13,7 +13,7 @@ const src = (p) => readKoSource(new URL(`../src/${p}`, import.meta.url), 'utf8')
 test('1 설정 › 계정: 저장에 성공하면 칸을 서버가 정리해 돌려준 값으로 맞춤(저장 뒤 [저장]이 꺼지고 Esc 로 닫힘)', () => {
   const s = src('dialogs/Settings.jsx');
   // 칸 맞추기는 lib/profileEdit.js 의 take 하나로(보낸 값 그대로인 칸만 서버 값으로, 저장하는 사이 다시 고친 칸은 그대로): 동작은 profileEdit.test.mjs
-  assert.match(s, /const r = await window\.room\.api\('PATCH', '\/api\/me', \{ \.\.\.sent, [^\n]*\);\n[\s\S]{0,260}?followProfile\(r\.user, sent\);[^\n]*\n\s*onUser\(r\.user\);/);
+  assert.match(s, /const r = await window\.room\.api\('PATCH', '\/api\/me', profileBody\(user, sent, photo\)\);\n[\s\S]{0,260}?followProfile\(r\.user, sent\);[^\n]*\n\s*onUser\(r\.user\);/);
   assert.match(src('lib/profileEdit.js'), /k in sent \? clean\(v\) === sent\[k\] : now\[k\] !== was\[k\] && clean\(v\) === clean\(was\[k\]\)/);
 });
 

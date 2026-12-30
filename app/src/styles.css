@@ -1030,7 +1030,7 @@ button.ai-status-line:hover { background: var(--hover); }
 .part-activity { font-size: var(--fs-meta); color: var(--sub); }
 .part-tool.sub .part-label { font-weight: 400; }
 /* 단계 줄(생각·도구·묶음·이어진 일·고친 파일 한 줄·답한 승인 줄)은 답 글보다 흐리고 가늘게(Codex·Claude 의 흐린 단계 줄, 최종 검토 S1). 바뀐 파일 카드·승인 카드는 그대로 */
-.ai-log :is(.part-tool, .part-group, .part-run, .part-think, .part-diff, .part-line) > :is(.part-head, .part-head-row > .part-head) .part-label { font-weight: 400; color: var(--sub); }
+.ai-log :is(.part-tool, .part-group, .part-think, .part-diff, .part-line) > :is(.part-head, .part-head-row > .part-head) .part-label { font-weight: 400; color: var(--sub); }
 .live-time { font-variant-numeric: tabular-nums; }
 .live-time.quiet { color: var(--warn-ink); } /* 소식 없음(3분 넘게 아무 소식이 없음): 흐린 경고색, [중지]는 그대로 */
 .ai-entry-box.flash > * { animation: ai-flash 1.6s ease-out; } /* 작업판의 [시작한 차례로 가기] */
@@ -1421,10 +1421,11 @@ button.ai-auto-note:hover { background: var(--hover); color: var(--ink-2); }
 .set-row:last-child { border-bottom: 0; }
 /* 설정 › 화면의 테마: 밝기는 세 칸 분절 단추, 강조색은 동그란 색 견본(고른 색은 바깥 고리) */
 .theme-mode { width: 240px; flex: none; }
-.accent-picker { display: grid; grid-template-columns: repeat(5, max-content); gap: var(--sp-2); flex: none; } /* 견본 10개(9색 + 직접 선택)를 5×2 로(MX-026: 8+2·9+1 로 꺾였음) */
+.accent-picker { display: grid; grid-template-columns: repeat(8, max-content); gap: 10px; flex: none; } /* 견본 16개(15색 + 직접 선택)를 8×2 로 꽉 채워요 */
 .accent-swatch { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--field-line); box-shadow: inset 0 0 0 2px var(--surface); } /* 색 견본 하나(SPEC 1.5, .tone-pick 과 같음) */
 .accent-swatch:is([aria-checked="true"], .on) { box-shadow: inset 0 0 0 2px var(--surface), 0 0 0 2px var(--ink); }
 .accent-swatch:is(:focus-visible, :has(:focus-visible)) { outline: none; box-shadow: inset 0 0 0 2px var(--surface), 0 0 0 2px var(--ink), 0 0 0 5px var(--focus-ring); }
+.accent-purple { background: var(--sw-purple); } .accent-rose { background: var(--sw-rose); } .accent-brown { background: var(--sw-brown); } .accent-mustard { background: var(--sw-mustard); } .accent-olive { background: var(--sw-olive); } .accent-sky { background: var(--sw-sky); }
 .accent-blue { background: var(--sw-blue); } .accent-indigo { background: var(--sw-indigo); } .accent-violet { background: var(--sw-violet); } .accent-pink { background: var(--sw-pink); } .accent-red { background: var(--sw-red); } .accent-orange { background: var(--sw-orange); }
 .accent-green { background: var(--sw-green); } .accent-teal { background: var(--sw-teal); } .accent-mono { background: var(--sw-mono); }
 /* 직접 고르기 견본: 고르기 전에는 무지개, 고르면 그 색(--c). 아래 편집 줄은 16진 값·밝게/어둡게 미리보기·조정 안내 */
@@ -1662,7 +1663,7 @@ button.mention:hover { text-decoration: underline; }
    (html 의 data-input 은 main.jsx 가 마지막 입력이 키보드인지 마우스인지에 따라 바꿉니다.) */
 /* 포커스 고리는 강조색(--accent)으로 그립니다. 옅은 선 색(--accent-line)은 흰 배경에서 거의 보이지 않습니다. */
 html[data-input="key"] :is(button, a, summary, select, [role="button"], [tabindex], input[type="checkbox"], input[type="radio"], input[type="range"], input[type="date"]):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; } /* 체크박스·접기(summary)·선택칸·날짜칸도 키보드 포커스가 보이게 */
-html[data-input="key"] :is(.room-row, .side-action, .side-label.fold, .people-row, .pending-row, .profile, .menu-item, .mention-item, .set-tab, .palette-item, .quiet-row, .ai-tools-row, .seg-item, .choice, .memo-lockline):focus-visible { outline-offset: -2px; }
+html[data-input="key"] :is(.room-row, .side-action, .side-label.fold, .people-row, .pending-row, .profile, .menu-item, .mention-item, .set-tab, .palette-item, .quiet-row, .ai-tools-row, .seg-item, .choice):focus-visible { outline-offset: -2px; }
 html[data-input="key"] .split-handle:focus-visible { outline: none; }
 /* 창 상자 자체에는 포커스 테두리를 그리지 않습니다(안에 누를 것이 없을 때 창에 포커스를 주므로, 점검: 북마크 창 둘레의 파란 테두리) */
 /* .modal.modal: 키보드 모드의 [tabindex] 포커스 규칙(html[data-input="key"] :is(…))보다 앞서게 */
@@ -2808,6 +2809,7 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .ai-log .ai-reply { gap: 8px; }
 .ai-log .ai-reply > .parts + .ai-answer-prose:not(:empty) { margin-top: .45em; padding-top: .85em; border-top: 1px solid var(--line-soft); }
 .ai-log .ai-reply > .ai-reply-actions { flex-wrap: wrap; row-gap: 4px; }
+.ai-reply-took { align-self: center; padding: 0 6px; font-size: var(--fs-meta); color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* 답변의 빈 줄, 제목, 목록과 코드 블록이 서로 다른 읽기 단위로 보이도록 합니다. */
 .ai-text.chat-prose { min-width: 0; max-width: 100%; font-size: var(--fs-reading); line-height: var(--lh-body); word-break: keep-all; overflow-wrap: anywhere; }
@@ -2916,8 +2918,8 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 /* 접속자 수: 읽지 않은 알림처럼 보이지 않게 채운 배지 대신 초록 점과 작은 숫자 */
 .rail-badge.ok { background: var(--side-bg); color: var(--ok-ink); padding: 0 4px 0 8px; min-width: 0; font-weight: 600; }
 .rail-badge.ok::before { content: ''; position: absolute; left: 2px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--ok); }
-/* 접속자 창: 구성원 모두가 들어와 길어지므로 머리(접속 중 N명 · 전체 M명)는 두고 목록만 굴려요(창 최대 60vh 에서 머리·여백만큼 뺌, 겹친 스크롤 없게) */
-.online-list { max-height: min(calc(60vh - 44px), 420px); overflow-y: auto; }
+/* 접속자 창: 구성원 모두가 들어와 길어지므로 머리(접속 중 N명 · 전체 M명)는 두고 목록만 굴려요(창 최대 60vh 에서 머리·찾기 칸·여백만큼 뺌, 겹친 스크롤 없게) */
+.online-list { max-height: min(calc(60vh - 44px - var(--h-sm) - 8px), 420px); overflow-y: auto; }
 /* 접속자 창 머리는 늘 한 줄: 긴 워크스페이스 이름은 말줄임(두 줄이 되면 위 44px 를 넘어 창과 목록이 함께 굴러요). 수 부분은 줄이지 않음 */
 .online-menu-head { white-space: nowrap; min-width: 0; }
 .online-menu-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -3372,7 +3374,7 @@ button.task-origin:hover { background: var(--bg-hover); }
 /* 밝기 칸: 같은 너비 세 칸이면 "시스템 설정 따르기"가 말줄임돼요. 글자 길이만큼 칸을 잡고 남는 폭을 나눠요. */
 .theme-pop .liquid-seg.block { grid-auto-columns: auto; }
 .theme-pop-title { color: var(--sub); font-size: var(--fs-meta); font-weight: 500; }
-.theme-pop .accent-picker { padding: 4px 0 0 4px; gap: 6px; }
+.theme-pop .accent-picker { padding: 4px; gap: 10px 0; justify-content: space-between; } /* 위아래 칸(밝기·색 입히기)과 같은 너비로 */
 .theme-pop .accent-wrap { gap: 8px; }
 
 /* ---------- 에이전트 대화의 diff·이미지·출력·생각·미리보기(AiParts.jsx·AgentFiles.jsx·FilePreview.jsx·markdown.jsx) ---------- */
@@ -3481,9 +3483,6 @@ li.md-task-item { list-style: none; }
 .ai-panel .ctx-ring circle { stroke-width: 2.4; }
 .ai-panel .ctx-ring.warn .ctx-ring-fill { stroke: var(--warn-fill); }
 .ai-panel .ctx-ring.danger .ctx-ring-fill { stroke: var(--danger); }
-.ai-panel .part-run .part-state { padding: 1px 7px; border-radius: var(--r-chrome); font-size: var(--fs-meta); background: var(--chip); }
-.ai-panel .part-run .part-state.error { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger-ink); }
-.ai-panel .part-run .part-state:is(.denied, .blocked) { background: var(--warn-bg); color: var(--warn-ink); }
 .ai-status .live-wait { color: var(--warn-ink); vertical-align: -2px; margin-right: 6px; }
 .ai-status .live-wait.quiet { color: var(--sub); }
 .ai-status .live-wait-text .link-btn { height: 18px; margin-left: 6px; color: var(--accent-ink); vertical-align: top; }

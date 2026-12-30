@@ -76,7 +76,7 @@ test('시트가 닫힐 때: 위에 뜬 시트에서 쓰는 중이면 초점을 �
   assert.equal(sheetOf(), '위', '아래가 닫혀도 쓰던 칸에 그대로');
 });
 
-test('작업 화면의 승인 띠: 다른 작업의 것이면 몇 건인지와 그 작업 이름을, 목록 위에서는 묻는 말 그대로', async (t) => {
+test('승인 띠의 글: 다른 작업의 것이면 몇 건인지와 그 작업 이름을, 목록 위에서는 묻는 말 그대로', async (t) => {
   const { ApprovalStrip } = await load('ui/Approvals.jsx');
   const s = await phone(t);
   const ask = (id, roomTitle) => ({ id, kind: 'tool', tool: 'Bash', canRespond: true, scope: { kind: 'solo', key: `k${id}` }, roomTitle, summary: 'npm test', detail: 'npm test' });
@@ -99,8 +99,6 @@ test('작업 화면의 승인 띠: 다른 작업의 것이면 몇 건인지와 �
   assert.deepEqual(await text([ask(1, '장바구니 합계')]), [['이 명령을 실행할까요?', ''], ['npm test', 'mono']]);
   assert.equal(en('mobile.approvals.otherTasks', { n: 1 }), '1 other task is waiting on you');
   assert.equal(en('mobile.approvals.otherTasks', { n: 3 }), '3 other tasks are waiting on you');
-  // 지금 보는 작업·서비스 봇의 것은 띠에서 빠지므로(stripApprovals) 그 화면에 남은 것은 모두 다른 작업의 것이에요
-  assert.match(read('ui/MobileApp.jsx'), /<ApprovalStrip list=\{stripList\} elsewhere=\{!!seen\} rooms=\{rooms\}/);
 });
 
 test('칸 이름에 "(선택)"을 같은 크기로 붙이지 않아요: 새 워크스페이스는 작은 글, 계정은 Mac 처럼 이름만(DP-13)', () => {
@@ -148,7 +146,6 @@ test('승인 띠는 떠 있는 카드: 옆의 공지 칩·Mac 꺼짐 띠와 같�
   assert.doesNotMatch(strip, /width: 100%/, '화면 끝까지 차지 않아요');
   for (const line of ['min-height: var(--tap)', 'border-radius: var(--r-band)', 'margin: 0 calc(var(--gut) + var(--right)) 8px calc(var(--gut) + var(--left))']) assert.ok(strip.includes(`${line};`), line);
   assert.match(rule(css, '.mac-banner'), /min-height: var\(--tap\); margin: 0 calc\(var\(--gut\) \+ var\(--right\)\) 8px calc\(var\(--gut\) \+ var\(--left\)\);[^}]*border-radius: var\(--r-band\);/);
-  assert.match(rule(css, '.ap-strip:has(+ .mac-row)'), /margin-bottom: 0;/);
   assert.match(rule(css, 'html.kb-fit .ai-screen > :is(.ap-strip, .mac-banner):has(+ .msg-area)'), /margin-bottom: 0;/, '키보드가 떠 있을 때 띠가 차지하는 높이는 전과 같아 승인 카드가 줄지 않아요');
   // 채널·DM·스레드도 에이전트·서비스 봇 대화와 같은 상자 없는 머리: 띠·공지 칩은 같은 여백, 머리에 따로 둔 카드·여백 없음
   assert.ok(rule(room, '.room-screen > .room-chips').includes('margin: 0 calc(var(--gut) + var(--right)) 8px calc(var(--gut) + var(--left));'));
@@ -178,7 +175,7 @@ test('머리 아래 띠가 생기거나 사라져도 올려 읽던 글은 그 �
 });
 
 test('숫자 배지: 큰 글씨에서 숫자가 동그라미 아래로 밀리지 않게 글자를 따라 커져요', () => {
-  for (const [file, sel] of [['ui/chatsFidelity.css', '.bar-side .bar-back-n'], ['mobile.css', '.sheet-item-n']]) {
+  for (const [file, sel] of [['mobile.css', '.sheet-item-n']]) {
     const css = read(file); const rule = css.slice(css.indexOf(`\n${sel} {`)).split('}')[0];
     assert.match(rule, / min-width: var\(--h-count\); height: var\(--h-count\);/, sel);
     assert.match(rule, / line-height: 1;/, sel); // 줄 높이가 동그라미보다 크면 아래로 넘쳐요(28px 에서 20 안에 31)

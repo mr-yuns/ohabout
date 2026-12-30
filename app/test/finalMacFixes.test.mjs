@@ -51,7 +51,7 @@ test('2 채널 목록 그룹 칩은 groupsForList 로 그 종류만 세어 DM �
   assert.match(read('src/components/Sidebar.jsx'), /const shownGroups = list === 'channel' \|\| list === 'dm' \? groupsForList\(chatGroups, groupKind, kindOf\) : \[\];/);
 });
 
-test('3 빠른 줄은 스레드·북마크(두 창 입구, U-038), 홈 질문 카드는 창 없이 가장 급한 질문으로', () => {
+test('3 빠른 줄은 스레드·북마크(두 창 입구, U-038)', () => {
   const side = read('src/components/Sidebar.jsx');
   // 2026-12-15: 채널 줄과 다르게 패널 머리 아래 조용한 칩 두 개(아이콘 + 이름 + 새 답글 스레드 수)
   assert.match(side, /<Icon\.Reply size=\{14\} \/><span className="c-qchip-label">스레드<\/span>/);
@@ -59,9 +59,6 @@ test('3 빠른 줄은 스레드·북마크(두 창 입구, U-038), 홈 질문 �
   assert.doesNotMatch(side.slice(side.indexOf('function QuickRows('), side.indexOf('function SecLabel(')), /room-row|room-title/);
   assert.doesNotMatch(side, /'내 차례'/);
   const app = read('src/App.jsx');
-  assert.match(app, /if \(key === 'ask'\) return item \? openTurnItem\(item\) : showList\('channel'\);/);
-  // 오늘 끝난 작업 카드도 창 없이 HomeBoard 가 고른 가장 최근 작업을 엶(MF-01, 홈 에이전트 줄과 같은 길)
-  assert.match(app, /if \(key === 'done'\) return item \? openBoardAgent\(item\) : showList\('agent'\);/);
   assert.match(app, /quick=\{\{ threadN: [^\n]*onThreads: \(\) => openCover\('threads'\), onBookmarks: \(\) => openCover\('bookmarks'\) \}\}/);
 });
 
@@ -117,7 +114,7 @@ test('10·11 워크스페이스 메뉴: 둘째 줄과 동작 목록(설정 · �
   const team = { id: 2, name: '가나다 팀', canManage: true, canDelete: true };
   const ids = (sp, user) => spaceActions(sp, user).map((a) => a.id);
   assert.deepEqual(ids(team, { orgAdmin: true }), ['settings', 'create', 'leave', 'delete']);
-  assert.deepEqual(ids({ ...team, canManage: false, canDelete: false }, {}), ['settings', 'leave']); // 만들기는 회사 관리자만, 삭제는 지울 수 있을 때만
+  assert.deepEqual(ids({ ...team, canManage: false, canDelete: false }, {}), ['settings', 'leave']); // 만들기는 서버가 누구나 만들 수 있다고 알리지 않으면 회사 관리자만(newSpaceDialog.test.mjs), 삭제는 지울 수 있을 때만
   assert.deepEqual(ids({ id: 1, isDefault: true, canManage: true }, { orgAdmin: true, isAdmin: true }), ['settings', 'create']); // 전체는 나가기·삭제 없음
   assert.deepEqual(ids({ id: 3, orgHome: true, org: 'acme.kr' }, { email: 'a@ACME.kr', isAdmin: true }), ['settings', 'delete']); // 내 회사 홈은 나갈 수 없음
   assert.equal(spaceActions(team, {}).find((a) => a.id === 'settings').manage, true);

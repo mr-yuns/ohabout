@@ -57,6 +57,13 @@
 .set-prof-f { padding: 16px 16px 8px; display: flex; flex-direction: column; gap: 16px; }
 .set-count { margin-left: auto; font-weight: 400; color: var(--sub); font-variant-numeric: tabular-nums; }
 .set-prof-f .field > label { display: flex; align-items: center; gap: 6px; }
+/* 칸 이름 줄 오른쪽의 공개 스위치, 이름 칸 아래의 임시 이름과 [다시 뽑기] */
+.set-openline { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; color: var(--sub); font-size: var(--fs-meta); white-space: nowrap; }
+.set-openline > .set-count { margin-right: 4px; }
+.set-prof-f .field-head { flex-wrap: wrap; row-gap: 2px; } /* 스위치 글이 길면(회사 밖에도 공개) 다음 줄로 */
+.set-alias { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-width: 0; color: var(--sub); font-size: var(--fs-meta); overflow-wrap: anywhere; }
+.set-advised { color: var(--sub); font-size: var(--fs-meta); }
+.set-alias .link-btn { flex: none; padding-inline: 0; color: var(--accent-ink); }
 .set-err { color: var(--danger); font-size: var(--fs-meta); display: inline-flex; gap: 5px; align-items: center; }
 .set-foot-bar { display: flex; align-items: center; gap: 8px; padding: 12px 16px; margin-top: 10px; border-top: 1px solid var(--line-soft); min-height: 56px; }
 .set-foot-bar .grow { flex: 1; }
@@ -177,8 +184,10 @@
 
 .page.settings .set-nav-group:first-of-type .set-nav-title { padding-top: 22px; }
 .set-countchip { flex: none; margin-left: 8px; min-width: var(--h-tag); height: var(--h-tag); padding: 0 var(--sp-1); border-radius: var(--r-chip); display: inline-flex; align-items: center; justify-content: center; background: var(--chip); color: var(--sub); font-size: var(--fs-caption); font-weight: 500; font-variant-numeric: tabular-nums; vertical-align: 1px; }
-.set-accrow { display: flex; align-items: center; gap: 12px; }
-.set-accname { min-width: 28px; color: var(--sub); font-size: var(--fs-ui); }
+/* 강조색: 고른 색 이름은 제목 옆에(처음 설정과 같음), 견본 8×2 는 위아래 줄과 같은 너비로 채워요 */
+.set-title-value { color: var(--sub); font-size: var(--fs-meta); font-weight: 400; }
+.set-accrow .accent-picker { padding: 4px; gap: 12px 0; justify-content: space-between; }
+.set-accrow .accent-swatch { width: 28px; height: 28px; }
 .set-ctl-left { justify-content: flex-start; }
 .set-pv-btn { display: inline-flex; margin-top: 6px; height: 24px; align-items: center; padding: 0 8px; border-radius: var(--r-chip); background: var(--accent); color: var(--on-accent); font-size: var(--fs-caption); font-weight: 500; }
 
@@ -313,6 +322,7 @@
 
 /* Share the settings row rhythm with onboarding and channel dialogs. */
 :is(.set-body, .modal-body) > .workspace-consent { display: contents; }
+.page.settings .set-body > .workspace-consent > * { order: 2; } /* 묶음을 풀어 놓아(contents) 위의 차례 규칙이 닿지 않아요: 앞뒤 줄과 같은 차례로 */
 .set-permissions { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .set-permissions > h3 { font-size: var(--fs-body); font-weight: 600; }
 .page.settings .set-body .set-permissions > h3 { margin: 0; } /* 묶음 안 제목은 음수 여백 없이 카드와 8px(gap): 위 설명 줄·카드와 겹치지 않게(소유자 31) */

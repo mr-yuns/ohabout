@@ -1,12 +1,12 @@
-// 도는 차례를 조용히 보이는 계산(간단히 보기, 설계 design/agent-progress 셋째·넷째 판). Mac(AiParts·AiChat)과 폰(ProgressCard)이 함께 써요.
+// 답을 조용히 보이는 계산(간단히 보기, 도는 중과 끝난 뒤가 같음). Mac(AiParts·AiChat)과 폰(ProgressCard)이 함께 써요.
 // 조각 모양은 electron/ai/feed.mjs, 작업판 모양은 electron/ai/taskBoard.mjs 의 맨 위 설명을 봅니다. 플랫폼 이름은 보지 않아요: 온 조각과 작업판만 봐서
 // Claude·Codex·ACP 가 같은 길이고, 주지 않는 것(할 일·맡은 이·멈추는 길)은 그 자리만 비어요.
-//  · quietTurn: 지난 일 한 줄과 늘 보일 것(마지막 말 하나, 승인·질문·오류)  · stepRows: 그 한 줄을 펼친 목록
-//  · progressCard: 할 일과 그 일을 맡은 보조 에이전트  · nowDoing: 맨 아래 한 줄  · doneLabel: 끝난 뒤 한 줄
+//  · flowTurn: AI 가 쓴 글은 모두 그대로, 글 사이에 한 일만 한 줄  · stepRows: 그 한 줄을 펼친 목록
+//  · progressCard: 할 일과 그 일을 맡은 보조 에이전트  · nowDoing·nowSteps: 하는 중 줄의 글과 누르면 보일 일
 // 시험: test/turnProgress.test.mjs
 import { t } from '../../core/i18n/index.mjs';
-import { APPROVAL_STATE, STATUS_LABEL, failNote, groupLabel, groupParts, groupStatus, nestParts, partName, runCounts, shownTarget, staysOut, thinkingLabel, thinkingTitle } from './aiParts.js';
-import { LIVE_STATES, TROUBLE_STATES, isEndedNote, ownTaskState, partTaskState, spent, taskNote, taskTail, trayView } from './aiTasks.js';
+import { APPROVAL_STATE, STATUS_LABEL, failNote, nestParts, partName, runCounts, shownTarget, staysOut, toolMeta } from './aiParts.js';
+import { LIVE_STATES, TROUBLE_STATES, isEndedNote, ownTaskState, partTaskState, spent, stateWord, taskNote, taskTail, trayView } from './aiTasks.js';
 import { waitsForMe } from './aiDoing.js';
 import { agentRefOf, agentRefOfTask } from './agentPane.js';
 import { firstLine } from './agentDetail.js';
@@ -20,9 +20,12 @@ export const CARD_ROWS = 5; // 카드에 바로 보이는 보조 에이전트 �
 /** 줄 이름이 그 일을 하지 않았다고 이미 말하는지("거절함 · npm test", stepRows 의 refusedRow) */
 export const saysState = (name, p) => ['denied', 'blocked'].includes(shownStatus(p)) && String(name || '').startsWith(`${STATUS_LABEL[shownStatus(p)]} · `);
 const isWork = (p) => p?.kind === 'tool' || p?.kind === 'diff';
+const isAgent = (p) => p?.kind === 'tool' && p.group === 'agent';
+// 대화에 그대로 보일 것: 글, 기다리는 승인·질문·답한 계획, 주의와 오류 알림
+const inTalk = (p) => (p.kind === 'text' && !p.sub) || staysOut(p) || (p.kind === 'notice' && ['warn', 'error', 'bad'].includes(p.tone));
+// 간단히 보기에서 조용히 넘길 것
+const hush = (p) => p.kind === 'thinking' || p.kind === 'notice' || (p.kind === 'tool' && p.group === 'hook' && ['done', 'running'].includes(shownStatus(p)));
 const blank = (p) => (p?.kind === 'text' || p?.kind === 'activity') && !String(p.text || '').trim();
-// 글과 굵은 글 표시만 뺀 한 줄 이름(**제목**·`이름`)
-const plain = (text) => firstLine(text).replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').trim();
 // 같은 일을 다시 했는지 견주는 값(실패한 명령을 고쳐 다시 돌린 것까지는 알 수 없어 같은 대상만 봄)
 const sameWork = (p) => `${p.kind}:${p.group || ''}:${p.kind === 'diff' ? p.path || p.file || '' : p.target || p.input || p.id}`;
 
@@ -53,8 +56,8 @@ export function didSummary(parts, boardById = null) {
 }
 
 /**
- * 보조 에이전트 칸의 접힌 한 줄(글과 글 사이에 한 일): 한 파일만 고쳤으면 "cart.js 고침"과 줄 수, 그 밖은 끝난 일의 셈, 생각만 했으면 "생각 2번".
- * 아직 도는 일만 있으면 label 이 비어요(하는 일은 맨 아래 한 줄이 말해요).
+ * 끝난 일의 셈: 한 파일만 고쳤으면 "cart.js 고침"과 줄 수, 그 밖은 종류마다 센 글.
+ * 생각만 했거나 아직 도는 일만 있으면 label 이 비어요(하는 일은 맨 아래 한 줄이 말해요).
  */
 export function foldLine(parts, boardById = null) {
   const over = (parts || []).filter((p) => p && p.status !== 'running');
@@ -64,74 +67,102 @@ export function foldLine(parts, boardById = null) {
     const sum = (k) => edits.reduce((n, p) => n + (Number(p[k]) || 0), 0);
     return { label: t('ai.did.edited', { name: String(edits[0].file || edits[0].path || '').split('/').pop() }), added: sum('added'), removed: sum('removed') };
   }
-  const thoughts = over.filter((p) => p.kind === 'thinking' && p.done).length;
-  return { label: didSummary(parts, boardById) || (thoughts ? t('ai.agentLog.thoughts', { n: thoughts }) : ''), added: 0, removed: 0 };
+  return { label: didSummary(parts, boardById), added: 0, removed: 0 };
 }
 
 /**
- * 도는 차례의 조각을 지난 일(past, 한 줄로 접음)과 늘 보일 것(shown)으로 나눠요. shown: AI 가 마지막으로 한 말 하나 + 기다리는 승인·질문·답한 계획·오류(차례 그대로).
- * 할 일 조각은 카드(progressCard)가 보여 주니 어느 쪽에도 넣지 않아요. label: 접은 줄의 글(접을 것이 없으면 '')
- * hold(holdTurn): 위로 올려 읽는 중. 보이던 글을 접지 않고, 그 뒤에 온 것은 more 에 차례대로 이어요.
+ * 한 차례를 대화처럼(Claude 앱과 같게, 2026-12-30 소유자): AI 가 쓴 글은 하나도 접지 않고 온 차례대로 모두 보이고, 글과 글 사이에 한 일만 한 줄로 접어요.
+ * 도는 중(live)과 끝난 뒤, Mac 과 폰이 모두 이 규칙 하나예요.
+ * → [{ kind: 'show', id, parts }(그대로 그릴 것: 글, 기다리는 승인·질문·답한 계획·주의와 오류 알림) | { kind: 'steps', id, parts, n(일 묶음의 순번), …stepsLine }]
+ * 그리지 않는 것(자세히 보기에서 보여요): 생각, 잘 끝난 훅, 참고 알림(대화 줄임·한도에 가까움). 이것뿐인 차례면 알림을 보여요.
+ * now: 마지막 말 뒤의 일을 하는 중 줄이 맡음(눌러서 봐요, nowSteps). 그 줄이 없으면 끝난 일만 한 줄로 보여요.
+ * 할 일도 도는 중에는 카드가 맡고, 끝난 차례는 마지막 목록을 끝의 줄에 넣어요.
  */
-export function quietTurn(parts, { boardById = null, hold = null } = {}) {
-  const list = joinAsks((parts || []).filter((p) => p && p.kind !== 'todo' && !blank(p)));
-  const last = list.findLast((p) => p.kind === 'text' && !p.parent);
-  const stays = (p) => p === last || (staysOut(p) && !p.parent);
-  if (hold) return heldTurn(list, { boardById, hold, stays });
-  const past = [];
-  const shown = [];
-  for (const p of list) (stays(p) ? shown : past).push(p);
-  return { ...foldedPast(past, boardById), shown };
-}
-
-// 접은 줄 하나: 접힌 조각과 그 글. 생각만 막 시작했으면 접을 것이 없어요(맨 아래 줄이 "생각하는 중"이라고 말함)
-function foldedPast(past, boardById) {
-  if (!past.some((p) => p.kind !== 'thinking' || p.done)) return { past: [], label: '' };
-  const thought = past.findLast((p) => p.kind === 'thinking' && p.done);
-  return { past, label: didSummary(past, boardById) || (thought && past.every((p) => p.kind === 'thinking') ? thinkingLabel(thought) : t('ai.fold.steps')) };
-}
-
-/**
- * 위로 올려 읽기 시작한 때의 모습(읽는 동안 접지 않으려고, 2026-12-24). segs: 그때 그려져 있던 조각 묶음들.
- * → { known: 그때 있던 조각 번호, shown: 화면에 보인 조각 번호 }. shown 은 읽는 동안 quietTurn 이 새로 보인 것을 더해 가요. 놓아주는 때는 lib/turnHold.js 가 정해요.
- */
-export function holdTurn(segs) {
-  const all = (segs || []).map((parts) => parts || []);
-  return { known: new Set(all.flat().map((p) => p?.id)), shown: new Set(all.flatMap((parts) => quietTurn(parts).shown.map((p) => p.id))) };
-}
-
-// 읽는 동안: 보이던 글은 그대로 두고, 새로 한 일은 그 글 아래에 제 줄로 접어요(위의 줄을 늘리거나 줄이지 않아 읽던 자리가 움직이지 않음).
-// more: 그 뒤의 묶음들 [{ id, past, label, shown }]. 보조 에이전트 안의 일은 그 에이전트가 있는 묶음에 둬요.
-function heldTurn(list, { boardById, hold, stays }) {
-  const groups = [{ id: '', past: [], shown: [] }];
-  const home = new Map(); // 조각 번호 → 묶음
-  let reading = false;    // 보이던 글을 지났는지: 그 뒤의 말은 한꺼번에 와도 모두 보임
-  for (const p of list) {
-    const keep = stays(p) || hold.shown.has(p.id) || (reading && p.kind === 'text' && !p.parent && !hold.known.has(p.id));
-    let g = groups.at(-1);
-    if (p.parent && home.has(p.parent)) g = home.get(p.parent);
-    else if (!keep && hold.known.has(p.id)) g = groups[0];
-    else if (!keep && g.shown.length) { g = { id: p.id, past: [], shown: [] }; groups.push(g); }
-    (keep ? g.shown : g.past).push(p);
-    home.set(p.id, g);
-    if (keep) { hold.shown.add(p.id); reading = true; }
+export function flowTurn(parts, { boardById = null, live = false, now = false } = {}) {
+  const { all, blocks, todo } = blocksOf(parts);
+  if (now && blocks.at(-1)?.kind === 'steps') blocks.pop(); // 말이 이어지면 그때 줄이 돼요
+  if (!live && todo?.items?.length) {
+    const last = blocks.findLast((b) => b.kind === 'steps');
+    if (last) last.parts.push(todo); else blocks.push({ kind: 'steps', id: todo.id, parts: [todo] });
   }
-  const [first, ...more] = groups.map((g) => ({ ...g, ...foldedPast(g.past, boardById) }));
-  return { past: first.past, shown: first.shown, label: first.label, more };
+  let n = -1; // 일 묶음의 순번(펼침 열쇠). 아직 보이지 않는 묶음도 세어, 앞 줄이 나중에 생겨도 펼친 줄이 밀리지 않아요
+  const out = blocks.flatMap((b) => {
+    if (b.kind === 'show') return [b];
+    n += 1;
+    const line = stepsLine(b.parts, { boardById, live });
+    return line ? [{ ...b, ...line, n }] : [];
+  });
+  const notices = out.length || live ? [] : all.filter((p) => p.kind === 'notice');
+  return notices.length ? [{ kind: 'show', id: notices[0].id, parts: notices }] : out;
 }
 
-// 말 하나에 딸린 일의 짧은 셈: "파일 3개" · "파일 3개, 명령 2개" · 종류가 셋 이상이면 "단계 9개"
-function shortCount(work) {
-  const { kinds: all, error } = runCounts(work);
-  const kinds = all.filter(([kind]) => kind !== 'approval'); // 승인은 줄에 적지 않아요
-  const n = kinds.reduce((sum, [, k]) => sum + k, 0);
-  const list = kinds.length > 2 ? [t('ai.did.steps', { n })] : kinds.map(([kind, k]) => t(`ai.did.short.${kind}`, { n: k }));
-  return joined([...list, ...(error ? [t('ai.tail.error', { n: error })] : [])]);
+// 온 차례대로 글과 그 사이의 일로 나눔(할 일은 따로)
+function blocksOf(parts) {
+  const all = (parts || []).filter((p) => p && !blank(p));
+  const { top, kids } = nestParts(joinAsks(all));
+  const blocks = [];
+  let todo = null;
+  for (const p of top) {
+    if (p.kind === 'todo') { todo = p; continue; }
+    const kind = inTalk(p) ? 'show' : hush(p) ? '' : 'steps';
+    if (!kind) continue;
+    const mine = [p, ...(kids.get(p.id) || [])];
+    if (blocks.at(-1)?.kind === kind) blocks.at(-1).parts.push(...mine);
+    else blocks.push({ kind, id: p.id, parts: mine });
+  }
+  return { all, blocks, todo };
+}
+
+/** 하는 중 줄을 누르면 보일 일: 마지막 말 뒤에 하고 있는 것(도는 것까지). 아직 없으면 바로 앞에 한 것. 이 차례에 한 일이 없으면 빈 목록 */
+export const nowSteps = (parts) => nowTail(parts)?.parts || [];
+/** nowSteps 와 그 묶음의 순번(n, flowTurn 과 같음)·마지막 말 뒤인지(last: 아니면 흐름에 이미 한 줄로 있어요). 한 일이 없으면 null */
+export function nowTail(parts) {
+  const { blocks } = blocksOf(parts);
+  const steps = blocks.filter((b) => b.kind === 'steps');
+  return steps.length ? { parts: steps.at(-1).parts, n: steps.length - 1, last: blocks.at(-1).kind === 'steps' } : null;
+}
+
+/**
+ * 이어서 한 일의 접은 한 줄(대화와 보조 에이전트 칸이 함께 씀). 보일 일이 없으면(생각뿐이거나 아직 도는 중) null
+ * → { label, added, removed, only, failed, note }
+ *   label: 일이 하나면 무엇을 했는지("설정 파일 확인"·"kubectl 사용함"·"cart.js 고침"), 여럿이면 셈("명령 2개 실행, 파일 1개 읽음, 1개 실패")
+ *   only: 일이 하나뿐이면 그 줄(stepRows). 목록을 거치지 않고 바로 열어요 · failed: 이름만으로는 실패를 알 수 없는 줄 · note: 이름 뒤 흐린 글(보조 에이전트의 시간, 할 일 수)
+ */
+export function stepsLine(parts, { boardById = null, live = false } = {}) {
+  const rows = stepRows(parts, { boardById, withTodo: !live }).filter((r) => !live || !r.running);
+  if (!rows.length) return null;
+  const only = rows.length === 1 ? rows[0] : null;
+  if (only) return { added: 0, removed: 0, note: '', ...onlyLine(only, boardById), only, failed: only.failed };
+  const line = foldLine(parts, boardById);
+  const going = rows.filter((r) => r.running).length;
+  return { ...line, label: line.label || (going ? t('ai.live.agents', { n: going }) : t('ai.fold.steps')), note: '', only, failed: false };
+}
+function onlyLine(r, boardById) {
+  const p = r.part || r.parts[0];
+  if (r.kind === 'agent') return { label: r.name, note: [t('ai.did.agentName'), r.running ? stateWord(r.state) : r.end].filter(Boolean).join(' · ') };
+  if (r.kind === 'todo') return { label: r.name, note: r.end };
+  if (!isWork(p) || saysState(r.name, p) || ['command', 'browser', 'control', 'hook'].includes(p.group)) return { label: r.name };
+  if (r.failed) return { label: [r.sub, r.name].filter(Boolean).join(' · ') };
+  if (p.group === 'read') return { label: t('ai.did.readOne', { name: String(r.name).split('/').pop() }) };
+  if (p.group === 'mcp') return { label: t('ai.did.used', { name: r.name }) };
+  const line = foldLine(r.parts, boardById);
+  return { ...line, label: line.label || r.name };
+}
+
+/** 지난번과 같은 덩어리는 같은 객체로(글이 흘러나오는 동안 앞의 글·줄을 다시 그리지 않게). keep: 번호 → 덩어리(이 함수가 바꿔 넣음) */
+export function keepBlocks(blocks, keep) {
+  const out = blocks.map((b) => {
+    const old = keep.get(b.id);
+    return old && old.kind === b.kind && old.n === b.n && old.label === b.label && old.added === b.added && old.removed === b.removed && old.failed === b.failed && old.note === b.note
+      && !!old.only === !!b.only && old.only?.running === b.only?.running && old.only?.end === b.only?.end && old.parts.length === b.parts.length && old.parts.every((p, i) => p === b.parts[i]) ? old : b;
+  });
+  keep.clear();
+  for (const b of out) keep.set(b.id, b);
+  return out;
 }
 
 // 파일 하나를 고쳤거나 그림 하나를 만들고 본 조각이면 그 파일(누르면 파일 칸), 아니면 ''
 const fileOf = (p) => (p?.status !== 'done' ? '' : p.kind === 'diff' ? p.path || p.file || '' : p.group === 'imageView' || p.group === 'imageGen' ? p.path || '' : '');
-const shortName = (p) => p.file || shownTarget(p.path) || '';
 
 const tookOf = (p, board) => {
   if (board?.startedAt) return LIVE_STATES.has(board.state) ? 0 : (board.endedAt || 0) - board.startedAt;
@@ -140,78 +171,42 @@ const tookOf = (p, board) => {
 };
 
 /**
- * 지난 일 한 줄을 펼친 목록. AI 가 한 말 하나와 그 뒤의 일이 한 줄이고(이름은 말의 첫 줄), 말 없이 이어진 일은 같은 종류끼리 한 줄, 보조 에이전트는 늘 제 줄.
- * 승인한 요청은 그 도구의 줄에 들어 있어요(askRows.js). 거절한 일은 하지 않은 일이라 세지도 묶지도 않고 "거절함 · npm test" 한 줄이에요. 앱·설정·훅이 막은 일도 같은 모양의 "막힘 · .env"예요(말에 딸렸으면 그 말의 줄 바로 뒤).
+ * 접은 한 줄을 펼친 목록: 한 일마다 한 줄(차례대로). 생각·잘 끝난 훅·참고 알림은 넣지 않아요(자세히 보기에서 보여요).
+ * 승인한 요청은 그 도구의 줄에 들어 있어요(askRows.js). 거절한 일은 하지 않은 일이라 "거절함 · npm test", 앱·설정·훅이 막은 일은 "막힘 · .env" 한 줄이에요.
  * → [{ id, kind, name, sub, end, failed, running, parts, part? }]
  *   kind: 'agent'(누르면 보조 에이전트 칸) · 'file'(고친 파일 하나, 누르면 파일 칸) · 'todo' · 'parts'(누르면 그 자리에서 자세히)
- *   sub: 이름 뒤 흐린 글(파일 이름) · end: 오른쪽 짧은 글 · why: 실패한 까닭 한 줄(브라우저·컴퓨터 사용) · parts: 펼치면 보일 조각(보조 에이전트 안의 일까지)
+ *   sub: 이름 뒤 흐린 글(무엇을 했는지: "파일 읽기") · end: 오른쪽 짧은 글(걸린 시간) · why: 실패한 까닭 한 줄(브라우저·컴퓨터 사용) · parts: 펼치면 보일 조각(보조 에이전트 안의 일까지)
  * withTodo: 끝난 차례(카드가 없음)는 마지막 할 일 목록도 한 줄로.
  */
 export function stepRows(parts, { boardById = null, withTodo = false } = {}) {
   const { top, kids } = nestParts(joinAsks((parts || []).filter((p) => p && !blank(p))));
   const back = recovered(top);
   const refused = refusedIn(top);
-  const inside = (list) => list.flatMap((p) => [p, ...(kids.get(p.id) || [])]);
+  const inside = (p) => [p, ...(kids.get(p.id) || [])];
   const rows = [];
-  let said = null; // 지금 말 { part, work: [], no: 거절한 일 }
-  let loose = []; // 말 없이 이어진 일
-  const base = (id, extra) => ({ id, kind: 'parts', name: '', sub: '', end: '', failed: false, why: '', running: false, parts: [], ...extra });
-  const oneFile = (work) => { const files = new Set(work.map(fileOf)); return work.length && files.size === 1 && !files.has('') ? work.at(-1) : null; };
+  const base = (p, extra) => ({ id: `w:${p.id}`, kind: 'parts', name: '', sub: '', end: '', failed: false, why: '', running: false, parts: inside(p), ...extra });
   const nameOf = (p) => (p.kind === 'diff' ? p.file : partName(p) || stepLabel(p) || p.tool);
-  const refusedRow = (p) => base(`w:${p.id}`, { name: [STATUS_LABEL[shownStatus(p)] || STATUS_LABEL.denied, nameOf(p)].filter(Boolean).join(' · '), parts: inside([p]) });
-  const flushSaid = () => {
-    if (!said) return;
-    const { part, work, no } = said;
-    const bad = work.filter((p) => p.status === 'error');
-    const again = bad.length > 0 && work.length <= 3 && bad.every((p) => back.has(p));
-    const failed = again || (work.at(-1)?.status === 'error' && !back.has(work.at(-1)));
-    const file = failed ? null : oneFile(work);
-    const long = String(part.text).trim() !== firstLine(part.text);
-    rows.push(base(`s:${part.id}`, {
-      name: plain(part.text) || t('ai.fold.steps'), failed, why: failed ? failNote(...work) : '', running: work.some((p) => p.status === 'running'),
-      ...(file ? { kind: 'file', part: file, sub: shortName(file) } : {}),
-      end: again ? t('ai.did.again') : failed || file ? '' : shortCount(work.filter((p) => p.status !== 'running')),
-      parts: inside(long || !work.length ? [part, ...work] : work),
-    }), ...no.map(refusedRow));
-    said = null;
-  };
-  const flushLoose = () => {
-    for (const g of groupParts(loose, refused)) {
-      if (refused(g)) { rows.push(refusedRow(g)); continue; }
-      const items = g.kind === 'group' ? g.items : [g];
-      const status = g.kind === 'group' ? groupStatus(g) : g.status;
-      const again = status === 'error' && items.every((p) => p.status !== 'error' || back.has(p));
-      const file = fileOf(g) ? g : null;
-      const name = g.kind === 'group' ? (status === 'running' ? groupLabel(g) : t(`ai.did.${g.group}`, { n: items.length }))
-        : isWork(g) ? nameOf(g) : g.kind === 'thinking' ? g.title || thinkingTitle(g.text) || thinkingLabel(g)
-          : answered(g) || firstLine(g.text || g.summary || '') || t('ai.fold.steps');
-      rows.push(base(`w:${items[0].id}`, { name, ...(file ? { kind: 'file', part: file } : {}), failed: status === 'error', why: status === 'error' ? failNote(...items) : '', running: status === 'running', end: again ? t('ai.did.again') : '', parts: inside(items) }));
-    }
-    loose = [];
-  };
-  const flush = () => { flushSaid(); flushLoose(); };
   let todo = null;
   for (const p of top) {
+    if (hush(p)) continue;
     if (p.kind === 'todo') { todo = p; continue; }
-    if (p.kind === 'text') { flush(); said = { part: p, work: [], no: [] }; continue; }
-    if (p.kind === 'tool' && p.group === 'agent' && !refused(p)) {
-      flush();
+    if (refused(p)) { rows.push(base(p, { name: [STATUS_LABEL[shownStatus(p)] || STATUS_LABEL.denied, nameOf(p)].filter(Boolean).join(' · ') })); continue; }
+    if (isAgent(p)) {
       const board = boardById?.get?.(p.task?.id) || null;
       const state = partTaskState(p, boardById) || (p.status === 'error' ? 'failed' : p.status === 'done' ? 'done' : p.status);
       const took = tookOf(p, board);
-      rows.push(base(`a:${p.id}`, { kind: 'agent', part: p, state, name: shownTarget(p.target) || stepLabel(p), failed: TROUBLE_STATES.has(state) && state !== 'stopped', running: LIVE_STATES.has(state), end: took >= 1000 ? spent(took) : '', parts: inside([p]) }));
+      rows.push(base(p, { id: `a:${p.id}`, kind: 'agent', part: p, state, name: shownTarget(p.target) || stepLabel(p), failed: TROUBLE_STATES.has(state) && state !== 'stopped', running: LIVE_STATES.has(state), end: took >= 1000 ? spent(took) : '' }));
       continue;
     }
-    if (said && isWork(p)) (refused(p) ? said.no : said.work).push(p);
-    else { flushSaid(); loose.push(p); }
+    const failed = p.status === 'error';
+    const again = failed && back.has(p);
+    const name = isWork(p) ? nameOf(p) : answered(p) || firstLine(p.text || p.summary || '') || t('ai.fold.steps');
+    const verb = p.kind === 'diff' ? t('chat.approval.tools.edit') : p.kind === 'tool' && !['browser', 'control'].includes(p.group) ? stepLabel(p) : '';
+    rows.push(base(p, { name, ...(fileOf(p) ? { kind: 'file', part: p } : {}), sub: verb && verb !== name ? verb : '', failed, why: failed ? failNote(p) : '', running: p.status === 'running', end: again ? t('ai.did.again') : p.status === 'running' ? STATUS_LABEL.running : toolMeta(p) }));
   }
-  flush();
-  if (withTodo && todo?.items?.length) rows.push(base('todo', { kind: 'todo', name: t('ai.did.todo'), end: `${todo.items.filter((x) => x.status === 'done').length}/${todo.items.length}`, parts: [todo] }));
+  if (withTodo && todo?.items?.length) rows.push(base(todo, { id: 'todo', kind: 'todo', name: t('ai.did.todo'), end: `${todo.items.filter((x) => x.status === 'done').length}/${todo.items.length}` }));
   return rows;
 }
-
-/** 펼치거나 눌러도 더 볼 것이 없는 일인지: 생각만 있고 그 글이 없을 때(폰은 생각 글을 받지 않아요). 누르는 줄로 그리지 않아요. */
-export const noMore = (parts) => !!parts?.length && parts.every((p) => p.kind === 'thinking' && !String(p.text || '').trim());
 
 /** 지난번에 만든 줄과 내용이 같으면 같은 객체로(새 조각이 붙을 때 펼친 목록의 앞선 줄을 다시 그리지 않게). keep: 번호 → 줄(이 함수가 바꿔 넣음) */
 export function keepRows(rows, keep) {
@@ -223,9 +218,6 @@ export function keepRows(rows, keep) {
   for (const r of out) keep.set(r.id, r);
   return out;
 }
-
-/** 끝난 차례의 접은 줄: "6분 24초 동안 작업함", 걸린 시간을 모르면 "작업 과정" */
-export const doneLabel = (took) => (Number(took) > 0 ? t('ai.did.worked', { time: spent(Math.max(1000, took)) }) : t('ai.fold.steps'));
 
 /** 마지막 할 일 조각 */
 const lastTodo = (parts) => (parts || []).findLast((p) => p?.kind === 'todo' && p.items?.length) || null;
@@ -384,6 +376,46 @@ export function heldRows(last, rows, entries) {
   const how = last.how || endedAs(entries);
   return { seen: last.seen, how, shown: overRows(last.seen, how || 'done') };
 }
+/** 차례가 끝난 뒤 열어 둔 판에 남은 한 일: 돌던 단계는 그 차례가 끝난 모습(endedAs)으로 */
+export const endedSteps = (parts, how = 'done') => (parts || []).map((p) => (p?.status === 'running' ? { ...p, status: how === 'done' ? 'done' : 'stopped' } : p));
+/** 연 채로 둔 판이 그릴 지금 하는 일(heldRows 와 같은 규칙) → { seen, how, shown, over: 끝난 차례의 것인지 } */
+export function heldSteps(last, steps, entries) {
+  if (steps.length) return { seen: steps, how: '', shown: steps, over: false };
+  if (!last.seen?.length) return last;
+  const how = last.how || endedAs(entries);
+  return { seen: last.seen, how, shown: endedSteps(last.seen, how || 'done'), over: true };
+}
+
+/**
+ * 연 채로 둔 판이 본 조각의 마지막 모습 → { map: 번호 → 조각, live: 지금 도는 차례의 번호들 }. last: 앞서 돌려준 것
+ * 차례가 끝나면 돌던 조각을 끝난 모습으로 바꿔 둬서, 다음 차례가 시작돼도 보던 명령이 다시 "하는 중"이나 옛 출력으로 돌아가지 않아요.
+ */
+export function sawParts(last, parts, entries) {
+  const now = joinAsks(parts || []);
+  const live = new Set(now.map((p) => p.id));
+  const map = new Map(last?.map);
+  const how = live.size ? 'done' : endedAs(entries); // 빈 사이 없이 다음 차례가 시작했으면 앞 차례는 끝난 것
+  if (how) for (const [id, p] of map) if (p.status === 'running' && !live.has(id)) map.set(id, endedSteps([p], how)[0]);
+  for (const p of now) map.set(p.id, p);
+  return { map, live };
+}
+// 끝난 차례의 기록에 남은 그 명령의 결과(폰의 기록 조각은 원래 번호를 ref 로 가져요, electron/remoteAi.mjs slimTurnParts)
+const recorded = (entries, p) => {
+  if (p.group !== 'command') return null;
+  for (let i = (entries || []).length - 1; i >= 0; i--) {
+    const r = entries[i]?.parts?.find?.((x) => x?.ref === p.id && x.kind === p.kind);
+    if (r) return Object.fromEntries(['status', 'input', 'output', 'exit', 'ms'].filter((k) => r[k] !== undefined).map((k) => [k, r[k]]));
+  }
+  return null;
+};
+/** 누른 때의 조각들을 지금 아는 모습으로(sawParts). 끝난 차례의 조각이 도는 채로 남지 않고, 끝나며 온 결과는 기록에서 이어요 */
+export const freshParts = (saw, parts, entries) => (parts || []).map((p) => {
+  const n = saw && (saw.live.has(p.id) || p.status === 'running') ? saw.map.get(p.id) : null;
+  const cur = n && n.kind === p.kind && n.target === p.target ? n : p;
+  if (cur === n && saw.live.has(p.id)) return cur;
+  const rec = recorded(entries, cur);
+  return rec ? { ...cur, ...rec } : cur.status === 'running' ? endedSteps([cur], endedAs(entries) || 'done')[0] : cur;
+});
 
 /** 지금 도는 보조 에이전트의 수(상태 줄). 할 일 카드·"지금 하는 일" 판이 세는 것과 같은 줄에서 세요 */
 export const liveAgents = (parts, { board = null, boardKnown = !!board } = {}) => liveRows(parts, { board, boardKnown, now: Date.now(), dismissed: null }).live.filter((r) => r.kind === 'agent').length;

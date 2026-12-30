@@ -1,4 +1,4 @@
-// 첫 화면(ListRoot.jsx)이 쓰는 조각: 워크스페이스 고르개(SpaceSwitcher)·시작 목록(StartCard), 그리고 머리 ⋯ 의 '오늘 끝난 작업' 화면(HomeDone)과 내 Mac 의 작업 목록(useTasks).
+// 첫 화면(ListRoot.jsx)이 쓰는 조각: 워크스페이스 고르개(SpaceSwitcher)·시작 목록(StartCard), 그리고 '오늘 끝난 작업' 화면(HomeDone)과 내 Mac 의 작업 목록(useTasks).
 import { START_HINTS } from '@core/onboarding.mjs';
 import React, { useContext, useEffect, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
@@ -12,7 +12,7 @@ import { startAchieved } from '@app/lib/startList.js';
 import { useTaskActions } from './RowActions.jsx';
 import { SlimContext } from './slimRow.jsx';
 import { macWhy } from './macWhy.js';
-import { showSwitcher, spaceLabel } from './workspace.js';
+import { mayCreateSpace, showSwitcher, spaceLabel } from './workspace.js';
 import { SpaceSwitch } from './Workspace.jsx';
 import './tasks.css';
 import './home.css';
@@ -58,7 +58,7 @@ export function useTasks(room, active, onFail = null, againMs = TASKS_AGAIN_MS) 
   return sid && !off ? rows || [] : [];
 }
 
-/** 오늘 끝난 작업(머리 ⋯): 가장 최근 것부터 */
+/** 오늘 끝난 작업: 가장 최근 것부터 */
 export function HomeDone({ c, onOpenTask }) {
   const { t } = useT();
   const approvals = useContext(ApprovalContext);
@@ -84,19 +84,19 @@ export function HomeDone({ c, onOpenTask }) {
 }
 
 /**
- * 채팅 탭 머리의 워크스페이스 이름 ▾(채널·DM 이 고른 워크스페이스를 따라요). 고를 워크스페이스가 하나뿐이고 만들 수도 없으면 그리지 않아요.
+ * 왼쪽 목록 위의 워크스페이스 이름 ▾(채널·DM 이 고른 워크스페이스를 따라요). 고를 워크스페이스가 하나뿐이고 만들 수도 없으면 그리지 않아요.
  */
 export function SpaceSwitcher({ c }) {
   const { t } = useT();
   // 목록을 아직(또는 끊겨서) 받지 못함: 이 기기가 아는 마지막 이름만. 고를 목록이 없어 누를 수 없어요(Mac 위 막대와 같음).
   if (!c.space && c.spaceNote) return <span className="big-sub-btn"><span className="ws-name">{spaceLabel(c.spaceNote)}</span></span>;
-  const canCreate = !!c.org?.me?.orgAdmin;
+  const canCreate = mayCreateSpace(c);
   if (!(showSwitcher(c.spaces) || canCreate) || !c.space) return null;
   const created = async (_space, failures) => {
     await c.refreshAll();
     if (failures.length) c.toast(t('mobile.home.spaceCreatedPartial', { n: failures.length }), 'bad');
   };
-  return <SpaceSwitch spaces={c.spaces} space={c.space} rooms={c.rooms} onSelect={c.setSpace} canCreate={canCreate} userId={c.user?.id} api={(method, path, body) => c.room.api(method, path, body)} onCreated={created} />;
+  return <SpaceSwitch spaces={c.spaces} space={c.space} rooms={c.rooms} onSelect={c.setSpace} canCreate={canCreate} user={c.org?.me?.orgAdmin ? { ...c.user, orgAdmin: true } : c.user} api={(method, path, body) => c.room.api(method, path, body)} onCreated={created} />;
 }
 
 // 오늘 끝난 작업(Mac 홈과 같은 함수): 보관하지 않았고, 보낸 적 있고, 승인·답을 기다리거나 실패하지 않았고, 일하는 중이 아니고, 마지막 활동이 오늘. 가장 최근 것이 앞.

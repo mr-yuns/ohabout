@@ -153,6 +153,27 @@ test('쪽을 끝까지 이으면 예전 앱이 그리던 순서·같은 줄, 수
   assert.ok(!(await allPages('/api/online?members=1&all=1', 1, 30)).flatMap((p) => p.users).some((u) => HIDDEN.includes(u.id)));
 });
 
+test('찾기(q=): 전체 목록을 이름·직함·보이는 이메일로 거른 것과 같은 사람·같은 줄·같은 순서, 최대 100명. 다른 쪽 매개변수와 함께면 400', async () => {
+  let found = 0;
+  for (const viewer of [1, 3, 7, 30]) {
+    for (const [, path] of scopes()) {
+      const old = await json(path, viewer);
+      const some = old.status === 200 ? old.users.at(-1) : null;
+      for (const text of [some?.name.slice(0, 2) || 'x', (some?.email || 'EXAMPLE').toUpperCase(), '없는이름zz']) {
+        const r = await json(`${path}&q=${encodeURIComponent(text)}`, viewer);
+        assert.equal(r.status, old.status, '같은 권한 검사');
+        if (old.status !== 200) continue;
+        const want = appOrder(old.users, viewer).filter((u) => [u.name, u.title, u.email].some((v) => String(v || '').toLowerCase().includes(text.toLowerCase())));
+        assert.deepEqual(r.users, want.slice(0, 100));
+        found += r.users.length;
+      }
+    }
+  }
+  assert.ok(found > 20, String(found));
+  for (const extra of ['limit=5', 'cursor=x', 'ids=1']) assert.equal((await json(`/api/online?members=1&all=1&q=a&${extra}`, 1)).status, 400);
+  assert.equal((await json('/api/online?members=1&all=1&q=%20&limit=5', 1)).paged, true, '빈 찾는 말은 없는 것과 같음');
+});
+
 test('잘못된 쪽 크기·커서·번호는 400, 다른 범위의 커서도 400, 커서로 범위 밖을 받을 수 없음', async () => {
   for (const limit of ['0', '101', 'abc', '-1', '1.5']) {
     const r = await json(`/api/online?members=1&all=1&limit=${limit}`, 1);

@@ -12,9 +12,15 @@ const ASK_REVOKED = 'ai-ask-revoked';
 // Withdrawing the last `service` grant of a provider also adds a personal row (roomId null, all: true) for bot runs outside any channel.
 // Leaving a channel or its deletion keeps that row and never adds one. Allowing that provider's service bot anywhere removes it.
 // `context` (my posts) is recorded too: calling a bot asks for `bot` and `context` together, so the apps must know who turned `context` off on purpose.
+// `bot` (the channel bot) is recorded so that a Mac can tell a member who turned their bot off from one who never chose: a colleague may call the latter's bot.
 const WORK_REVOKED = 'ai-work-revoked';
 const POSTS = 'context';
-const WORK = new Set(['private', 'images', 'files', 'rewrite', 'workspace', 'service', POSTS]);
+const WORK = new Set(['private', 'images', 'files', 'rewrite', 'workspace', 'service', 'bot', POSTS]);
+// Withdrawn for every channel at once: rows of { provider, scope, version, at }. Withdrawing the personal `service` grant (the bot home) adds one for that provider,
+// and withdrawing everything adds one for each provider and both kinds of bot. A channel the member still allows, or allows again, is not covered.
+// Kept apart from the personal row above, which also appears when the last channel was withdrawn on its own and must not reach other channels.
+const EVERYWHERE_REVOKED = 'ai-everywhere-revoked';
+const BOTS = ['bot', 'service'];
 // Work areas start sending without a question, so the apps show them as on until withdrawn.
 // Turning one off is therefore recorded even when it was never allowed here. The other purposes ask first.
 const OPEN = 'workspace';
@@ -58,6 +64,7 @@ export function createAiConsent({ db, q, now, HttpError, auth, visibleRoom, hit,
     LEFT JOIN user_settings us ON us.user_id = m.user_id AND us.key = ? || m.room_id
     LEFT JOIN user_settings ss ON m.kind != 'dm' AND ss.user_id = m.user_id AND ss.key = ? || m.space_id
     WHERE m.room_id = ? AND (us.value IS NOT NULL OR ss.value IS NOT NULL)`;
+  const allDms = db.prepare(membership + " WHERE m.user_id = ? AND r.kind = 'dm' ORDER BY m.room_id");
   const mySpaces = db.prepare('SELECT sm.space_id FROM space_members sm JOIN spaces s ON s.id = sm.space_id AND s.deleted_at IS NULL WHERE sm.user_id = ?');
   const participants = db.prepare(consentRows + ' ORDER BY m.user_id');
   const participant = db.prepare(consentRows + ' AND m.user_id = ?');
@@ -121,8 +128,27 @@ export function createAiConsent({ db, q, now, HttpError, auth, visibleRoom, hit,
     if (Object.keys(next).length) q.putUserSetting.run(userId, ASK_REVOKED, JSON.stringify(next), now());
     else forget.run(userId, ASK_REVOKED);
   }
-  function workRevoked(userId) {
-    try { const rows = JSON.parse(q.userSetting.get(userId, WORK_REVOKED)?.value || '[]'); return Array.isArray(rows) ? rows : []; } catch { return []; }
+  const rowsIn = (userId, name) => { try { const rows = JSON.parse(q.userSetting.get(userId, name)?.value || '[]'); return Array.isArray(rows) ? rows : []; } catch { return []; } };
+  const workRevoked = (userId) => rowsIn(userId, WORK_REVOKED);
+  // Record bots withdrawn everywhere, and forget them once allowed everywhere again. True when the record changed.
+  function markEverywhere(userId, off, on) {
+    const old = rowsIn(userId, EVERYWHERE_REVOKED);
+    const same = (a, b) => a.provider === b.provider && a.scope === b.scope;
+    const next = old.filter((r) => !on.some((g) => same(r, g)));
+    for (const { provider, scope } of off) if (!next.some((r) => same(r, { provider, scope }))) next.push({ provider, scope, version: 1, at: now() });
+    if (JSON.stringify(next) === JSON.stringify(old)) return false;
+    if (next.length) q.putUserSetting.run(userId, EVERYWHERE_REVOKED, JSON.stringify(next), now());
+    else forget.run(userId, EVERYWHERE_REVOKED);
+    return true;
+  }
+  const isHome = (g) => g.scope === 'service' && g.roomId === null;
+  // A live personal grant always wins: a server without this record may have saved it. Before this record, only a personal row
+  // without `all` is known to come from the bot home itself.
+  function everywhereRows(userId, grants) {
+    const rows = rowsIn(userId, EVERYWHERE_REVOKED);
+    const older = workRevoked(userId).filter((g) => isHome(g) && !g.all && !rows.some((r) => r.scope === 'service' && r.provider === g.provider));
+    return [...rows, ...older.map(({ provider, scope, version, at }) => ({ provider, scope, version, at }))]
+      .filter((r) => r.scope !== 'service' || !grants.some((g) => isHome(g) && g.provider === r.provider));
   }
   const useKey = (g, roomId = g.spaceId === undefined ? g.roomId : 'space' + g.spaceId) => [g.provider, g.scope, roomId].join(':');
   const roomKeys = (grants) => new Set(grants.flatMap((g) => (g.roomIds || [g.roomId]).map((id) => useKey(g, id))));
@@ -192,7 +218,9 @@ export function createAiConsent({ db, q, now, HttpError, auth, visibleRoom, hit,
     // tells: this server sends consents.changed, so a connected app need not ask again before every send.
     // auto: this server keeps the mark on service grants. Without it an app cannot tell the two apart and treats every service grant as both.
     // together: one decision may allow `bot` and `context` at once, for a channel or a whole workspace.
-    return { grants, ...(revoked.length ? { revoked } : {}), tells: true, auto: true, together: true };
+    // allowAll: this server takes { allow: [providers] }.
+    // everywhere: bots withdrawn for every channel the member does not allow. Always present: without it (an older server) `bot` is never in `revoked` either.
+    return { grants, ...(revoked.length ? { revoked } : {}), everywhere: everywhereRows(userId, grants), tells: true, auto: true, together: true, allowAll: true };
   }
 
   // Notify a game only when its effective grant changes. The two scopes may overlap.
@@ -225,8 +253,36 @@ export function createAiConsent({ db, q, now, HttpError, auth, visibleRoom, hit,
     return changes;
   }
 
+  function rowsOf(current) {
+    const rows = new Map();
+    for (const { roomIds, ...g } of current) {
+      const k = grantKey(g);
+      if (!rows.has(k)) rows.set(k, []);
+      rows.get(k).push(g);
+    }
+    return rows;
+  }
+  // New grants have to fit the normal storage budget.
+  const pace = (id) => hit(`ai-consent:${id}`, 60, 'errors.too_fast_7');
+  function checkBudget(id, rows) {
+    const direct = new Set(allDms.all(id).map((m) => key(m.room_id)));
+    let count = 0;
+    // Count a room or space's supported platform choices as a single settings row. A direct message's row is free:
+    // allowing everything writes one for each, and there can be no more of them than the member's conversations.
+    // Personal and legacy provider grants are still counted individually.
+    for (const [k, grants] of rows) {
+      if (k === key(null)) count += grants.length;
+      else {
+        const legacy = grants.filter((g) => !CONSENT_PROVIDERS.includes(g.provider)).length;
+        count += legacy + (legacy < grants.length && !direct.has(k) ? 1 : 0);
+      }
+    }
+    if (count > MAX_GRANTS) throw new HttpError(409, 'too_many', 'errors.too_many');
+  }
+
   // T(put) wraps all changed settings and game updates in one database transaction.
-  function applyChanges(id, changes, current) {
+  // all: the rows shared by every target of allowing everything. It also turns on my posts where they were off, and the caller checks the budget once.
+  function applyChanges(id, changes, current, all = null) {
     const { roomId, spaceId } = changes[0];
     let rooms = [];
     if (spaceId !== undefined) {
@@ -237,12 +293,8 @@ export function createAiConsent({ db, q, now, HttpError, auth, visibleRoom, hit,
       if (!member.get(roomId, id)) throw new HttpError(404, 'no_room', 'errors.no_room');
     }
 
-    const rows = new Map();
-    for (const { roomIds, ...g } of current) {
-      const k = grantKey(g);
-      if (!rows.has(k)) rows.set(k, []);
-      rows.get(k).push(g);
-    }
+    const rows = all || rowsOf(current);
+    const covers = all && roomId !== null ? [] : current; // a workspace grant never covers a direct message
     const touched = new Set();
     const saved = (target, provider, scope) => rows.get(grantKey(target))?.find((g) => g.provider === provider && g.scope === scope);
     function setGrant(target, provider, scope, allowed, auto = false) {
@@ -257,7 +309,7 @@ export function createAiConsent({ db, q, now, HttpError, auth, visibleRoom, hit,
     }
 
     let granting = false;
-    const calling = changes.some((g) => g.scope === 'bot');
+    const calling = !all && changes.some((g) => g.scope === 'bot');
     for (const { provider, scope, allowed, auto } of changes) {
       const { off, split } = calling && scope === POSTS && allowed ? postsOff(id, provider, current, spaceId) : { off: new Set() };
       if (off.has(roomId)) continue;
@@ -272,7 +324,7 @@ export function createAiConsent({ db, q, now, HttpError, auth, visibleRoom, hit,
         if (setGrant({ spaceId }, provider, scope, allowed, auto) && allowed) granting = true;
         continue;
       }
-      const covering = current.find((g) => g.provider === provider && g.scope === scope && g.roomIds?.includes(roomId));
+      const covering = covers.find((g) => g.provider === provider && g.scope === scope && g.roomIds?.includes(roomId));
       if (covering) {
         const own = saved({ roomId }, provider, scope);
         if (allowed && !covering.auto && (auto || own?.auto)) {
@@ -289,19 +341,9 @@ export function createAiConsent({ db, q, now, HttpError, auth, visibleRoom, hit,
 
     // Splitting a space only narrows access. Even at the limit, keep the other rooms
     // and permit revocation. New grants still have to fit the normal storage budget.
-    if (granting) {
-      hit(`ai-consent:${id}`, 60, 'errors.too_fast_7');
-      let count = 0;
-      // Count a room or space's supported platform choices as a single settings row.
-      // Personal and legacy provider grants are still counted individually.
-      for (const [k, grants] of rows) {
-        if (k === key(null)) count += grants.length;
-        else {
-          const legacy = grants.filter((g) => !CONSENT_PROVIDERS.includes(g.provider)).length;
-          count += legacy + (legacy < grants.length ? 1 : 0);
-        }
-      }
-      if (count > MAX_GRANTS) throw new HttpError(409, 'too_many', 'errors.too_many');
+    if (granting && !all) {
+      pace(id);
+      checkBudget(id, rows);
     }
     for (const k of touched) {
       const grants = rows.get(k);
@@ -322,6 +364,28 @@ export function createAiConsent({ db, q, now, HttpError, auth, visibleRoom, hit,
     }
   }
 
+  // Everything these providers may be asked about: my own requests, every workspace and every direct message.
+  // The targets never share a settings row, so each one can be read from the same `current`.
+  function allowAll(id, body, current) {
+    const { allow } = body;
+    if (Object.keys(body).length !== 1 || !Array.isArray(allow) || !allow.length || new Set(allow).size !== allow.length
+      || !allow.every((provider) => CONSENT_PROVIDERS.includes(provider))) throw invalid();
+    pace(id);
+    const rows = rowsOf(current);
+    const targets = [
+      [{ roomId: null }, PERSONAL],
+      ...mySpaces.all(id).map((s) => [{ spaceId: s.space_id }, SPACE]),
+      ...allDms.all(id).map((m) => [{ roomId: m.room_id }, SPACE]),
+    ];
+    const done = targets.map(([target, scopes]) => {
+      const changes = allow.flatMap((provider) => [...scopes].map((scope) => ({ ...target, provider, scope, version: 1, allowed: true, ...(scope === 'service' ? { auto: true } : {}) })));
+      applyChanges(id, changes, current, rows);
+      return changes;
+    });
+    checkBudget(id, rows);
+    return done.flat();
+  }
+
   function put(req, b) {
     const { id } = auth(req);
     if (b?.clear === true && Object.keys(b).length === 1) {
@@ -333,20 +397,23 @@ export function createAiConsent({ db, q, now, HttpError, auth, visibleRoom, hit,
       const work = grants.filter((g) => g.scope !== POSTS);
       // Everything off includes the work areas of every workspace and direct message, whether they were ever allowed or not.
       const open = mySpaces.all(id).flatMap((s) => CONSENT_PROVIDERS.map((provider) => ({ provider, scope: OPEN, version: 1, spaceId: s.space_id, dms: true })));
-      if (markWork(id, work, [], [...work, ...open]) || grants.length) tell(id);
+      const everywhere = markEverywhere(id, CONSENT_PROVIDERS.flatMap((provider) => BOTS.map((scope) => ({ provider, scope }))), []);
+      if (markWork(id, work, [], [...work, ...open]) || everywhere || grants.length) tell(id);
       for (const provider of new Set(games.map((g) => g.provider))) {
         for (const roomId of gameRooms(games, provider)) onGameConsent(id, roomId, provider, false);
       }
       return own(id);
     }
-    const changes = changesOf(b);
     const current = list(id).grants;
-    applyChanges(id, changes, current);
+    const changes = b?.allow === undefined ? changesOf(b) : allowAll(id, b, current);
+    if (b?.allow === undefined) applyChanges(id, changes, current);
     const result = list(id);
     markAsk(id, current, result.grants);
-    if (markWork(id, current, result.grants, changes) || JSON.stringify(result.grants) !== JSON.stringify(current)) tell(id);
-    for (const { provider, scope } of changes) {
-      if (scope !== 'game') continue;
+    const home = changes.filter((g) => isHome(g) && !g.allowed && current.some((x) => isHome(x) && x.provider === g.provider));
+    const again = b?.allow === undefined ? changes.filter((g) => isHome(g) && g.allowed) : b.allow.flatMap((provider) => BOTS.map((scope) => ({ provider, scope })));
+    const everywhere = markEverywhere(id, home, again);
+    if (markWork(id, current, result.grants, changes) || everywhere || JSON.stringify(result.grants) !== JSON.stringify(current)) tell(id);
+    for (const provider of new Set(changes.filter((g) => g.scope === 'game').map((g) => g.provider))) {
       const before = gameRooms(current, provider);
       const after = gameRooms(result.grants, provider);
       for (const rid of before) if (!after.has(rid)) onGameConsent(id, rid, provider, false);

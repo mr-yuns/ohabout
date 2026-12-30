@@ -53,13 +53,14 @@ export const documentation = {
     },
     'doc-home': {
       title: '홈과 알림',
-      description: '새 메시지와 응답을 기다리는 작업, 처리하거나 읽을 알림을 확인해요.',
+      description: '홈의 달력에 메모를 적고, 처리하거나 읽을 알림을 확인해요.',
       sections: [
-        ['home', '홈에서 이어서 보기', [
-          'Mac 홈에서 답을 기다리는 작업, 나에게 온 질문, 안 읽은 메시지와 오늘 끝난 작업을 확인해요. 아래에는 내 메모와 최근 작업이 있어요.',
+        ['home', '달력에 메모 적기', [
+          'Mac 홈은 달력과 메모장이에요. 메모가 있는 날에는 점이 보이고, 적은 글은 저절로 저장돼 내 다른 기기에서도 보여요.',
         ], [
           '왼쪽 아이콘 막대에서 홈을 열어요.',
-          '안 읽은 메시지에서 채널이나 다이렉트 메시지를 열어 메시지를 읽어요. 작업을 계속하려면 에이전트에서 해당 작업을 열어요. 새 작업은 왼쪽의 에이전트에서 시작할 수 있어요.',
+          '달력에서 날짜를 선택하고 메모장에 적어요. 날짜를 정하지 않은 메모는 내 메모 목록의 + 를 눌러 적어요.',
+          '크게 보기를 누르면 날짜마다 메모 제목이 보여요. iPhone에서는 왼쪽 위 단추를 눌러 달력이나 메모를 열어요.',
         ]],
         ['notifications', '알림에서 메시지나 작업 열기', [
           '앱 아이콘의 배지와 macOS 알림은 읽지 않은 항목과 기기의 알림 설정에 따라 달라질 수 있어요. 알림 목록에서 안 읽은 것만을 선택하면 읽지 않은 알림만 보여요.',
@@ -68,12 +69,13 @@ export const documentation = {
           '알림에서 내 차례, 새 답글이 달린 스레드나 새 답변이 온 작업을 열어요.',
           '내 차례에서 승인이나 응답을 기다리는 항목을 열고, 내용을 확인한 뒤 답해요.',
         ]],
-        ['phone-home', 'iPhone에서 찾고 확인하기', [
-          'iPhone 아래 막대에는 검색, 채팅, 에이전트, 설정이 있어요. 채팅에서는 채널과 DM을, 에이전트에서는 에이전트와 서비스 봇을 화면 위쪽에서 바꿔 봐요. 사용 한도와 알림은 두 화면의 오른쪽 위에 있고, 알림 단추에는 읽지 않은 알림 수가 보여요.',
+        ['phone-home', 'iPhone 화면 둘러보기', [
+          '화면 아래에서 채널, 다이렉트 메시지, 에이전트, 서비스 봇을 오가요. 나를 기다리는 것이 있으면 아이콘에 숫자가, 새 메시지나 답변이 있으면 점이 보여요.',
+          '왼쪽 위 단추를 누르거나 화면 왼쪽 끝에서 오른쪽으로 쓸면 목록이 열려요. 달력과 메모, 채널 둘러보기, 최근에 본 곳이 있고 맨 아래에 설정과 검색이 있어요.',
           '검색에서 채널과 다이렉트 메시지, 에이전트 작업을 찾을 수 있어요. 메시지 내용은 내 Mac이 켜져 있을 때 함께 찾아요.',
         ]],
         ['usage', '에이전트 사용 한도 보기', [
-          'Mac은 위 막대의 알림 왼쪽에서, iPhone은 화면 오른쪽 위의 고리에서 기본 플랫폼의 한도를 얼마나 썼는지 볼 수 있어요. 누르면 연결한 플랫폼마다 남은 한도와 다시 채워지는 때가 보여요.',
+          'Mac은 위 막대의 알림 왼쪽에서, iPhone은 화면 오른쪽 위의 고리에서 기본 플랫폼의 한도를 얼마나 썼는지 볼 수 있어요. 누르면 연결한 플랫폼마다 남은 한도와 다시 채워지는 때가 보여요. iPhone에서는 기본 플랫폼이 먼저 보이고, 위로 올리면 나머지도 보여요.',
           'Mac이 꺼져 있으면 iPhone에는 마지막으로 받은 값이 보여요. 한도를 알려 주지 않는 플랫폼도 있어요.',
         ]],
       ],
@@ -87,17 +89,17 @@ export const documentation = {
           '왼쪽 위 워크스페이스 아이콘을 누르면 내 워크스페이스 목록이 열려요. 이름을 선택해 이동하세요. 예상한 채널이 없다면 선택한 워크스페이스부터 확인해요.',
         ]],
         ['create', '워크스페이스 만들기', [
-          '새 워크스페이스는 회사 관리자가 만들 수 있어요. 관리하는 워크스페이스 아래에 두려면 만드는 창의 ‘어디 아래에 만들까요’에서 선택해요.',
+          '새 워크스페이스는 누구나 만들 수 있고, 만든 사람이 관리자가 돼요. 회사 워크스페이스만 쓰는 계정은 관리하는 워크스페이스 아래에만 만들 수 있어요. 관리하는 워크스페이스 아래에 두려면 만드는 창의 ‘어디 아래에 만들까요’에서 선택해요.',
         ], [
           '왼쪽 위 워크스페이스 메뉴에서 새 워크스페이스를 눌러요.',
-          '이름을 입력하고, 필요하면 설명도 입력해요. 이미 가입한 사람은 초기 구성원에서 이름이나 이메일로 검색해 추가해요.',
+          '이름을 입력하고, 필요하면 설명도 입력해요. 이미 가입한 사람은 초기 구성원에서 이름으로 검색해 추가해요. 이름이나 이메일을 공개하지 않은 사람은 이메일 주소 전체를 입력하면 찾을 수 있어요.',
           '만들기를 눌러요. 워크스페이스 목록에서 새 이름을 선택해 채널과 구성원을 확인해요.',
         ]],
         ['members', '구성원과 관리자 관리하기', [
           '워크스페이스 관리자는 이미 가입한 사람을 추가할 수 있어요. 관리자가 한 명 이상 남아 있어야 하므로 마지막 관리자를 변경하려면 다른 구성원을 먼저 관리자로 지정해요.',
         ], [
           '워크스페이스 메뉴에서 워크스페이스 설정·구성원 관리를 열어요. 구성원 보기만 표시되면 목록을 읽을 수 있어요.',
-          '가입한 사람 검색해서 추가를 누르고 이름이나 이메일을 찾은 뒤 추가를 선택해요.',
+          '가입한 사람 검색해서 추가를 누르고 이름이나 이메일 주소 전체로 찾은 뒤 추가를 선택해요.',
           '다른 구성원에게 관리 권한을 주려면 목록에서 관리자로 지정을 선택해요. 같은 곳에서 관리자 해제나 내보내기로 권한과 참여를 관리해요.',
         ]],
         ['invite', '초대와 접근 범위', [
@@ -148,7 +150,7 @@ export const documentation = {
         ['start', '다이렉트 메시지 보내기', [
           '전에 메시지를 주고받은 사람은 다이렉트 메시지 목록에서 다시 선택할 수 있어요.',
         ], [
-          '왼쪽의 다이렉트 메시지에서 ‘새 다이렉트 메시지’를 선택하고 상대 이름을 검색해요. 상대의 프로필에서 메시지 보내기를 눌러 시작할 수도 있어요.',
+          '왼쪽의 다이렉트 메시지에서 ‘새 다이렉트 메시지’를 선택하고 상대 이름이나 이메일 주소 전체를 검색해요. 상대의 프로필에서 메시지 보내기를 눌러 시작할 수도 있어요.',
           '받는 사람을 확인하고 메시지를 입력하거나 파일을 첨부해요.',
           '전송한 뒤 상대와 주고받은 메시지와 첨부가 표시되는지 확인해요.',
         ]],
@@ -164,7 +166,7 @@ export const documentation = {
       description: '한 메시지에서 이야기를 이어 가고, 사진을 보내고, 앞서 나눈 말이나 자료를 다시 찾아요.',
       sections: [
         ['threads', '메시지에 답글 달기', [
-          '스레드에서는 처음 메시지와 그에 달린 답글을 함께 읽을 수 있어요. 내가 참여한 스레드는 Mac에서는 채널 목록 위의 스레드, iPhone에서는 채팅 화면 오른쪽 위 ⋯의 스레드에 모여요. 새 답글이 있는 스레드는 굵게 보여요.',
+          '스레드에서는 처음 메시지와 그에 달린 답글을 함께 읽을 수 있어요. 내가 참여한 스레드는 Mac의 채널 목록 위에 있는 스레드에 모여요. 새 답글이 있는 스레드는 굵게 보여요.',
         ], [
           '채널이나 다이렉트 메시지에서 이어 가고 싶은 메시지를 찾아요.',
           '메시지의 ‘스레드에 답글’을 선택해 스레드를 열어요.',
@@ -178,7 +180,7 @@ export const documentation = {
           '파일 이름을 눌러 내용을 확인하거나, 항목 옆의 메시지로 이동을 눌러 파일을 공유한 원본 메시지를 읽어요.',
         ]],
         ['photos', '사진과 동영상 보내기', [
-          '한 번에 5개까지, 하나에 20MB까지 보낼 수 있어요. 20MB가 넘는 동영상은 앱이 보내기 전에 줄여요.',
+          '한 번에 5개까지, 하나에 20MB까지 보낼 수 있어요. 큰 사진과 동영상은 앱이 보내기 전에 줄이고, 20MB가 넘는 다른 파일은 zip으로 묶어 20MB 안이면 보내요. 사진과 동영상을 그대로 보내려면 설정의 화면에서 사진·동영상 화질을 원본으로 바꾸세요. 20MB가 넘는 것은 원본이어도 줄여요.',
           '여러 장을 함께 보내면 한 묶음으로 보여요. 사진을 크게 연 뒤 Mac에서는 방향키로, iPhone에서는 옆으로 쓸어 다음 사진을 볼 수 있어요.',
           '앱은 사진과 동영상에서 촬영 위치를 빼고 보내요. 빼지 못한 위치가 있으면 보내기 전에 물어요.',
         ]],
@@ -188,7 +190,7 @@ export const documentation = {
           '연결을 기다리는 동안 앱을 껐다 켜면 iPhone은 이어서 저절로 보내고, Mac에서는 ↻를 눌러 보내요.',
         ]],
         ['bookmarks', '메시지 북마크하기', [
-          '메시지의 ⋯에서 북마크를 누르면 나중에 다시 찾을 수 있어요. 북마크는 Mac에서는 채널 목록 위, iPhone에서는 채팅 화면 오른쪽 위 ⋯에 있고 두 기기에서 같은 목록이 보여요.',
+          '메시지의 ⋯에서 북마크를 누르면 나중에 다시 찾을 수 있어요. Mac에서는 채널 목록 위의 북마크에 모두 모이고, iPhone에서는 채널 정보의 북마크에서 그 채널의 것을 볼 수 있어요.',
         ]],
       ],
       links: [['doc-channels', '채널에서 대화하기'], ['doc-dms', '다이렉트 메시지 보내기']],
@@ -263,6 +265,7 @@ export const documentation = {
         ]],
         ['requests', '다른 사람이 요청하면', [
           '예를 들어 QA 담당자가 “결제 화면 변경 사항을 고객에게 두 문장으로 알려 줘”라고 보내면 봇이 같은 채널에 안내 문구를 써요. 내용을 검토한 뒤 필요한 부분만 사용해요.',
+          '최신 정보가 필요한 질문이면 봇이 웹을 찾아보고, 참고한 주소를 답에 적어요.',
         ]],
       ],
       links: [['doc-agents', 'Mac의 에이전트 연결'], ['doc-service-bots', '서비스 봇 알아보기'], ['doc-privacy', '에이전트가 받는 내용']],
@@ -290,7 +293,7 @@ export const documentation = {
         ]],
         ['review', '실행 결과와 승인 요청 확인하기', [
           'Mac 왼쪽의 서비스 봇에서 봇을 열어 진행 중인 작업과 최근 결과를 확인해요. 봇이 승인을 요청하면 하려는 일을 읽고 승인하거나 거절해요. 예를 들어 빌드 알림을 채널에 연결하면 외부에서 받은 테스트 결과가 그 채널에 올라와요. 봇을 실행하는 Mac이 꺼져 있으면 켜질 때까지 최대 24시간 기다려요.',
-          '폰의 에이전트 탭에서 서비스 봇을 선택하면 진행 상태와 결과를 보고, 일을 시키거나 멈추고, 승인 요청에 답할 수 있어요. 봇이 확인을 기다리거나 일을 하지 못하면 주인의 폰으로 알림이 와요. 봇을 실행하는 Mac이 켜져 있어야 해요. 봇 만들기와 삭제, 연결, 설정은 Mac에서 해요.',
+          '폰의 서비스 봇 탭에서 진행 상태와 결과를 보고, 일을 시키거나 멈추고, 승인 요청에 답할 수 있어요. 봇이 확인을 기다리거나 일을 하지 못하면 주인의 폰으로 알림이 와요. 봇을 실행하는 Mac이 켜져 있어야 해요. 봇 만들기와 삭제, 연결, 설정은 Mac에서 해요.',
         ]],
         ['earlier-bots', '이전 버전에서 보낸 메시지', [
           '이전 방식의 봇이 보낸 메시지는 기존 채널에 남고 글쓴이 옆에 ‘옛 서비스 봇’이 표시돼요. 이전 봇의 토큰과 중계 방식은 종료되었어요. 계속 사용할 자동화는 새 서비스 봇에서 설정하세요.',
@@ -427,6 +430,12 @@ export const documentation = {
           '채널과 다이렉트 메시지의 메시지 본문과 첨부는 참여 기기 간에 종단간 암호화돼요. 계정 정보와 서비스 운영 기록, 게임 진행에 필요한 상태는 개인정보처리방침에서 확인할 수 있어요.',
           '비밀번호를 잊어 이메일로 새로 정하면 참여하던 채널과 다이렉트 메시지를 다시 볼 수 있어요. 다른 사람이 내 이메일로 메시지를 보지 못하도록 이메일 계정에 2단계 인증을 켜 두세요.',
         ]],
+        ['profile', '다른 사람에게 보이는 내 정보', [
+          '회사 워크스페이스의 채널과 구성원 목록에서는 모든 사람의 이름, 직함, 이메일이 보여요. 회사 동료끼리는 다이렉트 메시지와 사람 찾기, 접속 목록에서도 보여요. 공개를 끄고 켜도 달라지지 않아요.',
+          '그 밖의 곳에서는 이름, 직함, 이메일이 처음에 공개되지 않아요. Mac은 설정 › 계정, iPhone은 설정의 내 프로필에서 항목마다 공개를 켜고 꺼요.',
+          '이름을 공개하지 않으면 그곳에서는 졸린 수달 같은 임시 이름으로 보여요. 다시 뽑기를 누르면 다른 임시 이름으로 바뀌어요.',
+          '내 이메일 주소를 이미 아는 사람은 주소 전체를 입력해 나를 찾을 수 있어요. 앱 관리자와 내 회사의 관리자는 사용자 관리에서 내가 적은 이름, 직함, 이메일을 볼 수 있어요.',
+        ]],
         ['agents', '에이전트나 봇에 보내는 정보', [
           '개인 봇은 연결된 Mac에서 요청을 처리해요. 작업 파일과 질문 등은 선택한 플랫폼의 정책에 따라 처리될 수 있어요.',
           'Mac은 설정 › 에이전트에 보내는 자료, iPhone은 설정 › 에이전트 › 에이전트에 보내는 자료를 열어요.',
@@ -548,13 +557,14 @@ export const documentation = {
     },
     'doc-home': {
       title: 'Home and notifications',
-      description: 'Find new messages and tasks waiting for a reply, and the notifications you need to act on or read.',
+      description: 'Write notes on the Home calendar, and find the notifications you need to act on or read.',
       sections: [
-        ['home', 'Pick up where you left off', [
-          'Mac Home shows tasks waiting for a reply, questions for you, unread messages and tasks completed today. Your notes and recent tasks are below.',
+        ['home', 'Write notes on the calendar', [
+          'Home on your Mac is a calendar and a notepad. Days with notes have a dot, and what you write saves by itself and shows on your other devices.',
         ], [
           'Open Home from the icon bar on the left.',
-          'Open a channel or direct message under Unread to read its messages. Resume a task in Agents, or open Agents from the sidebar to start a new one.',
+          'Select a day on the calendar and write in the notepad. For a note without a date, select + in the My notes list.',
+          'Select Large view to see note titles on each day. On iPhone, tap the button at the top left and open Calendar or Notes.',
         ]],
         ['notifications', 'Open a conversation or task from a notification', [
           'App badges and macOS notifications depend on your unread activity and device settings. Choose Unread only in the list to hide the ones you have read.',
@@ -563,12 +573,13 @@ export const documentation = {
           'Choose an item that needs your input, a thread with new replies or a task with a new answer.',
           'Open an item waiting for your input and read the request before responding or approving it.',
         ]],
-        ['phone-home', 'Search and check notifications on iPhone', [
-          'The bar at the bottom of the iPhone app has Search, Chats, Agents and Settings. At the top of the screen, switch between Channels and DMs in Chats, or between Agents and Service bots in Agents. Usage limits and notifications are at the top right of both. The notifications button shows how many you haven’t read.',
+        ['phone-home', 'Find your way around on iPhone', [
+          'Move between Channels, Direct messages, Agents and Service bots at the bottom of the screen. An icon shows a number when something is waiting for you, and a dot when there are new messages or answers.',
+          'Tap the button at the top left, or swipe right from the left edge, to open the list. It has your calendar, notes, channels to browse and recent places, with Settings and Search at the bottom.',
           'Search finds channels, direct messages and agent tasks. It also looks through message text while your Mac is on.',
         ]],
         ['usage', 'Check your agent usage limits', [
-          'See how much of your default platform’s limit you have used to the left of the bell in the top bar on Mac, or in the ring at the top right on iPhone. Select it to see the limits for each connected platform and when they refill.',
+          'See how much of your default platform’s limit you have used to the left of the bell in the top bar on Mac, or in the ring at the top right on iPhone. Select it to see the limits for each connected platform and when they refill. On iPhone, your default platform appears first, and swiping up shows the rest.',
           'If your Mac is off, iPhone shows the last values it received. Some platforms do not report their limits.',
         ]],
       ],
@@ -582,17 +593,17 @@ export const documentation = {
           'Select the workspace icon at the top left to see the ones you can access. Choose the workspace you want. If a channel is missing, check which workspace you have open.',
         ]],
         ['create', 'Create a workspace', [
-          'Company administrators can create workspaces. To place one under a workspace you manage, choose it in Create under.',
+          'Anyone can create a workspace, and whoever creates it becomes its administrator. Accounts limited to company workspaces can only create one under a workspace they manage. To place one under a workspace you manage, choose it in Create under.',
         ], [
           'Open the workspace menu at the top left and choose New workspace.',
-          'Enter a name and add a description if you need one. Search by name or email to add people who already have accounts as initial members.',
+          'Enter a name and add a description if you need one. Search by name to add people who already have accounts as initial members. If someone keeps their name or email private, enter their full email address to find them.',
           'Create it, then select it from the workspace list to see its channels and members.',
         ]],
         ['members', 'Manage members and administrators', [
           'Workspace administrators can add people who already have accounts. A workspace needs at least one active administrator, so assign a replacement before changing the last administrator’s role.',
         ], [
           'Open workspace settings and member management from the workspace menu. If you see the view-only member option, you can read the member list.',
-          'Open the member search, look up someone by name or email, and add them.',
+          'Open the member search, look up someone by name or full email address, and add them.',
           'To give someone administrator access, find them in the list and make them an administrator. Manage roles or remove a member from the same list.',
         ]],
         ['invite', 'Invitations and access', [
@@ -643,7 +654,7 @@ export const documentation = {
         ['start', 'Send a DM', [
           'If you have talked with someone before, reopen their conversation in the Direct messages list.',
         ], [
-          'Open Direct messages and look up a person in the new conversation option, or choose the message action from their profile.',
+          'Open Direct messages and look up a person by name or full email address in the new conversation option, or choose the message action from their profile.',
           'Check their name in the open conversation, then write a message or choose an attachment.',
           'Send it and check that the message and any attachments appear in the conversation.',
         ]],
@@ -659,7 +670,7 @@ export const documentation = {
       description: 'Keep replies with their original message, send photos and find things people shared earlier.',
       sections: [
         ['threads', 'Reply in a thread', [
-          'You can read the original message and its replies together in the thread. Threads you are part of are collected under Threads, above the channel list on Mac and in the ⋯ menu at the top right of Chats on iPhone. Threads with new replies are bold.',
+          'You can read the original message and its replies together in the thread. Threads you are part of are collected under Threads, above the channel list on Mac. Threads with new replies are bold.',
         ], [
           'Find the message you want to respond to in a channel or direct message.',
           'Choose Reply in thread on the message.',
@@ -673,7 +684,7 @@ export const documentation = {
           'Select the filename to open it. To read the message it came with, choose Go to message beside the file.',
         ]],
         ['photos', 'Send photos and videos', [
-          'You can send up to 5 files at a time, up to 20 MB each. The app makes videos over 20 MB smaller before sending them.',
+          'You can send up to 5 files at a time, up to 20 MB each. The app makes large photos and videos smaller before sending them, and zips other files over 20 MB and sends them if the zip fits. To send photos and videos as they are, open Appearance in Settings and set Photo and video quality to Original. Anything over 20 MB is still made smaller.',
           'Photos sent together appear as one group. Open one to view it larger, then use the arrow keys on Mac or swipe on iPhone to see the next one.',
           'The app removes the location where a photo or video was taken before sending it. If it can’t remove a location, it asks you first.',
         ]],
@@ -683,7 +694,7 @@ export const documentation = {
           'If you quit and reopen the app while a message is waiting, iPhone keeps sending it by itself. On Mac, choose ↻ to send it.',
         ]],
         ['bookmarks', 'Bookmark a message', [
-          'Choose Bookmark from a message’s ⋯ menu to find it again later. Bookmarks are above the channel list on Mac and in the ⋯ menu at the top right of Chats on iPhone, and both devices show the same list.',
+          'Choose Bookmark from a message’s ⋯ menu to find it again later. On Mac, all of them are under Bookmarks above the channel list. On iPhone, open Bookmarks in a channel’s info to see the ones from that channel.',
         ]],
       ],
       links: [['doc-channels', 'Talk in a channel'], ['doc-dms', 'Send a direct message']],
@@ -758,6 +769,7 @@ export const documentation = {
         ]],
         ['requests', 'Handle a request', [
           'For example, a teammate can ask “Draft a two-sentence checkout update for customers.” Your bot posts the draft in that channel so the team can review it before use.',
+          'If a question needs current information, the bot searches the web and includes the addresses it used in the reply.',
         ]],
       ],
       links: [['doc-agents', 'Connect an agent on your Mac'], ['doc-service-bots', 'Learn about service bots'], ['doc-privacy', 'What an agent receives']],
@@ -785,7 +797,7 @@ export const documentation = {
         ]],
         ['review', 'Review runs and approvals', [
           'Open Service Bots on Mac and choose a bot to see active runs and recent results. When a bot asks for approval, read what it wants to do, then approve or decline. For example, a build alert can post test results from an external service in its channel. If the Mac that runs the bot is off, a run waits up to 24 hours for it.',
-          'On your phone, select Service bots in the Agents tab to see progress and results, give a bot work or stop it, and answer approval requests. The owner’s phone gets a notification when a bot needs approval or could not do its work. The Mac that runs the bot needs to be on. Use Mac to create or delete a bot, manage connections and change settings.',
+          'On your phone, open the Service bots tab to see progress and results, give a bot work or stop it, and answer approval requests. The owner’s phone gets a notification when a bot needs approval or could not do its work. The Mac that runs the bot needs to be on. Use Mac to create or delete a bot, manage connections and change settings.',
         ]],
         ['earlier-bots', 'Messages from earlier bots', [
           'Messages already posted by an earlier bot remain in the original channel with an “Old service bot” badge. The old bot token and relay are retired. Set up any automation you still need with a new service bot.',
@@ -921,6 +933,12 @@ export const documentation = {
         ['messages', 'Messages and attachments', [
           'Message text and attachments in channels and DMs are end-to-end encrypted between participating devices. The privacy policy covers account information, service records, and the data needed to run games.',
           'If you forget your password and set a new one by email, you can see the channels and direct messages you were in again. To keep someone else from reading them with your email, turn on two-step verification for your email account.',
+        ]],
+        ['profile', 'What others see about you', [
+          'In the channels and member lists of a company workspace, everyone\'s name, job title and email are visible. Coworkers also see them in direct messages, people search and the online list. The switches do not change that.',
+          'Everywhere else, your name, job title and email start out private. Turn each one on or off in Settings › Account on Mac, or in your profile in Settings on iPhone.',
+          'While your name is private, people there see a stand-in name such as Sleepy Otter. Select Pick another to get a different one.',
+          'Someone who already knows your email address can find you by entering the full address. App administrators and your company administrators can see the name, job title and email you entered in user management.',
         ]],
         ['agents', 'Information shared with agents and bots', [
           'A personal bot runs on the connected Mac. The selected provider may process questions and work files under its own policies.',

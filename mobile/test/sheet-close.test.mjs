@@ -17,7 +17,7 @@ test('시트 바깥 누르기는 배경에서 누르고 배경에서 뗀 때만(
 
 test('바깥 누르기·손잡이 끌기·Esc·×(Android 뒤로 가기) 모두 tryClose(쓰던 글이 있으면 묻기)', () => {
   // 2026-12 움직임 2차: 손잡이·제목 줄(또는 맨 위 목록)을 끌어 70px 넘게 또는 빠르게 놓으면 tryClose(sheetShouldClose)
-  assert.match(parts, /if \(e\.type === 'touchend' && sheetShouldClose\(s\.off, speed\)\) \{/);
+  assert.match(parts, /if \(e\.type === 'touchend' && sheetShouldClose\(s\.off - s\.drop, speed\)\) \{/);
   assert.match(parts, /ctl\.current\.tryClose\(\);/);
   assert.match(parts, /if \(asking\) keepWriting\(\);[^\n]*\n\s*else tryClose\(\);/);
   // 전수 검사 PH-019: × 가 onClose 를 바로 불러 쓰던 글이 묻지 않고 사라졌어요. 묻는 줄이 떠 있으면 Esc 처럼 그 물음만 닫아요.

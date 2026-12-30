@@ -162,23 +162,22 @@ test('그룹 대화 만들기 버튼을 화면이 갱신되기 전에 연속으�
   });
 });
 
-test('설정은 아래 탭(실험실·작업 켜기 없음): 탭 화면이 설정 첫 화면이고 작업은 늘 탭에 있음', () => {
+test('설정은 왼쪽 목록의 톱니로 여는 화면(실험실·작업 켜기 없음): 작업은 늘 아래 탭에 있음', () => {
   const me = read('src/ui/Me.jsx');
   assert.doesNotMatch(me, /실험실|labsWork|작업 \(베타\)/);
-  assert.match(me, /if \(tab\) \{/);
   const tabs = read('src/ui/Tabs.jsx');
   assert.doesNotMatch(tabs, /labsWork|tabsFor|beta/);
-  assert.match(read('src/ui/ListRoot.jsx'), /<Settings tab active=\{active && tab === .settings.\} reselect=\{reselect\(.settings.\)\} room=\{c\.room\}/);
+  assert.match(read('src/ui/routes.jsx'), /settings: \(p, c\) => <Settings active=\{p\.active\} room=\{c\.room\}[^\n]*onBack=\{c\.back\}/);
+  assert.match(read('src/ui/SideMenu.jsx'), /c\.go\('settings'\)/);
+  assert.match(tabs, /id: 'ai', label: 'nav\.lists\.agent'/);
   assert.doesNotMatch(read('src/ui/sharedSettings.js'), /labsWork/);
 });
 
 // 2026-12 명칭(워크스페이스 / 채널 / 다이렉트 메시지): 화면 글에서 '채팅·그룹 채팅·채팅방'과 '1:1'을 없애고,
 // '채팅' 은 아래 탭 이름, 'DM' 은 그 안의 나눔 단추 한 자리(사전 mobile.tabs)에만 써요(화면 안의 제목·글은 '다이렉트 메시지').
-test('화면 글에 채팅·1:1·DM 을 쓰지 않고 탭 이름과 나눔 단추에만(주석 제외)', () => {
+test('화면 글에 채팅·1:1·DM 을 쓰지 않아요: 채널과 다이렉트 메시지(주석 제외)', () => {
   const walk = (dir) => readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(`${dir}/${d.name}`) : /\.(jsx?|mjs)$/.test(d.name) && !/ 2\./.test(d.name) ? [`${dir}/${d.name}`] : []));
   const noComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|[^:])\/\/.*$/gm, '$1');
-  assert.equal(ko('mobile.tabs.dm'), 'DM');
-  assert.equal(ko('mobile.tabs.chat'), '채팅');
   for (const f of walk('src')) {
     const lines = noComments(read(f)).split('\n');
     assert.deepEqual(lines.filter((line) => /채팅|1:1/.test(line)), [], f);

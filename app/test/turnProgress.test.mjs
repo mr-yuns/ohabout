@@ -1,7 +1,7 @@
-// 도는 차례를 조용히 보이는 계산(lib/turnProgress.js): 지난 일 한 줄·펼친 목록·할 일 카드와 보조 에이전트 잇기·맨 아래 한 줄
+// 답을 조용히 보이는 계산(lib/turnProgress.js): 쓴 글은 그대로·글 사이의 일 한 줄·펼친 목록·할 일 카드와 보조 에이전트 잇기·맨 아래 한 줄
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CARD_ROWS, cardItems, cardRows, didSummary, doneLabel, joinAuto, keepCard, keepRows, liveCarry, nowDoing, nowList, progressCard, quietTurn, rowIdOf, stepRows, waitingParts } from '../src/lib/turnProgress.js';
+import { CARD_ROWS, cardItems, cardRows, didSummary, flowTurn, joinAuto, keepBlocks, keepCard, keepRows, liveCarry, nowDoing, nowList, nowSteps, nowTail, freshParts, sawParts, progressCard, rowIdOf, stepRows, stepsLine, waitingParts } from '../src/lib/turnProgress.js';
 import { foldOf } from '../src/lib/steerOrder.js';
 import { statusPieces, statusView, troubleLine } from '../src/lib/aiTasks.js';
 import { setLocale } from '../core/i18n/index.mjs';
@@ -15,33 +15,75 @@ const diff = (file, extra = {}) => ({ id: `d${++seq}`, kind: 'diff', file, path:
 const todo = (...items) => ({ id: 'todo', kind: 'todo', items: items.map(([text, status, more]) => ({ text, status, ...more })) });
 const row = (id, extra = {}) => ({ id, kind: 'agent', title: id, state: 'running', startedAt: 1000, lastAt: 1000, steps: [], ...extra });
 
-test('도는 차례: 지난 일은 한 줄로 모으고 마지막 말 하나만 남김, 할 일은 카드가 보이므로 뺌', () => {
-  const list = [say('볼게요'), tool('read', 'a.md'), tool('read', 'b.md'), todo(['하나', 'running']), tool('command', 'npm test'), say('둘이 맞는지 보고 있어요.'), tool('command', 'x', { status: 'running' })];
-  const q = quietTurn(list);
-  assert.deepEqual(q.shown.map((p) => p.text), ['둘이 맞는지 보고 있어요.']);
-  assert.deepEqual(q.past.map((p) => p.kind), ['text', 'tool', 'tool', 'tool', 'tool'], '도는 일도 펼친 목록에는 있음');
-  assert.equal(q.label, '파일 2개 읽음, 명령 1개 실행', '도는 일은 아직 세지 않음');
-  assert.equal(inEn(() => quietTurn(list).label), 'Read 2 files, ran 1 command');
+// 흐름을 읽기 좋게: 글 조각은 글, 일 묶음은 그 줄의 이름
+const flow = (list, o) => flowTurn(list, o).map((b) => (b.kind === 'show' ? b.parts.map((p) => p.text ?? p.id) : b.label));
+
+test('답의 흐름: AI 가 쓴 글은 도는 중에도 끝난 뒤에도 모두 그대로, 글 사이에 한 일만 한 줄', () => {
+  const list = [say('볼게요'), tool('read', 'a.md'), tool('read', 'b.md'), tool('command', 'npm test'), say('둘이 맞는지 보고 있어요.'), tool('command', 'x', { status: 'running' })];
+  assert.deepEqual(flow(list, { live: true }), [['볼게요'], '파일 2개 읽음, 명령 1개 실행', ['둘이 맞는지 보고 있어요.']], '도는 일뿐인 묶음은 아직 줄이 없음');
+  assert.deepEqual(inEn(() => flow(list, { live: true })[1]), 'Read 2 files, ran 1 command');
+  const done = flow(list.map((p) => (p.status === 'running' ? { ...p, status: 'done' } : p)));
+  assert.deepEqual(done.slice(0, 3), flow(list, { live: true }), '끝난 뒤에도 앞의 모양이 그대로');
+  assert.equal(done.length, 4);
 });
 
-test('승인·질문·오류는 늘 보이고 차례가 그대로, 끝난 승인은 지난 일로', () => {
-  const ask = { id: 'q', kind: 'question', state: 'asking' };
+test('답의 흐름: 생각·잘 끝난 훅·참고 알림은 숨기고, 경고·오류 알림·기다리는 승인·질문은 그 자리에', () => {
+  const think = { id: 'k', kind: 'thinking', text: '흠', done: true, ms: 4000 };
+  const hook = tool('hook', 'fmt');
+  const info = { id: 'i', kind: 'notice', tone: 'info', text: '대화를 줄였어요' };
+  const warn = { id: 'w', kind: 'notice', tone: 'warn', text: '한도' };
   const wait = { id: 'a', kind: 'approval', state: 'pending' };
-  const err = { id: 'n', kind: 'notice', tone: 'error', text: '끊김' };
-  const q = quietTurn([tool('read'), err, say('이어서'), { id: 'b', kind: 'approval', state: 'once' }, wait, ask]);
-  assert.deepEqual(q.shown.map((p) => p.id), ['n', q.shown[1].id, 'a', 'q']);
-  assert.deepEqual(q.past.map((p) => p.kind), ['tool', 'approval']);
+  const ask = { id: 'q', kind: 'question', state: 'asking' };
+  const read = tool('read', 'a.md');
+  assert.deepEqual(flow([think, say('가'), think, hook, info, say('나'), warn, read, wait, ask]), [['가', '나', '한도'], 'a.md 읽음', ['a', 'q']]);
+  assert.deepEqual(flow([think, info]), [['대화를 줄였어요']], '알림뿐인 차례는 알림을 보임');
+  assert.deepEqual(flow([think, info], { live: true }), []);
+  assert.deepEqual([flow([]), flow(null), flow([say('  ')])], [[], [], []]);
 });
 
-test('막 시작한 차례: 접을 것이 없으면 줄이 없음', () => {
-  assert.deepEqual(quietTurn([]), { past: [], shown: [], label: '' });
-  assert.deepEqual(quietTurn(null).past, []);
-  assert.deepEqual(quietTurn([{ id: 'k', kind: 'thinking', text: '', done: false }]).past, [], '생각을 막 시작함: 맨 아래 줄이 말함');
-  assert.deepEqual(quietTurn([say('  ')]).past, []);
-  const one = quietTurn([tool('command', 'npm test', { status: 'running' })]);
-  assert.equal(one.past.length, 1);
-  assert.equal(one.label, '작업 과정', '도는 일뿐이면 아직 셀 것이 없음');
-  assert.equal(quietTurn([{ id: 'k', kind: 'thinking', text: '음', done: true, ms: 4000 }]).label, '생각함 · 4초');
+test('하는 중 줄이 맡는 일(now): 마지막 말 뒤의 묶음만 흐름에서 빼고, 눌러 보면 그 일(없으면 바로 앞의 일)', () => {
+  const a = tool('read', 'a.md');
+  const b = tool('command', 'npm test', { status: 'running' });
+  const c = tool('command', 'ls');
+  const list = [say('볼게요'), a, say('시험해요'), c, b];
+  assert.deepEqual(flow(list, { live: true, now: true }).map((x) => x.length), [1, flow([a])[0].length, 1]);
+  assert.deepEqual(nowSteps(list).map((p) => p.id), [c.id, b.id]);
+  assert.deepEqual(nowSteps([say('볼게요'), a, say('다음은')]).map((p) => p.id), [a.id], '마지막 말 뒤에 아직 없으면 바로 앞에 한 것');
+  assert.deepEqual(nowSteps([say('안녕'), { id: 'k', kind: 'thinking', text: '흠', done: true }]), []);
+});
+
+test('접은 한 줄: 일이 하나면 목록 없이 그 일의 이름(only), 여럿이면 셈', () => {
+  const one = stepsLine([tool('read', 'src/a.md')]);
+  assert.deepEqual([one.label, one.only.kind, one.only.parts.length], ['a.md 읽음', 'parts', 1]);
+  assert.equal(stepsLine([tool('command', 'npm test')]).label, 'npm test');
+  assert.equal(stepsLine([tool('mcp', 'kubectl')]).label, 'kubectl 사용함');
+  const d = stepsLine([diff('cart.js', { added: 6, removed: 2 })]);
+  assert.deepEqual([d.label, d.added, d.removed, d.only.kind], ['cart.js 고침', 6, 2, 'file']);
+  const many = stepsLine([tool('read'), tool('command', 'ls')]);
+  assert.deepEqual([many.label, many.only], ['파일 1개 읽음, 명령 1개 실행', null]);
+  assert.equal(stepsLine([tool('command', 'x', { status: 'running' })], { live: true }), null, '아직 도는 일뿐');
+  assert.equal(stepsLine([{ id: 'k', kind: 'thinking', text: '흠', done: true }]), null);
+});
+
+test('끝난 차례의 할 일은 마지막 줄에, 도는 중에는 카드가 맡아 흐름에 없음', () => {
+  const list = [todo(['하나', 'done']), say('했어요'), tool('read', 'a'), say('끝')];
+  assert.deepEqual(flow(list, { live: true }).length, 3);
+  const last = flowTurn(list)[1];
+  assert.deepEqual([last.kind, last.parts.map((p) => p.kind), last.only], ['steps', ['tool', 'todo'], null]);
+});
+
+test('keepBlocks: 글이 이어 와도 바뀌지 않은 덩어리는 같은 객체(다시 그리지 않게)', () => {
+  const keep = new Map();
+  const list = [say('볼게요'), tool('read', 'a'), tool('read', 'b'), say('하는 중')];
+  const one = keepBlocks(flowTurn(list, { live: true }), keep);
+  const two = keepBlocks(flowTurn([...list.slice(0, 3), { ...list[3], text: '하는 중이에요' }], { live: true }), keep);
+  assert.equal(two[0], one[0]);
+  assert.equal(two[1], one[1]);
+  assert.notEqual(two[2], one[2]);
+  const three = keepBlocks(flowTurn([list[0], list[1], { ...list[2], status: 'error' }, list[3]], { live: true }), keep);
+  assert.equal(three[0], two[0]);
+  assert.notEqual(three[1], two[1]);
+  assert.equal(keep.size, 3);
 });
 
 test('지난 일의 셈: 보조 에이전트 안에서 한 일은 세지 않고, 끝내 실패한 것만 꼬리에', () => {
@@ -54,25 +96,18 @@ test('지난 일의 셈: 보조 에이전트 안에서 한 일은 세지 않고,
   assert.equal(didSummary([tool('read'), tool('agent', 'x', { task: { id: 'b', state: 'running' } })]), '파일 1개 읽음', '맡기는 호출이 끝났어도 아직 도는 보조 에이전트');
 });
 
-test('펼친 목록: 말 하나와 그 뒤의 일이 한 줄, 이름은 말의 첫 줄', () => {
-  const rows = stepRows([say('**지난 배포 기록 읽기**\n자세히는…'), tool('read', 'a'), tool('read', 'b'), tool('read', 'c'), say('체크리스트 고치기'), diff('배포-체크리스트.md')]);
-  assert.deepEqual(rows.map((r) => [r.name, r.sub, r.end, r.kind]), [['지난 배포 기록 읽기', '', '파일 3개', 'parts'], ['체크리스트 고치기', '배포-체크리스트.md', '', 'file']]);
-  assert.equal(rows[0].parts.length, 4, '펼치면 말 전체와 한 일');
-  assert.equal(rows[1].part.file, '배포-체크리스트.md');
-});
-
-test('펼친 목록: 말 없이 이어진 일은 종류로 묶고, 명령 하나는 설명이 이름', () => {
-  const rows = stepRows([tool('read', 'a'), tool('read', 'b'), tool('command', '결제 회귀 시험 돌리기'), { id: 'k', kind: 'thinking', text: '흠', done: true, ms: 2000 }, tool('web', '환율')]);
-  assert.deepEqual(rows.map((r) => r.name), ['파일 2개 읽음', '결제 회귀 시험 돌리기', '생각함 · 2초', '환율']);
+test('펼친 목록: 한 일마다 한 줄(차례대로), 생각은 넣지 않고 명령은 설명이 이름', () => {
+  const rows = stepRows([tool('read', 'a'), tool('command', '결제 회귀 시험 돌리기'), { id: 'k', kind: 'thinking', text: '흠', done: true, ms: 2000 }, diff('배포-체크리스트.md'), tool('web', '환율')]);
+  assert.deepEqual(rows.map((r) => [r.name, r.kind, r.parts.length]), [['a', 'parts', 1], ['결제 회귀 시험 돌리기', 'parts', 1], ['배포-체크리스트.md', 'file', 1], ['환율', 'parts', 1]]);
+  assert.equal(rows[2].part.file, '배포-체크리스트.md');
 });
 
 test('펼친 목록: 보조 에이전트는 제 줄(걸린 시간), 실패했다가 다시 해서 통과한 일은 그 까닭', () => {
   const agent = tool('agent', '결제 회귀 시험', { task: { id: 'k1', state: 'completed' }, startedAt: 1000, endedAt: 193000 });
   const bad = tool('command', 'sum', { status: 'error' });
-  const rows = stepRows([say('맡길게요'), agent, say('장바구니 합계 계산'), bad, tool('command', 'sum'), say('또 계산'), tool('command', 'zzz', { status: 'error' })]);
+  const rows = stepRows([agent, bad, tool('command', 'sum'), tool('command', 'zzz', { status: 'error' })]);
   assert.deepEqual(rows.map((r) => [r.kind, r.name, r.end, !!r.failed]), [
-    ['parts', '맡길게요', '', false], ['agent', '결제 회귀 시험', '3분 12초', false],
-    ['parts', '장바구니 합계 계산', '다시 해서 통과', true], ['parts', '또 계산', '', true],
+    ['agent', '결제 회귀 시험', '3분 12초', false], ['parts', 'sum', '다시 해서 통과', true], ['parts', 'sum', '', false], ['parts', 'zzz', '', true],
   ]);
   const board = new Map([['k1', row('k1', { state: 'failed', startedAt: 1000, endedAt: 6000, error: '한도' })]]);
   const live = stepRows([agent], { boardById: board })[0];
@@ -80,9 +115,9 @@ test('펼친 목록: 보조 에이전트는 제 줄(걸린 시간), 실패했다
 });
 
 test('펼친 목록: 도는 일은 하는 중으로, 끝난 뒤에는 할 일도 한 줄로', () => {
-  const rows = stepRows([say('지금 이걸'), tool('command', 'a', { status: 'running' })]);
+  const rows = stepRows([tool('command', 'a', { status: 'running' })]);
   assert.equal(rows[0].running, true);
-  const list = [todo(['하나', 'done'], ['둘', 'pending']), say('했어요'), tool('read', 'a')];
+  const list = [todo(['하나', 'done'], ['둘', 'pending']), tool('read', 'a')];
   assert.equal(stepRows(list).some((r) => r.kind === 'todo'), false);
   const last = stepRows(list, { withTodo: true }).at(-1);
   assert.deepEqual([last.kind, last.name, last.end], ['todo', '할 일', '1/2']);
@@ -152,12 +187,6 @@ test('맨 아래 한 줄: 하는 중인 할 일의 하는 말이 먼저, 생각�
   assert.equal(nowDoing([todo(['견주기', 'running'])], '명령을 실행하는 중'), '명령을 실행하는 중', '하는 말을 안 주는 플랫폼');
   assert.equal(nowDoing([todo(['견주기', 'done', { doing: 'x' }])], '생각하는 중'), '생각하는 중');
   assert.equal(nowDoing([todo(['가', 'running', { doing: '가 하는 중' }]), { id: 'a', kind: 'approval', state: 'pending' }], ''), '', '내 답을 기다리는 동안은 그 말이 먼저');
-});
-
-test('끝난 뒤 한 줄: "6분 24초 동안 작업함", 걸린 시간을 모르면 "작업 과정"', () => {
-  assert.equal(doneLabel(384000), '6분 24초 동안 작업함');
-  assert.equal(doneLabel(0), '작업 과정');
-  assert.equal(inEn(() => doneLabel(384000)), 'Worked for 6m 24s');
 });
 
 const said = (id, text, parts, extra = {}) => ({ id, type: 'ai', at: '2026-12-23T00:00:10.000Z', took: 4000, text, parts, ...extra });
@@ -238,9 +267,9 @@ test('할 일 카드: 보조 에이전트를 기다리며 쉬는 동안과 이�
 
 test('keepRows: 내용이 같은 줄은 지난번 객체, 바뀐 줄만 새 객체', () => {
   const keep = new Map();
-  const list = [say('기록 읽기'), tool('read', 'a.md'), say('시험'), tool('command', 'npm test', { status: 'running' })];
+  const list = [tool('read', 'a.md'), tool('command', 'npm test', { status: 'running' })];
   const one = keepRows(stepRows(list), keep);
-  const two = keepRows(stepRows([...list.slice(0, 3), { ...list[3], status: 'done' }]), keep);
+  const two = keepRows(stepRows([list[0], { ...list[1], status: 'done' }]), keep);
   assert.equal(two[0], one[0]);
   assert.notEqual(two[1], one[1]);
 });
@@ -331,4 +360,37 @@ test('남은 되풀이(/loop): 카드의 백그라운드 구획에 다른 일처
   assert.deepEqual(inEn(() => pieces([loop, { ...loop, id: 'c2' }])), ['', ['2 repeats']]);
   const [tone, list] = pieces([loop, row('a')]);
   assert.deepEqual([tone, list[0], list.at(-1)], ['run', '보조 에이전트 1개 일하는 중', '되풀이 1개']);
+});
+
+test('펼침 순번(n): 아직 보이지 않는 묶음도 세어 도는 중과 끝난 뒤가 같음, nowTail 도 같은 순번', () => {
+  const run = tool('command', 'npm test', { status: 'running' });
+  const b = tool('read', 'b.md');
+  const list = [run, say('그동안 볼게요'), b];
+  assert.deepEqual(flowTurn(list, { live: true }).filter((x) => x.kind === 'steps').map((x) => x.n), [1], '도는 명령만 든 첫 묶음은 줄이 없어도 셈');
+  assert.deepEqual(flowTurn([{ ...run, status: 'done' }, ...list.slice(1)], { live: true }).filter((x) => x.kind === 'steps').map((x) => x.n), [0, 1]);
+  assert.deepEqual(flowTurn([{ ...run, status: 'done' }, ...list.slice(1)]).filter((x) => x.kind === 'steps').map((x) => x.n), [0, 1]);
+  assert.deepEqual([nowTail(list).n, nowTail(list).last, nowTail([...list, say('끝')]).n, nowTail([...list, say('끝')]).last, nowTail([say('네')])], [1, true, 1, false, null]);
+});
+
+test('연 채로 둔 판: 끝난 명령은 다음 차례가 시작돼도 다시 하는 중이 되지 않음', () => {
+  const run = tool('command', 'npm test', { status: 'running', output: '' });
+  const next = tool('command', 'ls', { status: 'running' });
+  const me = { type: 'me' };
+  let saw = sawParts(undefined, [run], [me]);
+  assert.equal(freshParts(saw, [run], [me])[0].status, 'running');
+  const done = { ...run, status: 'done', output: '3 passed' };
+  saw = sawParts(saw, [done], [me]);
+  saw = sawParts(saw, [], [me, { type: 'ai' }]);
+  saw = sawParts(saw, [next], [me, { type: 'ai' }, me]);
+  assert.deepEqual([freshParts(saw, [run], [me])[0].status, freshParts(saw, [run], [me])[0].output], ['done', '3 passed']);
+  // 결과와 끝남이 한꺼번에 와서 도는 모습만 봤으면 기록에서 결과를 이음
+  const only = sawParts(sawParts(undefined, [run], [me]), [], [me]);
+  const log = [me, { type: 'ai', parts: [{ id: 'p1', ref: run.id, kind: 'tool', group: 'command', status: 'error', exit: 1, output: 'FAIL' }] }, me];
+  assert.deepEqual([freshParts(only, [run], log)[0]].map((p) => [p.id, p.status, p.exit, p.output]), [[run.id, 'error', 1, 'FAIL']]);
+  // 도는 채로 멈춘 명령: 멈춤으로 남고, 뒤 차례가 어떻게 끝나든 그대로
+  let cut = sawParts(sawParts(undefined, [run], [me]), [], [me, { type: 'error', stopped: true }]);
+  cut = sawParts(cut, [next], [me]);
+  assert.equal(freshParts(cut, [run], [me, { type: 'ai' }])[0].status, 'stopped');
+  // 빈 사이 없이 바로 다음 차례
+  assert.equal(freshParts(sawParts(sawParts(undefined, [run], [me]), [next], [me]), [run], [me])[0].status, 'done');
 });

@@ -7,7 +7,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '@app/lib/i18n.jsx';
-import { ConfirmSheet, Icon, haptic } from './parts.jsx';
+import { ConfirmSheet, Icon, haptic, useCloseUnseen } from './parts.jsx';
 import { OmokBoard, OmokReplayBar, OmokSeats, useFreshStone, useOmokReplay } from '@app/components/Omok.jsx';
 import {
   OMOK_SIZE, omokCanPlace, omokCellName, omokCells, omokColorOf, omokMoveText, omokNote, omokResultText, omokSeats, omokStonesAt,
@@ -103,6 +103,7 @@ export function OmokFull({ game, meta, meId, nameOf, act, busy = '', root = null
   const [pick, setPick] = useState(null);
   const [resign, setResign] = useState(false);
   const zoom = useZoom();
+  useCloseUnseen(onClose);
   // 끝나면 이긴 판(줄)을 먼저 보이고, ▶ 로 처음부터 다시 봐요.
   const rp = useOmokReplay(stones.length, ended, { fromEnd: true });
   const cells = useMemo(() => omokCells(stones), [stones]);

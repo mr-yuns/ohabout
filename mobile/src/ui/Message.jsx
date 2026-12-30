@@ -26,6 +26,7 @@ import { holdPicture, keepPicture, pictureOf } from './pictureCache.js';
 import { mentionPerson, authorOf, fetchReplySource, legacyBotAuthor, peekReplySource, replyable, replyHead } from './replyHead.js';
 import { botCallStateText, botHeldText, botAuthorName, botFailureText, callAgainOver, canCallBotAgain, canStopBotCall, botNameOf, requestByLabel, svcNameOf, botSkippedText } from '@core/botName.mjs';
 import { isLiveCall, stopBots } from '@app/lib/statusLine.js';
+import { onWeb, useWebCalls } from '@app/lib/botDoing.js';
 import { canAskConsent, filesToAsk } from '@app/lib/botConsent.js';
 import { stopRun, svcCallRows } from '@app/lib/serviceBots.js';
 import { sourceEdited } from '@app/lib/msgEdit.js';
@@ -425,6 +426,7 @@ function BotLines({ m, room, roomId, people, meId, features, canPost, remembered
   const { t } = useT();
   const fail = (e) => toast?.(errorText(e, t('mobile.message.tryLater')), 'bad');
   const states = m.meta?.aiMentionStates;
+  const webNow = useWebCalls(roomId, m.id);
   const rows = !states || m.pending ? [] : (m.meta.aiMentions || []).map((id) => {
     const state = states[id];
     if (!state || state === 'answered' || state === 'held') return null;
@@ -432,7 +434,7 @@ function BotLines({ m, room, roomId, people, meId, features, canPost, remembered
     const offline = !member || member.disabled || !['online', 'busy'].includes(member.aiMentionStatus);
     const why = state === 'failed' ? botFailureText(m.meta?.aiMentionFailures?.[id], { owner: member, platform: aiLabelOf(m.meta?.aiMentionFailedOn?.[id] || member?.ai) || member?.ai || '', mine: id === meId, asked: !m.authorIsAi && m.authorId === meId }, t) : '';
     if (liveInStatus && !why && !offline && isLiveCall(state)) return null; // 지나가는 상태라 글 아래 줄이 생겼다 없어지며 목록이 움직이지 않게
-    const label = why || ((state === 'pending' || state === 'working') && offline ? t('chat.msg.botWaiting') : state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(state, { owner: member, mine: id === meId, chain: !!m.authorIsAi || m.meta?.botContinued > 0 }, t));
+    const label = why || ((state === 'pending' || state === 'working') && offline ? t('chat.msg.botWaiting') : state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(state, { owner: member, mine: id === meId, chain: !!m.authorIsAi || m.meta?.botContinued > 0, web: onWeb(webNow, id, m.id) }, t));
     if (!label) return null;
     const line = `${member ? botNameOf(member, t) : t('chat.msg.bot')} · ${label}`;
     if (canPost && !(offline && isLiveCall(state)) && canStopBotCall(m, id, { meId, features })) return <div key={id} className="bot-line" role="status"><span>{line}</span><Busy className="btn sm text" onError={fail} onClick={() => stopBots(room.api.bind(room), roomId, { calls: [{ messageId: m.id, userId: id }] })}>{t('bots.core.chainStop')}</Busy></div>;

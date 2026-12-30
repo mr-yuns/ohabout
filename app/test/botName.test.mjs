@@ -188,7 +188,7 @@ test('설정의 기본 봇 이름만 화면 언어를 따르고 별칭과 저장
   assert.equal(botNameOf({ name: 'Riley', botAlias: '도우미' }, en), '도우미');
   assert.equal(defaultBotName('Riley'), 'Riley님의 봇');
   const settings = readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
-  assert.match(settings, /const defaultName = defaultBotName\(user\?\.name, t\)/);
+  assert.match(settings, /const defaultName = defaultBotName\(botOwnerName\(user\), t\)/);
   assert.match(settings, /bot\?\.alias \|\| defaultName/);
   assert.doesNotMatch(settings, /(?:bot\?\.|r\.bot\.)defaultName/);
 });

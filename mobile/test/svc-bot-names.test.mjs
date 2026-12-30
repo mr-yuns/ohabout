@@ -29,6 +29,8 @@ test('대화 목록: 줄인 마지막 글(svcName)이면 봇 이름(대화의 �
     assert.match(draw({ svcName: 'CI 지킴이', body: '🟠 주인의 확인을 기다려요 · 서비스 봇 PC 작업 주인 Mac에서 확인해 주세요.' }), /CI 지킴이: 주인의 확인을 기다려요</);
     assert.match(draw({ authorBotAlias: '도우미' }), /도우미: 빌드를 고쳤어요/, '사람의 봇 글은 그대로 별칭');
     assert.match(draw({}), /나주인님의 봇: 빌드를 고쳤어요/);
+    assert.match(draw({ authorIsAi: false }), /나주인: 빌드를 고쳤어요/);
+    assert.match(draw({ authorIsAi: false, authorName: '이동료', body: '🟠 주인의 확인을 기다려요 · 다들 봐 주세요' }), /이동료: 🟠 주인의 확인을 기다려요 · 다들 봐 주세요/, '사람의 글은 그림까지 그대로');
   } finally {
     await server.close();
   }

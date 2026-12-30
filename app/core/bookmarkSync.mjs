@@ -47,11 +47,11 @@ const synced = (row, at) => ({ roomId: row.roomId, messageId: row.messageId, thr
 export class BookmarkSync {
   /**
    * @param {{ read: (scope: string) => any, write: (scope: string, rows: object[]) => boolean | void, api: (method: string, path: string, body?: object) => Promise<any>,
-   *           scope: () => string, online: () => boolean, onChange?: (refs: object[]) => void, onLost?: (why?: Error) => void, now?: () => number, tick?: () => number, waits?: number[] }} o
+   *           saved?: () => boolean, scope: () => string, online: () => boolean, onChange?: (refs: object[]) => void, onLost?: (why?: Error) => void, now?: () => number, tick?: () => number, waits?: number[] }} o
    *   scope: 지금 계정의 자리(서버·사람, 로그인 전이면 ''). onChange: 다른 기기에서 바뀌어 보이는 것이 달라짐(내가 누른 것은 부른 쪽이 앎) · onLost: 누른 것을 올리지도 적지도 못해 앱을 끄면 사라짐(누른 글마다 한 번) · tick: 시계를 맞춰도 바뀌지 않는 시계
    */
-  constructor({ read, write, api, scope, online, onChange = () => {}, onLost = () => {}, now = Date.now, tick = () => performance.now(), waits }) {
-    Object.assign(this, { read, write, api, scope, online, onChange, onLost, now, tick });
+  constructor({ read, write, saved, api, scope, online, onChange = () => {}, onLost = () => {}, now = Date.now, tick = () => performance.now(), waits }) {
+    Object.assign(this, { read, write, saved, api, scope, online, onChange, onLost, now, tick });
     this.state = null;
     this.retry = createRetry(() => { void this.sync(); }, waits);
   }
@@ -111,6 +111,7 @@ export class BookmarkSync {
 
   // 지금 올리지 못하는데 기기에도 적지 못했으면 알려요. 누른 화면의 "추가했어요" 다음에 보이게 한 박자 뒤에
   #warn(s) {
+    if (s.loose.size && this.saved?.()) { s.kept = true; s.loose.clear(); } // 저장소가 스스로 다시 적었음
     if (!s.loose.size) return;
     const waiting = new Set(this.rows(s.scope).filter(pressed).map(keyOf));
     let fresh = false;

@@ -12,6 +12,7 @@ import { KeyStore, restoreSaved } from '../electron/keyStore.mjs';
 import { plainStorage } from '../electron/plainStorage.mjs';
 import { SEALED_HEAD, isSealed } from '../electron/configSecrets.mjs';
 import * as saved from '../electron/savedAccounts.mjs';
+import { ownName } from '../src/lib/profileEdit.js';
 
 const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
 const cut = (from, to) => { const i = main.indexOf(from); const j = main.indexOf(to, i); assert.ok(i > 0 && j > i, from); return main.slice(i, j); };
@@ -44,6 +45,7 @@ async function mac({ breaks = false, live = ['tok-a', 'tok-b'], bKeys = true, bH
   const data = { token, serverUrl, lastEmail: A.email, accounts: bHeld ? [A] : [A, B] };
   const wrote = []; // 디스크에 적힌 순간마다의 주소와 토큰
   const store = { unread: () => false, lostAccounts: () => false, raw: (k) => data[k], get: (k) => (k === 'token' && isSealed(data.token) ? '' : k === 'accounts' ? data.accounts.map((a) => (isSealed(a.token) ? { ...a, token: '' } : a)) : data[k]), set: (k, v) => { data[k] = v; wrote.push([data.serverUrl, data.token]); } };
+  store.setNow = store.set;
   if (bHeld) heldLogins(store).put(B, true);
   const sent = [];
   const ask = async (at, tok, path) => {
@@ -153,7 +155,7 @@ async function screenAfter(m, id, user) {
   let answer = null;
   const quiet = { hold() {}, release() {} };
   const env = {
-    user, config, switchingAccount: false, sealedLogin: false, switchAsking: {}, switchingRef: {}, connectedRef: {}, switchAccountRef: {}, shared: quiet, sendLine: quiet, tNow: (k) => k, cantReturn: () => false, goneNotice: (k) => k,
+    user, config, switchingAccount: false, sealedLogin: false, switchAsking: {}, switchingRef: {}, connectedRef: {}, switchAccountRef: {}, shared: quiet, sendLine: quiet, tNow: (k) => k, cantReturn: () => false, goneNotice: (k) => k, ownName,
     window: { room: { switchAccountAsk: async () => true, accounts: async () => [], switchAccount: async (...a) => (answer = await m.pick(...a)) } },
     setConfig: (f) => { config = f(config); }, ...Object.fromEntries(['notify', 'setSwitchingAccount', 'setSealedLogin', 'setAuthNotice', 'settleHeldDrafts', 'setAddFrom', 'resetSession', 'resumeLogin', 'setUser'].map((k) => [k, () => {}])),
   };

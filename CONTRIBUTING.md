@@ -31,7 +31,7 @@ See the [README](README.md#development), the [mobile guide (Korean)](mobile/READ
 
 ## Tests
 
-Run `npm test` in every package you change. GitHub Actions runs the affected tests again on your pull request ([CI, Korean](docs/ci.md)).
+Run `npm test` in every package you change. GitHub Actions runs them again when the [release branch](#release-branches) goes to `main`, not on each pull request, so run them before you open one ([CI, Korean](docs/ci.md)).
 
 ```sh
 cd server && npm test
@@ -44,7 +44,7 @@ cd mobile && npm test
 
 ## Commit messages and pull request titles
 
-Write commit messages and pull request titles in **English** using [Conventional Commits](https://www.conventionalcommits.org/). Pull requests are squash-merged, so **the pull request title becomes the commit message on `main`**. The `pr-title` check in CI validates it.
+Write commit messages and pull request titles in **English** using [Conventional Commits](https://www.conventionalcommits.org/). Pull requests are squash-merged, so **the pull request title becomes the commit message on the [release branch](#release-branches)**. The `pr-title` check in CI validates it.
 
 ```
 <type>(<scope>): <summary>
@@ -63,6 +63,26 @@ docs: add the restore order to the server backup guide
 
 Keep each pull request to one topic. You do not need to tidy up the commits inside a pull request; they are squashed into one, but write them in English and in the same format. The `pr-title` check rejects Korean commit messages.
 
+## Release branches
+
+Finished work is collected on a release branch and shipped together. This applies to everyone, maintainers and contributors alike, and to every change, including small fixes and documentation.
+
+```
+fix/push-sender-name ─┐
+feat/scheduled-send  ─┼─> release/1-0-1 ─> main ─> release 1.0.1
+docs/backup-order    ─┘
+```
+
+1. The release branch is named after the version that ships next, with hyphens instead of dots: `release/1-0-1` for 1.0.1. There is one at a time. A maintainer creates it from `main`, and creates the next one right after a release.
+2. Create your work branch from the release branch, and open your pull request against the release branch, not `main`.
+3. When everything for the version is in, a maintainer opens one pull request from the release branch to `main`, titled `feat: release Oh! About 1.0.1`. The full test suite runs there. Once it passes, the branch is merged and the version is released.
+
+**Only the release branch is merged into `main`.** The `pr-title` check rejects every other pull request against it, except the automatic updates from Dependabot. When `main` moves ahead, for example after a Dependabot update, a maintainer merges it into the release branch and pushes the merge commit directly. Do not use a pull request for this: a squash would drop the link to `main` and make the release pull request conflict.
+
+An urgent fix takes the next version number. If `release/1-0-1` is still collecting work, a maintainer creates `release/1-0-2` from it and leaves the fix alone in `release/1-0-1`, branched again from `main`. Work that did not make a release is rebased onto the next release branch.
+
+When a change is visible to users, add a line for it under the upcoming version in `app/src/whats-new.md` ([format, Korean](docs/ci.md)). The maintainer sets the release date in the heading at release time.
+
 ## Branch names
 
 Name branches `<type>/<short-description>` in English, with the same types as commit messages and lowercase words joined by hyphens.
@@ -76,14 +96,14 @@ docs/backup-restore-order
 - `type` is one of `feat`, `fix`, `docs`, `refactor`, `test`, `perf`, `build`, `ci`, `chore`, `revert`.
 - The description uses only `a-z`, `0-9` and `-`, and the whole name stays within 50 characters.
 - The rules are the same for everyone, maintainers and forks included. The `pr-title` check enforces them on every pull request. A pull request cannot change its branch, so name the branch before you open one.
-- Dependabot branches (`dependabot/...`) are the only exception.
-- Delete your branch once its pull request is merged. GitHub does this for branches in this repository; in a fork, use **Delete branch** on the merged pull request. Start the next change from a new branch off `main`.
+- The exceptions are the [release branch](#release-branches) (`release/1-0-1`), which only maintainers create, and Dependabot branches (`dependabot/...`).
+- Delete your branch once its pull request is merged. GitHub does this for branches in this repository; in a fork, use **Delete branch** on the merged pull request. Start the next change from a new branch off the release branch.
 
 ## Pull requests
 
-1. Fork the repository and create a branch from `main` following the [branch name rule](#branch-names) (for example `fix/push-sender-name`).
+1. Fork the repository and create a branch from the current [release branch](#release-branches) (for example `release/1-0-1`) following the [branch name rule](#branch-names) (for example `fix/push-sender-name`).
 2. Make sure `npm test` passes in every package you changed.
-3. Open a pull request against `main`. Describe what changed, why, and how you tested it. Attach screenshots when the UI changes.
+3. Open a pull request against the release branch. GitHub suggests `main` as the base, so change it. Describe what changed, why, and how you tested it. Attach screenshots when the UI changes.
 4. A maintainer merges it once review comments are addressed.
 
 Open an issue first for large changes such as new features or changes to the wire protocol, the database schema or encryption. Changes related to end-to-end encryption must match the [encryption design (Korean)](docs/e2ee-design.md).
@@ -104,7 +124,7 @@ When you add or change UI text in code, put it in the dictionaries (`app/core/i1
 
 ## Official builds and operations
 
-Maintainers handle version numbers, signing and distribution of the official app published at www.ohabout.com. Contributors only need to get their pull request into `main`. To run your own server, see the [server guide (Korean)](server/deploy.md).
+Maintainers handle version numbers, signing and distribution of the official app published at www.ohabout.com. Contributors only need to get their pull request into the [release branch](#release-branches). To run your own server, see the [server guide (Korean)](server/deploy.md).
 
 ## Secrets and personal data
 

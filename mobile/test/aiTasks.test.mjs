@@ -123,8 +123,8 @@ test('작업 줄·기다림 카드·기록 속 보조 AI 줄을 Mac 과 같은 �
     assert.equal(draw('ko', React.createElement(LimitCard, { wait: { ...wait, state: 'running' } })), '');
     // 끝난 차례의 접은 줄에는 꼬리를 두지 않음(도는지는 상태 줄 하나가 알림)
     const parts = [{ id: 'p1', kind: 'tool', tool: 'Agent', label: '보조 에이전트', target: '기준 측정 비교', group: 'agent', status: 'done', startedAt: now - 130e3, task: { id: 'a1', state: 'running' } }, { id: 'p2', kind: 'text', text: '답' }];
-    const turn = draw('ko', React.createElement(TaskBoard, { tasks: [{ ...live[0], startedAt: now - 130e3 }], skew: 0 }, React.createElement(TurnParts, { foldKey: 'e1', parts, took: 40e3, answer: true, mode: 'compact' })));
-    assert.match(turn, /작업함/);
+    const turn = draw('ko', React.createElement(TaskBoard, { tasks: [{ ...live[0], startedAt: now - 130e3 }], skew: 0 }, React.createElement(TurnParts, { foldKey: 'e1', parts, mode: 'compact' })));
+    assert.match(turn, /class="turn-fold-label">기준 측정 비교<\/span>/);
     assert.doesNotMatch(turn, /보조 에이전트 1개 일하는 중/);
   });
 });

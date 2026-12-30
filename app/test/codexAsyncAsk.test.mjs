@@ -14,7 +14,8 @@ import { runCodex, setCodexThreadName, setCodexTimeouts, stopCodex } from '../el
 import { SessionSource, codexHistory } from '../electron/soloSessions.mjs';
 import * as steerOrder from '../src/lib/steerOrder.js';
 import { messageNo } from '../electron/ai/codexAsk.mjs';
-import { entryFlags, entryParts, turnFold } from '../src/lib/aiParts.js';
+import { entryFlags, entryParts } from '../src/lib/aiParts.js';
+import { flowTurn } from '../src/lib/turnProgress.js';
 import { slimEntry, slimPage, slimTurnParts } from '../electron/remoteAi.mjs';
 import { exportEntries } from '../electron/exportChat.mjs';
 import { QueueKeep } from '../electron/queueKeep.mjs';
@@ -129,6 +130,9 @@ for (const room of [false, true]) {
   });
 }
 
+// 대화에 접지 않고 보이는 조각(turnProgress.js flowTurn)
+const talk = (parts) => flowTurn(parts).filter((b) => b.kind === 'show').flatMap((b) => b.parts);
+
 test('넘긴 요청이 도는 중에 답하면 그 차례에 끼워 넣지 않고, 끝난 뒤 내 말로 보냄', async (t) => {
   const x = await start(t, { questions: NAME, wait: 1200 }, { room: true, handoff: true });
   assert.deepEqual(await x.accept(), { started: true });
@@ -154,7 +158,7 @@ test('카드로 답하지 않고 말을 보내면 카드를 닫고, 질문은 �
   assert.equal(x.cards[0].open, false);
   await until(() => x.question().state === 'skipped', 2000);
   const e = x.entries().find((y) => y.type === 'ai');
-  assert.ok(turnFold(entryParts(e)).after.some((p) => p.kind === 'question' && p.questions[0].question === NAME[0].title));
+  assert.ok(talk(entryParts(e)).some((p) => p.kind === 'question' && p.questions[0].question === NAME[0].title));
   assert.equal(x.log().match(/said:/g).length, 2, '카드 때문에 또 보내지 않음');
 });
 
@@ -206,7 +210,7 @@ test('모르는 모양으로 오면 글로 보이고 접지 않음(폰도)', asy
     assert.equal(x.cards.length, 0);
     const e = x.entries().find((y) => y.type === 'ai');
     assert.equal(e.text, '파일 이름 선택을 기다리고 있습니다.');
-    const shown = (parts) => turnFold([{ id: 'c', kind: 'tool', status: 'done', group: 'command' }, ...parts]).after.some((p) => p.kind === 'text' && p.text.includes('plan1 / plan2'));
+    const shown = (parts) => talk([{ id: 'c', kind: 'tool', status: 'done', group: 'command' }, ...parts]).some((p) => p.kind === 'text' && p.text.includes('plan1 / plan2'));
     assert.ok(shown(entryParts(e)));
     assert.ok(shown(slimTurnParts(e).parts), '폰에 보낸 조각도');
   }

@@ -39,7 +39,7 @@ test('고르면 치던 자리만 바뀜: 스킬은 "/이름 ", MCP 는 쓰라는
 });
 
 /** commands: Mac 의 답(함수면 늦게) · old: 이 요청을 모르는 Mac */
-async function world(t, Screen, props, { commands = ITEMS, old = false } = {}) {
+async function world(t, Screen, props, { commands = ITEMS, old = false, files = [], oldFiles = false } = {}) {
   const s = await phone(t);
   const make = s.doc.createElement.bind(s.doc);
   s.doc.createElement = (tag, ...x) => {
@@ -48,8 +48,12 @@ async function world(t, Screen, props, { commands = ITEMS, old = false } = {}) {
     return el;
   };
   const a = mac('a', { device: 'MacBook', key: KEY, log: [line('a0', '첫 요청', 'me')] }); a.info = { defaultFolder: '/w', folders: [], ais: [{ id: 'claude', name: 'Claude', connected: true, ok: true, available: true, login: 'ok', choices: [{ id: 'opus', name: 'Opus', efforts: [] }] }] }; const p = join(RemoteAi, [a]);
-  const asks = [], request = p.remote.request.bind(p.remote);
+  const asks = [], finds = [], request = p.remote.request.bind(p.remote);
   p.remote.request = (op, args, ...x) => {
+    if (op === 'ai.mentions') {
+      finds.push(args);
+      return oldFiles ? Promise.reject(Object.assign(new Error('옛 Mac'), { code: 'bad_op' })) : Promise.resolve({ items: files.filter((f) => f.path.includes(args.query)) });
+    }
     if (op !== 'ai.commands') return request(op, args, ...x);
     asks.push(args);
     if (old) return Promise.reject(Object.assign(new Error('옛 Mac'), { code: 'bad_op' }));
@@ -62,7 +66,7 @@ async function world(t, Screen, props, { commands = ITEMS, old = false } = {}) {
   const type = async (value, caret = value.length) => { const el = box(); el.value = value; el.selectionStart = el.selectionEnd = caret; await s.run(() => s.propsOf(el).onChange({ target: el, currentTarget: el, nativeEvent: {} })); await settle(); };
   const rows = () => s.all('.pick-name').map((x) => x.textContent);
   const pick = async (name) => { const b = s.all('[role="option"]').find((x) => x.textContent.startsWith(name)); assert.ok(b, name); await s.run(() => s.propsOf(b).onClick({ preventDefault() {} })); await settle(); };
-  return { s, a, p, asks, settle, box, type, rows, pick, value: () => plainMarks(s.propsOf(box()).value) };
+  return { s, a, p, asks, finds, settle, box, type, rows, pick, value: () => plainMarks(s.propsOf(box()).value) };
 }
 const chat = { sKey: KEY, ai: 'claude', name: '장바구니', cwd: '/w', mac: 'a'.repeat(24) };
 
@@ -121,4 +125,35 @@ test('새 작업: 고른 에이전트·폴더로 묻고, 압축처럼 시작한 
   await v.type('/'); assert.deepEqual(v.asks, [{ ai: 'claude', folder: '' }]);
   assert.ok(v.rows().includes('/review') && v.rows().includes('/mybook:개인-위키')); assert.ok(!v.rows().includes('/compact') && !v.rows().includes('/clear'));
   await v.pick('/review'); assert.equal(v.value(), '/review ');
+});
+
+const FILES = [{ path: 'src/cart.js', dir: false }, { path: 'src/cart 안내.md', dir: false }, { path: 'src', dir: true }];
+const typing = () => new Promise((r) => { setTimeout(r, 160); });
+
+test('@: 그 작업 폴더의 파일을 찾아 고르면 @경로가 들어가고, 그대로 보내짐', async (t) => {
+  const v = await world(t, SoloChat, chat, { files: FILES });
+  await v.type('메일 a@b'); await typing(); assert.deepEqual(v.finds, [], '낱말 가운데의 @ 는 묻지 않음');
+  await v.type('이거 @'); await typing(); await v.settle();
+  assert.deepEqual(v.finds, [{ key: KEY, query: '' }]);
+  assert.deepEqual(v.rows(), ['cart.js', 'cart 안내.md', 'src/']);
+  await v.type('이거 @c'); await v.type('이거 @cart'); assert.deepEqual(v.rows(), ['cart.js', 'cart 안내.md'], '새 답이 오기 전에는 받아 둔 것 가운데 맞는 것만');
+  await typing(); await v.settle();
+  assert.deepEqual(v.finds.map((x) => x.query), ['', 'cart'], '이어 치는 동안에는 묻지 않음');
+  await v.pick('cart.js'); assert.equal(v.value(), '이거 @src/cart.js '); assert.deepEqual(v.rows(), []);
+  await v.type('@안내'); await typing(); await v.settle(); await v.pick('cart 안내'); assert.equal(v.value(), '@"src/cart 안내.md" ');
+});
+
+test('@: Esc 로 닫으면 그 자리에서는 다시 뜨지 않고, 옛 Mac 이면 한 번만 묻고 목록 없이', async (t) => {
+  await t.test('Esc', async (t2) => {
+    const v = await world(t2, SoloChat, chat, { files: FILES });
+    await v.type('@'); await typing(); await v.settle(); assert.equal(v.rows().length, 3);
+    await v.s.run(() => v.s.propsOf(v.box()).onKeyDown({ key: 'Escape', nativeEvent: {}, preventDefault() {}, stopPropagation() {} })); await v.settle();
+    assert.deepEqual(v.rows(), []); await v.type('@ca'); await typing(); await v.settle(); assert.deepEqual(v.rows(), []);
+    await v.type('@ca @'); await typing(); await v.settle(); assert.equal(v.rows().length, 3);
+  });
+  await t.test('옛 Mac', async (t2) => {
+    const v = await world(t2, SoloChat, chat, { oldFiles: true });
+    await v.type('@'); await typing(); await v.settle(); await v.type('@c'); await typing(); await v.settle();
+    assert.deepEqual([v.rows(), v.finds.length], [[], 1]);
+  });
 });

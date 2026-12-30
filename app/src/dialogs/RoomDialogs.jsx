@@ -147,7 +147,7 @@ export function UserSearch({ exclude = [], renderAction = () => null, onPick = n
   const row = (u) => {
     const who = <>
       <Avatar id={u.id} name={u.name} />
-      <span className="member-text"><span className="member-name">{u.name}</span><span className="member-sub">{[u.title, u.email].filter(Boolean).join(' · ')}</span></span>
+      <span className="member-text"><span className="member-name">{u.name}</span>{(u.title || u.email) && <span className="member-sub">{[u.title, u.email].filter(Boolean).join(' · ')}</span>}</span>
     </>;
     return (
       <li key={u.id}>

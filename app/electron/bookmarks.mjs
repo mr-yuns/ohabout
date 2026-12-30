@@ -19,6 +19,7 @@ export class Bookmarks {
     this.sync = new BookmarkSync({
       read: (scope) => this.store.get('bookmarkRefs')?.[scope],
       write: (scope, rows) => this.store.set('bookmarkRefs', { ...(this.store.get('bookmarkRefs') || {}), [scope]: rows }),
+      saved: () => this.store.saved?.() ?? false,
       api: (method, path, body) => this.request(method, path, body),
       scope: () => (this.session()?.userId ? this.scope() : ''),
       online: () => this.online(), onChange, onLost, waits,

@@ -1,11 +1,12 @@
 // 홈 큰 제목 아래의 워크스페이스 전환기: 지금 워크스페이스(이름 + ▾) 한 줄, 누르면 목록 시트(체크).
-// 회사 관리자는 첫 워크스페이스를 만들기 위해 전체 워크스페이스만 있는 상태에서도 이 단추를 엽니다.
+// 첫 워크스페이스를 만들 수 있게, 전체 워크스페이스만 있는 상태에서도 만들 수 있는 사람에게는 이 단추가 보입니다.
 import React, { useEffect, useState } from 'react';
-import { Avatar, Busy, ErrorLine, Field, Icon, LoadingLine, NewDot, Sheet, errorText, haptic } from './parts.jsx';
+import { Avatar, Busy, ErrorLine, Field, Icon, LoadingLine, NewDot, Sheet, SheetFooter, errorText, haptic } from './parts.jsx';
 import { SearchField } from './tabParts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { useReread } from '@app/lib/useReread.js';
 import { keepPeople } from '@app/lib/profiles.js';
+import { canCreateTop, newSpaceParents, opensToAll } from '@app/lib/spaceMenu.js';
 import { orderSpaces, spaceLabel, spaceUnread } from './workspace.js';
 import './workspaceSheet.css';
 
@@ -15,8 +16,9 @@ export function SpaceTile({ space }) {
 }
 
 // 단추는 홈 큰 제목 아래 한 줄(이름 ▾, B2: 워크스페이스 고르개는 홈 한 곳)
-export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false, userId, api = null, onCreated = null }) {
+export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false, user = null, api = null, onCreated = null }) {
   const { t } = useT();
+  const userId = user?.id, top = canCreateTop(user);
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
@@ -29,12 +31,13 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
   const findAgain = useReread();
   const [memberIds, setMemberIds] = useState([]);
   const [error, setError] = useState('');
-  const parentOptions = (spaces || []).filter((item) => !item.isDefault && item.canManage);
-  // 새 워크스페이스의 처음 구성원: 회사 워크스페이스는 같은 회사 사람만(번호를 빼면 서버가 같은 회사만 줌), 여러 회사 프로젝트는 전체 워크스페이스의 모든 사람 가운데에서 고릅니다.
-  const pickSpaceId = project ? ((spaces || []).find((item) => item.isDefault)?.id ?? null) : null;
+  const parentOptions = newSpaceParents(spaces, user);
+  const parent = parentOptions.find((item) => String(item.id) === parentId);
+  // 새 워크스페이스의 처음 구성원: 회사 워크스페이스는 같은 회사 사람만(번호를 빼면 서버가 같은 회사만 줌), 회사 것이 아니면 전체 워크스페이스의 모든 사람 가운데에서 고릅니다.
+  const pickSpaceId = opensToAll(user, parent, project) ? ((spaces || []).find((item) => item.isDefault)?.id ?? null) : null;
   useEffect(() => {
     if (parentId && !parentOptions.some((item) => String(item.id) === parentId)) {
-      setParentId('');
+      setParentId(top ? '' : String(parentOptions[0]?.id ?? '')); // 맨 위에 만들 수 없으면 남은 첫 상위로
       setProject(false);
     }
   }, [parentId, spaces]);
@@ -50,13 +53,12 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
   const close = () => setOpen(false);
   const closeCreate = () => { setCreating(false); setError(''); };
   // [워크스페이스 만들기]: 목록 시트를 닫고 만들기 시트를 열어요(처음 상위는 지금 보는 팀 워크스페이스).
-  const startCreate = () => { haptic('tap'); setOpen(false); if (!parentId && !space.isDefault && parentOptions.some((item) => item.id === space.id)) setParentId(String(space.id)); setCreating(true); };
+  const startCreate = () => { haptic('tap'); setOpen(false); if (!parentId) { const first = parentOptions.find((item) => item.id === space.id) || (top ? null : parentOptions[0]); if (first) setParentId(String(first.id)); } setCreating(true); };
   // 줄 아래 작은 글은 하위 워크스페이스의 상위 이름만(B9: 첫 줄 설명·설명·인원 수 줄은 뺐어요)
   const spaceSub = (s) => (s.parentId ? t('space.dlg.parent', { name: (spaces || []).find((x) => x.id === s.parentId)?.name || '' }) : '');
   const create = async () => {
     if (!api) return;
     if (!name.trim()) { haptic('bad'); setError(t('mobile.workspace.nameRequired')); return; }
-    const parent = parentOptions.find((item) => String(item.id) === parentId);
     setError('');
     try {
       const { space: created } = await api('POST', '/api/spaces', {
@@ -107,11 +109,11 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
           <Field label={<>{t('space.dlg.descLabel')} <small>{t('ui.optional')}</small></>}><textarea value={description} onChange={(event) => setDescription(event.target.value)} placeholder={t('mobile.workspace.descPh')} maxLength={200} rows={3} /></Field>
           <Field label={t('mobile.workspace.parent')}>
             <select value={parentId} onChange={(event) => { setParentId(event.target.value); if (!event.target.value) setProject(false); }}>
-              <option value="">{t('mobile.workspace.none')}</option>
+              {top ? <option value="">{t('mobile.workspace.none')}</option> : null}
               {parentOptions.map((item) => <option key={item.id} value={String(item.id)}>{item.name}</option>)}
             </select>
           </Field>
-          {parentId ? <label className="ws-project"><input type="checkbox" checked={project} onChange={(event) => setProject(event.target.checked)} /> {t('mobile.workspace.project')}</label> : null}
+          {parentId && user?.orgAdmin ? <label className="ws-project"><input type="checkbox" checked={project} onChange={(event) => setProject(event.target.checked)} /> {t('mobile.workspace.project')}</label> : null}
           <div className="field"><span className="field-label">{t('space.dlg.initialMembers')} <small>{t('ui.optional')}</small></span><SearchField value={memberQuery} onChange={setMemberQuery} label={t('room.dlg.searchPh')} /></div>
           {!candidates ? <p className="sheet-note"><LoadingLine active text={t('common.loading')} /></p>
             : findFailed ? <ErrorLine text={findFailed} onRetry={findAgain.reread} />
@@ -120,14 +122,13 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
             return (
               <button key={candidate.id} type="button" role="checkbox" aria-checked={selected} className={`ws-person${selected ? ' on' : ''}`} onClick={() => setMemberIds((ids) => selected ? ids.filter((id) => id !== candidate.id) : [...ids, candidate.id])}>
                 <Avatar id={candidate.id} name={candidate.name} tone={candidate.tone} photoV={candidate.photoV} size="md" />
-                <span className="ws-item-tx"><span className="ws-item-name">{candidate.name}</span><small>{[candidate.title, candidate.email].filter(Boolean).join(' · ')}</small></span>
+                <span className="ws-item-tx"><span className="ws-item-name">{candidate.name}</span>{candidate.title || candidate.email ? <small>{[candidate.title, candidate.email].filter(Boolean).join(' · ')}</small> : null}</span>
                 <span className="ws-mark" aria-hidden="true">{selected ? <Icon.Check size={18} className="ws-check" /> : null}</span>
               </button>
             );
           })}</div> : <p className="sheet-note">{memberQuery.trim() ? t('nav.people.noMatch', { q: memberQuery.trim() }) : t('nav.people.none')}</p>}
-          {error ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {error}</p> : null}
         </div>
-        <div className="ws-foot"><Busy className="btn primary lg" onClick={create}>{t('space.dlg.create')}</Busy></div>
+        <SheetFooter>{error ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {error}</p> : null}<Busy className="btn primary lg wide" onClick={create}>{t('space.dlg.create')}</Busy></SheetFooter>
       </Sheet>
     </>
   );

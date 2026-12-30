@@ -1,6 +1,6 @@
 // 에이전트 탭: 승인이 필요한 요청과 Mac에서 진행 중인 대화, 새 답, 지난 대화를 보여 줍니다(낱말은 Mac 에이전트 화면과 같게).
 // 실행은 내 Mac이 하고 폰은 보고·보내고·승인합니다(docs/remote-ai.md). 폴더는 Mac이 알려 준 것(info.folders·defaultFolder)만 고릅니다.
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { num, shortWhen } from '@app/lib/format.js';
 import AgentIcon, { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
@@ -11,7 +11,7 @@ import { listTail, platformCounts, rowFailed, sessionStatus, waitingSessions } f
 import { loadIndicator, useShownWhile } from '@app/lib/loadPhase.js';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
-import { AutoTextarea, Busy, Choice, Empty, ErrorState, FailRow, Icon, IconButton, NavRow, NewDot, Section, Sheet, SheetFooter, Skeleton, Spinner, errorText, glueParticles, haptic, useLongPress, usePull } from './parts.jsx';
+import { AutoTextarea, Busy, Choice, Empty, ErrorState, FailRow, Icon, IconButton, LayerShown, NavRow, NewDot, Section, Sheet, SheetFooter, Skeleton, Spinner, errorText, glueParticles, haptic, useLongPress, usePull } from './parts.jsx';
 import { SwipeRow } from './SwipeRow.jsx';
 import { SheetItems, useTaskActions } from './RowActions.jsx';
 import { taskScreenItems, taskSheetItems } from './rowActions.js';
@@ -30,7 +30,7 @@ import { writeArea } from './focusZoom.js';
 import { ApprovalContext, ApprovalSheet, ApprovalStrip, Remain, useApprovals } from './Approvals.jsx';
 import { agentKinds, aiName, attachLimits, fileRoom, folderName, folderOptions, isAgentId, newBatch, rememberAgents, soloScope, taskAsks, waitingTotal } from './aiState.js';
 import { SvcList, useSvcList } from './SvcBots.jsx';
-import { ListFilter, SlimLine, useSlim } from './slimRow.jsx';
+import { ListFilter, SlimLine, TaskState, useSlim } from './slimRow.jsx';
 import { macWhy, neverMac } from './macWhy.js';
 import { StillRows } from './StillRows.jsx';
 import './tasks.css';
@@ -163,9 +163,9 @@ export function TaskRow({ row: r, held = false, onOpen, enter = null, actions = 
   const Row = swipe ? SwipeRow : 'li';
   const rowProps = swipe ? { id: `task:${r.key}`, lead: swipe.lead, trail: swipe.trail, onAct: swipe.onAct, onMenu: swipe.onMenu, menuLabel: swipe.menuLabel } : {};
   if (slim) return <Row className={enter?.className} style={enter?.style} {...rowProps}>
-    <SlimLine strong={!!r.unread} name={name} aria-label={label} {...(actions ? press : { onClick: open })} mark={<AgentIcon icon={agentIconOf(r.ai)} label={aiName(r.ai)} size={20} />} tile
-      flags={slimFlags(r, held)} when={when} note={tailText ? { kind: tail.state, text: tailText } : waitTail && waitTail.kind !== 'busy' ? waitTail : null} sub={place || platformLabel}
-      tail={r.busy && !tailText && (!waitTail || waitTail.kind === 'busy') ? <><Spinner small accent />{waitTail?.text || null}</> : r.unread ? <NewDot /> : null} />
+    <SlimLine strong={!!r.unread} name={name} aria-label={label} {...(actions ? press : { onClick: open })} lead={<AgentIcon icon={agentIconOf(r.ai)} label={aiName(r.ai)} size={15} />}
+      flags={slimFlags(r, held)} note={tailText ? { kind: tail.state, text: tailText } : waitTail?.text ? waitTail : null} sub={place || platformLabel}
+      state={<TaskState kind={(r.busy && !queued) || tail.state === 'bg' ? (waitTail?.kind === 'wait' ? 'wait' : 'run') : waitTail?.kind === 'wait' ? 'wait' : waitTail?.kind === 'failed' ? 'failed' : r.unread ? 'new' : 'idle'} />} />
   </Row>;
   return <Row className={enter?.className} style={enter?.style} {...rowProps}>
     <button type="button" className={`task-line${r.unread ? ' unread' : ''}${r.busy ? ' busy' : ''}`} aria-label={label} {...(actions ? press : { onClick: open })}>
@@ -194,7 +194,23 @@ export function WaitBand({ n, onOpen }) {
   );
 }
 
-/** 에이전트 탭의 한 쪽(ListRoot.jsx 가 위쪽 단추로 나눔). part: 'task' 에이전트 작업 · 'svc' 서비스 봇. newAsk: 떠 있는 [새 작업]을 누른 횟수 */
+/** 목록 아래의 한 줄 입력창: 누르면 새 작업 화면이 키보드와 함께 열려요. 쓰다 만 글이 있으면 그 글을 보여요 */
+function AskBar({ room, label, onOpen }) {
+  const { t } = useT();
+  const draft = aiDraft(room, room.user?.id, 'new');
+  const { text } = useSyncExternalStore(draft.subscribe, draft.snapshot, draft.snapshot);
+  const said = text.replace(/\s+/g, ' ').trim();
+  return (
+    <div className="ask-bar composer-card">
+      <button type="button" className="composer-plus" aria-label={t('mobile.aiParts.attach')} onClick={() => { haptic('tap'); onOpen('attach'); }}><Icon.Plus size={20} /></button>
+      <button type="button" className={`ask-text${said ? ' said' : ''}`} aria-label={t('solo.newTask')} onClick={() => { haptic('tap'); onOpen('write'); }}>
+        <span>{said || t('mobile.aiHome.askShort', { label: label || t('home.board.agentFallback') })}</span><i className="composer-send" aria-hidden="true"><Icon.Up size={17} sw={2.4} /></i>
+      </button>
+    </div>
+  );
+}
+
+/** 에이전트 탭의 한 쪽(ListRoot.jsx 가 아래 탭으로 나눔). part: 'task' 에이전트 작업 · 'svc' 서비스 봇. newAsk: 새 작업을 바깥에서 부른 횟수 */
 export default function HomeAi({ room, active, onOpen, toast = null, onApprovals = null, onSvcBot = null, onMacGuide = null, part = 'task', newAsk = 0, lost = false }) {
   const { t } = useT();
   // 찾기의 [작업 맡기기]로 왔으면 15초 안에 못 열면 대기 표시를 지워 나중에 뜬금없이 열리지 않게 해요.
@@ -368,7 +384,7 @@ export default function HomeAi({ room, active, onOpen, toast = null, onApprovals
   // Mac 이 꺼졌을 때 흐린 지난 목록의 줄: 밀기 없이 누르기·길게 누르기 모두 흐린 작업 시트(U-123)
   const [dimRow, setDimRow] = useState(null);
   const dimActions = { swipeFor: () => null, openMenu: setDimRow };
-  const [startAsk, setStartAsk] = useState(0); // [새 작업]을 누른 횟수: StartBox 가 시트를 열어요
+  const [startAsk, setStartAsk] = useState({ n: 0 }); // 새 작업을 부른 횟수와 여는 자리: StartBox 가 시트를 열어요
   const started = useRef(null); // 새 작업 시트가 보는 Mac: 쓰는 동안 Mac 이 꺼져도 시트가 갑자기 사라지지 않게 마지막 것을 그대로 둬요
   const [writing, setWriting] = useState(false); // 시트가 열려 있음: 그 Mac 만 꺼져 다른 Mac 으로 넘어가도 쓰던 시트를 바꾸지 않아요
   if (!offline && !(writing && started.current && started.current.sid !== sid)) started.current = { sid, info };
@@ -381,8 +397,9 @@ export default function HomeAi({ room, active, onOpen, toast = null, onApprovals
     if (!writing && lent.current) { lent.current = false; remote.returnMac?.(); }
   }, [writing, sid, macs, remote]);
   // 켜진 Mac 을 아직 못 봤으면 시트가 없어요: Mac 이 없으면 연결 안내로, 꺼져 있으면 그 말만
-  const newTask = () => {
-    if (started.current) setStartAsk((n) => n + 1);
+  // at: 'write' 바로 쓰게 키보드까지, 'attach' 붙일 것 고르기부터
+  const newTask = (at = 'write') => {
+    if (started.current) setStartAsk((x) => ({ n: x.n + 1, at }));
     else if (neverMac(remote) && onMacGuide) onMacGuide();
     else toast?.(t(lost ? 'mobile.mac.unknown' : macWhy(remote)), 'note');
   };
@@ -431,7 +448,7 @@ export default function HomeAi({ room, active, onOpen, toast = null, onApprovals
         ) : visibleApprovals.length ? (
           <section className="task-approvals" aria-label={t('home.board.cardWait')}>
             {/* 목록에 없는 작업의 요청(목록을 아직 받지 않았거나 Mac 이 꺼짐)도 같은 목록으로 */}
-            <ApprovalStrip inline list={approvals.list} right={<Remain expiresAt={approvals.list[0].expiresAt} />}
+            <ApprovalStrip inline list={taskApprovals} right={<Remain expiresAt={taskApprovals[0].expiresAt} />}
               onOpen={openApprovals} />
           </section>
         ) : null}
@@ -447,7 +464,7 @@ export default function HomeAi({ room, active, onOpen, toast = null, onApprovals
         ) : null}
         {!offline && !noAgents && !waitingFirst && visibleRows?.length === 0 && !problem && !failedOf.length ? (
           <Empty icon="Layers" title={platform === 'all' ? t('mobile.aiHome.noTasksAll') : t('mobile.aiHome.noTasksOf', { name: platformName || t('mobile.aiHome.thisAgent') })}
-            primary={{ label: t('solo.newTask'), onClick: newTask }} />
+            />
         ) : null}
         {!offline && gather ? (
           <div className="list-swap" key="waiting">
@@ -473,6 +490,7 @@ export default function HomeAi({ room, active, onOpen, toast = null, onApprovals
         </>}
         <DimTaskSheet row={dimRow} remote={remote} onClose={() => setDimRow(null)} />
       </div>
+      {svc || (!started.current && neverMac(remote)) ? null : <AskBar room={room} label={(platform === 'all' ? connectedKinds.find((k) => !k.off) || connectedKinds[0] : kinds.find((k) => k.id === platform))?.label || ''} onOpen={newTask} />}
     </div>
   );
 }
@@ -593,7 +611,7 @@ export function useConnectWatch(remote, on, onConnected, ms = 10_000) {
 
 const START_OPS = ['review', 'init']; // 첫 요청으로도 되는 앱 명령(압축할 대화는 아직 없어요)
 
-function StartBox({ ask = 0, lost = false, room, remote, sid, info, offline = false, onWriting, limits, refreshLimits, platform, toast = null, onStarted }) {
+function StartBox({ ask = { n: 0 }, lost = false, room, remote, sid, info, offline = false, onWriting, limits, refreshLimits, platform, toast = null, onStarted }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   // 맡길 일과 붙인 파일: 시트를 닫거나 다른 탭·다른 Mac 을 보고 와도 남고, 앱을 껐다 켜도 남고, 보내거나 로그아웃하면 지워요(aiDraft.js)
@@ -685,10 +703,10 @@ function StartBox({ ask = 0, lost = false, room, remote, sid, info, offline = fa
       if (here) onStarted({ key, ai: kind, ...(selectedModel ? { model: selectedModel } : {}), name: body.slice(0, 40), cwd, mac: sid });
       return true;
     } catch (e) {
-      if (e?.code === 'consent_declined') return false; // 보내지 않기로 했어요: 글은 입력칸에 그대로
+      if (e?.code === 'consent_declined' || e?.code === 'cancelled') return false; // 보내지 않기로 했어요: 글은 입력칸에 그대로
       haptic('bad');
       forgot(e);
-      if (alive.current) setError(why(e)); else if (e?.code !== 'cancelled') toast?.(why(e), 'bad');
+      if (alive.current) setError(why(e)); else toast?.(why(e), 'bad');
       return false;
     } finally { draft.set('sending', false); draft.set('filing', null); }
   };
@@ -718,12 +736,20 @@ function StartBox({ ask = 0, lost = false, room, remote, sid, info, offline = fa
     const timer = setTimeout(() => onWriting?.(false), 400); // 시트가 다 내려간 뒤에(그 전에 칸을 새로 그리면 뚝 사라져요)
     return () => clearTimeout(timer);
   }, [open, onWriting]);
-  const asked = useRef(ask);
-  useEffect(() => { if (asked.current === ask) return; asked.current = ask; begin(); }, [ask]); // eslint-disable-line react-hooks/exhaustive-deps
+  const asked = useRef(ask.n);
+  const [picking, setPicking] = useState(0); // 목록의 + 로 왔으면 붙일 것 고르기를 바로 열어요
+  useEffect(() => { if (!open) setPicking(0); }, [open]); // 다음에 글로 열 때 또 뜨지 않게
+  useEffect(() => {
+    if (asked.current === ask.n) return undefined;
+    asked.current = ask.n;
+    begin();
+    const timer = setTimeout(() => { if (ask.at === 'attach') setPicking((n) => n + 1); else field.current?.focus(); }, 320); // 시트가 다 올라온 뒤
+    return () => clearTimeout(timer);
+  }, [ask]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       {/* 새 작업은 화면을 채우는 입력 화면(B7, Claude·Codex 앱의 새 대화처럼) */}
-      <Sheet full open={open} onClose={() => { if (!busy) setOpen(false); }} title={t('solo.newTask')} titleEnd={<UsageRing room={room} data={limits} onRefresh={refreshLimits} />}>
+      <Sheet full open={open} onClose={() => { if (!busy) setOpen(false); }} title={t('solo.newTask')} titleEnd={<UsageRing room={room} data={limits} ai={connection} onRefresh={refreshLimits} />}>
         {/* 빈 화면 가운데에 누구에게(에이전트)·어디서(폴더)를 크게. 글과 첨부·승인 방식·모델은 아래 입력창에(작업 대화의 입력창과 같은 카드) */}
         <div className="task-picks">
           {connection && available.length ? <span className="task-mark" aria-hidden="true"><PlatformIcon id={connection} label={label} size={34} /></span> : null}
@@ -748,7 +774,7 @@ function StartBox({ ask = 0, lost = false, room, remote, sid, info, offline = fa
         </Sheet>
         {offline ? <p className="sheet-note" role="status">{t(lost ? 'mobile.mac.unknown' : macWhy(remote, sid))}</p> : !info ? <div className="task-wait-info"><Spinner /><MacWaitNotice mac={open ? remote.mac : null} /></div> : info && !available.length ? <p className="sheet-note">{t('mobile.aiHome.connectFirst')}</p> : info && connection && !ai?.ok ? <p className="sheet-note">{t('mobile.aiHome.checkConn', { name: aiName(kind) })}</p> : info && !opts.length ? <p className="sheet-note">{t('mobile.aiHome.openFolder')}</p> : null}
         <SheetFooter>
-          {connection ? <LimitNote warnOnly key={connection} data={limits} ai={connection} className="task-limit" onRefresh={refreshLimits} /> : null}
+          {connection ? <LimitNote warnOnly ringed key={connection} data={limits} ai={connection} className="task-limit" onRefresh={refreshLimits} /> : null}
           {filing ? <p className="sheet-note" role="status">{t('mobile.aiParts.fileSending', filing)}</p> : null}
           {error ? <p className="inline-error" role="alert">{error}</p> : null}
           {slash.list ? <div className="slash-seat">{slash.list}</div> : null}
@@ -761,7 +787,7 @@ function StartBox({ ask = 0, lost = false, room, remote, sid, info, offline = fa
           </div>
           {available.length ? (
             <div className="task-start-tools composer-tools" role="group" aria-label={t('mobile.aiHome.runAgentAria')}>
-              <AiAttachButton disabled={busy} {...(fileLimits ? { onFiles: (list) => { setError(''); attach.add(list); }, limits: fileLimits, added: attach.files, onRemove: attach.remove, toast } : { onFile: (f) => { setError(''); pickImage(f); } })} />
+              <AiAttachButton ask={picking} disabled={busy} {...(fileLimits ? { onFiles: (list) => { setError(''); attach.add(list); }, limits: fileLimits, added: attach.files, onRemove: attach.remove, toast } : { onFile: (f) => { setError(''); pickImage(f); } })} />
               {mode.on ? <StartModeChip ai={kind} mode={mode.shown} agentModes={agentModesOf(info?.ais?.find((x) => x.id === kind)?.last)} disabled={busy} wide={info?.startConfirm === true} mac={remote.mac?.device} ask={askMode} onPick={pickMode} /> : null}
               <span className="grow" />
               <button type="button" className="ai-chip" aria-haspopup="dialog" aria-expanded={pickOpen} disabled={busy} aria-label={modelShown ? t('mobile.aiHome.modelPickAria', { name: modelShown }) : t('ai.chat.model')} onMouseDown={(e) => e.preventDefault()} onClick={() => { haptic('tap'); setPickOpen(true); }}>
@@ -840,6 +866,8 @@ function TaskInfoActions({ row, open, fresh, onRun }) {
 export function SoloChat({ room, active = true, sKey, ai, name, cwd, mac = '', fromPush = false, tasks = null, me, toast, onBack, onOpen = null, onTasks = null }) {
   const { t } = useT();
   const remote = useMemo(() => room.remote?.forTask?.({ mac }) || room.remote, [room, mac, sKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const here = useContext(LayerShown);
+  useLayoutEffect(() => { remote?.rest?.(!here); }, [remote, here]);
   useMacs(remote); // Mac 이 켜지고 꺼질 때 다시 그려요
   useReadWhileShown(room, remote, sKey, active);
   // 목록에서 받아 둔 이 작업 줄(고정·이름). 이름을 바꾸면 다시 받아 머리 제목도 바꿔요.
@@ -899,14 +927,14 @@ export function SoloChat({ room, active = true, sKey, ai, name, cwd, mac = '', f
     <ApprovalContext.Provider value={far ? own : shared}>
       <AiChat
         room={room} remote={remote} active={active} scope={soloScope(sKey)} ai={ai} me={me} toast={toast} onBack={onBack}
-        title={row.name || name || (missing ? aiName(ai) : t('home.board.newTask'))} sub={<span className="plat-inline"><AgentIcon icon={agentIconOf(ai)} label={aiName(ai)} size={12} />{[aiName(ai), folder].filter(Boolean).join(' · ')}</span>}
+        title={row.name || name || (missing ? aiName(ai) : t('home.board.newTask'))}
         placeholder={t('mobile.aiHome.askPh', { name: aiName(ai) })}
         // 정보 네 줄(Mac 의 작업 정보와 같은 차례): 에이전트·모델·강도(누르면 모델 시트) / 폴더 / 이 일을 하는 Mac / 승인 방식(누르면 승인 방식 시트, 폰에서 바꿀 수 없으면 까닭)
         info={(close) => (
           <Section className="task-facts">
             <NavRow lead={<PlatformIcon id={ai} label={aiName(ai)} size={18} />} title={[aiName(ai), chipFit.model, chipFit.effort].filter(Boolean).join(' · ')} onClick={() => { haptic('tap'); close(); setAskModel((n) => n + 1); }} />
             <NavRow icon="Folder" tone="mono" title={folder || t('mobile.aiHome.defaultFolder')} sub={shortPath(row.cwd || cwd)} static />
-            {device ? <NavRow icon="Laptop" tone="mono" title={device} static /> : null}
+            {device && remote.macs.length < 2 ? <NavRow icon="Laptop" tone="mono" title={device} static /> : null}
             <NavRow icon="Shield" tone="mono" title={mode || t('mobile.aiHome.askEachShort')} {...(task.opts?.canMode ? { onClick: () => { haptic('tap'); close(); setAskMode((n) => n + 1); } } : { sub: t('mobile.aiHome.modeMacOnly'), static: true })} />
             <TaskFacts {...task.facts} />
           </Section>

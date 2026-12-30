@@ -324,7 +324,8 @@ export function quotesInput(opts) {
 
 // 예전 실험실 키(labBookmarks·labCompact·labPopout·labRewrite)는 더 받지 않습니다(북마크·방 별도 창·AI 문장 다듬기는 늘 켜진 정식 기능, 대화 간격은 compactChat).
 // askAi: ⌘K 의 AI에게 묻기(기본 켜짐) · askAiNoticed: 처음 쓸 때의 안내를 본 에이전트와 안내 판(이 Mac 의 계정별, 기본 에이전트가 바뀌면 다시 안내). remoteAi: 폰에서 내 AI 쓰기(원격 내 AI, 기본 켜짐) · remoteApprovals: 폰에서도 승인 받기(기본 켜짐). docs/remote-ai.md
-const BOOL_PREFS = ['reviewBeforeShare', 'notifications', 'dnd', 'dockBadge', 'dockBounce', 'linkPreview', 'investigateWithMySettings', 'aiAutoAnswer', 'compactChat', 'flowAutoJoin', 'remoteAi', 'remoteApprovals', 'windowVibrancy', 'askAi', 'aiAutoResume', 'aiTaskSummaries'];
+// mediaOriginal: 사진·동영상을 원본으로 보내기(기본 꺼짐 = 보통 화질, 이 Mac 에만. src/lib/videoFit.js)
+const BOOL_PREFS = ['reviewBeforeShare', 'notifications', 'dnd', 'dockBadge', 'dockBounce', 'linkPreview', 'investigateWithMySettings', 'aiAutoAnswer', 'compactChat', 'flowAutoJoin', 'remoteAi', 'remoteApprovals', 'windowVibrancy', 'askAi', 'aiAutoResume', 'aiTaskSummaries', 'mediaOriginal'];
 /**
  * 없앤 설정 키(3a-2): 흐름 작업이 작업 공간으로 옮겨 가며 "ACP 에이전트로 남의 글 다루기" 스위치를 없앴어요. 옛 설정 파일에 남은 값은 읽을 때 버려요(prefsNow·시작 때 한 번 지움).
  */

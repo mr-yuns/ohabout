@@ -135,7 +135,7 @@ test('초대 링크는 Mac·폰·오류 글 어디서나 "사용 중지"라고 �
   for (const text of said) { assert.match(text, /사용 중지/); assert.doesNotMatch(text, /회수/); }
   // 폰 목록의 그림 단추도 누구의 링크인지 읽어 줘요(Mac 과 같은 이름)
   const phone = readFileSync(new URL('../../mobile/src/ui/RoomInvite.jsx', import.meta.url), 'utf8');
-  for (const label of ["t('chat.invite.revokeAria', { email: invite.email })", "t(canShare ? 'chat.invite.shareAria' : 'chat.invite.copyAria', { email: invite.email })"]) assert.ok(phone.includes(`label={${label}}`), label);
+  for (const label of ["t('chat.invite.revokeAria', { email: inviteTo(t, invite) })", "t(canShare ? 'chat.invite.shareAria' : 'chat.invite.copyAria', { email: inviteTo(t, invite) })"]) assert.ok(phone.includes(`label={${label}}`), label);
   assert.equal(t('room.dlg.visPublicAskBody', { history: true }), '워크스페이스 누구나 참여해 이전 메시지까지 볼 수 있어요.');
   assert.equal(t('room.dlg.visPublicAskBody', { history: false }), '워크스페이스 누구나 참여해 새 메시지를 볼 수 있어요.');
 });

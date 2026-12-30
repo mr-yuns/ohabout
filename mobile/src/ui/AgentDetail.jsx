@@ -9,11 +9,11 @@ import { useT } from '@app/lib/i18n.jsx';
 import { spent, stateWord } from '@app/lib/aiTasks.js';
 import { agentFiles, agentFlow, agentView, findAgentPart, firstLine, partLists, shortAgentType, stateLook } from '@app/lib/agentDetail.js';
 import { stopTasks } from '@app/lib/stopTasks.js';
-import { foldLine, nowDoing, stepRows } from '@app/lib/turnProgress.js';
+import { nowDoing, stepsLine } from '@app/lib/turnProgress.js';
 import { FailRow, Icon, LoadFail, SheetFooter, WorkSpin, errorText, haptic, useAutoGrow } from './parts.jsx';
 import { AgentSteps, Board } from './AiSteps.jsx';
-import { Elapsed, StepFold, StepLink } from './TurnProgress.jsx';
-import { DiffN, FileList } from './Review.jsx';
+import { Elapsed, StepsLine } from './TurnProgress.jsx';
+import { FileList } from './Review.jsx';
 import { scopeName } from './agentOpen.js';
 import { macGone } from './macWhy.js';
 import { Fence } from './Fence.jsx';
@@ -177,12 +177,8 @@ export default function AgentPage({ id, remote, scope, agentRef = {}, active = t
     if (b.kind === 'message') return <QuoteFold key={b.id} icon="Mail" label={t('ai.agentLog.messageLabel')} text={b.text} open={opened.has(b.id)} onToggle={() => toggle(b.id)} />;
     const parts = b.parts || [b.part];
     if (b.kind === 'part' && !['tool', 'diff', 'thinking'].includes(b.part.kind)) return <AgentSteps key={b.id} parts={parts} me={me} />;
-    const line = foldLine(parts);
-    if (!line.label) return null;
-    const extra = <DiffN added={line.added} removed={line.removed} />;
-    const [only, more] = stepRows(parts);
-    if (only && !more) return <StepLink key={b.id} r={only} label={line.label} extra={extra} />;
-    return <StepFold key={b.id} k={`${id}:${b.id}`} label={line.label} extra={extra} parts={parts} />;
+    const line = stepsLine(parts, { live: view.live });
+    return line ? <StepsLine key={b.id} line={line} k={`${id}:${b.id}`} parts={parts} withTodo={!view.live} /> : null;
   };
 
   return (

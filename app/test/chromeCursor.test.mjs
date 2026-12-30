@@ -13,7 +13,7 @@ test('막대·아이콘 단추·목록 줄의 ⋯·창 닫기는 기본 화살�
   assert.ok(pointer > 0 && arrow > pointer, '같은 :where 무게라 뒤에 둔 화살표 규칙이 이겨요');
   assert.doesNotMatch(css.slice(arrow, arrow + 200), /link-btn|a\[href\]/, '링크는 손가락 그대로');
   assert.match(read('../src/home.css'), /:is\(\.room-row, \.solo-row, \[data-drag-source\]\) \{ cursor: default; \}/, '목록 줄·탭은 원래 화살표');
-  assert.match(read('../src/homeBoard.css'), /\.board-row \{ cursor: default;/, '홈 카드의 줄도 목록 줄과 같게');
+  assert.match(read('../src/homeBoard.css'), /\.home-board button \{ cursor: default; \}/, '홈의 날짜 칸·메모 줄도 목록 줄과 같게');
   // 눌림 모양: 아이콘 단추·막대 단추가 누르는 동안 줄어듦(움직임 줄이기에서는 끔)
   const motion = read('../src/motion.css');
   assert.match(motion, /\.icon-btn:not\(:disabled\):active,/);
@@ -29,10 +29,11 @@ test('아이콘만 있는 단추는 모두 화살표(.icon-btn 과 같게), 자�
   }
 });
 
-test('홈·봇 화면의 줄 모양 단추는 서로 같게 화살표(.board-row · .svc-run.as-btn · .svc-line-text.as-btn)', () => {
+test('홈·봇 화면의 줄 모양 단추는 서로 같게 화살표(.home-board button · .svc-run.as-btn · .svc-line-text.as-btn)', () => {
   const board = read('../src/homeBoard.css');
   const svc = read('../src/components/serviceBots.css');
-  assert.match(board, /\.board-row \{ cursor: default;/);
+  assert.match(board, /\.home-board button \{ cursor: default; \}/);
+  assert.doesNotMatch(read('../src/components/DayBook.css').replace(/^\.leaf-text a \{.*$/m, ''), /cursor: pointer/, '손가락은 메모 속 링크에만');
   assert.match(svc, /\.svc-run\.as-btn \{[^}]*cursor: default;/);
   assert.match(svc, /\.svc-line-text\.as-btn \{[^}]*cursor: default;/);
 });

@@ -236,21 +236,19 @@ test('좁은 채널 작업 공간 칸: 승인 카드 높이를 낮추고, 흐름
 
 test('단계 줄은 답 글보다 흐리게(바뀐 파일 카드는 그대로), 폰도 같음(최종 검토 S1)', () => {
   const css = fs.readFileSync(src('styles.css'), 'utf8');
-  assert.match(css, /\.ai-log :is\(\.part-tool, \.part-group, \.part-run, \.part-think, \.part-diff, \.part-line\) > :is\(\.part-head, \.part-head-row > \.part-head\) \.part-label \{ font-weight: 400; color: var\(--sub\); \}/);
+  assert.match(css, /\.ai-log :is\(\.part-tool, \.part-group, \.part-think, \.part-diff, \.part-line\) > :is\(\.part-head, \.part-head-row > \.part-head\) \.part-label \{ font-weight: 400; color: var\(--sub\); \}/);
   assert.match(fs.readFileSync(src('components/turnProgress.css'), 'utf8'), /\.file-line \{[^}]*font-size: var\(--fs-body\); color: var\(--ink\);/);
   const phone = fs.readFileSync(new URL('../../mobile/src/mobile.css', import.meta.url), 'utf8');
   assert.match(phone, /\.ai-step-label \{[^}]*font-weight: 400; color: var\(--sub\); \}/);
 });
 
-test('끝난 차례의 접은 줄은 걸린 시간만(실패 수·종류 셈 없음), 실패·중지한 차례는 표시만 남김(설계 agent-progress 셋째 판)', () => {
-  const work = [{ id: 'c1', kind: 'tool', group: 'command', status: 'error', label: 'x', target: 'npm test' }, { id: 'c2', kind: 'tool', group: 'command', status: 'done', label: 'x', target: 'npm test' }, { id: 't', kind: 'text', text: '고쳤어요.' }];
-  const fold = (failed) => draw('ko', React.createElement(m.PartsView.Provider, { value: 'compact' }, React.createElement(m.TurnParts, { parts: work, sid: 's', took: 1000, answer: false, failed, onToast() {} })));
-  assert.match(fold(false), /class="turn-fold part-work"><button type="button" class="turn-fold-line" aria-expanded="false"><span class="turn-fold-label">1초 동안 작업함<\/span>/);
-  assert.doesNotMatch(fold(false), /실패|명령/);
-  assert.match(fold(true), /class="turn-fold part-work failed"/);
-  assert.match(fs.readFileSync(src('components/AiChat.jsx'), 'utf8'), /<TurnParts parts=\{parts\} sid=\{sid\} foldKey=\{foldOf\(e\)\} took=\{took\} answer=\{false\} failed onToast/, '오류·중지 줄의 차례는 failed');
-  const phone = fs.readFileSync(new URL('../../mobile/src/ui/AiSteps.jsx', import.meta.url), 'utf8');
-  assert.match(phone, /<StepFold k=\{`\$\{foldKey\}:work`\} label=\{doneLabel\(took\)\} head=/, '폰도 걸린 시간만');
+test('끝난 차례의 접은 줄은 한 일의 셈(실패 꼬리까지), 오류·중지 줄의 차례도 같은 모양', () => {
+  const work = [{ id: 'c1', kind: 'tool', group: 'command', status: 'error', label: 'x', target: 'npm test' }, { id: 'c2', kind: 'tool', group: 'command', status: 'done', label: 'x', target: 'ls' }, { id: 't', kind: 'text', text: '고쳤어요.' }];
+  const fold = draw('ko', React.createElement(m.PartsView.Provider, { value: 'compact' }, React.createElement(m.TurnParts, { parts: work, sid: 's', onToast() {} })));
+  assert.match(fold, /<div class="turn-fold" data-fold="s:work:0"><button type="button" class="turn-fold-line" aria-expanded="false"><span class="turn-fold-label" title="명령 2개 실행, 1개 실패">/);
+  assert.match(fold, /고쳤어요\./);
+  assert.doesNotMatch(fold, /작업함/);
+  assert.match(fs.readFileSync(src('components/AiChat.jsx'), 'utf8'), /<TurnParts parts=\{parts\} sid=\{sid\} foldKey=\{foldOf\(e\)\} onToast/, '오류·중지 줄의 차례');
 });
 
 test('상태 줄: 일하는 내내 O 고리와 지금 하는 일, 승인을 기다리면 고리 없음, 보조 에이전트만 돌면 꼬리의 수를 겹쳐 쓰지 않음', () => {
@@ -282,7 +280,8 @@ test('중지는 상용 앱처럼 입력칸의 보내기 자리: 일하는 중 �
   const live = { on: true, streamId: 's1', startedAt: Date.now() - 5000, parts: [{ id: 'c', kind: 'tool', group: 'command', status: 'running', label: 'x', target: 'npm test' }], queue: [] };
   const html = draw('ko', React.createElement(m.AiChat, chat({ working: true, activity: { text: 'x' }, live })));
   assert.match(html, /<button type="button" class="send stop" aria-label="멈추기"[^>]*><span class="stop-square" aria-hidden="true"><\/span><\/button>/);
-  assert.match(html, /class="ai-status quiet"><span class="sr-only" aria-live="polite"><\/span><div class="ai-status-line static"><i class="spin sm work" aria-hidden="true">(?:<b [^>]*><\/b>){6}<\/i><span class="ai-status-text"><span class="live-time">명령을 실행하는 중 · 5초<\/span><\/span><\/div><\/div>/, '상태 줄은 O 고리와 지금 하는 일·시계만');
+  assert.match(html, /class="ai-status quiet"><span class="sr-only" aria-live="polite"><\/span><button type="button" class="ai-status-line now" aria-expanded="false" aria-description="지금 하는 일"><i class="spin sm work" aria-hidden="true">(?:<b [^>]*><\/b>){6}<\/i><span class="ai-status-text"><span class="live-time">명령을 실행하는 중 · 5초<\/span><\/span><span class="ai-status-chev"><svg(?:(?!<\/svg>).)*<\/svg><\/span><\/button><\/div>/, '상태 줄은 O 고리와 지금 하는 일·시계, 누르면 지금 하는 일(중지 단추 없음)');
+  assert.doesNotMatch(html, /id="turn-now"/, '누르기 전에는 펼치지 않음');
   assert.ok(html.indexOf('class="ai-status quiet"') > html.indexOf('class="ai-composer-wrap"') && html.indexOf('class="ai-status quiet"') < html.indexOf('class="composer-wrap"'), '상태 줄은 기록 밖 입력칸 바로 위 한 자리(설계 agent-activity P2)');
   assert.ok(draw('en', React.createElement(m.AiChat, chat({ working: true, activity: { text: 'x' }, live }))).includes('class="send stop" aria-label="Stop"'));
   const idle = draw('ko', React.createElement(m.AiChat, chat()));

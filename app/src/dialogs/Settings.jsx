@@ -34,7 +34,7 @@ import { sentenceLines } from '../lib/lines.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { copyLabel, copyText, useCopy } from '../lib/copy.js';
 import { putPhoto, keepPeople, loadPhoto, cropPhoto } from '../lib/profiles.js';
-import { nameMissing, profileChanges, useFollowProfile } from '../lib/profileEdit.js';
+import { botOwnerName, nameMissing, ownName, profileBody, profileChanges, profileFields, useFollowProfile, useProfilePrivacy } from '../lib/profileEdit.js';
 import PhotoCrop from './PhotoCrop.jsx';
 import { SpaceTile } from '../components/SpaceSwitcher.jsx';
 import FeedbackAdmin from './FeedbackAdmin.jsx';
@@ -196,8 +196,8 @@ function Account({ serverUrl, user, onUser, onToast, focusProfile, onDirty, show
   // 위로 당겨(또는 F5·⌘R) 새로 고침: 로그인한 기기 목록을 다시 읽어요(입력 칸은 그대로).
   const pull = usePullRefresh(async () => { await devicesRef.current?.(); }, { disabled: !shown });
   const { t } = useT();
-  const [name, setName] = useState(user.name);
-  const [title, setTitle] = useState(user.title || '');
+  const [name, setName] = useState(() => profileFields(user).name);
+  const [title, setTitle] = useState(() => profileFields(user).title);
   const [statusText, setStatusText] = useState(user.statusText || '');
   const [tone, setTone] = useState(user.tone ?? null); // null: 계정 번호로 자동
   const [photo, setPhoto] = useState(undefined); // undefined: 그대로 · '': 지우기 · data URL: 새 사진
@@ -218,6 +218,11 @@ function Account({ serverUrl, user, onUser, onToast, focusProfile, onDirty, show
   const changes = profileChanges({ name, title, statusText, tone }, user);
   const dirty = Object.keys(changes).length > 0 || photo !== undefined;
   const noName = nameMissing(name, user);
+  const privacy = useProfilePrivacy(user, { patch: (body) => { setProfileError(''); return window.room.api('PATCH', '/api/me', body); }, onUser, onError: (e) => setProfileError(e.message), edit: { changes, take: followProfile } });
+  // 칸 이름 줄의 오른쪽: 글자 수와 공개 스위치(옛 서버에는 스위치가 없어요)
+  const openTo = (key, length = null) => (privacy
+    ? <span className="set-openline">{length}<span aria-hidden="true">{t(privacy.text.open)}</span><Toggle checked={privacy.shows[key]} disabled={privacy.busy || (key === 'name' && noName)} onChange={(on) => privacy.show(key, on)} label={t(privacy.text.openTo[key])} /></span>
+    : length);
   // 저장하지 않은 프로필·쓰던 비밀번호가 있으면 설정 창을 Esc·바깥 클릭으로 닫지 않게 알립니다.
   useEffect(() => { onDirty?.(dirty || !!cur || !!next); }, [dirty, cur, next]); // eslint-disable-line react-hooks/exhaustive-deps
   async function pickPhoto(file) {
@@ -230,7 +235,7 @@ function Account({ serverUrl, user, onUser, onToast, focusProfile, onDirty, show
     try {
       const sent = changes; // 바꾼 칸만: 그 사이 다른 기기에서 바꾼 나머지 칸을 옛 값으로 되돌리지 않게
       const sentPhoto = photo;
-      const r = await window.room.api('PATCH', '/api/me', { ...sent, ...(photo !== undefined ? { photo } : {}) });
+      const r = await window.room.api('PATCH', '/api/me', profileBody(user, sent, photo));
       if (photo) putPhoto(r.user.id, r.user.photoV, photo);
       setPhoto((p) => (p === sentPhoto ? undefined : p)); // 저장하는 사이 사진을 다시 바꿨으면 그 변경은 남깁니다
       followProfile(r.user, sent); // 서버가 정리해 저장한 값으로 칸을 맞춰야 저장한 뒤에도 '저장 안 함'으로 남지 않아요
@@ -258,7 +263,7 @@ function Account({ serverUrl, user, onUser, onToast, focusProfile, onDirty, show
   const [pwOpen, setPwOpen] = useState(false);
   const [again, setAgain] = useState('');
   const hasPhoto = photo ? true : photo === undefined && user.photoV > 0;
-  const revert = () => { setName(user.name); setTitle(user.title || ''); setStatusText(user.statusText || ''); setTone(user.tone ?? null); setPhoto(undefined); setProfileError(''); };
+  const revert = () => { setName(profileFields(user).name); setTitle(profileFields(user).title); setStatusText(user.statusText || ''); setTone(user.tone ?? null); setPhoto(undefined); setProfileError(''); };
   const [pwBusy, setPwBusy] = useState(false);
   const [pwBad, setPwBad] = useState(''); // 거절된 칸: 'current' · 'next' · ''
   const typePw = (set) => (e) => { set(e.target.value); setError(''); setPwBad(''); };
@@ -296,10 +301,11 @@ function Account({ serverUrl, user, onUser, onToast, focusProfile, onDirty, show
         </div>
         <div className="set-prof-f">
           <div className="field-row">
-            <Field label={t('account.profile.name')} aside={lengthOf(name, 30)} htmlFor="s-name"><input id="s-name" className="input" data-autofocus={focusProfile ? true : undefined} value={name} maxLength={30} aria-invalid={noName} onChange={(e) => setName(e.target.value)} />{noName && <small className="set-err">{t('account.profile.nameRequired')}</small>}</Field>
-            <Field label={t('account.profile.title')} aside={lengthOf(title, 30)} htmlFor="s-title"><input id="s-title" className="input" value={title} maxLength={30} placeholder={t('account.profile.titlePh')} onChange={(e) => setTitle(e.target.value)} /></Field>
+            <Field label={t('account.profile.name')} aside={openTo('name', lengthOf(name, 30))} htmlFor="s-name"><input id="s-name" className="input" data-autofocus={focusProfile ? true : undefined} value={name} maxLength={30} aria-invalid={noName} onChange={(e) => setName(e.target.value)} />{noName && <small className="set-err">{t('account.profile.nameRequired')}</small>}
+              {privacy && !privacy.shows.name && <small className="set-alias" role="status">{t(privacy.text.seenAs, { name: privacy.alias })}<button type="button" className="link-btn" disabled={privacy.busy} onClick={privacy.redraw}>{t('account.profile.redraw')}</button></small>}{privacy?.shows.name && <small className="set-advised">{t('account.profile.advised')}</small>}</Field>
+            <Field label={t('account.profile.title')} aside={openTo('title', lengthOf(title, 30))} htmlFor="s-title"><input id="s-title" className="input" value={title} maxLength={30} placeholder={t('account.profile.titlePh')} onChange={(e) => setTitle(e.target.value)} />{privacy?.shows.title && <small className="set-advised">{t('account.profile.advised')}</small>}</Field>
           </div>
-          <Field label={t('account.profile.email')}><div className="set-value plain">{user.email}</div></Field>
+          <Field label={t('account.profile.email')} aside={openTo('email')}><div className="set-value plain">{user.email}</div>{privacy?.shows.email && <small className="set-advised">{t('account.profile.advised')}</small>}</Field>
           <Field label={t('account.profile.status')} aside={lengthOf(statusText, 60)} htmlFor="s-status"><input id="s-status" className="input" value={statusText} maxLength={60} placeholder={t('account.profile.statusPh')} onChange={(e) => setStatusText(e.target.value)} /></Field>
           <Field label={t('account.profile.photoAndColor')}>
             {/* 라디오 묶음: Tab 은 고른 색에만 서고, 방향키·Home·End 로 고릅니다(ui.jsx 의 radioKeys). */}
@@ -528,7 +534,7 @@ function LocalAgentRow({ agent, info, isDefault, tools, onReload, onSetDefault, 
     try {
       const { connected: done, missing = [] } = await window.room.connectLocalAgents(agent.id);
       setNeed(done.length ? '' : missing.includes(agent.id) ? 'install' : 'login');
-      onReload();
+      onReload(done);
     } catch (e) { setProblem(e.message); }
   }
   // 설치하거나 로그인하고 앱으로 돌아오면 조용히 다시 봐요(찾기만 해요. 연결은 [연결]을 눌러야). 못 찾은 동안만.
@@ -549,15 +555,15 @@ function LocalAgentRow({ agent, info, isDefault, tools, onReload, onSetDefault, 
     setMenu(null);
     setProblem('');
     setLeaving(true); // 메인이 멈추는 일을 세고 묻는 동안 메뉴 단추가 기다리는 중으로 보여요
-    try { if (await window.room.disconnectLocalAgent(agent.id) === false) return; } catch (e) { setProblem(e.message); return; } finally { setLeaving(false); } // false: 끊기는 일이 있어 물었고 취소함
+    try { if (await window.room.disconnectLocalAgent(agent.id) === false) return; } catch (e) { setProblem(e.message); onReload(); return; } finally { setLeaving(false); } // false: 끊기는 일이 있어 물었고 취소함
     onReload();
     onToast?.(t('settings.agents.disconnected', { name: agent.label }), null, 'info', { label: t('settings.users.undo'), run: async () => {
       try {
         const { connected: done, missing = [] } = await window.room.connectLocalAgents(agent.id);
         if (!done.length) onToast?.(t(missing.includes(agent.id) ? 'settings.agents.notInstalled' : 'settings.agents.loginNotFound', { name: agent.label }), null, 'note');
         else if (isDefault) onSetDefault(agent.id);
-      } catch (e) { onToast?.(e.message, null, 'error'); }
-      onReload();
+        onReload(done);
+      } catch (e) { onToast?.(e.message, null, 'error'); onReload(); }
     } });
   }
   return (
@@ -685,11 +691,17 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
     window.room.api('PUT', '/api/me/bot', { platform: id === 'none' ? 'none' : id }).catch((e) => onToast?.(e.message || t('settings.bot.platformFailed'), null, 'error'));
   };
   const agMatch = (a) => !agq.trim() || `${a.label} ${a.id} ${a.cmd || ''} ${a.maker || ''}`.toLowerCase().includes(agq.trim().toLowerCase());
+  // ids: 방금 연결한 것. 다시 확인하는 동안 [연결] 단추로 돌아가 보이지 않게 그 줄부터 연결된 것으로 바꿔요
+  const reload = (ids) => {
+    if (Array.isArray(ids) && ids.length) setCheck((c) => (c && !c.failed ? { ...c, ...Object.fromEntries(ids.map((id) => [id, { ...c[id], connected: true, available: true, login: 'ok' }])) } : c));
+    return load(true);
+  };
   const connectAll = async () => {
+    let done = [];
     try {
-      const { connected } = await window.room.connectLocalAgents('all');
-      if (!connected.length) onToast?.(t('settings.agents.noLogins'), null, 'note');
-    } finally { load(true); }
+      done = (await window.room.connectLocalAgents('all')).connected;
+      if (!done.length) onToast?.(t('settings.agents.noLogins'), null, 'note');
+    } finally { reload(done); }
   };
   return (
     <>
@@ -711,7 +723,7 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
           {/* 보기 방식: 에이전트 탭·채널 작업 공간의 끝난 작업(이 Mac 하나에 한 값, 대화의 ⌃O 와 같은 값). 폰 설정 › 에이전트 › 보기 방식과 같은 말 */}
           <div className="set-row">
             <SetTitle title={t('ai.view.title')} />
-            <Seg cols={3} aria-label={t('ai.view.title')} value={aiView} onChange={(m) => setAiView(m)} options={VIEW_MODES.map((m) => ({ value: m, label: t(`ai.view.${m}`) }))} />
+            <Seg cols={VIEW_MODES.length} aria-label={t('ai.view.title')} value={aiView} onChange={(m) => setAiView(m)} options={VIEW_MODES.map((m) => ({ value: m, label: t(`ai.view.${m}`) }))} />
           </div>
         </div>
       </div>
@@ -721,10 +733,10 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
       {agq.trim() && !chatAgents().some(agMatch) && !terminalAgents().some(agMatch) ? <div className="set-rows agent-none"><div className="set-row"><span className="hint">{t('settings.agents.noMatch', { query: agq.trim() })}</span></div></div> : <>
       {/* 2. 대화로 쓰는 에이전트: Claude·Codex 와 ACP 로 붙는 CLI(Orca 의 목록). 설치·로그인한 것만 연결돼요. */}
       <AgentGroup title={t('settings.agents.chatTitle')} hint={t('settings.agents.chatHint')} action={<BusyButton className="btn sm text agent-group-action" onClick={connectAll}>{t('settings.agents.connectAll')}</BusyButton>}
-        agents={chatAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} onReload={() => load(true)} onSetDefault={setDefault} onToast={onToast} />
+        agents={chatAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} onReload={reload} onSetDefault={setDefault} onToast={onToast} />
       {/* 3. 터미널로 여는 에이전트: ACP 를 내지 않는 CLI. 새 대화에서 고르면 그 폴더의 터미널 탭으로 열려요. */}
       <AgentGroup title={t('settings.agents.termTitle')} collapsed
-        agents={terminalAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} onReload={() => load(true)} onSetDefault={setDefault} onToast={onToast} />
+        agents={terminalAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} onReload={reload} onSetDefault={setDefault} onToast={onToast} />
       </>}
       {/* 4. 에이전트 작업: 에이전트가 일하는 방식(작업 공간 탭에서 옮김, U-075). 한도가 풀리면 자동으로 이어서 하기(소유자 결정 2: 기본 켬) · 보조 에이전트 진행 요약(소유자 결정 1: 기본 켬), 설계 agent-visibility */}
       <div className="set-group agent-group">
@@ -856,7 +868,7 @@ function BotSettings({ user, onToast, onDirty }) {
   const dirty = aliasDirty || memDirty.length > 0 || styleDirty;
   useEffect(() => { onDirty?.(dirty); }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onDirty?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps
-  const defaultName = defaultBotName(user?.name, t);
+  const defaultName = defaultBotName(botOwnerName(user), t);
   const people = usage?.people || [];
   const rooms = usage?.rooms || [];
   // 방 기억이 있는 대화(서버의 목록, 내용 없이). 누르면 그 대화의 기억을 펼쳐 보고 고쳐요.
@@ -1054,10 +1066,10 @@ function IsolationTable({ onToast }) {
 // 설정 줄의 제목. help 는 이름만으로 드러나지 않는 줄에만 넘깁니다(제목 옆 ? 말풍선, ui.jsx 의 HelpTip).
 // desc: 이름 아래 늘 보이는 한 줄 설명(켜고 끄면 무엇이 달라지는지). 긴 설명만 help(? 말풍선)에 둡니다(점검: 설명이 ? 에만 있어 차이를 알기 어려웠음).
 // warn: 설명 줄을 주의 색으로(켜 두면 위험한 것을 늘 보이게).
-function SetTitle({ title, help, desc, warn = false }) {
+function SetTitle({ title, value, help, desc, warn = false }) {
   const { line, more } = splitDesc(desc);
   const tip = [more, help].filter(Boolean).join('\n\n');
-  const head = <div className="set-title"><b>{title}</b>{tip && <HelpTip label={title} text={tip} />}</div>;
+  const head = <div className="set-title"><b>{title}</b>{value ? <small className="set-title-value">{value}</small> : null}{tip && <HelpTip label={title} text={tip} />}</div>;
   return line ? <div className="set-title-wrap">{head}<p className={`set-row-desc one${warn ? ' warn' : ''}`} title={typeof line === 'string' ? line : undefined}>{line}</p></div> : head;
 }
 
@@ -1446,8 +1458,8 @@ function Appearance({ prefs, onPrefs, user }) {
           </SlideGroup>
         </div>
         <div className="set-row stack">
-          <SetTitle title={t('settings.accent.label')} />
-          <div className="set-accrow"><span className="set-accname">{ACCENT_OPTIONS.find((o) => o.value === theme.accent)?.label}</span><AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} /></div>
+          <SetTitle title={t('settings.accent.label')} value={ACCENT_OPTIONS.find((o) => o.value === theme.accent)?.label} />
+          <div className="set-accrow"><AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} /></div>
         </div>
         <div className="set-row stack">
           <SetTitle title={t('settings.tint.label')} />
@@ -1463,6 +1475,10 @@ function Appearance({ prefs, onPrefs, user }) {
         <div className="set-row">
           <SetTitle title={t('settings.appearance.linkPreview')} />
           <Toggle checked={prefs.linkPreview !== false} onChange={(v) => onPrefs({ linkPreview: v })} label={t('settings.appearance.linkPreview')} />
+        </div>
+        <div className="set-row">
+          <SetTitle title={t('settings.appearance.media')} />
+          <Seg cols={2} aria-label={t('settings.appearance.media')} value={prefs.mediaOriginal === true ? 'original' : 'normal'} onChange={(v) => onPrefs({ mediaOriginal: v === 'original' })} options={[{ value: 'normal', label: t('settings.appearance.mediaNormal') }, { value: 'original', label: t('settings.appearance.mediaOriginal') }]} />
         </div>
         <div className="set-row">
           <SetTitle title={t('settings.appearance.font')} />
@@ -1486,7 +1502,7 @@ function Appearance({ prefs, onPrefs, user }) {
       </div>
       <aside className="set-look-pv" aria-label={t('settings.appearance.preview')}>
         <span className="set-cap"><Icon.Eye size={13} />{t('settings.appearance.preview')}</span>
-        <LookPreview compact={prefs.compactChat === true} link={prefs.linkPreview !== false} size={fontSize} name={user?.name || t('settings.appearance.me')} />
+        <LookPreview compact={prefs.compactChat === true} link={prefs.linkPreview !== false} size={fontSize} name={ownName(user) || t('settings.appearance.me')} />
       </aside>
       </div>
     </>
@@ -2187,7 +2203,7 @@ function OrgAdmins({ org, guard, meId, listed, onReset, onOrgRefresh, onToast })
               <Avatar id={u.id} name={u.name} />
               <span className="member-text">
                 <span className="member-name">{u.name}{u.id === meId && <span className="me-tag">{t('settings.users.me')}</span>}<span className="me-tag org">{u.role === 'main' ? t('settings.users.orgAdmin') : t('settings.users.subAdmin')}</span></span>
-                <span className="member-sub">{[u.title, u.email].filter(Boolean).join(' · ')}</span>
+                {(u.title || u.email) && <span className="member-sub">{[u.title, u.email].filter(Boolean).join(' · ')}</span>}
               </span>
               {canAppoint && u.role === 'sub' && <BusyButton className="btn text sm" onClick={() => setSub(u, false)}>{t('settings.org.remove')}</BusyButton>}
               {canAppoint && u.role === 'main' && heirs.length > 0 && <button className="btn text sm" aria-expanded={picking} onClick={() => { setAdding(false); setPicking((v) => !v); }}>{t('settings.org.handoff')}</button>}
@@ -2353,7 +2369,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
   const tabs = [
     { id: 'account', group: 'personal', label: t('settings.nav.account'), icon: <Icon.Person size={16} />, keys: `${t('settings.keys.account')} ${t('settings.keys.password')} ${t('settings.keys.devices')} ${t('settings.keys.signOut')} ${t('settings.keys.accountDelete')}` },
     { id: 'notify', group: 'personal', label: t('settings.nav.notify'), icon: <Icon.Bell size={16} />, keys: `${t('settings.keys.notify')} ${t('settings.keys.sound')} ${t('settings.keys.notifyMac')}` },
-    { id: 'appearance', group: 'personal', label: t('settings.nav.appearance'), icon: <Icon.Panel size={16} />, keys: `${t('settings.keys.appearance')} ${t('settings.keys.mode')} ${t('settings.keys.font')} ${t('settings.keys.appearanceMac')}` },
+    { id: 'appearance', group: 'personal', label: t('settings.nav.appearance'), icon: <Icon.Panel size={16} />, keys: `${t('settings.keys.appearance')} ${t('settings.keys.mode')} ${t('settings.keys.font')} ${t('settings.keys.media')} ${t('settings.keys.appearanceMac')}` },
     { id: 'language', group: 'personal', label: t('settings.nav.language'), icon: <Icon.Globe size={16} />, keys: t('settings.keys.language', { language: languageKeys() }) },
     { id: 'bot', group: 'agents', label: t('settings.nav.bot'), icon: <Icon.Bot size={16} />, keys: `${t('settings.keys.bot')} ${t('settings.keys.botMac')}` },
     { id: 'rules', group: 'agents', label: t('settings.nav.rules'), icon: <Icon.Sparkle size={16} />, keys: `${t('settings.keys.rules')} ${t('settings.keys.rulesAdmin')}` },
@@ -2391,8 +2407,8 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
         <button type="button" className="set-back" onClick={() => guard(onClose)}><Icon.Left size={16} />{t('settings.back')}<kbd className="kbd">esc</kbd></button>
         {/* 프로필 카드: 누르면 계정 탭 */}
         <button type="button" className="set-profile" onClick={() => pickTab('account')}>
-          <Avatar id={user.id} name={user.name} />
-          <span className="set-profile-text"><b>{user.name}</b><span>{user.email}</span></span>
+          <Avatar id={user.id} name={ownName(user)} />
+          <span className="set-profile-text"><b>{ownName(user)}</b><span>{user.email}</span></span>
         </button>
         <label className="set-search">
           <Icon.Search size={14} />

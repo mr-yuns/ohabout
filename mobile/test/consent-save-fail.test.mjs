@@ -188,10 +188,10 @@ test('실패 글은 바꾼 스위치 묶음 아래의 늘 있는 칸에 나와, 
   assert.ok(before >= 2, '글이 없어도 칸은 있음');
   assert.ok(page.slots().every((x) => x === ''));
   await page.flip(0);
-  assert.deepEqual(page.slots(), ['바꾸지 못했어요.', ...Array(before - 1).fill('')]);
+  assert.deepEqual(page.slots(), ['', '바꾸지 못했어요.', ...Array(before - 2).fill('')], '맨 위(모든 플랫폼)의 칸은 비어 있음');
   assert.equal(page.text().split('바꾸지 못했어요').length, 2, '한 곳에만');
   await page.press('철회');
-  assert.deepEqual(page.slots(), ['', '바꾸지 못했어요.', ...Array(before - 2).fill('')], '철회는 허용 목록 아래');
+  assert.deepEqual(page.slots(), ['', '', '바꾸지 못했어요.', ...Array(before - 3).fill('')], '철회는 허용 목록 아래');
   await page.close();
 });
 
@@ -278,7 +278,7 @@ test('채널 시트에서 답도 실제 값도 받지 못한 뒤 시트를 닫�
   await page.pressLast((x) => x.textContent.startsWith('# 점심방'));
   await page.change(page.inputs('checkbox').at(-1), !page.inputs('checkbox').at(-1).checked);
   await page.pressLast((x, p) => 'data-close' in p);
-  assert.match(page.slots()[0], /확인하지 못했어요/);
+  assert.match(page.slots()[1], /확인하지 못했어요/);
   assert.ok(page.switches().every(isOff));
   await act(async () => { noteConn(false); });
   net.get = null;

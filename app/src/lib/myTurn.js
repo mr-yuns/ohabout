@@ -2,6 +2,7 @@
 import { clock, handFormatted, intlLocale } from './format.js';
 import { t } from '../../core/i18n/index.mjs';
 import { botFields } from '../../core/botName.mjs';
+import { mentionCount } from './aiRooms.js';
 
 const DAY = 864e5;
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -64,10 +65,15 @@ export function sortTurn(items) {
 }
 
 const FLOW_TYPES = ['stage', 'advance', 'flow'];
-/** 목록 한 줄의 열쇠(React key). 단계·확인 줄은 글 번호가 없어 방으로, 내 AI 줄은 방과 까닭으로 구분합니다. */
+/** 목록 한 줄의 열쇠(React key). 단계·확인·멘션 줄은 글 번호가 없어 방으로, 내 AI 줄은 방과 까닭으로, 터미널·실패 줄은 그 작업으로 구분합니다. */
 export const turnKey = (x) => (FLOW_TYPES.includes(x?.type) ? `${x.type}:${x.roomId}:${x.stageId ?? ''}`
   : x?.type === 'game' ? `game:${x.messageId}`
+  : ['term', 'failed', 'view'].includes(x?.type) ? `${x.type}:${x.key || ''}`
+  : x?.type === 'mention' ? `mention:${x.roomId}`
   : x?.type === 'ai' ? `ai:${x.why}:${x.roomId}` : `${x?.type}${x?.messageId}`);
+
+/** 끝나지 못한 작업의 때 */
+export const failedWhen = (r) => { const at = r?.failedAt || r?.at; return at ? new Date(at).toISOString() : ''; };
 
 /** 새로 온 것이 위(때를 모르는 것은 받은 차례 그대로). 알림 판의 같은 묶음 안 차례(DM-50) */
 export function newestFirst(list) {
@@ -80,10 +86,12 @@ export function newestFirst(list) {
  * - asks: 내 AI 가 기다리는 승인·선택·입력(답할 때까지 그 차례가 멈춰 있으므로 맨 위). 채널·홈 세션마다 한 줄로 묶습니다.
  * - reviews: 공유하기 전에 내가 확인할 AI 답이 있는 방
  * - reminders: 시각이 된 다시 알림(fired). 아직 시각이 안 된 것은 내 차례가 아닙니다.
+ * - terms: 입력을 기다리는 터미널 탭 { key, title } · failed: 마지막 차례가 끝나지 못한 작업 줄 · viewAsks: 내 확인을 기다리는 메시지 보기 요청 수
+ * - 알림을 끈 채널에서 나를 멘션한 새 메시지(mentions): 막대의 점은 알림을 끈 방을 세지 않아 여기서 알려요. 알림을 켠 방은 막대와 목록이 알려요.
  * approvals 의 roomId 는 채널 번호이거나 홈 세션 이름(글자)입니다. rooms(방 서버의 내 방 목록: 모든 워크스페이스, 보관한 방은 없음)를
  * 넘기면 그 목록에 없는 채널(지웠거나 나갔거나 보관함)의 줄은 뺍니다.
  */
-export function localTurn({ approvals = [], reviews = {}, reminders = [] } = {}, rooms = null) {
+export function localTurn({ approvals = [], reviews = {}, reminders = [], terms = [], failed = [], viewAsks = 0 } = {}, rooms = null) {
   const roomOf = (id) => (rooms || []).find((r) => r.id === id);
   const live = (id) => { if (!rooms) return true; const r = roomOf(id); return !!r && r.joined !== false && !r.archived; };
   const byScope = new Map();
@@ -97,7 +105,10 @@ export function localTurn({ approvals = [], reviews = {}, reminders = [] } = {},
     .map(([id, n]) => ({ type: 'ai', why: 'review', roomId: Number(id), roomTitle: roomOf(Number(id))?.title || t('room.unnamedChannel'), n }));
   const remindRows = (reminders || []).filter((r) => r?.fired && live(r.roomId))
     .map((r) => ({ type: 'remind', roomId: r.roomId, messageId: r.messageId, threadId: r.threadId || null, title: r.body || '', roomTitle: r.roomTitle || roomOf(r.roomId)?.title || t('room.unnamedChannel'), authorName: r.authorName || '', authorId: r.authorId || 0, ...botFields(r), createdAt: r.at }));
-  return { asks: newestFirst([...byScope.values()]), reviews: reviewRows, reminders: remindRows };
+  const stopped = [...(terms || []).map((x) => ({ type: 'term', key: x.key, title: x.title })),
+    ...newestFirst((failed || []).map((r) => ({ type: 'failed', key: r.key, ai: r.ai, title: r.name || '', createdAt: failedWhen(r), row: r })))];
+  const mentions = newestFirst((rooms || []).filter((r) => r.muted && !r.archived && mentionCount(r) > 0).map((r) => ({ type: 'mention', roomId: r.id, roomTitle: r.title, n: mentionCount(r), readTo: r.lastReadId || 0, createdAt: r.last?.createdAt || '' })));
+  return { asks: newestFirst([...byScope.values()]), stopped, reviews: reviewRows, reminders: remindRows, mentions, views: viewAsks > 0 ? [{ type: 'view', n: viewAsks }] : [] };
 }
 
 // 내가 할 일(내 판정 요청 + 나에게 온 답 없는 질문 + 내 차례가 된 단계 + 확인할 AI 제안·결과)과 내가 기다리는 일(내가 한 질문)로 나눕니다.
@@ -106,7 +117,7 @@ export function localTurn({ approvals = [], reviews = {}, reminders = [] } = {},
 // flowChecks: 방 번호 → { plans, results } 그 방에서 내가 확인할 AI 제안·결과 수(없으면 단계 줄만). rooms: 방 목록(제목·공간을 찾는 데만 씀).
 // 확인할 것이 있는데 그 방이 "내 차례가 된 단계"에 없으면(예: 할 일이 모두 끝난 단계) 확인 줄을 따로 만듭니다.
 // spaces: 공간 목록(방 목록에는 공간 이름이 없어, 확인 줄의 위치 표시에 공간 이름을 넣는 데 씀)
-// local: 이 Mac 에만 있는 할 일({ approvals, reviews, reminders }, localTurn 참고). 내 AI 가 기다리는 것이 맨 위, 다시 알림은 질문·판정과 함께 줄 세우고, 확인할 AI 답은 그 뒤에 둡니다.
+// local: 이 Mac 에만 있는 할 일({ approvals, reviews, reminders, terms, failed, viewAsks }, localTurn 참고). 내 AI 가 기다리는 것이 맨 위, 다시 알림은 질문·판정과 함께 줄 세우고, 확인할 AI 답은 그 뒤에 둡니다.
 export function turnLists(turn, flowChecks = null, rooms = null, spaces = null, local = null) {
   const here = (x) => !(x?.locked === 'gone');
   const checks = flowChecks || {};
@@ -121,7 +132,7 @@ export function turnLists(turn, flowChecks = null, rooms = null, spaces = null, 
   const people = sortTurn([...(turn?.decisions || []), ...(turn?.questions || [])].filter(here).concat(mac.reminders));
   // 대화방 게임의 내 차례(초 단위 마감이 있어 사람·단계 줄보다 위에 둡니다). 마감이 가까운 것부터.
   const games = [...(turn?.games || [])].sort((a, b) => String(a.deadline || '9').localeCompare(String(b.deadline || '9')));
-  const mine = [...mac.asks, ...games, ...people, ...mac.reviews, ...sortTurn([...stages, ...extra])];
+  const mine = [...mac.asks, ...mac.stopped, ...games, ...people, ...mac.views, ...mac.mentions, ...mac.reviews, ...sortTurn([...stages, ...extra])];
   const waiting = sortTurn((turn?.waiting || []).filter(here));
   let waitingLabel = waiting.length ? t('home.myTurn.waiting.count', { n: waiting.length }) : '';
   if (turn?.waitingHasMore) waitingLabel = t('home.myTurn.waiting.over', { n: turn.waiting.length });

@@ -3,7 +3,7 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { BROWSER_ACTS, actNameNow, askLine, askSite, browserAct, browserFail, browserStep, browserTool, controlFail, freeBrowserTool, hostText, keysText, namedBrowserAct, openHost, sameSite, siteHost, siteOfRules, siteRuleOf, staysOnSite, urlHost, whyNow, whyText } from '../core/browserUse.mjs';
-import { mcpStep, stepLabel, stepName, stepTarget, toolStep } from '../electron/ai/toolSteps.mjs';
+import { mcpStep, serverName, stepLabel, stepName, stepTarget, toolStep } from '../electron/ai/toolSteps.mjs';
 import { liveFeed, subFeed } from '../electron/ai/feed.mjs';
 import { showCodexEvent } from '../electron/ai/codex.mjs';
 import { controlTarget } from '../electron/ai/codexControl.mjs';
@@ -198,4 +198,9 @@ test('묻지 않고 도는 도구를 가려요: 되돌린 사이트 규칙이 �
   assert.equal(freeBrowserTool('read_console_messages', {}), true);
   assert.equal(freeBrowserTool('read_console_messages', { clear: true }), false);
   assert.equal(freeBrowserTool('computer', { action: 'screenshot' }), false);
+});
+
+test('MCP 서버 이름: 플러그인·claude.ai 커넥터가 앞에 붙인 안쪽 이름은 보이지 않음', () => {
+  assert.deepEqual(['plugin_shop_orders', 'claude_ai_Google_Drive', 'jira', 'my_plugin_x', 'plugin_shop_', ''].map(serverName), ['orders', 'Google Drive', 'jira', 'my_plugin_x', 'plugin_shop_', '']);
+  assert.equal(mcpStep('plugin_shop_orders', 'list', {})[0], mcpStep('orders', 'list', {})[0]);
 });

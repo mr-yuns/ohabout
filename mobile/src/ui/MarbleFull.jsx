@@ -8,7 +8,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '@app/lib/i18n.jsx';
 import { t as tNow } from '@core/i18n/index.mjs';
-import { Icon, haptic } from './parts.jsx';
+import { Icon, haptic, useCloseUnseen } from './parts.jsx';
 import { MarbleScene } from '@app/lib/marbleView.js';
 import { MARBLE_RULE_NAMES, frameAtMs, mapInfo, standingsAt, standingsLine } from '@app/lib/marble.js';
 import { fairness } from '@app/lib/games.js';
@@ -38,6 +38,7 @@ export function MarbleFull({ game, meta, meId, start = 'live', root = null, onCl
   const [line, setLine] = useState('');
   const prevStep = useRef(null); const lastUi = useRef(0); const lastRead = useRef(0);
   useEffect(() => { if (race && (start === 'replay' || ended)) play.replay(replayFrom(race)); }, [race]); // eslint-disable-line react-hooks/exhaustive-deps
+  useCloseUnseen(onClose);
   // 뒤로 가기(안드로이드)·Esc 로 닫기
   useEffect(() => {
     const key = (e) => { if (e.key === 'Escape') onClose(); };

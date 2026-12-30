@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { approvalBannerText, approvalPlacement, entryFlags, turnEndKey, entryParts, groupLabel, groupParts, inPanel, keepLines, queueNote, runParts, remainLabel, thinkingLabel, todoLabel } from '../src/lib/aiParts.js';
+import { approvalBannerText, approvalPlacement, entryFlags, turnEndKey, entryParts, groupLabel, groupParts, inPanel, keepLines, queueNote, remainLabel, thinkingLabel, todoLabel } from '../src/lib/aiParts.js';
 import { RoomHistory, roomKey, sidebarOrder, stepRoom } from '../src/lib/roomNav.js';
 import { setLocale } from '../core/i18n/index.mjs';
 
@@ -204,28 +204,25 @@ test('방 키보드 이동: 키 읽기와 방문 기록(뒤로·앞으로)', () 
   assert.equal(h.list[h.at], 1);
 });
 
-test('쓰는 중인 답에 조각이 붙어도 안이 그대로인 묶음·이어진 일 줄은 지난번 객체를 그대로 써요(다시 그리지 않게)', () => {
+test('쓰는 중인 답에 조각이 붙어도 안이 그대로인 묶음 줄은 지난번 객체를 그대로 써요(다시 그리지 않게)', () => {
   const a = tool('a', 'read'), b = tool('b', 'read'), c = tool('c', 'command'), t1 = { id: 't1', kind: 'text', text: '글' };
   const keep = new Map();
-  const lines = (parts) => keepLines(runParts(groupParts(parts)), keep);
+  const lines = (parts) => keepLines(groupParts(parts), keep);
   const first = lines([a, b, c, t1]);
-  assert.equal(first[0].kind, 'run');
-  assert.equal(first[0].items[0].kind, 'group');
-  // 글 조각만 늘어남: 앞의 이어진 일 줄(안의 묶음 포함)은 같은 객체
+  assert.equal(first[0].kind, 'group');
+  // 글 조각만 늘어남: 앞의 묶음 줄은 같은 객체
   const second = lines([a, b, c, { ...t1, text: '글이 더' }]);
   assert.equal(second[0], first[0]);
-  assert.equal(second[0].items[0], first[0].items[0]);
-  // 묶음 안 조각이 바뀜(끝남): 그 묶음과 바깥 줄만 새 객체, 바뀌지 않은 조각은 그대로
-  const c2 = { ...c, status: 'error' };
-  const third = lines([a, b, c2, t1]);
+  // 묶음 안 조각이 바뀜(끝남): 그 묶음만 새 객체
+  const b2 = { ...b, status: 'error' };
+  const third = lines([a, b2, c, t1]);
   assert.notEqual(third[0], second[0]);
-  assert.equal(third[0].items[0], second[0].items[0]);
-  assert.equal(third[0].items[1], c2);
-  // 줄에 조각이 더해짐: 새 객체, 내용은 groupParts·runParts 결과와 같음
-  const d = tool('d', 'command');
-  const fourth = lines([a, b, c2, d, t1]);
+  assert.equal(third[0].items[1], b2);
+  // 줄에 조각이 더해짐: 새 객체, 내용은 groupParts 결과와 같음
+  const d = tool('d', 'read');
+  const fourth = lines([a, b2, d, c, t1]);
   assert.notEqual(fourth[0], third[0]);
-  assert.deepEqual(fourth, runParts(groupParts([a, b, c2, d, t1])));
+  assert.deepEqual(fourth, groupParts([a, b2, d, c, t1]));
   // 사라진 줄은 기억에서도 빠짐
   lines([t1]);
   assert.equal(keep.size, 0);

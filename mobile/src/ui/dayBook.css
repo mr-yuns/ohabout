@@ -1,0 +1,61 @@
+/* 폰의 달력과 메모장: 부품은 app/src/components/DayBook.jsx, 여기서는 폰 크기만 */
+.memo-screen .list-scroll { display: flex; flex-direction: column; gap: 12px; padding: 4px calc(var(--gut) + var(--right)) calc(24px + var(--bottom, 0px)) calc(var(--gut) + var(--left)); }
+.memo-screen :is(.cal, .pad, .memos) { flex: none; border: 0; border-radius: var(--r-panel); background: var(--group); box-shadow: none; } /* 폰의 묶음은 선 없이 옅은 바탕(sidePanel.css) */
+.memo-screen .icon-btn { min-width: 44px; min-height: 44px; }
+.memo-screen .cal { padding: 14px 12px 10px; }
+.memo-screen .cal-h { padding: 0 0 8px 8px; }
+.memo-screen .cal-h h2 { --cal-h: var(--fs-screen); height: auto; font-size: var(--cal-h); line-height: 1.35; }
+.memo-screen .cal-h h2 > span { font-size: var(--fs-md); }
+.memo-screen .cal-today { height: 44px; font-size: var(--fs-md); }
+.memo-screen .cal-week > span { font-size: min(var(--fs-sm), 4vw); white-space: nowrap; }
+.memo-screen .cal:not(.big) .cal-row > div { height: max(44px, 2.75rem); }
+.memo-screen .cal:not(.big) .cal-day { --day: min(max(40px, 2.5rem), (100vw - 2 * var(--gut) - 24px) / 7); width: var(--day); height: var(--day); font-size: var(--fs-base); }
+.memo-screen .cal:not(.big) .cal-day::before { content: ''; position: absolute; inset: -2px -3px; } /* 누르는 자리 44 */
+.memo-screen .cal-day.has::after { bottom: 4px; width: 5px; height: 5px; margin-left: -2.5px; }
+.memo-screen .pad { overflow: visible; min-height: 200px; }
+.memo-screen .pad-h { min-height: 44px; padding: 8px 8px 0 20px; }
+.memo-screen .pad-h h1 { font-size: var(--fs-title-s); line-height: 1.4; }
+.memo-screen .pad-body { overflow: visible; padding: 0 20px 20px; min-height: 120px; }
+.memo-screen .pad-note { padding: 20px; font-size: var(--fs-md); }
+.memo-screen .leaf { padding: 6px 0; }
+.memo-screen .leaf > :is(textarea, .leaf-text) { min-height: 1.625em; font-size: var(--fs-base); line-height: 1.625; }
+.memo-screen .leaf-acts { position: static; opacity: 1; justify-content: flex-end; margin: 4px -12px -8px 0; color: var(--muted); }
+/* 메모: 화면 전체가 목록이고, 누르면 그 메모 하나가 화면을 차지해요 */
+.memo-screen .memos { background: none; border-radius: 0; overflow: visible; }
+.memo-screen .memos-list { overflow: visible; padding: 0; }
+.memo-screen .memos-row { min-height: 60px; padding: 10px 12px; margin: 0 -12px; width: calc(100% + 24px); }
+.memo-screen .memos-row:active { background: var(--press); }
+.memo-screen .memos-list > .memos-row { contain-intrinsic-size: auto 60px; }
+.memo-screen .memos-row b { font-size: var(--fs-lg); line-height: 1.4; }
+.memo-screen .memos-sub { font-size: var(--fs-md); line-height: 1.4; }
+.memo-page > .scroll { display: flex; flex-direction: column; }
+.memo-one, .memo-screen .memo-one .pad, .memo-screen .memo-one .pad-body { flex: 1 0 auto; display: flex; flex-direction: column; }
+.memo-screen .memo-one .pad { background: none; border-radius: 0; }
+.memo-screen .memo-one .pad-body { padding: 0 4px 24px; }
+.memo-screen .memo-one .leaf { padding-top: 0; }
+.memo-screen .memo-one .leaf > :is(textarea, .leaf-text) { font-size: var(--fs-lg); }
+.memo-page .bar .icon-btn.on { color: var(--accent-ink); }
+/* 크게 보기: 화면을 가득 채우고, 좁은 칸이라 제목은 작은 글씨로. 칸 전체가 그날로 가는 단추라 제목은 따로 누르지 않아요 */
+.memo-screen .cal.big { flex: 1; min-height: 480px; padding: 14px 8px 8px; }
+.memo-screen .cal.big .cal-week > span { padding-left: 0; text-align: center; }
+.memo-screen .cal.big .cal-grid { --day-h: 33px; --memo-h: 18px; }
+.memo-screen .cal.big .cal-row > div { padding: 32px 1px 2px; }
+.memo-screen .cal.big .cal-day { inset: 1px; place-items: start center; }
+.memo-screen .cal-memo { height: 16px; padding: 0 3px; border-radius: var(--r-key); font-size: .625rem; line-height: 16px; text-overflow: clip; pointer-events: none; }
+.memo-screen .cal-more { height: 16px; padding-left: 3px; font-size: .625rem; line-height: 16px; }
+/* 좁은 폰·화면 확대: 긴 달 이름(September)은 짧은 이름으로, 더 좁으면 달 이름과 단추를 두 줄로 */
+@media (max-width: 389px) {
+  .memo-screen .cal-h h2 > b { font-size: 0; }
+  .memo-screen .cal-h h2 > b::after { content: attr(data-short) / ''; font-size: var(--cal-h); }
+}
+@media (max-width: 359px) {
+  .memo-screen .cal-h { flex-wrap: wrap; justify-content: flex-end; }
+  .memo-screen .cal-h h2 { flex: 1 0 100%; }
+}
+/* 큰 글씨: 달 이름과 단추는 두 줄로, 크게 보기의 제목 줄도 함께 커져요 */
+.large-text .memo-screen .cal-h { flex-wrap: wrap; justify-content: flex-end; }
+.large-text .memo-screen .cal-h h2 { flex: 1 0 100%; }
+.large-text .memo-screen .cal.big .cal-grid { --day-h: 45px; --memo-h: 24px; }
+.large-text .memo-screen .cal.big .cal-row > div { padding-top: 44px; }
+.large-text .memo-screen .cal.big .cal-day > span { min-width: 40px; height: 40px; }
+.large-text .memo-screen :is(.cal-memo, .cal-more) { height: 22px; line-height: 22px; }

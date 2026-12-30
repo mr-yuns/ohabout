@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { askHomes, askRow, isGiven, joinAsks, splitAsks, toldAsks } from '../src/lib/askRows.js';
 import * as aiParts from '../src/lib/aiParts.js';
-import { carriedParts, didSummary, quietTurn, stepRows } from '../src/lib/turnProgress.js';
+import { carriedParts, didSummary, flowTurn, stepRows, stepsLine } from '../src/lib/turnProgress.js';
 import { splitParts } from '../src/lib/steerOrder.js';
 import { entryMatches } from '../src/lib/chatFind.js';
 import { chatMarkdown } from '../electron/exportChat.mjs';
@@ -53,12 +53,12 @@ test('거절한 요청도 그 도구의 줄로(번호가 맞고 도구가 돌지
 });
 
 const names = (parts) => stepRows(parts).map((r) => [r.name, r.end].filter(Boolean).join(' › '));
-test('거절한 일은 "거절함 · …" 한 줄이고 "명령 N개 실행"에 세지 않아요. 앞뒤의 같은 일은 이어서 묶어요', () => {
+test('거절한 일은 "거절함 · …" 한 줄이고 "명령 N개 실행"에 세지 않아요. 접은 한 줄의 셈에서도 따로 말해요', () => {
   const no = [tool('t2', { status: 'denied', target: '묶음 지우기' }), ask(2, 't2', 'deny', { summary: '에이전트 설명: 묶음 지우기' })];
-  assert.deepEqual(names([tool('t1'), ask(1, 't1'), tool('t3'), ...no]), ['명령 2개 실행', '거절함 · 묶음 지우기']);
-  assert.deepEqual(names([tool('t1'), ...no, tool('t3')]), ['명령 2개 실행', '거절함 · 묶음 지우기'], '가운데를 거절');
-  assert.deepEqual(names([{ id: 's', kind: 'text', text: '시험을 돌려 볼게요.' }, tool('t1'), ...no, tool('t3')]), ['시험을 돌려 볼게요. › 명령 2개', '거절함 · 묶음 지우기'], '말에 딸린 일');
-  assert.deepEqual(names([tool('t1'), no[0], tool('t3')]), ['명령 2개 실행', '거절함 · 묶음 지우기'], '묻지 않고 규칙이 거절');
+  assert.deepEqual(names([tool('t1'), ask(1, 't1'), tool('t3'), ...no]), ['run t1', 'run t3', '거절함 · 묶음 지우기']);
+  assert.deepEqual(names([tool('t1'), ...no, tool('t3')]), ['run t1', '거절함 · 묶음 지우기', 'run t3'], '가운데를 거절');
+  assert.equal(stepsLine([tool('t1'), ...no, tool('t3')]).label, '명령 2개 실행, 1개 거절함');
+  assert.deepEqual(names([tool('t1'), no[0], tool('t3')]), ['run t1', '거절함 · 묶음 지우기', 'run t3'], '묻지 않고 규칙이 거절');
   assert.deepEqual(names([diff('f', { status: 'denied' }), ask(1, 'f', 'deny')]), ['거절함 · f.js']);
   const clicks = names([click('c1', { status: 'denied' }), ask(1, 'c1', 'deny', { site: 'a.com' })]);
   assert.match(clicks.join(), /^거절함 · 브라우저 · 클릭 · a\.com$/);
@@ -71,7 +71,7 @@ test('거절한 일은 "거절함 · …" 한 줄이고 "명령 N개 실행"에 
 test('짝을 모르는 옛 거절 기록은 전처럼: 묶음 그대로, "거절함"은 승인 줄에만 한 번', () => {
   const old = [tool('t1'), tool('t2', { status: 'denied', target: '묶음 지우기' }), ask(2, '', 'deny', { summary: '묶음 지우기' })];
   const rows = names(old);
-  assert.deepEqual(rows, ['명령 2개 실행', '거절함 · 묶음 지우기']);
+  assert.deepEqual(rows, ['run t1', '묶음 지우기', '거절함 · 묶음 지우기']);
   assert.equal(groupParts(old)[0].kind, 'group');
 });
 
@@ -145,10 +145,10 @@ test('셈은 묶기 전과 같고("브라우저 2번 사용함, 승인 2번"), �
   assert.equal(didSummary(parts), didSummary(bare));
   assert.equal(didSummary(joinAsks(parts)), didSummary(bare));
   assert.deepEqual(runCounts(joinAsks(parts)), runCounts(bare));
-  assert.match(quietTurn(parts).label, /2번.*승인 2번/);
+  assert.match(flowTurn(parts)[0].label, /2번.*승인 2번/);
   const [g] = groupParts(joinAsks(parts));
   assert.match(groupLabel(g), /승인 2번/);
-  for (const r of stepRows([{ id: 's', kind: 'text', text: '눌러 볼게요.' }, ...parts])) assert.doesNotMatch(`${r.name} ${r.sub || ''} ${r.end || ''}`, /승인/);
+  for (const r of stepRows(parts)) assert.doesNotMatch(`${r.name} ${r.sub || ''} ${r.end || ''}`, /승인/);
 });
 
 test('펼친 자리의 글: 이번만·계속(범위)·되돌린 뒤. 같은 글은 한 번만, 되돌리기는 승인마다 하나', () => {

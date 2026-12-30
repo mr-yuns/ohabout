@@ -42,9 +42,9 @@ const PLATFORM_ID = /^[a-z][a-z0-9-]{0,39}$/;
 const RESERVED = new Set(['constructor', 'prototype', 'tostring', 'valueof', 'hasownproperty', 'isprototypeof', 'propertyisenumerable', 'tolocalestring', '__proto__', '__definegetter__', '__definesetter__', '__lookupgetter__', '__lookupsetter__']);
 /** 봇 기본 플랫폼 값이 맞는지: '' 또는 플랫폼 id('none' 포함) */
 export const botPlatformOk = (v) => v === '' || (typeof v === 'string' && PLATFORM_ID.test(v) && !RESERVED.has(v));
-// 밝기: 시스템 따르기·밝게·어둡게. 강조색: 정해 둔 9종(파랑이 기본)과 직접 고른 색('custom', 색은 theme.custom).
+// 밝기: 시스템 따르기·밝게·어둡게. 강조색: 정해 둔 15종(파랑이 기본)과 직접 고른 색('custom', 색은 theme.custom).
 export const THEME_MODES = ['system', 'light', 'dark'];
-export const THEME_ACCENTS = ['blue', 'indigo', 'violet', 'pink', 'red', 'orange', 'green', 'teal', 'mono', 'custom'];
+export const THEME_ACCENTS = ['blue', 'indigo', 'violet', 'purple', 'pink', 'rose', 'red', 'orange', 'brown', 'mustard', 'olive', 'green', 'teal', 'sky', 'mono', 'custom'];
 export const DEFAULT_THEME = Object.freeze({ mode: 'system', accent: 'blue' });
 // 색 입히기: point = 흰·검은 바탕에 몇 곳만 강조색(기본, 값을 두지 않음) · full = 앱 전체에 강조색이 은은하게(theme/tokens.css [data-tint="full"])
 export const THEME_TINTS = ['point', 'full'];

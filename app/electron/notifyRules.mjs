@@ -213,6 +213,9 @@ export function knownRooms(ids, states, index) {
   });
 }
 
+/** 내가 있는 채널인지 묻는 자리(ipcGuard.mjs aiOptionScope 의 rooms). 색인(index.rooms)은 목록을 받을 때마다 새 Map 이라 물을 때마다 읽어요 */
+export const joinedIn = (index, states) => ({ has: (id) => index.rooms.has(id) || states.get(id)?.joined === true });
+
 // 99 을 넘으면 "99+", 0 이면 빈 글(배지 지움).
 export function badgeLabel(count) {
   const n = Number(count) || 0;

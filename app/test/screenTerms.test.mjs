@@ -95,15 +95,12 @@ const LEGACY_TEXT_FILE = 'core/systemText.mjs';
 const AGENT_TEXT_FILES = new Set(['electron/prompts.mjs', 'electron/flow.mjs', 'electron/botContext.mjs', 'electron/botTurn.mjs', 'electron/gameReferee.mjs', 'electron/workspaceHandoff.mjs', 'electron/exportChat.mjs']);
 const AGENT_LINE = /'채널 자료'|'채널 지침에서 질문이|'다이렉트 메시지\(채널이 아닌 1:1 대화\)'|`채널 정보:|아래 대화·채널 기억|파일 없이 답하세요|'채널의 다른 담당자|이 채널에서 내가\(내 AI가\)|\[공유\] 채널의|채널에 공유하기 전이라 넣지 않았어요|^const HERE = '\(\?:/;
 const CHAT_WORD = /채팅/;
-// "채팅"은 폰 아래 막대의 탭 이름에만 써요(2026-12-29 소유자 결정, docs/glossary.md). 그 탭을 가리키는 도움말 글("채팅 화면"·"채팅에서는"·막대의 이름 차례)도 같은 이름이에요.
-const CHAT_ALLOWED = /mobile\.tabs\.chat|^\s*chat: '채팅',$|검색, 채팅, 에이전트|iPhone[^.]*채팅 화면/;
 // 막대·탭 이름 "활동"은 "알림"으로(AI 활동·최근 활동 시각 같은 다른 뜻은 걸리지 않게 이름 자리만 봄)
 const ACTIVITY_TAB = /(label|title|aria-label)[=:]\s*['"`{]*활동['"`}]|>활동</;
 // 다른 뜻의 "활동"(까닭과 함께): 작업 공간 답의 도구 사용 묶음 머리(AiParts.jsx, "AI 활동" 접기)
 const ACTIVITY_OTHER = /className="part-label">활동</;
-// "1:1 대화"·한글 글 속 "DM" 대신 "다이렉트 메시지". 폰 목록 위 칸 이름만 "DM"(칸이 좁음)
+// "1:1 대화"·한글 글 속 "DM" 대신 "다이렉트 메시지"
 const DM_WORD = /1:1 대화|(^|[^A-Za-z])DM([^A-Za-z]|$)/;
-const DM_ALLOWED = /id: 'dm', text: 'DM', name: '다이렉트 메시지'|iPhone 아래 막대에는[^']* 채널과 DM을/;
 // 공유 단추·칩은 방 종류로 갈려 core/roomTerms.mjs 의 shareLabel·sharedChip 으로 지어요(코드에 '채널에 공유' 같은 글을 직접 쓰지 않음)
 const SHARE_LITERAL = /['"`](채널|다이렉트 메시지)에 공유['"`]/;
 const screenLines = (f) => noComments(read(f)).split('\n').map((line) => line.replace(/(^|\s)--\s.*$/, '')).filter((line) => !/appLog\.|logLine\(|console\./.test(line) && !AGENT_LINE.test(line));
@@ -112,9 +109,9 @@ test('화면 글: Mac·메인·core·폰·서버의 글에 "채팅"·탭 이름 
   assert.ok(files.length > 300);
   for (const f of files) {
     const lines = screenLines(f);
-    assert.deepEqual(lines.filter((l) => CHAT_WORD.test(l) && !CHAT_ALLOWED.test(l)), [], `${f}: 채팅`);
+    assert.deepEqual(lines.filter((l) => CHAT_WORD.test(l)), [], `${f}: 채팅`);
     assert.deepEqual(lines.filter((l) => ACTIVITY_TAB.test(l) && !ACTIVITY_OTHER.test(l)), [], `${f}: 탭 이름 활동`);
-    assert.deepEqual(lines.filter((l) => DM_WORD.test(l) && /[가-힣]/.test(l) && !DM_ALLOWED.test(l)), [], `${f}: 1:1 대화·DM`);
+    assert.deepEqual(lines.filter((l) => DM_WORD.test(l) && /[가-힣]/.test(l)), [], `${f}: 1:1 대화·DM`);
     // ShareBox·ApprovalDialog(공유 답장 단추)는 사전의 chat.shareBox.share 로 그려요(ko 는 shareLabel 로 지어서, 소스를 사전 글로 풀면 같은 글이 보임)
     // core/i18n/ko/ai.mjs: 질문 창(AskPanel)의 [채널에 공유]는 늘 채널 목록으로 보내는 단추라 사전에 그대로 둠(ai.ask.share)
     if (!['src/components/ShareBox.jsx', 'src/dialogs/ApprovalDialog.jsx'].includes(f) && !/(^|\/)i18n\/ko\/ai\.mjs$/.test(f)) assert.deepEqual(lines.filter((l) => SHARE_LITERAL.test(l)), [], `${f}: 공유 단추 글을 직접 씀(core/roomTerms.mjs shareLabel)`);
@@ -126,12 +123,10 @@ test('화면 글: Mac·메인·core·폰·서버의 글에 "채팅"·탭 이름 
   assert.ok(!CHAT_WORD.test(legacy.replace(table, '')));
   // 빼 둔 에이전트 글 파일이 실제로 있고(이름이 바뀌어 검사 밖으로 새지 않게), 예외 줄·표지가 실제로 쓰여요
   for (const f of AGENT_TEXT_FILES) assert.ok(read(f).length > 0, f);
-  assert.equal(walk('../mobile/src').filter((f) => noComments(read(f)).split('\n').some((l) => DM_ALLOWED.test(l))).length, 1, '폰 탭 이름 "DM"은 한 자리에만');
   assert.ok(noComments(read('src/components/AiParts.jsx')).split('\n').some((l) => ACTIVITY_OTHER.test(l)), '활동 예외가 실제로 쓰임');
   assert.ok(noComments(read('electron/orchestrator.mjs')).split('\n').some((l) => AGENT_LINE.test(l)), '에이전트 줄 표지가 실제로 쓰임');
   // 검사가 실제로 잡는지
   assert.ok(CHAT_WORD.test("title: '새 채팅'") && CHAT_WORD.test("'채팅방 기억'") && CHAT_WORD.test("'그룹 채팅'"));
-  assert.ok(!CHAT_ALLOWED.test("title: '새 채팅'") && !CHAT_ALLOWED.test("'채팅방 기억'"));
   assert.ok(!CHAT_WORD.test("'채널에 공유' '다이렉트 메시지 정보' '메시지 찾기'"));
   assert.ok(ACTIVITY_TAB.test("label: '활동'") && ACTIVITY_TAB.test('<b>활동</b>'.replace('<b>', '>').replace('</b>', '<')) && !ACTIVITY_TAB.test("'AI 활동 2개'"));
   assert.ok(DM_WORD.test("'1:1 대화 시작'") && DM_WORD.test("'새 DM 보내기'") && !DM_WORD.test("{ id: 'dms' }"));

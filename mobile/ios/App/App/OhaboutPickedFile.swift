@@ -51,8 +51,8 @@ struct PickedFile {
         return kept
     }
 
-    /// 웹 화면에 알릴 것
-    func told(_ limit: Int) -> [String: Any]? {
+    /// 웹 화면에 알릴 것. keep: 한도를 넘는 것도 이 크기까지는 남겨 둬요(held). 웹 화면이 줄이거나 묶어 보내요
+    func told(_ limit: Int, keep: Int = 0) -> [String: Any]? {
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { Self.drop(id); return nil }
         let type = UTType(filenameExtension: url.pathExtension)
         var out: [String: Any] = ["id": id, "name": url.lastPathComponent, "mime": type?.preferredMIMEType ?? "", "size": size]
@@ -62,7 +62,7 @@ struct PickedFile {
             let movie = AVURLAsset(url: url)
             out["seconds"] = movie.duration.seconds.isFinite ? movie.duration.seconds : 0
             out["poster"] = VideoFit.poster(movie)?.base64EncodedString() ?? ""
-        } else { Self.drop(id) }
+        } else if size <= keep { out["held"] = true } else { Self.drop(id) }
         return out
     }
 }
@@ -101,5 +101,5 @@ final class PickedIntake {
 }
 
 extension Optional where Wrapped == PickedFile {
-    func told(_ limit: Int) -> [String: Any]? { flatMap { $0.told(limit) } }
+    func told(_ limit: Int, keep: Int = 0) -> [String: Any]? { flatMap { $0.told(limit, keep: keep) } }
 }

@@ -74,8 +74,8 @@ test('PX-012 작은 누르는 칸은 44pt(보이는 크기는 두고 ::after 로
     assert.ok(all.includes(`${sel},`) || all.includes(`${sel})`), sel);
   }
   assert.match(all, /width: max\(100%, 44px\); height: max\(100%, 44px\)/);
-  assert.match(all, /\.seg button, \.ai-todo-head, \.mac-row \{ min-height: var\(--tap\); \}/);
-  for (const [f, re] of [['home', /memo-save \{[^}]*min-height: 36px/], ['room', /bot-line \.btn\.sm \{[^}]*min-height: 32px/], ['room', /handoff-actions \.btn\.sm \{ min-height: 34px/], ['tasks', /task-mac \.mac-chip \{ min-height: 36px/], ['review', /rv-line \{[^}]*1\.8rem/], ['reportsBlocks', /rep-open \{[^}]*30px/], ['ladder', /min-height: 32px/], ['games', /game-person \{ min-height: 36px/]]) {
+  assert.match(all, /\.seg button, \.ai-todo-head \{ min-height: var\(--tap\); \}/);
+  for (const [f, re] of [['room', /bot-line \.btn\.sm \{[^}]*min-height: 32px/], ['room', /handoff-actions \.btn\.sm \{ min-height: 34px/], ['tasks', /task-mac \.mac-chip \{ min-height: 36px/], ['review', /rv-line \{[^}]*1\.8rem/], ['reportsBlocks', /rep-open \{[^}]*30px/], ['ladder', /min-height: 32px/], ['games', /game-person \{ min-height: 36px/]]) {
     assert.doesNotMatch(read(`src/ui/${f}.css`), re, f);
   }
 });
@@ -134,10 +134,7 @@ test('PX-021·PX-022·PX-025: 미리보기 줄바꿈, 알림 승인 묶음 이�
   for (const id of ['thumbsUp', 'check', 'eyes', 'pray', 'heart', 'smile', 'party', 'thinking']) assert.doesNotMatch(en(`mobile.room.quickEmoji.${id}`), /[가-힣]/, id);
 });
 
-test('PX-050·PX-037 머리 ⋯ 의 나에게 온 질문: 판정도 셈, 여는 화면의 제목이 같은 말', async () => {
-  const root = read('src/ui/ListRoot.jsx');
-  assert.match(root, /const asked = \(c\.turn\?\.list\?\.decisions\?\.length \|\| 0\) \+ \(c\.turn\?\.list\?\.questions\?\.length \|\| 0\);/);
-  assert.match(root, /label: 'home\.board\.cardAsk', n: asked \|\| undefined, run: \(\) => c\.go\('questions'\)/);
+test('PX-050·PX-037 나에게 온 질문 화면: 판정도 함께', async () => {
   const notices = read('src/ui/Notices.jsx');
   assert.match(notices, /question: \{ title: 'home\.board\.cardAsk'/);
   assert.match(notices, /const items = question \? \[\.\.\.c\.turn\.list\.decisions\.map\(\(x\) => \(\{ \.\.\.x, needsDecision: true \}\)\), \.\.\.c\.turn\.list\.questions\] : c\.turn\.list\.decisions;/, '여는 목록도 판정과 질문을 함께');
@@ -151,7 +148,7 @@ test('P2 다듬기: 고정 색·화면 분절·안전 실행 상태·저장 까�
   assert.doesNotMatch(read('src/ui/svcMessage.css'), /rgba\(/, 'PX-031 서비스 봇 글 고정 색 없음');
   assert.doesNotMatch(read('src/ui/setupm.css'), /#e9e8e3|#1f1f1d|#3a3935|conic-gradient/, 'PX-031·PX-048 처음 설정 미리보기·무지개는 한 벌 변수');
   assert.match(read('src/ui/setupm.css'), /\.m-modes \.m-pv \{[^}]*inset 0 0 0 1px var\(--line-strong\)/);
-  assert.equal((read('src/ui/Me.jsx').match(/<Section className="seg-section"/g) || []).length, 3, 'PX-034: 밝기·글자 크기·색 입히기(보기 방식은 설정 › 에이전트)');
+  assert.equal((read('src/ui/Me.jsx').match(/<Section className="seg-section"/g) || []).length, 4, 'PX-034: 밝기·글자 크기·사진 화질·색 입히기(보기 방식은 설정 › 에이전트)');
   const me = read('src/ui/Me.jsx');
   assert.match(me, /const ISO_TONE = \{ ok: 'ok', stale: 'warn', failed: 'bad' \};/, 'PX-035');
   assert.match(me, /t\('settings\.isolation\.missingN'/, '설치하지 않은 에이전트는 한 줄로 접어요');

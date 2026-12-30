@@ -25,6 +25,7 @@ export function askNoticeFacts(t, { agent, spaceId, assist, phone = false, both 
     ]],
     [t('ai.ask.factKnow'), [
       t(`${at}.factPath`, { name, acp, maker: agent.maker || '' }),
+      t('ai.ask.factWeb'),
       ...(acp ? [t('ai.ask.noticeAcp', { name })] : []),
       ...(wide ? [t(`${at}.factCards`)] : []),
       ...(both ? [t(`${at}.factNext`, { name })] : []),

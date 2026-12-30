@@ -20,7 +20,7 @@ test('앱 관리자는 회사 최초 승인 뒤 내부 역할과 회사 워크�
   assert.equal(candidate.user.status, 'pending');
   assert.equal(candidate.user.orgAdminCandidate, true);
   const queued = await signup('queued@example.invalid', '먼저 신청한 직원');
-  assert.equal((await raw('POST', '/api/spaces', { name: '대표 없는 회사 공간' }, root)).status, 403);
+  assert.equal((await raw('POST', '/api/spaces', { name: '대표 없는 회사 공간' }, root)).space.org, '', '앱 관리자가 만들어도 회사 것이 아님');
   assert.equal((await raw('POST', `/api/admin/users/${queued.user.id}`, { status: 'active' }, root)).status, 409);
 
   assert.equal((await app('POST', `/api/admin/users/${candidate.user.id}`, { status: 'active', orgAdmin: false }, root)).user.orgAdmin, true);
@@ -37,7 +37,7 @@ test('앱 관리자는 회사 최초 승인 뒤 내부 역할과 회사 워크�
   assert.equal((await raw('POST', `/api/admin/users/${member.user.id}`, { orgAdmin: true }, root)).error.code, 'org_owned');
   assert.equal((await raw('POST', `/api/admin/users/${member.user.id}/reset-password`, {}, root)).error.code, 'org_owned');
   assert.equal((await app('POST', '/api/spaces', { name: '회사 팀' }, company)).status, 200);
-  assert.equal((await app('POST', '/api/spaces', { name: '앱 관리자 팀' }, root)).status, 403);
+  assert.equal((await app('POST', '/api/spaces', { name: '앱 관리자 팀' }, root)).space.org, '');
   const parent = (await app('POST', '/api/spaces', { name: '회사 프로젝트 루트' }, company)).space;
   const project = (await app('POST', '/api/spaces', { name: '다회사 프로젝트', parentId: parent.id, project: true }, company)).space;
   assert.equal(project.parentId, parent.id);

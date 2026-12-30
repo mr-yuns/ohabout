@@ -164,6 +164,7 @@ const same = (note) => (p) => note({ branch: p.nBranch, files: p.nFiles || '', m
 const WT = {
   blocked: (p) => `${blockedNote(p) || (/^blocked[A-Z]\w*$/.test(p.nProblem) ? p.note : `${p.nProblem}. 커밋·push 하지 않았어요.`)}${p.nLeft ? ` 이미 커밋한 것은 브랜치 ${p.nLeft}에 남겨 뒀어요.` : ''}${p.nKept ? ` 한 일은 지우지 않고 봇 폴더의 ${p.nKept}에 남겨 뒀어요.` : ''}`, // 이 앱이 모르는 코드면 보낸 쪽의 글
   keptFolder: same(main.worktree.note.keptFolder),
+  commitDeclined: (p) => main.worktree.note.commitDeclined({ kept: p.nKept, left: p.nLeft }),
   filterLeft: same(main.worktree.note.filterLeft),
   filterLeftLfs: same(main.worktree.note.filterLeftLfs),
   filterLeftOther: same(main.worktree.note.filterLeftOther),
@@ -417,7 +418,7 @@ export default {
       whyElsewhere: '다른 앱(Claude 앱·Claude Code)에서 열려 있어요.',
       whyLocked: '이 폴더에서는 이어 갈 수 없어요.',
       openInClaudeCode: 'Claude Code에서도 열려 있어요. Mac에서 이어 가 주세요.',
-      sendOnMacFirst: '이 폴더는 Mac에서 먼저 한 번 열어 주세요.',
+      sendOnMacFirst: '이 폴더를 처음 쓸 때는 Mac에서 먼저 보내 주세요.',
       cantImportAgent: '가져올 수 없는 에이전트예요.',
       importNotFound: '가져올 작업을 찾지 못했어요.',
       accountChangedRequest: '계정이 바뀌어 요청을 취소했어요.',

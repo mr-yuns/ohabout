@@ -8,6 +8,7 @@ import { cleanRetiredLlmConfig } from './retiredLlm.mjs';
 import { PUBLIC_SITE_ORIGIN } from '../core/brand.mjs';
 import { createConfigSecrets, viewValue } from './configSecrets.mjs';
 import { readKept } from './readKept.mjs';
+import { kept } from './keptSave.mjs';
 import * as appLog from './appLog.mjs';
 
 const { app } = electron;
@@ -25,7 +26,7 @@ let unread = false;
 let loggedIn = false; // 읽지 못한 동안 새로 로그인했는데 그 파일을 옆으로 옮기지도 못해 메모리에만 있음
 
 const keptFiles = () => { try { return readdirSync(dirname(file())).filter((f) => f.startsWith(`${basename(file())}.kept-`)).sort(); } catch { return []; } };
-const dropKept = (list = keptFiles()) => { for (const f of list) try { rmSync(join(dirname(file()), f), { force: true }); } catch {} };
+const dropKept = (list) => { for (const f of list) try { rmSync(join(dirname(file()), f), { force: true }); } catch {} };
 /** 읽을 수 없는 설정 파일을 옆에 남겨요. → 옮긴 자리(파일이 이미 없으면 빈 글자) */
 function setAside() {
   const to = `${file()}.kept-${Date.now()}`;
@@ -89,6 +90,7 @@ function load() {
   secrets.adopt(cache);
   // 읽지 못한 동안 로그인한 계정은 목록에 더해요(토큰을 적기 전에 다시 읽혀도 빠지지 않게). 그 로그인을 이미 끝냈으면 앞의 로그인이 되살아나지 않게 자리도 비워요
   const added = Array.isArray(held?.accounts) ? held.accounts : [];
+  if (held?.accountsLost) cache.accountsLost = true; // 읽지 못한 동안 옆에 남긴 파일을 지움(dropAside)
   if (added.length) cache.accounts = [...(Array.isArray(cache.accounts) ? cache.accounts : []).filter((a) => !added.some((x) => x.id === a?.id)), ...added];
   if (unread) left = null;
   if (!unread) leaving = null;
@@ -104,8 +106,7 @@ function load() {
   cache.rooms ||= {};
   // 없앤 기능(API 키로 연결한 LLM)의 설정 값(기본 AI·모델·방별 폴더 등)을 지웁니다(retiredLlm.mjs).
   const migrated = cleanRetiredLlmConfig(cache);
-  let saved = true;
-  if (discardLogin || migrated || signedOut || left) { try { save(); } catch { saved = false; } }
+  const saved = !(discardLogin || migrated || signedOut || left || held?.accountsLost) || keep();
   if (!unread && saved) dropMark(); // 비운 것을 적은 뒤에 지워, 사이에 꺼지거나 적지 못해도 다음에 켤 때 다시 해요
   return cache;
 }
@@ -114,7 +115,7 @@ function load() {
 class NotRead extends Error {}
 const notRead = (cause) => new NotRead('설정 파일을 읽지 못해 덮지 않아요', { cause }); // hangul-ok: 이 Mac 의 기록(appLog)
 
-/** 디스크에 적어요. 못 적었으면 던져요(적지 않고 말없이 돌아가지 않아요). */
+/** 디스크에 적어요. 못 적었으면 던져요(적지 않고 말없이 돌아가지 않아요). 바뀐 것을 적을 때는 아래 keep 이나 store.setNow 를 써요. */
 function save() {
   if (unread && !cache.token) throw notRead();
   mkdirSync(dirname(file()), { recursive: true, mode: 0o700 });
@@ -132,12 +133,13 @@ function save() {
     throw e;
   }
   if (unread) { unread = false; loggedIn = false; leaving = null; dropMark(); trimKept(); }
-  if (pending.length) sealing = sealing.then(() => secrets.seal(pending)).then(() => save()).catch((e) => appLog.warn('config', '로그인 토큰을 다시 쓰지 못했어요', e)); // hangul-ok: 이 Mac 의 기록(appLog)
+  if (pending.length) sealing = sealing.then(() => secrets.seal(pending)).then(() => keep()).catch((e) => appLog.warn('config', '로그인 토큰을 다시 쓰지 못했어요', e)); // hangul-ok: 이 Mac 의 기록(appLog)
 }
-/** 적되, 설정 파일을 읽지 못한 동안에는 메모리에만 둬요(다음에 부를 때마다 다시 읽어 봄). */
-function put() {
-  try { save(); } catch (e) { if (!(e instanceof NotRead)) throw e; }
-}
+/**
+ * 적되, 디스크가 가득 차 못 적으면 들고 이어 가며 스스로 다시 적어요(keptSave.mjs). press: 사람이 한 일의 이름(적지 못했으면 한 번 알림). → 적었는지
+ * 설정 파일을 읽지 못한 동안에는 메모리에만 둬요: 부를 때마다 다시 읽어 보고 읽히면 그 내용으로 돌아가니, 들고 있다가 적을 것이 없어요.
+ */
+const keep = (press) => !(unread && !cache.token) && kept.keep(file(), save, { press });
 let sealing = Promise.resolve();
 let opening = null; // 푸는 중(답을 기다리는 사이 또 불러도 키체인을 한 번만 물음)
 
@@ -171,10 +173,18 @@ export const store = {
   onLeft(fn) {
     onLeft = fn;
   },
-  /** 계정 목록에 빠진 계정이 있을 수 있는지: 설정을 지금 읽지 못하거나, 읽지 못한 것을 옆에 남기고 새로 시작함 */
+  /** 계정 목록에 빠진 계정이 있을 수 있는지: 설정을 지금 읽지 못하거나, 읽지 못한 것을 옆에 남기고 새로 시작함(그 파일을 지운 뒤에도, dropAside) */
   lostAccounts() {
-    load();
-    return unread || keptFiles().length > 0;
+    return load().accountsLost === true || unread || keptFiles().length > 0;
+  },
+  /** 읽지 못해 옆에 남긴 설정 파일들을 지워요(지운 계정의 칸도 들어 있음). 빠진 계정이 있을 수 있다는 것만 참/거짓으로 남겨요. → 지우지 못한 파일들 */
+  dropAside() {
+    const files = keptFiles();
+    if (!files.length) return [];
+    const noted = this.set('accountsLost', true);
+    dropKept(files);
+    if (!noted) this.flush(); // 지워서 자리가 났을 수 있어요
+    return keptFiles().map((f) => join(dirname(file()), f));
   },
   get(key) {
     return viewValue(key, load()[key]);
@@ -187,7 +197,7 @@ export const store = {
   openSecrets() {
     opening ??= (async () => {
       const r = await secrets.openAll(load());
-      if (r.plain) put();
+      if (r.plain) keep();
       await sealing;
       return r;
     })().finally(() => { opening = null; });
@@ -195,7 +205,7 @@ export const store = {
   },
   /** 잠자기에서 깰 때: 앞에서 잠그지 못해 평문으로 둔 토큰이 있으면 한 번만 다시 잠가 봐요. */
   async sealAgain() {
-    if (await secrets.retry(load())) put();
+    if (await secrets.retry(load())) keep();
     await sealing;
   },
   /** 시험용: 잠그는 중인 쓰기가 끝나기를 기다립니다. */
@@ -203,10 +213,27 @@ export const store = {
     let last;
     do { last = sealing; await last; } while (last !== sealing); // 잠근 뒤의 쓰기가 또 잠그기를 부를 수 있어요
   },
-  set(key, value) {
+  /** press: 사람이 한 일의 이름(디스크가 가득 차 적지 못했으면 한 번 알림). → 적었는지. 못 적어도 앱을 끌 때까지는 이 값이고, 스스로 다시 적어요(keptSave.mjs) */
+  set(key, value, press) {
     load()[key] = value;
-    put();
+    return keep(press);
   },
+  /**
+   * 적지 못하면 하지 말아야 하는 일(로그인, 앞사람의 자료 옮기기, 승인을 건너뛰는 값의 확인): 못 적으면 값을 되돌리고 던져요.
+   * 읽지 못한 설정 파일을 덮지 않은 것만은 던지지 않고 메모리에 둬요: 토큰보다 먼저 적는 것(자리 주인, 계정 목록)에서 막히면 다시 로그인할 수 없어요.
+   */
+  setNow(key, value) {
+    const data = load(), had = Object.hasOwn(data, key), was = data[key];
+    data[key] = value;
+    try { kept.now(file(), save); } catch (e) {
+      if (e instanceof NotRead) return void keep();
+      if (had) data[key] = was; else delete data[key];
+      throw e;
+    }
+  },
+  /** 디스크에 다 적혔는지. flush 는 못 적은 것을 지금 다시 적어 보고 답해요(지웠다고 말하기 전에) */
+  saved: () => !unread && kept.saved(file()),
+  flush: () => { const ok = kept.flush(file()); return ok && !unread; },
   setScope(key) {
     scope = key || '';
   },
@@ -226,7 +253,7 @@ export const store = {
     if (!scope || !patch || typeof patch !== 'object') return this.scopedPrefs();
     const all = load().prefsByScope || (load().prefsByScope = {});
     all[scope] = { ...this.scopedPrefs(), ...patch };
-    put();
+    keep();
     return all[scope];
   },
   /** 이 Mac 에 자료를 남긴 계정이 지금 계정 하나뿐인지. 지금 계정의 칸도 아직 없으면(처음 로그인) false. */
@@ -240,13 +267,13 @@ export const store = {
   migrateLegacyPrefs(scopeKey, userId, options) {
     const data = load();
     if (!migrateLegacyPrefsData(data, scopeKey, userId, options)) return false;
-    put();
+    keep();
     return true;
   },
   consumeLegacyPrefs() {
     const data = load();
     if (!consumeLegacyPrefsData(data)) return false;
-    put();
+    keep();
     return true;
   },
   room(roomId) {
@@ -254,13 +281,13 @@ export const store = {
     const rooms = load().rooms[scope];
     return (key && rooms && Object.hasOwn(rooms, key) && rooms[key]) || {};
   },
-  setRoom(roomId, patch) {
+  setRoom(roomId, patch, press) {
     const key = roomKey(roomId);
     if (!scope || !key) return {};
     const all = load().rooms;
     if (!Object.hasOwn(all, scope)) all[scope] = {};
     all[scope][key] = { ...(Object.hasOwn(all[scope], key) ? all[scope][key] : {}), ...patch };
-    put();
+    keep(press);
     return all[scope][key];
   },
   // 이 계정이 이 Mac 에 남긴 모든 방의 상태: [방 번호, 상태][] (홈의 세션 목록이 채널에 묶인 세션을 알아보는 데 씀)
@@ -274,7 +301,7 @@ export const store = {
     const rooms = scope && key ? load().rooms[scope] : null;
     if (!rooms || !Object.hasOwn(rooms, key)) return false;
     delete rooms[key];
-    put();
+    keep();
     return true;
   },
   // 이 계정이 이 Mac 에 남긴 방별 상태(폴더, AI 세션 번호)를 모두 지웁니다. 읽지 못해 옆에 남긴 설정 파일에도 들어 있을 수 있어 함께 지웁니다.
@@ -282,8 +309,8 @@ export const store = {
     try {
       if (!scope) return;
       delete load().rooms[scope];
-      put();
-    } finally { dropKept(); } // 맨 뒤에: 앞의 저장이 읽지 못한 파일을 옆에 남길 수 있어요
+      keep();
+    } finally { this.dropAside(); } // 맨 뒤에: 앞의 저장이 읽지 못한 파일을 옆에 남길 수 있어요
   },
   // 시작할 때: 설정 파일은 나만 읽고 쓸 수 있게(0600), 데이터 폴더는 나만 들어갈 수 있게(0700) 맞춥니다.
   // 예전 버전이나 설치 스크립트가 넓은 권한으로 만들어 둔 것도 여기서 좁힙니다.

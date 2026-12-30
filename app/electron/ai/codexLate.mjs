@@ -143,7 +143,7 @@ export class CodexLate {
     this.onTasks(scope);
     return Promise.allSettled(ends).then(() => {});
   }
-  closeAll() { return Promise.all([...new Set([...this.scopes.keys(), ...this.asks.keys()])].map((scope) => this.close(scope))); }
+  closeAll() { return Promise.all([...new Set([...this.scopes.keys(), ...this.asks.keys()])].map(async (scope) => { try { return await this.close(scope); } catch (e) { appLog.warn('codex', '한 곳의 보조 에이전트를 멈추지 못했어요', e); return undefined; } })); } // hangul-ok: log line, not shown
   closeAndWait({ scope, sessionId }) {
     const at = scope ?? this.holder(sessionId);
     return at === undefined ? Promise.resolve() : this.close(at);

@@ -703,6 +703,10 @@ export class Content {
         if (body.clear !== undefined || !Array.isArray(body.changes) || !body.changes.length || body.changes.length > 110) throw invalid();
         return { changes: body.changes.map(fields) };
       }
+      if (body.allow !== undefined) { // [모두 허용]: 플랫폼 이름만
+        if (body.clear !== undefined || !Array.isArray(body.allow) || !body.allow.length || body.allow.length > 22 || !body.allow.every((x) => typeof x === 'string' && /^[a-z0-9-]{1,40}$/.test(x))) throw invalid();
+        return { allow: [...body.allow] };
+      }
       return body.clear === true ? { clear: true } : fields(body);
     }
     // Stage assignment carries only public routing fields, never the local handover summary.

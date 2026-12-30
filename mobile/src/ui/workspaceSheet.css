@@ -18,5 +18,3 @@
 .ws-people { border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--rim); overflow: hidden; }
 .ws-person { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 16px; border: 0; background: none; text-align: left; position: relative; }
 .ws-person + .ws-person::before { content: ''; position: absolute; top: 0; right: 0; left: 62px; border-top: .5px solid var(--sep); }
-.ws-foot { position: sticky; bottom: 0; padding: 12px 0 4px; background: var(--surface); }
-.ws-foot .btn { width: 100%; }

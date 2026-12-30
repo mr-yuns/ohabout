@@ -8,6 +8,7 @@ import { useProviderBot } from './ServiceBotGitlab.jsx';
 import { SERVICE_DOES, ServiceLogo, serviceName } from './SvcServices.jsx';
 import SvcConnect, { connKeep } from './SvcConnect.jsx';
 import { useKept } from '../lib/keptDraft.js';
+import { namesAcross } from '../lib/members.js';
 import { keepPeople } from '../lib/profiles.js';
 import { connText, connsOf, draftNeed, isGoogle, usableConn } from '../lib/svcConn.js';
 import { googleCan } from '../../core/hookPresets/google.mjs';
@@ -41,7 +42,7 @@ export function usePlacedPeople(bot, need) {
     if (!need) return undefined;
     let live = true;
     Promise.all((rooms ? rooms.split(',').map(Number) : []).map((roomId) => window.room.api('GET', `/api/rooms/${roomId}?limit=1`)
-      .then(keepPeople).then((r) => ({ roomId, members: (r?.members || []).filter((m) => m.userId !== bot.ownerId && !m.bot) }), () => ({ roomId, members: null }))))
+      .then(keepPeople).then((r) => ({ roomId, company: r?.room?.companyPlace === true, members: (r?.members || []).filter((m) => m.userId !== bot.ownerId && !m.bot) }), () => ({ roomId, members: null }))))
       .then((people) => { if (live) { setLoaded({ botId: bot.id, rooms, people }); again.done(); } });
     return () => { live = false; };
   }, [bot.id, bot.ownerId, need, rooms, again.tick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -94,7 +95,7 @@ function KindIcon({ s, size = 12 }) {
 /** 누가 부를 수 있나를 넓힐 때 닿는 사람들 */
 function Reach({ s, placed, roomTitle }) {
   const { t } = useT();
-  const all = new Map((placed.people || []).flatMap((p) => (p.members || []).map((m) => [m.userId, m.name])));
+  const all = namesAcross(placed.people);
   return (
     <div className="svc-reach">
       <b><Icon.Info size={13} />{s.whoCanAsk === 'room' ? t('bots.svcChat.reachRoom') : t('bots.svcChat.reachPeople', { n: s.people.length })}</b>

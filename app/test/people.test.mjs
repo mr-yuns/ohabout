@@ -144,7 +144,7 @@ test('다이렉트 메시지 보내기 창: 한 번 누르면 고르기만, 두 
   assert.match(picker, /e\.key === 'Enter'[^]*?if \(mode === 'single'\) onOpen\?\.\(u\)/); // Enter: 고른 줄, 없으면 첫 줄
   assert.match(picker, /e\.key === 'ArrowDown' \|\| e\.key === 'ArrowUp'/);
   assert.match(picker, /limit=\$\{PEOPLE_LIST_MAX\}/); // 서버 상한까지 한 번에
-  assert.match(picker, /splitFavorites\(filterPeople\(pool, q\), favorites, user\.id\)/);
+  assert.match(picker, /splitFavorites\(filterPeople\(pool, q, hits\), favorites, user\.id\)/);
   assert.match(picker, /full = \(users\?\.length \|\| 0\) >= PEOPLE_LIST_MAX/); // 상한까지 찼으면 검색어로 서버에서 더 찾음
   assert.match(picker, /<i className="presence" \/>/);
   assert.match(read('src/App.jsx'), /<DmDialog user=\{user\} online=\{connected \? online : null\} favorites=\{favoritePeople\}/);

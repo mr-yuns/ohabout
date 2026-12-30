@@ -256,11 +256,12 @@ contextBridge.exposeInMainWorld('roomBridge', {
   fileVideo: (roomId, fileId) => call('file:video', roomId, fileId), // 보기 창에서 틀 동영상의 내용
   copyImage: (src, gif) => call('clipboard:image', src, gif || ''),
   clipboardGif: () => call('clipboard:gif'),
-  // 20MB 가 넘는 동영상 줄이기(lib/videoFit.js): 조각으로 넘기고, 줄인 내용을 받음
+  // 큰 동영상 줄이기(lib/videoFit.js): 조각으로 넘기고, 줄인 내용을 받음
   videoFitOpen: (id, file) => call('video:open', id, file),
   videoFitWrite: (id, bytes, name) => call('video:write', id, bytes, name),
   videoFit: (id, side, name) => call('video:fit', id, side, name),
   videoFitStop: (id) => call('video:stop', id),
+  heicPhoto: (bytes) => call('photo:heic', bytes), // 보낼 HEIC 사진 → 줄인 JPEG 의 내용
   onVideoFit: (fn) => on('video:progress', fn), // { id, part } | { id, look }
   saveFile: (roomId, fileId, name) => call('file:save', roomId, fileId, name),
   feedbackEnv: () => call('feedback:env'),
@@ -428,10 +429,10 @@ contextBridge.exposeInMainWorld('roomBridge', {
   svcBotRuns: (botId, page) => call('svcBots:runs', botId, page),
   svcBotRunLog: (botId, runId) => call('svcBots:runLog', botId, runId),
   svcBotInbox: (botId) => call('svcBots:inbox', botId),
-  // 내 메모(홈 대시보드): 푼 글만 오가요(core/memos.mjs). 다른 기기에서 바뀌면 서버 이벤트 memo.changed(onEvent)
+  // 내 메모(홈의 달력과 메모장): 푼 글만 오가요(core/memos.mjs). 다른 기기에서 바뀌면 서버 이벤트 memo.changed(onEvent)
   memoList: () => call('memo:list'),
-  memoAdd: (text, pinned = false) => call('memo:add', text, pinned),
-  memoEdit: (id, rev, text) => call('memo:edit', id, rev, text),
+  memoAdd: (text, pinned = false, day = '', id = '') => call('memo:add', text, pinned, day, id),
+  memoEdit: (id, rev, text, day = '') => call('memo:edit', id, rev, text, day),
   memoPin: (id, on) => call('memo:pin', id, on),
   memoRemove: (id) => call('memo:remove', id),
   svcBotRetry: (inboxId) => call('svcBots:retry', inboxId),
@@ -508,6 +509,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   onKeyHeld: (fn) => on('keys:held', fn),
   // 홈의 세션(채널 없이 혼자 쓰는 내 AI): 이 Mac 의 Claude·Codex 세션 목록, 지난 대화, 이어서 대화. 범위는 세션 이름(solo:<AI>:<번호>)으로 가리킵니다.
   soloUnreadReplies: () => call('solo:unread'),
+  soloFailedRows: () => call('solo:failed'), // 마지막 차례가 끝나지 못한 작업
   soloList: (force, cached = false) => call('solo:list', force === true, cached === true),
   soloNew: (ai, folder, model) => call('solo:new', ai, folder, model),
   soloForgetFolder: (folder) => call('solo:forgetFolder', folder),

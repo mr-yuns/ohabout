@@ -106,7 +106,7 @@ export default function ProfileDialog({ person, lines, presence, online, action,
 }
 
 // App 에 한 번 둡니다. 열려 있는 방(snap)이 프로필을 연 방이면 그 방의 구성원 자료를 함께 보입니다.
-export function ProfileHost({ snap, user, online, connected = true, favorites = [], onToggleFavorite, onDm, onEdit, onToast }) {
+export function ProfileHost({ snap, spaceOf = null, user, online, connected = true, favorites = [], onToggleFavorite, onDm, onEdit, onToast }) {
   const target = useProfileTarget();
   const profile = useProfile(target?.userId || 0);
   const [report, setReport] = useState(null);
@@ -114,22 +114,25 @@ export function ProfileHost({ snap, user, online, connected = true, favorites = 
   const inRoom = !!target && !!snap && target.roomId === snap.room.id;
   const base = target && user ? profilePerson({ userId: target.userId, person: target.person, members: inRoom ? snap.members : [], profile, me: user }) : null;
   // 이름을 모르고 연 프로필(접속 중인 사람 목록 등): 사람 목록에서 찾아 채워요. 찾는 동안 뼈대, 읽지 못하면 한 줄(U-037). 읽었는데 없는 사람은 다시 해도 같아 이름 자리의 '알 수 없음'으로만 알려요.
-  const [lookup, setLookup] = useState(null); // { userId, state: 'loading'|'failed'|'done', person }
+  // 같은 사람도 회사 워크스페이스와 그 밖에서 이름이 다를 수 있어, 카드를 연 자리의 워크스페이스를 함께 물어요(spaceOf: 방 번호 → 워크스페이스 번호). 1:1 대화는 두 사람의 사이로 정해서 워크스페이스를 붙이지 않아요.
+  const [lookup, setLookup] = useState(null); // { key, state: 'loading'|'failed'|'done', person }
   const again = useReread();
   const needLookup = !!base && !base.name;
   const lookupId = needLookup ? base.userId : 0;
+  const spaceId = (inRoom ? (snap.room.kind === 'dm' ? 0 : snap.room.spaceId) : target?.roomId ? spaceOf?.(target.roomId) : 0) || 0;
+  const lookupKey = `${lookupId}:${spaceId}`;
   useEffect(() => {
     if (!lookupId) return undefined;
     let alive = true;
-    if (!again.again.current) setLookup({ userId: lookupId, state: 'loading' });
-    window.room.api('GET', `/api/users?q=&limit=${PEOPLE_LIST_MAX}`).then(keepPeople).then((r) => {
+    if (!again.again.current) setLookup({ key: lookupKey, state: 'loading' });
+    window.room.api('GET', `/api/users?q=&limit=${PEOPLE_LIST_MAX}${spaceId ? `&spaceId=${spaceId}` : ''}`).then(keepPeople).then((r) => {
       const u = (r?.users || []).find((x) => Number(x.id) === lookupId);
-      if (alive) setLookup({ userId: lookupId, state: 'done', person: u });
-    }).catch(() => { if (alive) setLookup({ userId: lookupId, state: 'failed' }); }).finally(() => { if (alive) again.done(); });
+      if (alive) setLookup({ key: lookupKey, state: 'done', person: u });
+    }).catch(() => { if (alive) setLookup({ key: lookupKey, state: 'failed' }); }).finally(() => { if (alive) again.done(); });
     return () => { alive = false; };
-  }, [lookupId, again.tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lookupKey, again.tick]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!target || !user) return null;
-  const found = needLookup && lookup?.userId === base.userId ? lookup : null;
+  const found = needLookup && lookup?.key === lookupKey ? lookup : null;
   const person = found?.person ? profilePerson({ userId: target.userId, person: { ...found.person, ...(target.person || {}) }, members: inRoom ? snap.members : [], profile, me: user }) : base;
   const load = needLookup ? (found?.state === 'failed' ? 'failed' : found?.state === 'done' ? null : 'loading') : null;
   if (report?.targetUserId === target.userId) {

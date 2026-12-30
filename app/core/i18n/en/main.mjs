@@ -794,7 +794,7 @@ const main = {
     couldntFindEventAdd: "Couldn't find the event to add the note to.",
   },
   askRun: {
-    useInternetWithoutAsking: "{name} can use the internet without asking, so it isn't used for Ask AI. Change your default agent.",
+    usesToolsWithoutAsking: "{name} uses tools without asking, so it isn't used for Ask AI. Change your default agent.",
     askCheckFirstSettings: 'To ask with {name}, check it first in Settings › Bot › Safety check.',
     askAiTurnedOff: 'Ask AI is turned off in Settings.',
     noAgentConnectedMac: 'No agent is connected on this Mac.',
@@ -871,6 +871,7 @@ const main = {
       pushBehind: "The branch in the remote repository has other commits, so nothing was pushed. The changes are on branch {branch} on this Mac.",
       pushError: "Couldn't push branch {branch} (check your internet connection and the remote repository address).",
       keptFolder: (p) => `Couldn't keep the commit on a branch, so it was left in ${p.kept} in the bot folder. Nothing was pushed.${p.files ? ` Files to check: ${someFiles(p)}` : ''}`,
+      commitDeclined: (p) => `${p.kept ? `The owner didn't allow the commit, so nothing was committed or pushed. The changes are still in ${p.kept} in the bot folder.` : "The owner didn't allow the commit, so nothing was pushed."}${p.left ? ` Earlier commits are on branch ${p.left}.` : ''}`,
       // Files left out of the commit (filterLeft, filterKept) and files found in a commit (filterCommitted), by reason: encryption tool, Lfs, anything else (Other)
       filterLeft: (p) => leftOut('unencrypted files', p),
       filterLeftLfs: (p) => leftOut('large files (Git LFS)', p),

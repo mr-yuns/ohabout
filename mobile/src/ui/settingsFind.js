@@ -22,6 +22,9 @@ const feature = (name) => (c) => c.user?.features?.[name] === true;
 export const PAGES = [
   { go: 'settings.account', title: 'settings.nav.account', group: 'settings.title', words: () => ['account'], rows: [
     ['account.profile.photoAndColor'], ['account.profile.name'], ['account.profile.title'], ['account.profile.status'],
+    // 회사 사람(companyPlace)에게는 "회사 밖에도 공개"로 보여요(@app/lib/profileEdit.js openText)
+    ...[['account.profile.openTo.', false], ['account.profile.outside.openTo.', true]].flatMap(([at, company]) => ['name', 'title', 'email']
+      .map((key) => [at + key, (c) => feature('profilePrivacy')(c) && (c.user?.companyPlace === true) === company])),
     ['settings.selfHide.label', feature('selfHide')], ['account.deletion.card', (c) => !!c.canDelete, 'accountDelete'],
   ] },
   { go: 'settings.push', title: 'mobile.me.pushTitle', group: 'mobile.me.general', words: (c) => (pushRows(c) ? ['notify', 'sound'] : ['sound']), rows: [
@@ -31,7 +34,7 @@ export const PAGES = [
     ['mobile.me.pushTestRow', (c) => pushRows(c) && c.push === 'registered' && !!c.prefs.enabled],
   ] },
   { go: 'settings.display', title: 'nav.rail.themeMenu', group: 'mobile.me.general', words: () => ['appearance'], rows: [
-    ['settings.appearance.mode', null, 'mode'], ['mobile.me.textSize', null, 'font'], ['settings.accent.label'], ['settings.tint.label'],
+    ['settings.appearance.mode', null, 'mode'], ['mobile.me.textSize', null, 'font'], ['settings.appearance.media', null, 'media'], ['settings.accent.label'], ['settings.tint.label'],
   ] },
   { go: 'settings.language', title: 'settings.language.title', group: 'mobile.me.general', words: () => ['language'] },
   { go: 'settings.mac', title: 'mobile.mac.title', group: 'settings.group.agents', words: () => ['macConnect'], rows: [['mobile.mac.howTitle']] },

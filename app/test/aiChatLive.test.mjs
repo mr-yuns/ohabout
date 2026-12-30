@@ -417,10 +417,10 @@ test('질문 카드에 쓴 답은 카드에 한 번만 보임: 도는 중에 답
   assert.deepEqual(p.all('.ai-me').map((x) => x.textContent), ['물어봐']);
 });
 
-test('질문 카드에 쓴 답은 차례가 어떻게 끝나든 꼭 한 번 보임(보기 방식 셋)', async (t) => {
+test('질문 카드에 쓴 답은 차례가 어떻게 끝나든 꼭 한 번 보임(보기 방식 둘)', async (t) => {
   const seen = {}, want = {};
   const p = await open(t, { ai: 'codex' });
-  for (const view of ['compact', 'normal', 'verbose']) {
+  for (const view of ['compact', 'verbose']) {
     await p.run(() => mods.setAiView(view));
     for (const [name, entries] of Object.entries(cardEndings)) {
       await p.show({ entries, working: false, live: IDLE });
@@ -434,4 +434,78 @@ test('질문 카드에 쓴 답은 차례가 어떻게 끝나든 꼭 한 번 보�
   }
   await p.run(() => mods.setAiView('compact'));
   assert.deepEqual(seen, want);
+});
+
+test('간단히 보기의 하는 중 줄: 누르면 지금 하는 일이 대화 끝에 펼쳐지고, 다시 누르면 접힘. 다음 차례는 접힌 채', async (t) => {
+  const p = await open(t);
+  const me = { id: 'm1', type: 'me', text: '돌려 줘', at: new Date().toISOString() };
+  const run = { id: 'c1', kind: 'tool', tool: 'Bash', group: 'command', label: '명령 실행', target: 'npm test', input: 'npm test', status: 'running' };
+  const live = (streamId, parts) => ({ on: true, streamId, startedAt: Date.now(), parts, queue: [] });
+  const line = () => p.all('button.ai-status-line')[0];
+  const said = { id: 'x', kind: 'text', text: '시험을 돌려 볼게요.' };
+  await p.show({ entries: [me], working: true, activity: { text: 'x' }, live: live('s1', [said]) });
+  assert.equal(line(), undefined, '한 일이 없으면 누르는 줄이 아님');
+  await p.show({ live: live('s1', [said, run]) });
+  assert.equal(line().getAttribute('aria-expanded'), 'false');
+  assert.ok(!p.text().includes('npm test'), '마지막 말 뒤의 일은 대화에 두지 않음');
+  const press = () => p.run(() => p.propsOf(line()).onClick({ currentTarget: line(), preventDefault() {}, stopPropagation() {} }));
+  await press();
+  assert.equal(line().getAttribute('aria-expanded'), 'true');
+  const box = () => p.all('.turn-now')[0];
+  assert.match(box().textContent, /npm test/);
+  await press();
+  assert.equal(box(), undefined);
+  await press();
+  await p.show({ live: live('s2', [said, { ...run, id: 'c2' }]) });
+  assert.equal(line().getAttribute('aria-expanded'), 'false', '다음 차례');
+  assert.equal(box(), undefined);
+});
+
+test('간단히 보기: 펼쳐 둔 지금 하는 일은 차례가 끝나거나 답을 쓰기 시작해도 그 자리의 한 줄로 이어지고, 같은 일이 두 번 보이지 않음', async (t) => {
+  const p = await open(t);
+  const me = { id: 'm1', type: 'me', text: '돌려 줘', at: new Date().toISOString() };
+  const cmd = (id, target, more) => ({ id, kind: 'tool', tool: 'Bash', group: 'command', label: '명령 실행', target, input: target, status: 'done', ...more });
+  const live = (parts) => ({ on: true, streamId: 't1', startedAt: Date.now(), parts, queue: [] });
+  const line = () => p.all('button.ai-status-line')[0];
+  const press = () => p.run(() => p.propsOf(line()).onClick({ currentTarget: line(), preventDefault() {}, stopPropagation() {} }));
+  const folds = () => p.all('.turn-fold-line').map((x) => x.getAttribute('aria-expanded'));
+  const times = (word) => p.text().split(word).length - 1;
+  const said = { id: 'x', kind: 'text', text: '시험을 돌려 볼게요.' };
+  const work = [said, cmd('c1', 'npm test'), cmd('c2', 'npm run lint')];
+  await p.show({ entries: [me], working: true, activity: { text: 'x' }, live: live(work) });
+  await press();
+  assert.deepEqual([p.all('.turn-now').length, times('npm test')], [1, 1]);
+  // 답을 쓰기 시작: 맨 아래 목록은 닫히고 글 위의 줄이 펼친 채로
+  const answer = { id: 'y', kind: 'text', text: '두 가지 모두 통과했어요.' };
+  await p.show({ live: live([...work, answer]) });
+  assert.deepEqual([p.all('.turn-now').length, folds(), times('npm test')], [0, ['true'], 1]);
+  // 새 일을 시작하면 펼친 것도 새 일로
+  await p.show({ live: live([...work, answer, cmd('c3', 'git status', { status: 'running' })]) });
+  assert.deepEqual([p.all('.turn-now').length, folds(), times('git status'), times('npm test')], [1, ['false'], 1, 0]);
+  // 끝나면 마지막 일의 줄이 펼친 채로 남음
+  await p.show({ entries: [me, { id: 'a1', type: 'ai', streamId: 't1', text: '끝났어요.', at: new Date().toISOString(), parts: [...work, answer, cmd('c3', 'git status'), cmd('c4', 'git diff')] }], working: false, activity: null, live: IDLE });
+  assert.deepEqual([p.all('.turn-now').length, folds(), times('git status')], [0, ['false', 'true'], 1]);
+});
+
+test('간단히 보기의 하는 중 줄: 일이 하나뿐이거나 접은 줄이 아직 없어도 누른 대로 펼침 표시가 맞음', async (t) => {
+  const p = await open(t);
+  const me = { id: 'm1', type: 'me', text: '돌려 줘', at: new Date().toISOString() };
+  const live = (parts) => ({ on: true, streamId: 'u1', startedAt: Date.now(), parts, queue: [] });
+  const line = () => p.all('button.ai-status-line')[0];
+  const press = () => p.run(() => p.propsOf(line()).onClick({ currentTarget: line(), preventDefault() {}, stopPropagation() {} }));
+  const cmd = { id: 'c1', kind: 'tool', tool: 'Bash', group: 'command', label: '명령 실행', target: 'npm test', input: 'npm test', status: 'running' };
+  const answer = { id: 'y', kind: 'text', text: '기다리는 동안 살펴볼게요.' };
+  await p.show({ entries: [me], working: true, activity: { text: 'x' }, live: live([cmd]) });
+  await press();
+  assert.deepEqual([line().getAttribute('aria-expanded'), p.all('.turn-now').length], ['true', 1]);
+  // 도는 일뿐이라 접은 줄이 없으면 글을 쓰는 동안에도 목록은 그대로, 눌러 닫을 수 있음
+  await p.show({ live: live([cmd, answer]) });
+  assert.deepEqual([line().getAttribute('aria-expanded'), p.all('.turn-now').length], ['true', 1]);
+  await press();
+  assert.deepEqual([line().getAttribute('aria-expanded'), p.all('.turn-now').length], ['false', 0]);
+  await press();
+  // 끝난 일 하나는 한 줄이 되고, 상태 줄은 그 줄이 펼쳐졌는지를 말함
+  await p.show({ live: live([{ ...cmd, status: 'done' }, answer]) });
+  const fold = () => p.all('.turn-fold-line')[0].getAttribute('aria-expanded');
+  assert.deepEqual([line().getAttribute('aria-expanded'), fold(), p.all('.turn-now').length], ['false', 'false', 0]);
 });

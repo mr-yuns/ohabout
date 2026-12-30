@@ -29,7 +29,7 @@
 //   · 옛 Mac 은 서명 필드를 모르고 무시하므로 요청은 예전처럼 동작합니다. 새 Mac 이 서명 없는 요청(옛 폰)을 거절하면 code 'phone_update' 로 옵니다.
 //
 // 실패는 Error(code, message)로 던집니다. code: offline(켜진 Mac 없음·연결 끊김) · timeout · remote_off(Mac 설정에서 꺼짐) · approvals_off ·
-// answered(이미 답한 승인) · phone_update(폰 앱을 업데이트해야 함) · mac_changed · mac_only · folder_unconfirmed · bad_request · bad_op · too_big · rate_limited · busy · 그 밖에 Mac이 돌려준 코드
+// confirm_needed(이 폰에서 물어야 함, #orAgree) · answered(이미 답한 승인) · phone_update(폰 앱을 업데이트해야 함) · mac_changed · mac_only · folder_unconfirmed · bad_request · bad_op · too_big · rate_limited · busy · 그 밖에 Mac이 돌려준 코드
 import { REMOTE_FILE_PART, remoteAiScope } from '@core/remote.mjs';
 import { cleanPlace, isClean, mayTellPlace, readBlob } from './placeWork.js';
 import { sha256 } from '@noble/hashes/sha2.js';
@@ -44,7 +44,7 @@ const TIMEOUT_MS = 30e3;
 const SILENT_MS = 10e3; // 켜진 것으로 보이는 Mac 이 기기 번호를 물어도 이만큼 답이 없으면 죽은 연결로 봐요(#settled)
 // Mac 이 AI 를 실제로 돌려 답하는 요청은 더 기다려요(문장 다듬기: 30초를 넘기면 Mac 은 계속 도는데 폰만 'Mac이 조용해요'로 끝났어요).
 // 일하는 작업을 멈추고 정리하는 보관·삭제(멈추기·닫기에 각각 15초까지)와 세션을 복사하는 분기는 30초를 넘을 수 있어요
-const SLOW_OPS = { 'room.rewrite': 120e3, 'solo.manage': 60e3, 'solo.fork': 60e3 };
+const SLOW_OPS = { 'room.rewrite': 120e3, 'room.summarize': 60e3, 'solo.manage': 60e3, 'solo.fork': 60e3 };
 const SID = /^[0-9a-f]{24}$/;
 const AGENT_ID = /^[a-z0-9-]+$/;
 const DROPPED_AGENTS = new Set(['llm', 'internal']);
@@ -83,16 +83,19 @@ export class RemoteAi extends Emitter {
    * @param {() => ({userId:number, publicKey:string, privateKey:Uint8Array, signPublicKey:string, signKey:Uint8Array}|null)} o.me 내 열쇠(로그인 전이면 null)
    * @param {(grant: {provider:string,scope:string,roomId:number|null}) => Promise<boolean>} [o.authorizeAi] 전송 범위별로 동의한 경우만 true
    * @param {(n: number, jobs: number, what: string, more: object) => Promise<boolean>} [o.confirmRepeats] 하려던 일(what)과 함께 되풀이 n개·백그라운드 작업 jobs개가 멈춘다고 물어 그 일의 단추를 누르면 true
+   * @param {(q: { ask: 'folder'|'home'|'elsewhere', name?: string, warn?: string, dir?: string, servers?: string, n?: number, more?: number }) => Promise<boolean>} [o.confirmUse] Mac 이 처음 쓰는 폴더 등을 물음. 승인하면 true
    * @param {boolean} [o.requireSigned] 서명 없는 Mac 의 결과·이벤트도 버림(옛 Mac 을 더 이상 받지 않을 때)
    * @param {{get:(userId:number)=>boolean, set:(userId:number)=>void}} [o.signedStore] 이 계정이 서명을 받은 적 있다는 표시의 보관소
    * @param {number} [o.timeoutMs] 답을 기다리는 시간 @param {() => number} [o.now]
    */
-  constructor({ send, me, authorizeAi, confirmRepeats, checkPlace = unasked, timeoutMs = TIMEOUT_MS, now = Date.now, retryMs = FULL_RETRY_MS, filePaceMs = FILE_PACE_MS, requireSigned = false, signedStore = null, pickStore = null, twinStore = null }) {
+  constructor({ send, me, authorizeAi, confirmRepeats, confirmUse, checkPlace = unasked, timeoutMs = TIMEOUT_MS, now = Date.now, retryMs = FULL_RETRY_MS, filePaceMs = FILE_PACE_MS, requireSigned = false, signedStore = null, pickStore = null, twinStore = null }) {
     super();
     this.filePaceMs = filePaceMs;
     this.checkPlace = checkPlace; // (bytes, { name, placeOk }) → { bytes: 찍은 위치를 뺀 내용, placeOk } (content.mjs checkPlace)
     this.authorizeAi = authorizeAi;
     this.confirmRepeats = confirmRepeats;
+    this.confirmUse = confirmUse;
+    this.notViewed = new Set(); // 변경 사항을 보려다 폴더를 쓰지 않기로 한 작업(key)
     this.requireSigned = requireSigned;
     this.deviceOf = new Map(); // Mac 세션 번호 → 그 Mac 이 서명하며 알려 준 기기 번호
     this.learning = new Map(); // Mac 세션 번호 → 기기 번호를 알아내려고 보낸 'info' (mac_changed 뒤 다시 보내기, #send)
@@ -130,6 +133,8 @@ export class RemoteAi extends Emitter {
       ask: (roomId, text, o = {}) => this.#saying(roomScope(roomId), () => this.#sendTo(this, o.to, 'room.ask', { roomId, text, ...attachArgs(o), ...(o.askId ? { askId: o.askId } : {}), ...(o.now === true ? { now: true } : {}) })), // now·to: solo.send 와 같음
       // 문장 다듬기(Mac 입력창과 같은 길): style 'short'|'polite'|'question' → { text }. 옛 Mac 은 bad_op
       rewrite: (roomId, text, style) => this.request('room.rewrite', { roomId, text, style }),
+      // 놓친 내용 요약(Mac 의 [요약]): afterId 뒤의 글을 요약해 작업 공간에 남겨요 → { count, held }. 옛 Mac 은 bad_op
+      summarize: (roomId, afterId) => this.request('room.summarize', { roomId, afterId }),
       log: (roomId, cursor = null, to = '') => this.#sendTo(this, to, 'room.log', { roomId, cursor }),
       stop: (roomId) => this.#stopping(roomScope(roomId), () => this.request('room.stop', { roomId })),
       watch: (roomId) => this.request('room.watch', { roomId }),
@@ -229,7 +234,7 @@ export class RemoteAi extends Emitter {
       // 목록 줄의 밀기·길게 누르기(Mac 작업 메뉴와 같은 실행부). 옛 Mac 은 bad_op
       pin: (key, pinned) => v.request('solo.pin', { key, pinned }),
       rename: (key, name) => v.request('solo.rename', { key, name }),
-      fork: (key) => v.request('solo.fork', { key }).then((v) => v.key),
+      fork: async (key) => { const mac = v.mac?.sid; return (await this.#orAgree((agree) => v.request('solo.fork', { key, ...agree }, mac)))?.key || ''; }, // 묻고 취소했으면 ''
       // told: 확인 시트가 함께 멈춘다고 이미 말한 되풀이의 수(그 안이면 다시 묻지 않음)
       // undo: 보관 알림의 [되돌리기](Mac 이 닫았던 탭도 다시 엶). 옛 Mac 은 이 칸을 보지 않아요
       // held: 확인 시트가 멈춘 뒤 보내지 않은 요청이 있다고 말함. 말하지 않았는데 있으면 Mac 이 거절해요
@@ -242,7 +247,14 @@ export class RemoteAi extends Emitter {
       // effort(새 작업 시트의 추론 강도, 빈 글은 "기본"): 주면 모델도 빈 글까지 그대로 보내 Mac 이 고른 둘을 그 작업에 적어요. 옛 Mac(info.startEffort 없음)에는 보내지 않아요.
       // mode(새 작업 시트에서 바꾼 승인 방식, PH-018): 바꿨을 때만 보내요. 옛 Mac(info.startMode 없음)에는 보내지 않아요(화면이 칩을 그리지 않음).
       // confirm: 보호를 크게 낮추는 방식인지 물어 [바꾸기]를 받음(info.startConfirm 인 Mac)
-      start: (ai, folder = '', model, effort, mode, confirm = false) => v.request('solo.start', { ai, folder, ...(typeof effort === 'string' ? { model: model || '', effort } : model ? { model } : {}), ...(typeof mode === 'string' ? { mode, ...(confirm ? { confirm: true } : {}) } : {}) }).then((v) => v.key),
+      // 처음 쓰는 폴더(info.askFolders)면 묻고, 취소면 cancelled 로 던져 쓴 글이 시트에 남아요
+      start: async (ai, folder = '', model, effort, mode, confirm = false) => {
+        const mac = v.mac?.sid;
+        const args = { ai, folder, ...(typeof effort === 'string' ? { model: model || '', effort } : model ? { model } : {}), ...(typeof mode === 'string' ? { mode, ...(confirm ? { confirm: true } : {}) } : {}) };
+        const made = await this.#orAgree((agree) => v.request('solo.start', { ...args, ...agree }, mac));
+        if (!made) throw err('cancelled', tNow('common.cancel'));
+        return made.key;
+      },
       // files(새 작업 시트, 새 Mac 의 info.attach 일 때만): [{ name, blob, image }] 을 동의를 받은 뒤 조각으로 Mac 에 올리고(onProgress({ file, files, sent, total }))
       // 받은 첨부 번호를 이 요청에 실어요. 옛 Mac 에는 화면이 files 를 주지 않아요(그림 한 장 image 만).
       // files 의 id: 앞서 다시 시도하기 전에 Mac 이 이미 받아 준 첨부 번호(다시 올리지 않음). onUploaded(i, id): i 번째 파일을 Mac 이 다 받음.
@@ -278,7 +290,14 @@ export class RemoteAi extends Emitter {
     // 변경 사항 보기(docs/remote-ai.md): Mac 이 그 범위의 폴더에서만 git 을 읽어 줄여 보내요(파일 하나의 diff 는 120KB 까지, 넘으면 tooLarge).
     const reviewArgs = (s) => (s?.kind === 'room' ? { roomId: s.roomId } : { key: s?.key });
     const review = {
-      list: (scope, req) => v.request('review.list', { ...reviewArgs(scope), ...req }),
+      // ask: 처음 쓰는 폴더면 물어요. 취소한 작업은 앱을 다시 켤 때까지 또 묻지 않아요(범위를 바꾸거나 조용히 다시 읽을 때마다 뜨지 않게)
+      list: async (scope, req) => {
+        const mac = v.mac?.sid, args = { ...reviewArgs(scope), ...req };
+        if (!args.key || this.notViewed.has(args.key)) return v.request('review.list', args);
+        const res = await this.#orAgree((agree) => v.request('review.list', { ...args, ask: true, ...agree }, mac));
+        if (!res) this.notViewed.add(args.key);
+        return res || { none: true, why: 'unconfirmed' };
+      },
       diff: (scope, req) => v.request('review.diff', { ...reviewArgs(scope), ...req }),
     };
     // 도구 결과 이미지(Mac 이 보관한 참조로, Mac 이 줄여 줌) → data URL. image: 답 카드의 작은 그림, full: 크게 볼 선명한 그림(조각으로 받아 이어 붙임)
@@ -288,6 +307,8 @@ export class RemoteAi extends Emitter {
       sent: (at) => v.request('ai.sent', at).then((v) => v.src), sentFull: (at) => this.#fullImage(v, 'ai.sent', at),
       // 입력칸의 "/" 목록(place: { key }·{ roomId }·{ botId }·{ ai, folder }). null: Mac 이 읽지 못함. 옛 Mac 은 bad_op
       commands: (place) => v.request('ai.commands', place).then((r) => (Array.isArray(r?.items) ? r.items : null)),
+      // 입력칸의 @파일 찾기(같은 place, 서비스 봇은 없음) → [{ path, dir }]. 옛 Mac 은 bad_op
+      mentions: (place, query) => v.request('ai.mentions', { ...place, query }).then((r) => (Array.isArray(r?.items) ? r.items : [])),
     };
     const approvals = {
       list: () => v.request('approval.list').then((v) => v.items),
@@ -602,6 +623,21 @@ export class RemoteAi extends Emitter {
     }
   }
 
+  // 아직 쓰기로 하지 않은 폴더, 홈 폴더 전체, Claude Code 에서도 열린 작업: Mac 은 confirm_needed 로 돌려보내고, 이 폰에서 물어 승인하면 그 물음의 표(agree)를 실어 다시 보내요.
+  // 이어서 다른 것을 물을 수 있고(폴더 다음에 열린 작업), 물은 것이 그사이 바뀌었으면 새 내용으로 다시 물어요. 취소면 null.
+  async #orAgree(send) {
+    for (let more = {}; ;) {
+      try {
+        return await send(more);
+      } catch (e) {
+        const mark = e?.code === 'confirm_needed' ? e.params?.mark : '';
+        if (!mark || mark === more.agree || typeof this.confirmUse !== 'function') throw e;
+        if (await this.confirmUse(e.params) !== true) return null;
+        more = { agree: mark };
+      }
+    }
+  }
+
   // 작업 공간의 요청. 취소면 { started: false, cancelled: true, how: 'cancelled', workspace }.
   async #start(op, args) {
     const mac = this.mac?.sid;
@@ -700,7 +736,7 @@ export class RemoteAi extends Emitter {
     const send = async (list) => {
       const ids = list?.length ? await this.#upload(mac, op === 'room.ask' ? { roomId: args.roomId } : { key: args.key }, list, check, { onProgress, onUploaded, batch }) : null;
       const once = (more) => { check(); return this.#sendOnce(mac, op, { ...args, ...(ids ? { files: ids } : {}), ...more, consentProvider: provider }); };
-      const sent = op === 'room.ask' ? await this.#orAsk(op, once) : await once();
+      const sent = await this.#orAgree((agree) => (op === 'room.ask' ? this.#orAsk(op, (more) => once({ ...agree, ...more })) : once(agree)));
       if (!sent) throw err('cancelled', tNow('common.cancel'));
       return sent;
     };
@@ -955,6 +991,7 @@ export class RemoteAi extends Emitter {
     this.outdated.clear();
     this.phoneOff.clear();
     this.deviceOf.clear();
+    this.notViewed.clear();
     this.learning.clear();
     this.signedUsers.clear();
     this.replay.clear();
@@ -965,11 +1002,12 @@ export class RemoteAi extends Emitter {
 /**
  * 작업 화면의 다리(RemoteAi.forTask): 화면이 쓰는 모양은 RemoteAi 와 같아요. 작업은 만든 Mac 에만 있어서, 고른 Mac(RemoteAi.mac)이 저절로 바뀌어도 만든 Mac 을 따라가요.
  * "이 작업의 Mac" 은 여기 한 곳(#sid)에서만 정해요:
- *   사람이 화면을 연 뒤 직접 고른 Mac → 만든 Mac → (만든 Mac 을 모르면) 지금 고른 Mac
+ *   사람이 이 화면을 보며 직접 고른 Mac → 만든 Mac → (만든 Mac 을 모르면) 지금 고른 Mac
  * 그 Mac 이 꺼졌거나 목록에 없으면 mac 이 null 이라, 다른 Mac 이 켜져 있어도 화면은 Mac 이 꺼진 것과 같아요.
  */
 export class TaskRemote {
   #from; #home; #picks;
+  #hand = ''; #away = false; // 화면이 가려지기 전에 직접 고른 것 · 지금 가려져 있는지(rest)
   #heard = new Map(); // 승인 소식을 듣는 함수 → 실제로 붙인 함수
   constructor(from, home, groups) {
     this.#from = from;
@@ -978,8 +1016,16 @@ export class TaskRemote {
     Object.assign(this, groups(this));
   }
 
-  // 화면을 연 뒤 직접 고른 Mac(알림이 잠깐 바꾼 것은 아님)
-  get #chosen() { const r = this.#from; return (r.picks === this.#picks ? null : r.lent ? r.lent.pick : r.pick)?.sid || ''; }
+  get #handed() { return this.#hand && this.#from.sameMac(this.#hand) ? this.#hand : ''; } // 목록에서 없어졌으면(로그아웃) 고르지 않은 것과 같아요
+  // 이 화면을 보는 동안 직접 고른 Mac(알림이 잠깐 바꾼 것은 아님)
+  get #chosen() { const r = this.#from; return this.#away || r.picks === this.#picks ? this.#handed : (r.lent ? r.lent.pick : r.pick)?.sid || ''; }
+  /** 화면이 가려졌는지(다른 탭·위에 쌓인 화면). 가려진 동안 다른 화면에서 고른 Mac 은 이 작업이 따라가지 않아요 */
+  rest(away) {
+    if (away === this.#away) return;
+    if (away) this.#hand = this.#chosen; else this.#picks = this.#from.picks;
+    this.#away = away;
+  }
+
   get #made() { return this.#from.seenMacs.has(this.#home) ? this.#home : ''; }
   get #want() { return this.#chosen || this.#made || this.#from.mac?.sid; }
   get #sid() { return this.#from.sameMac(this.#want); }

@@ -6,7 +6,8 @@
 
 | 계기 | 하는 일 |
 |---|---|
-| PR(`main` 대상) | 바뀐 파일 범위에 맞춰 서버·모바일·Mac 앱 시험 |
+| 작업 PR(릴리즈 브랜치 대상, 예: `release/1-0-1`) | `pr-title` 만. 시험은 PR 을 여는 사람이 바꾼 패키지의 `npm test` 로 돌림 |
+| 배포 PR(릴리즈 브랜치 → `main`) | 바뀐 파일 범위에 맞춰 서버·모바일·Mac 앱 시험. 모은 작업을 여기서 한 번에 확인([릴리즈 브랜치](../CONTRIBUTING.ko.md#릴리즈-브랜치)) |
 | `main` 반영(push) | 같은 범위 시험. 서버 이미지에 들어가는 파일이 바뀌면 ARM64 이미지 빌드와 격리 컨테이너 상태 검사까지 |
 | 수동 실행(`workflow_dispatch`) | 선택한 브랜치의 전체 시험과 ARM64 이미지 검사. 입력값은 없음 |
 
@@ -14,7 +15,7 @@
 
 | 작업 | 러너 | 하는 일 |
 |---|---|---|
-| `pr-title`(`pr-title.yml`) | `ubuntu-latest` | PR 제목이 영어 Conventional Commits 인지(squash 병합 때 그대로 `main` 의 커밋 메시지가 됨), 포크를 포함한 모든 PR 의 브랜치 이름이 `<type>/<짧은-설명>` 이고 커밋 메시지에 한국어가 없는지 확인([기여 안내](../CONTRIBUTING.md#commit-messages-and-pull-request-titles)). Dependabot 은 제목 길이·브랜치 이름·커밋 메시지 검사에서 빠짐 |
+| `pr-title`(`pr-title.yml`) | `ubuntu-latest` | PR 제목이 영어 Conventional Commits 인지(squash 병합 때 그대로 커밋 메시지가 됨), `main` 으로 가는 PR 이 릴리즈 브랜치에서 왔고 제목이 `feat: release Oh! About <버전>` 인지, 포크를 포함한 모든 PR 의 브랜치 이름이 `<type>/<짧은-설명>` 이고 커밋 메시지에 한국어가 없는지 확인([기여 안내](../CONTRIBUTING.md#commit-messages-and-pull-request-titles)). Dependabot 은 제목 길이·PR 대상·브랜치 이름·커밋 메시지 검사에서 빠짐 |
 | `changes` | `ubuntu-latest` | 바뀐 파일을 보고 돌릴 작업을 정함(수동 실행이면 모두) |
 | `hangul` | `ubuntu-latest` | 앱·폰·서버 코드에 번역하지 않은 한글이 남았는지 검사(`node ci/check-hangul.mjs --strict`, 의존성 설치 없음). 늘 돕니다 |
 | `server-test` | `ubuntu-latest` | 세 묶음(`server-part`)으로 나눠 동시에 도는 서버 코드·배포 스크립트 시험, 외부 백업 시험. 첫 실행이 실패하면 간헐 실패인지 보려고 한 번 더 돌림 |

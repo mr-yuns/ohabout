@@ -102,8 +102,11 @@ export default {
     allow: '허용',
     revoke: '철회',
     revokeAll: '모두 철회',
-    revokeAllOpen: '모두 철회…', // Mac 설정 줄의 단추(묻는 창이 열려요). 왼쪽 이름은 allGrants
-    allGrants: '모든 허용',
+    allPlatforms: '모든 플랫폼',
+    allowAll: '모두 허용',
+    allowAllAsk: '에이전트에 자료를 보내도록 모두 허용할까요?',
+    allowAllNote: '{names}에 모든 워크스페이스와 다이렉트 메시지의 개인 봇 요청, 서비스 봇 요청과 자동 실행, 내가 쓴 글, 작업 내용, 게임, 첨부한 파일을 보낼 수 있어요.',
+    ownTitle: '내가 직접 시킬 때',
     revokeAllAsk: '에이전트에 자료를 보내도록 허용한 것을 모두 철회할까요?',
     here: '여기',
     channel: '채널 또는 다이렉트 메시지',

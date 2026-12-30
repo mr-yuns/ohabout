@@ -62,9 +62,9 @@ export function toggleValue(ai, what, choices = {}, opts = {}) {
   return null;
 }
 
-/** 끝난 차례를 보이는 방식: 간단히(일을 한 줄로 접음) · 보통(지금까지의 모양) · 자세히(묶지 않고 생각·고친 내용을 펼침) */
-export const VIEW_MODES = ['compact', 'normal', 'verbose'];
-/** ⌃O 의 다음 보기 방식(순수 함수). 모르는 값이면 간단히 다음인 보통으로 */
+/** 끝난 차례를 보이는 방식: 간단히(글은 모두, 글 사이의 일은 한 줄) · 자세히(생각과 도구마다 한 줄) */
+export const VIEW_MODES = ['compact', 'verbose'];
+/** ⌃O 의 다음 보기 방식(순수 함수). 모르는 값이면 간단히 다음인 자세히로 */
 export function nextView(current) {
   const i = VIEW_MODES.indexOf(current);
   return VIEW_MODES[((i < 0 ? 0 : i) + 1) % VIEW_MODES.length];

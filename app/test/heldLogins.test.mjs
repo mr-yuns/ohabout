@@ -17,7 +17,7 @@ const code = cut('const held = heldLogins(store);', '// 목록에서 뺄 계정�
 const S = 'https://s.test';
 const sha = (t) => createHash('sha256').update(t).digest('hex');
 const acc = (n, own = {}) => ({ id: `${S}\n${n}`, base: S, serverUrl: S, userId: n, email: `u${n}@s.test`, name: `이름${n}`, title: '', tone: n, token: `tok-${n}`, keep: true, ...own });
-const storeOf = (data) => ({ data, get: (k) => data[k], raw: (k) => data[k], set: (k, v) => { data[k] = v; } });
+const storeOf = (data) => ({ data, get: (k) => data[k], raw: (k) => data[k], set: (k, v) => { data[k] = v; }, setNow: (k, v) => { data[k] = v; } });
 
 /** accounts 를 로그인해 둔 Mac. me: 지금 쓰는 사람(번호), ends: 서버가 아는 까닭({ 토큰: 까닭 }) */
 function mac({ accounts = [acc(1), acc(2)], me = 1, ends = {}, reach = async () => {} } = {}) {

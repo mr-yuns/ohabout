@@ -52,7 +52,7 @@ const DESCRIPTIONS = {
 };
 
 /** 개인정보처리방침의 시행일. 처리방침의 내용을 바꾸면 함께 고쳐요. */
-const PRIVACY_EFFECTIVE = { date: '2026-12-29', en: 'Effective December 29, 2026', ko: '시행일 2026년 12월 29일' };
+const PRIVACY_EFFECTIVE = { date: '2026-12-30', en: 'Effective December 30, 2026', ko: '시행일 2026년 12월 30일' };
 
 export function publicInfoLinks(current, lang = DEFAULT_SITE_LANG) {
   return `<nav class="seg" aria-label="${NAV_LABEL[lang]}">${Object.entries(LABELS[lang])
@@ -102,7 +102,7 @@ function koreanInfoSections(path, options, contact) {
 <dt>GitHub, GitLab, Jira, Slack</dt><dd><p>서비스 봇에 연결하면 서버가 그 서비스에서 온 소식을 받아 잠근 뒤 보관하고, 봇의 답을 그 서비스에 전달해요. 이 과정에서 서버가 내용을 잠깐 처리해요. 연결에 쓰는 토큰은 서버가 잠가 보관해요.</p><p>목록과 알림에 쓰는 PR·MR의 제목과 주소, 저장소·브랜치·채널 이름, 보낸 사람 이름, 그 서비스의 계정과 내 계정의 연결은 잠그지 않고 보관해요. Jira는 이메일 주소가 같은 계정을 자동으로 이을 수 있어요.</p></dd>
 <dt>Gmail, Google Calendar</dt><dd>내 Mac이 직접 확인하고, 새 메일과 일정 내용은 Mac에서 잠근 뒤 서버를 거쳐 전달해요. Google 로그인 정보는 Mac에만 두고, 서버에는 연결한 이메일 주소와 Mac 이름, 허용한 권한과 연결 상태를 보관해요. 회사가 함께 쓰는 Google 앱의 연결 정보는 서버가 잠가 보관하고, 같은 회사 구성원이 연결할 때 그 사람의 Mac에 보내요.</dd></dl>`],
       ['agents-and-bots', 'AI 에이전트와 봇에게 전달하는 자료', `<dl class="policy-facts">
-<dt>받는 곳</dt><dd>Claude Code와 Codex, 그리고 Mac에서 연결한 에이전트 CLI(Kiro·Gemini CLI·Cursor 등)가 허용된 요청과 참고 자료를 처리해요. 제공자에게 보낸 자료에는 그 제공자의 개인정보 정책이 적용돼요.</dd>
+<dt>받는 곳</dt><dd>Claude Code와 Codex, 그리고 Mac에서 연결한 에이전트 CLI(Kiro·Gemini CLI·Cursor 등)가 허용된 요청과 참고 자료를 처리해요. 제공자에게 보낸 자료에는 그 제공자의 개인정보 정책이 적용돼요. 답을 만들며 웹을 찾으면 찾는 말과 여는 주소가 검색 서비스와 그 사이트로 전달돼요.</dd>
 <dt>보내는 자료</dt><dd>기능에 따라 질문과 이전 답변, 이미지, 작업 파일과 도구 실행 결과, 봇에 보내는 요청과 첨부한 파일, 봇을 부른 채널에서 내가 쓴 글과 내 봇의 답, 게임 출제와 판정에 필요한 입력이 포함될 수 있어요. 처음 보내기 전에 동의 화면에서 제공자와 자료, 용도를 확인하세요. Mac에서 직접 시킨 일(에이전트 작업, 작업 공간, 문장 다듬기)과 거기에 붙인 이미지와 파일은 따로 묻지 않고 보내요. iPhone에서는 처음 시킬 때 한 번 물어요. 서비스 봇의 자동 실행은 처음 켤 때 한 번 묻고, 허용을 철회하면 꺼져요.</dd>
 <dt>허용 범위</dt><dd>워크스페이스 전체를 허용하면 지금 참여 중이거나 앞으로 참여할 채널에 적용돼요. 한 채널만 허용할 수도 있어요. 다이렉트 메시지는 하나씩 따로 허용해요.</dd>
 <dt>내가 쓴 글</dt><dd>채널이나 다이렉트 메시지에서 봇을 처음 부를 때 동의하면, 그곳에서 내가 쓴 글과 내 봇의 답(지난 것 포함) 가운데 요청과 관련 있는 것도 참고 자료로 보내요. 동료가 그곳에서 봇을 부르거나 에이전트에게 물을 때, 놓친 내용을 요약할 때도 써요. 동의하지 않은 사람의 글은 보내지 않아요. 설정에서 내가 쓴 글만 끌 수 있고, 끈 곳에서는 다시 켤 때까지 보내지 않아요.</dd>

@@ -1,4 +1,4 @@
-// P4 묶음 D(2026-12-14): 알림 거르기·북마크 바로 가기, 찾기 거르기 칩, 봇 기억·메모 다듬기.
+// P4 묶음 D(2026-12-14): 알림 거르기·북마크 바로 가기, 찾기 거르기 칩, 봇 기억 다듬기.
 // Mac 과 같은 규칙인지(AlertsBell·AlertsList·SearchPalette·searchFilters)를 소스와 함수로 확인해요.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { filterRoomHits, findRoomMessageBatch, findRoomMessageHit, kindMatch } from '../src/ui/roomSearch.js';
 import { ko } from './support/dict.mjs';
-import { splitLocked } from '../../app/src/lib/memoRows.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -24,9 +23,10 @@ test('알림 화면: 거르기 칩(모두/안 읽은 것만)과 모두 읽음은
   assert.match(src, /\{t\('nav\.sort\.noUnread'\)\}/, '안 읽은 것만으로 걸러 비면 "처리할 일이 없어요"라고 하지 않음');
 });
 
-test('북마크 목록은 머리 ⋯ 에서(U-107): 알림 화면에는 북마크 바로 가기를 두지 않아요', () => {
+test('북마크 목록은 채널 정보에서: 왼쪽 목록과 알림 화면에는 북마크 바로 가기를 두지 않아요', () => {
   assert.doesNotMatch(read('src/ui/Activity.jsx'), /icon="Bookmark"/);
-  assert.match(read('src/ui/ListRoot.jsx'), /icon: 'Bookmark', label: 'chat\.bookmarks\.title', run: \(\) => c\.go\('bookmarks'\)/);
+  assert.doesNotMatch(read('src/ui/SideMenu.jsx'), /Bookmark/);
+  assert.match(read('src/ui/routes.jsx'), /onBookmarks=\{\(id\) => c\.go\('bookmarks', /);
 });
 
 test('방 안 찾기 종류 칩(Mac searchIndex filterMatch 와 같은 기준): 질문 · 판정(요청 포함) · 첨부 · 봇 답', () => {
@@ -104,15 +104,3 @@ test('봇 기억: 못 불러오면 가운데 [다시 시도], 목록 줄은 채�
   assert.match(src, /icon=\{place\?\.dm \? 'Dm' : 'Channels'\}/);
 });
 
-test('내 메모: 시트에 [복사], 내 메모 화면은 메모를 모두 보여요(D3)', () => {
-  const src = read('src/ui/HomeMemo.jsx');
-  assert.match(src, /<SheetAction icon="Copy"/);
-  // 열 수 있는 메모는 모두 줄로, 열 수 없는 메모는 끝의 한 줄을 펴면 모두. 어느 쪽에서도 빠지는 메모가 없어요
-  assert.match(src, /const memos = list \|\| \[\];\n  const \{ open, locked \} = splitLocked\(memos\);/);
-  assert.match(src, /\{open\.map\(\(m\) => <MemoRow /);
-  assert.match(src, /\{showLocked \? locked\.map\(\(m\) => <MemoRow /);
-  const all = [{ id: 1 }, { id: 2, locked: true }, { id: 3, pinned: true }, { id: 4, locked: true, pinned: true }];
-  const { open, locked } = splitLocked(all);
-  assert.deepEqual([open.map((m) => m.id), locked.map((m) => m.id)], [[1, 3], [2, 4]]);
-  assert.doesNotMatch(src, /SHOWN|home\.memo\.viewAll/);
-});

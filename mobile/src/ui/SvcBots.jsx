@@ -3,7 +3,7 @@
 //   · 봇의 승인 요청은 에이전트 작업과 같은 카드(AiDock)로 입력칸 위에 모여요(끝까지 본 뒤 승인).
 //   · 지시는 번호(askId)를 붙여 보내요: 답만 끊긴 것을 ↻ 로 다시 보내도 봇은 한 번만 일해요.
 //   · Mac 이 꺼지면 마지막으로 받은 것을 그대로 읽을 수 있어요(Mac 줄·띠 하나로만 알려요).
-import { SlimLine } from './slimRow.jsx';
+import { SlimLine, TaskState } from './slimRow.jsx';
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { clock, dayLabel, sameDay, shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
@@ -15,14 +15,14 @@ import { awayFromBottom } from '@app/lib/toBottom.js';
 import { holdTop, stillPut } from './followGrowth.js';
 import { keepPlace, markHeight } from './roomWindow.js';
 import { glideEnd, glidesDown, stopped, toEnd, wantsOlder } from './setTop.js';
-import { svcRunBlock } from '@app/lib/serviceBots.js';
+import { svcRunBlock, talkOrder } from '@app/lib/serviceBots.js';
 import { SVC_ASK_MAX } from '@core/serviceBotInbox.mjs';
 import { showUnseen } from '@core/askParts.mjs';
 import { AiDock, DockProvider, useDock } from './AiSteps.jsx';
 import { aiDraft } from './aiDraft.js';
 import { REWATCH_MS, svcAsks } from './aiState.js';
 import { modalOpen } from './backTargets.js';
-import { MacBanner, MacPick, useLiveNote, useMacs, useSeeing } from './AiParts.jsx';
+import { MacBanner, MacSheet, useLiveNote, useMacs, useSeeing } from './AiParts.jsx';
 import { useSlash } from './SlashPicks.jsx';
 import { SaidText } from '@app/components/ComposerToken.jsx';
 import { ApprovalContext } from './Approvals.jsx';
@@ -32,7 +32,7 @@ import { Empty, ErrorState, FailRow, Header, Icon, LoadFail, LoadingLine, RetryB
 import SendState, { SendNote } from './SendState.jsx';
 import { SvcFace, forgetSvcPhotos } from './SvcMessage.jsx';
 import { HeadMenu, TabUsage } from './TabUsage.jsx';
-import { LIVE, afterFail, answerLost, botGone, botRow, lastRunId, mergeRuns, noteOf, nowAgain, pendingSends, runItem, sendFail, settle, statusText, todoRows, triggerRows } from './svcBots.js';
+import { LIVE, afterFail, answerLost, botGone, botRow, botWaitCount, lastRunId, mergeRuns, noteOf, nowAgain, pendingSends, runItem, sendFail, settle, statusText, todoRows, triggerRows } from './svcBots.js';
 import { Fence } from './Fence.jsx';
 import './composer.css';
 import './tasks.css';
@@ -105,13 +105,24 @@ export function useSvcList({ room, mac, offline, gen, active }) {
   return { bots: offline ? kept || plain : bots, problem: offline ? null : problem, loading, load };
 }
 
+/** 서비스 봇 탭의 숫자를 세어 알려요(화면 없음). 목록을 열지 않아도 줄에 보일 것과 같은 수예요 */
+export function BotWaits({ room, asks, onCount }) {
+  const { mac, off, gen } = useMacs(room.remote);
+  const offline = !mac || off;
+  const { bots } = useSvcList({ room, mac, offline, gen, active: true });
+  const n = offline ? 0 : botWaitCount(bots, svcAsks(asks));
+  useEffect(() => onCount(n), [n, onCount]);
+  useEffect(() => () => onCount(0), [onCount]);
+  return null;
+}
+
 export function BotRow({ bot, asks, still, onOpen, now }) {
   const { t } = useT();
   const { line, at, tail } = botRow(bot, { asks, still, now });
   const when = shortWhen(at);
   return (
     <li><SlimLine name={bot.name || t('mobile.svc.botFallback')} mark={<SvcFace bot={bot} size={40} bolt={false} />} when={when} sub={line || ''} note={tail && ['wait', 'failed'].includes(tail.kind) ? tail : null}
-      tail={tail?.kind === 'busy' ? <><Spinner small accent />{tail.text || null}</> : null} aria-label={[bot.name, line, when, tail?.label || tail?.text].filter(Boolean).join(', ')} onClick={() => { haptic('tap'); onOpen(bot); }} /></li>
+      tail={tail?.kind === 'busy' ? <><Spinner small accent />{tail.text || null}</> : tail?.kind === 'wait' ? <TaskState kind="wait" /> : null} aria-label={[bot.name, line, when, tail?.label || tail?.text].filter(Boolean).join(', ')} onClick={() => { haptic('tap'); onOpen(bot); }} /></li>
   );
 }
 
@@ -126,7 +137,7 @@ export function SvcList({ list, offline, asks, onOpen }) {
   if (!bots.length) return <Empty icon="ServiceBot" title={t('bots.list.emptyTitle')}>{t('mobile.svcBots.makeOnMac')}</Empty>;
   return (
     <div className={offline ? 'task-offline' : ''}>
-      <section className="task-group"><h2>{t('nav.lists.svcbot')}</h2><ul>{bots.map((b) => <BotRow key={b.id} bot={b} asks={offline ? [] : svcAsks(asks, b.id)} still={offline} onOpen={onOpen} now={now} />)}</ul></section>
+      <section className="task-group svc-group" aria-label={t('nav.lists.svcbot')}><ul>{bots.map((b) => <BotRow key={b.id} bot={b} asks={offline ? [] : svcAsks(asks, b.id)} still={offline} onOpen={onOpen} now={now} />)}</ul></section>
     </div>
   );
 }
@@ -281,6 +292,7 @@ export function SvcBotChat({ room, botId, name = '', from = null, active, me, ro
   const { t } = useT();
   const { remote } = room;
   const { macs, mac, live, asking, off, gen } = useMacs(remote);
+  const [macOpen, setMacOpen] = useState(false);
   const offline = !mac || off;
   const sid = mac?.sid || '';
   const key = `${keyOf(room, sid)}:${botId}`;
@@ -456,10 +468,11 @@ export function SvcBotChat({ room, botId, name = '', from = null, active, me, ro
   const asked = useMemo(() => Object.fromEntries(sends.filter((x) => x.runId).map((x) => [x.runId, x.text])), [sends]);
   const roomTitle = useCallback((id) => rooms.find((r) => r.id === id)?.title || '', [rooms]);
   const carded = useMemo(() => new Set(svcAsks(approvals.list, botId).map((a) => a.svcBot.runId)), [approvals.list, botId]);
-  const items = useMemo(() => runs.map((r, i) => runItem(r, {
-    bot: { ...bot, thisMac: bot?.thisMac }, active: act, triggers, asked, roomTitle, latest: i === runs.length - 1, carded: carded.has(r.id), autoAsks: consent,
+  const talk = useMemo(() => talkOrder(runs), [runs]);
+  const items = useMemo(() => talk.map((r, i) => runItem(r, {
+    bot: { ...bot, thisMac: bot?.thisMac }, active: act, triggers, asked, roomTitle, latest: i === talk.length - 1, carded: carded.has(r.id), autoAsks: consent,
     ahead: runs.some((y) => y.id < r.id && ['running', 'needs_owner'].includes(y.state)),
-  })).filter((x) => !offline || !x.live), [runs, bot, act, triggers, asked, roomTitle, offline, carded, consent]);
+  })).filter((x) => !offline || !x.live), [talk, runs, bot, act, triggers, asked, roomTitle, offline, carded, consent]);
   const waiting = pendingSends(sends, runs, going);
   const autos = triggerRows(triggers, title);
   const [showAutos, setShowAutos] = useState(false);
@@ -478,7 +491,7 @@ export function SvcBotChat({ room, botId, name = '', from = null, active, me, ro
   const blocked = bot ? svcRunBlock({ thisMac: bot.thisMac, hostDevice: bot.hasHost }) : '';
   const old = isOld(problem);
   const gone = botGone(problem);
-  const lastEnd = runs.findLast((r) => !LIVE.includes(r.state));
+  const lastEnd = talk.findLast((r) => !LIVE.includes(r.state));
   const liveNote = useLiveNote(key, act.length > 0, !data || offline, lastEnd ? { id: lastEnd.id, type: lastEnd.state === 'done' ? 'ai' : 'error', stopped: lastEnd.state === 'cancelled', text: items.find((x) => x.id === lastEnd.id)?.text || '' } : null);
 
   // ---- 스크롤: 맨 아래를 보고 있으면 따라가고, 위로 올려 읽는 동안에는 그대로
@@ -531,11 +544,12 @@ export function SvcBotChat({ room, botId, name = '', from = null, active, me, ro
           <TabUsage room={room} active={active} />
           <HeadMenu title={title} items={[
             { id: 'now', icon: 'Play', label: 'bots.action.runNow', disabled: offline || !data || !!blocked, hint: blocked ? 'bots.action.needMac' : '', run: () => { void runNow(); } },
+            macs.length > 1 ? { id: 'mac', icon: 'Laptop', label: 'mobile.aiParts.sendMac', run: () => setMacOpen(true) } : null,
             { id: 'autos', icon: 'Clock', label: 'bots.section.triggers', disabled: !data, run: () => setShowAutos(true) },
           ]} />
         </>} />
         <Triggers open={showAutos} onClose={() => setShowAutos(false)} rows={autos} />
-        <MacPick remote={remote} macs={macs} mac={mac} />
+        <MacSheet open={macOpen} remote={remote} macs={macs} onClose={() => setMacOpen(false)} />
         <MacBanner remote={remote} macs={macs} mac={mac} off={off} />
         <Todo open={showTodo} onClose={() => setShowTodo(false)} rows={todo} onAct={answerTodo} />
         {todo.length ? (
@@ -553,8 +567,8 @@ export function SvcBotChat({ room, botId, name = '', from = null, active, me, ro
             {old || gone ? <p className="sec-empty" role="status">{old ? t('mobile.mac.needsUpdate') : errorText(problem)}</p> : problem && !data ? <LoadFail className="whole" text={errorText(problem)} onRetry={() => load()} /> : null}
             {data && !items.length && !waiting.length && !offline ? <div className="ai-intro svcb-intro"><SvcFace bot={bot} size={48} bolt={false} /><p>{t('bots.svcChat.intro')}</p></div> : null}
             {items.map((x) => {
-              const newDay = x.at && (!day || !sameDay(day, x.at));
-              if (x.at) day = x.at;
+              const newDay = x.at && (!day || (new Date(x.at) > new Date(day) && !sameDay(day, x.at))); // 오래 걸린 일이 아래로 와도 날짜가 거꾸로 가지 않게
+              if (newDay) day = x.at;
               return <React.Fragment key={x.id}>{newDay ? <div className="day" role="separator"><span>{dayLabel(x.at)}</span></div> : null}<Fence where="svc-run" id={x.id}><RunRow x={x} me={me} ai={bot?.platform} onAsk={x.need ? () => { haptic('tap'); void askSend(x.need); } : null} /></Fence></React.Fragment>;
             })}
             {waiting.map((x) => (

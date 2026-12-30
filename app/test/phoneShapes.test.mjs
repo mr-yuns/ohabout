@@ -11,9 +11,10 @@ test('분할 고르기(.seg): 바탕·칸·받침 모두 알약', () => {
   assert.match(readFileSync(new URL('../src/ui/slide.css', import.meta.url), 'utf8'), /\.slide-thumb\.seat \{[^}]*border-radius: var\(--r-chrome\)/);
 });
 
-test('하단 탭 고른 알약: 빛은 알약 전체(원뿔로 자르지 않음)', () => {
+test('하단 탭 고른 알약: 바탕은 알약 전체(원뿔로 자르지 않음)', () => {
   const rule = css.match(/\.tab-pill > i \{[^}]*\}/)[0];
-  assert.match(rule, /inset: 0/);
+  assert.match(rule, /height: 100%/);
+  assert.match(rule, /border-radius: var\(--r-pill\)/);
   assert.doesNotMatch(rule, /clip-path/);
 });
 

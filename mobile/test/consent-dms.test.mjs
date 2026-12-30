@@ -13,20 +13,26 @@ const { default: Consent } = await server.ssrLoadModule('/src/ui/AiConsentSettin
 const h = React.createElement;
 const rooms = [{ id: 8, title: '점심방', spaceId: 1, joined: true }, ...[[21, '김하나'], [22, '박세찬'], [23, '이도윤']].map(([id, title]) => ({ id, title, spaceId: 1, joined: true, dm: { userId: id } }))];
 /** 서버처럼 바꾸기를 담아 두고 거둔 것과 함께 답함(모두 철회는 모든 플랫폼). keep: 모두 철회해도 [작업 공간]이 그대로인 서버 */
-function saved({ keep = false } = {}) {
+function saved({ keep = false, whole = true } = {}) {
   let grants = [], revoked = [];
   const bodies = [];
   return {
-    bodies, answer: () => ({ grants, revoked }),
+    bodies, answer: () => ({ grants, revoked, ...(whole ? { allowAll: true } : {}) }),
     put: (body) => {
       bodies.push(body);
       if (body.clear) { grants = []; if (!keep) revoked = CHAT_PLATFORM_IDS.map((provider) => ({ provider, scope: 'workspace', version: 1, spaceId: 1, at: 1, roomIds: rooms.filter((r) => r.spaceId === 1).map((r) => r.id) })); }
+      if (body.allow) { // 진짜 서버처럼 이 플랫폼들의 개인 요청·워크스페이스·다이렉트 메시지를 모두 켜요
+        const at = [{ roomId: null }, { spaceId: 1, roomIds: [8] }, ...[21, 22, 23].map((roomId) => ({ roomId }))];
+        grants = [...grants.filter((g) => !body.allow.includes(g.provider)), ...body.allow.flatMap((provider) => at.flatMap((x) => (x.roomId === null ? ['private', 'files'] : ['bot', 'context', 'service', 'workspace', 'game']).map((scope) => ({ ...x, provider, scope, version: 1 }))))];
+        revoked = revoked.filter((g) => !body.allow.includes(g.provider));
+        return { grants, revoked, allowAll: true };
+      }
       for (const { allowed, ...g } of body.changes || (body.clear ? [] : [body])) {
         const same = (x) => x.provider === g.provider && x.scope === g.scope && x.roomId === g.roomId && x.spaceId === g.spaceId;
         grants = [...grants.filter((x) => !same(x)), ...(allowed ? [g] : [])];
         revoked = [...revoked.filter((x) => !same(x)), ...(allowed || g.scope !== 'workspace' ? [] : [{ ...g, at: 1 }])].map((x) => (allowed && x.roomIds && x.scope === g.scope ? { ...x, roomIds: x.roomIds.filter((id) => id !== g.roomId) } : x));
       }
-      return { grants, revoked };
+      return { grants, revoked, ...(whole ? { allowAll: true } : {}) };
     },
   };
 }
@@ -50,7 +56,8 @@ async function open(t, net, { paging = null, list = rooms, info = async () => ({
   globalThis.cancelAnimationFrame ||= clearTimeout;
   const make = document.createElement; // 시트가 여닫히는 움직임은 바로 끝난 것으로
   document.createElement = (tag) => Object.assign(make(tag), { getBoundingClientRect: () => ({ left: 0, right: 0, width: 0 }), animate: () => ({ cancel() {}, finish() {}, finished: Promise.resolve(), set onfinish(fn) { fn?.(); } }) });
-  const session = { epoch: 1, user: { id: 1 }, remote: { info, macs, consentStops }, api: async (method, _path, body) => ({ ...await (method === 'GET' ? net.answer() : net.put(body)), tells: true }) };
+  const heard = new Set();
+  const session = { on: (_, fn) => heard.add(fn), off: (_, fn) => heard.delete(fn), epoch: 1, user: { id: 1 }, remote: { info, macs, consentStops }, api: async (method, _path, body) => ({ ...await (method === 'GET' ? net.answer() : net.put(body)), tells: true }) };
   const view = (list, more = null) => h(Consent, { session, user: { id: 1 }, rooms: list, more, spaces: [{ id: 1, name: '가나다 팀' }], spaceId: 1, ...props });
   await m.render(paging ? h(paged(view, paging.calls, paging.fail)) : view(list));
   const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 450)); });
@@ -63,6 +70,7 @@ async function open(t, net, { paging = null, list = rooms, info = async () => ({
     settle, text: () => m.container.textContent, on: () => boxes().map((x) => !!props$(x).checked), sheet: () => all('.sheet').map((x) => x.textContent).join('|'),
     press: (label) => click(all('button').filter((x) => x.textContent.startsWith(label)).at(-1)),
     flip: async (i) => { const el = boxes()[i]; await act(async () => { props$(el).onChange({ target: { checked: !props$(el).checked }, currentTarget: el }); }); await settle(); },
+    hear: async (msg) => { await act(async () => { for (const fn of heard) fn(msg); }); await settle(); },
     close: () => m.render(null),
   };
 }
@@ -126,7 +134,7 @@ test('[모두 철회] 확인: 멈추는 것의 수를 받기 전에는 누를 �
 test('[모두 철회]를 눌렀는데 켜진 것이 그대로면 바꾸지 못했다고 말함', async (t) => {
   const net = saved({ keep: true }); const page = await open(t, net);
   await page.press('모두 철회'); await page.press('모두 철회');
-  assert.match(page.text(), /모두 철회바꾸지 못했어요/);
+  assert.match(page.text(), /모두 철회모두 허용바꾸지 못했어요/);
   assert.deepEqual(page.on(), [false, false, true, false]);
   await page.close();
 });
@@ -188,3 +196,67 @@ for (const broken of [false, true]) {
     await page.close();
   });
 }
+
+test('[모두 허용]: 연결한 모든 플랫폼을 한 번에 켜고, 다 켜지면 [모두 철회]만 남음(Mac 과 같음)', async (t) => {
+  const net = saved(); const page = await open(t, net, { info: async () => ({ ais: ['claude', 'codex'].map((id) => ({ id, connected: true })) }) });
+  assert.match(page.text(), /^모든 플랫폼모두 철회모두 허용/, '플랫폼을 고르기 전 맨 위');
+  await page.press('모두 허용');
+  assert.match(page.sheet(), /모두 허용할까요\?.*Claude Code, Codex에/s, '받는 곳을 이름으로');
+  assert.deepEqual(net.bodies, [], '물은 뒤에만');
+  await page.press('모두 허용');
+  assert.deepEqual(net.bodies, [{ allow: ['claude', 'codex'] }]);
+  assert.match(page.text(), /^모든 플랫폼모두 철회/);
+  assert.ok(page.on().every(Boolean)); assert.doesNotMatch(page.text(), /바꾸지 못했어요/);
+  assert.match(page.text(), /내가 직접 시킬 때개인 요청철회파일철회/, '고른 플랫폼의 것만');
+  await page.flip(0);
+  assert.match(page.text(), /^모든 플랫폼모두 철회모두 허용/, '하나라도 끄면 다시 둘 다');
+  await page.close();
+});
+test('[모두 허용]: 켜진 것이 하나도 없으면 그것만', async (t) => {
+  const net = saved(); net.put({ clear: true }); const page = await open(t, net);
+  assert.match(page.text(), /^모든 플랫폼모두 허용/); assert.doesNotMatch(page.text(), /모두 철회/);
+  await page.close();
+});
+test('[모두 허용]: 받지 못하는 옛 서버면 [모두 철회]만', async (t) => {
+  const old = await open(t, saved({ whole: false }));
+  assert.match(old.text(), /^모든 플랫폼모두 철회/);
+  await old.close();
+});
+
+test('다른 기기에서 바꾸면 열어 둔 화면도 바로 그 값으로 바뀜', async (t) => {
+  const net = saved(); const page = await open(t, net);
+  net.put({ allow: ['claude'] });
+  await page.hear({ type: 'presence' });
+  assert.ok(page.on().includes(false), '상관없는 알림에는 다시 읽지 않음');
+  await page.hear({ type: 'consents.changed' });
+  assert.ok(page.on().length && page.on().every(Boolean), '허용한 값');
+  net.put({ clear: true });
+  await page.hear({ type: 'hello' });
+  assert.ok(!page.on().includes(true), '다시 이어지면 그사이 바뀐 값');
+});
+
+test('바꾸는 중에 다른 기기가 바꾸면, 끝난 뒤 다시 읽어 그 값으로 보임', async (t) => {
+  const net = saved(); const page = await open(t, net);
+  const put = net.put; let done;
+  net.put = (body) => { const answer = put(body); return new Promise((ok) => { done = () => ok(answer); }); };
+  await page.flip(0);
+  put({ clear: true });
+  await page.hear({ type: 'consents.changed' });
+  await act(async () => done()); await page.settle();
+  assert.ok(!page.on().includes(true), '늦게 온 바꾸기의 답이 아니라 지금 값');
+  await page.close();
+});
+
+test('[모두 허용]이 물을 때 함께 켜는 것을 빠짐없이 말하고, 맨 위 줄은 스위치를 바꿔도 늘 있음', async (t) => {
+  const net = saved(); const page = await open(t, net);
+  const top = () => /^모든 플랫폼(모두 철회)?(모두 허용)?/.exec(page.text())?.[0];
+  assert.equal(top(), '모든 플랫폼모두 철회모두 허용');
+  await page.flip(2);
+  await page.press('모두 허용');
+  assert.match(page.sheet(), /개인 봇 요청.*서비스 봇 요청과 자동 실행.*내가 쓴 글.*작업 내용.*게임.*첨부한 파일/);
+  await page.press('모두 허용');
+  assert.equal(top(), '모든 플랫폼모두 철회');
+  await page.flip(0);
+  assert.equal(top(), '모든 플랫폼모두 철회모두 허용');
+  await page.close();
+});

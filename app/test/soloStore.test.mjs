@@ -1,9 +1,11 @@
 // 홈 세션의 이 Mac 전용 정보(electron/soloStore.mjs): 계정별 파일, 아는 칸만 저장, 세션 번호로 찾기, 최근 폴더, 지우기.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, existsSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, existsSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { kept } from '../electron/keptSave.mjs';
 import { SoloStore, RECENT_FOLDERS_MAX, SOLO_SESSIONS_MAX } from '../electron/soloStore.mjs';
 
 const K1 = 'solo:claude:new-3f2a9c10-7b1d-4e55-9a01-0c2d4e6f8a10';
@@ -291,7 +293,7 @@ test('목록에서 뺀 대화의 기록: 다른 계정의 목록이나 보관에
   s.release();
   assert.deepEqual(gone, ['mine']);
   chmodSync(dir, 0o500); // 저장하지 못하면 그대로 두고, 다음에 저장한 뒤 지움
-  try { assert.throws(() => s.put('solo:cursor:e-0', { ai: 'cursor', sessionId: 'e-0', at: 9e9 })); } finally { chmodSync(dir, 0o700); }
+  try { assert.equal(s.put('solo:cursor:e-0', { ai: 'cursor', sessionId: 'e-0', at: 9e9 }).sessionId, 'e-0'); } finally { chmodSync(dir, 0o700); }
   assert.deepEqual(gone, ['mine']);
   s.put('solo:cursor:e-0', { name: 'x' });
   assert.deepEqual(gone, ['mine', 'late']);
@@ -374,4 +376,48 @@ test('처음 켰거나 목록이 없거나 멀쩡하면 모르는 세션이 없�
   }
   const out = new SoloStore(mkdtempSync(join(tmpdir(), 'ohabout-solo-')));
   assert.equal(out.sessionRules.get('kimi', 'plain'), null, '로그인하지 않음');
+});
+
+// ── 목록이 있는데 지금만 읽지 못함(다른 프로그램이 파일을 너무 많이 열어 둠, 디스크 오류)
+/** file 을 읽을 때 times 번 code 로 실패하게 해요 */
+function unreadable(t, file, code, times = Infinity) {
+  const real = fs.readFileSync; let left = times;
+  const off = () => { fs.readFileSync = real; syncBuiltinESMExports(); };
+  fs.readFileSync = (p, ...a) => { if (p === file && left > 0) { left -= 1; throw Object.assign(new Error(code), { code }); } return real(p, ...a); };
+  syncBuiltinESMExports(); t.after(off);
+  return off;
+}
+const asides = (dir) => readdirSync(dir).filter((f) => f.includes('.kept-'));
+
+test('목록을 잠깐 읽지 못하면 다시 읽고, 계속 읽지 못하면 덮지도 옆에 두지도 않고 메모리에만 두었다가 읽히면 합침', (t) => {
+  for (const code of ['EMFILE', 'ENFILE', 'EIO']) {
+    const dir = mkdtempSync(join(tmpdir(), 'ohabout-solo-')), back = [];
+    const open = (o) => { const s = new SoloStore(dir, o); s.setScope('http://one.test', 1); return s; };
+    const a = open();
+    a.put('solo:cursor:old', { ai: 'cursor', sessionId: 'old', name: '앞 작업', at: 1 }); a.put('solo:claude:tmp', { ai: 'claude', sessionId: 'S1', name: '이름', cwd: '/w', at: 1 });
+    a.touchFolder('/w'); a.markFolderOk('/w'); a.setArchived('cursor', 'shelf', true, 5); a.setFork('F1', 'F0'); a.setStoppedRepeats('R1', [{ id: 'r1', prompt: 'x' }]);
+    a.markServers('/w', ['one', 'two'], true, { one: 'h1', two: 'h2' });
+    for (const id of ['held', 'free']) a.sessionRules.set('kimi', id, `solo:kimi:${id}`, RULE);
+    let off = unreadable(t, a.file, code, 1);
+    assert.equal(open().get('solo:cursor:old').name, '앞 작업', `${code}: 한 번만 실패`); off();
+    off = unreadable(t, a.file, code); const idle = open(); assert.deepEqual(idle.all(), []); off();
+    assert.deepEqual([kept.flush(), idle.all().length], [true, 2], '아무것도 적지 않아도 스스로 다시 읽음');
+    const before = readFileSync(a.file, 'utf8');
+    off = unreadable(t, a.file, code);
+    const s = open({ onBack: () => back.push(1) });
+    assert.equal(s.get('solo:cursor:old'), null); assert.deepEqual(s.sessionRules.get('kimi', 'held'), { lost: true }, '모르는 동안은 규칙이 있었을 수 있음');
+    s.put('solo:cursor:new', { ai: 'cursor', sessionId: 'new', at: 2 }); s.put('solo:claude:S1', { ai: 'claude', sessionId: 'S1', at: 3 });
+    s.touchFolder('/w2'); s.setStoppedRepeats('R1', [{ id: 'r2', prompt: 'y' }]); s.markServers('/w', ['two'], false); s.sessionRules.set('kimi', 'free', '', null);
+    assert.deepEqual(asides(dir), [], '옆에 두지 않음');
+    off(); assert.equal(readFileSync(s.file, 'utf8'), before, '덮지 않음');
+    s.setScope('http://one.test', 2); s.setScope('http://one.test', 1); assert.ok(s.get('solo:cursor:new'), '계정을 바꿨다 돌아와도');
+    assert.equal(kept.flush(), true); assert.equal(back.length, 1);
+    for (const x of [s, open()]) {
+      assert.deepEqual(x.all().map(([k]) => k).sort(), ['solo:claude:S1', 'solo:cursor:new', 'solo:cursor:old'], code);
+      assert.deepEqual([x.get('solo:claude:S1').name, x.get('solo:claude:S1').at, x.recentFolders(), x.folderOk('/w'), x.isArchived('cursor', 'shelf'), x.forkOf('F1')?.from], ['이름', 3, ['/w2', '/w'], true, true, 'F0']);
+      assert.deepEqual([x.stoppedRepeats('R1').map((r) => r.id), x.folderServers('/w')], [['r1', 'r2'], { ok: ['one'], off: ['two'], marks: { one: ['h1'] } }]);
+      assert.deepEqual([x.sessionRules.get('kimi', 'held')?.scope, x.sessionRules.get('kimi', 'free'), x.sessionRules.get('kimi', 'none')], ['solo:kimi:held', null, null]);
+    }
+    assert.deepEqual(asides(dir), []);
+  }
 });

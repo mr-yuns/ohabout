@@ -118,5 +118,5 @@ test('답장 시트(PA4-19): 원래 질문 전체를 위에 보이고, 읽지 �
   // 작업 공간 정보가 늦게 와서 [질문에 답장] 줄이 나중에 붙어도 맨 아래를 지켜요(입력칸 뒤에 가리지 않게)
   const src = (n) => readFileSync(new URL(`../src/ui/${n}`, import.meta.url), 'utf8');
   assert.match(src('WorkspaceScreen.jsx'), /entryExtra=\{handoffExtra\} entryExtraReady=\{!!ws\?\.has\}/);
-  assert.match(src('AiParts.jsx'), /\[s\.entries, s\.live, s\.activity, s\.notice, s\.problem, sideProblem, entryExtraReady, reading\]/);
+  assert.match(src('AiParts.jsx'), /\[s\.entries, s\.live, s\.activity, s\.notice, s\.problem, sideProblem, entryExtraReady\]/);
 });

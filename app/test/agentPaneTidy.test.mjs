@@ -52,7 +52,7 @@ test('정적: 머리는 제목·시간·멈추기·닫기 한 줄, 받은 지시
   assert.match(html, /agent-ask"[^]*?<b>받은 지시<\/b><\/header><p class="clip">폰 화면 문구를 모두 점검해 줘\n둘째 줄은 접힌 채 안 보임<\/p>/, '지시는 세 줄까지 그대로');
   assert.match(html, /<footer><button type="button">대화에서 보기<\/button><\/footer>/, '짧은 지시에는 [더 보기]가 없음');
   assert.match(html, /<h3 class="sr-only">한 일<\/h3>/, '칸 제목은 화면 읽기에만');
-  assert.match(html, /turn-fold-line" aria-expanded="false"><span class="turn-fold-label">명령 2개 실행, 1개 실패<\/span>/, '글 앞의 일은 회색 한 줄');
+  assert.match(html, /turn-fold-line" aria-expanded="false"><span class="turn-fold-label" title="명령 2개 실행, 1개 실패">명령 2개 실행, 1개 실패<\/span>/, '글 앞의 일은 회색 한 줄');
   assert.doesNotMatch(html, /npm run lint/, '접힌 묶음 안은 그리지 않음');
   assert.match(html, /먼저 문구를 볼게요/);
   assert.match(html, /class="agent-rule" aria-expanded="false"><span>기록을 요약하고 이어 감<\/span>/, '요약은 구분 줄');

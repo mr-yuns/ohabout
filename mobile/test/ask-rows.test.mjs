@@ -30,7 +30,7 @@ for (const [name, slim] of [['진행 중', live], ['끝난 뒤', past]]) {
     assert.doesNotMatch(v.text(), /승인/);
     assert.deepEqual(stepRows(slim(NO)).map((r) => r.name), ['거절함 · 묶음 지우기']);
     const old = [run, { ...run, id: 't8', status: 'denied' }, ask(1, '', 'deny')];
-    assert.deepEqual(stepRows(slim(old)).map((r) => r.name), ['명령 2개 실행', '거절함 · npm test']);
+    assert.deepEqual(stepRows(slim(old)).map((r) => r.name), ['npm test', 'npm test', '거절함 · npm test']);
     assert.equal(stepRows(slim([run, ask(1, '')])).length, 2);
   });
 }
@@ -59,15 +59,6 @@ test('판에서 연 명령: 어떻게 승인했는지와 명령·결과가 함�
   const read = await show([{ ...run, tool: 'Read', group: 'read', label: '파일 읽기', target: 'a.js', input: '', output: '' }], '');
   assert.equal(once(read, 'a.js'), 1, read);
   assert.match(read, /읽기/, '무슨 일인지는 남아요');
-  const said = await show([{ id: 's', kind: 'text', text: '단추를 눌러 볼게요.' }, click, site], '');
-  assert.match(said, /단추를 눌러 볼게요[\s\S]*클릭 · localhost:7970[\s\S]*이번만 승인했어요/, '말이 제목이면 무슨 일인지 줄로');
-});
-
-test('보통 보기에서 이어진 일을 펼치면 단계가 바로 보여요', async (t) => {
-  const v = await phone(t);
-  await v.open(PartList, { parts: past([...BOTH, { ...run, id: 't5', target: '글 검사' }, { ...run, id: 't6', target: '묶기' }]) });
-  await v.press(/명령 3개/);
-  assert.deepEqual([v.all('.ai-step-kids').length, v.all('.ai-step').length], [1, 5], v.text());
 });
 
 // 앱이 AI 에게 하는 말은 거절한 사람에게 보일 결과가 아니에요(electron/ai/denyText.mjs). Mac 이 보낼 때 빼고, 옛 Mac 이 그대로 보내도 폰이 그릴 때 빼요

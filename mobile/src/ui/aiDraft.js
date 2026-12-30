@@ -438,6 +438,9 @@ export class AiDraft {
     }
     if (this.state.text) { this.#refused(x); this.#save(true); this.#setFailed([...this.failed, rowOf(tag, x, why)]); return 'row'; }
     this.set('text', x.text);
+    // 줄의 ↻ 로 보낸 것은 파일 타일이 칸에 없어요. 처음 보낸 것은 칸에 남아 있어 두 번 넣지 않아요(그림 한 장은 화면이 되돌림)
+    const gone = (x.items || []).filter((f) => !f.one && !this.state.files.some((y) => y.key === f.key)).map((f) => ({ ...f, url: f.preview ? pictureUrl(f.preview) : '' }));
+    if (gone.length) this.set('files', (cur) => [...gone, ...cur]); // 적어 둔 지시를 지우기 전에: 기기에 남긴 파일이 주인 없이 지워지지 않게
     this.answered(tag); // 이제 쓰던 글이에요(껐다 켤 때 두 번 넣지 않게)
     return 'composer';
   }

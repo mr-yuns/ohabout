@@ -25,8 +25,9 @@ const until = (p, signal) => (signal ? new Promise((done, fail) => {
 
 export class GitTrust {
   /**
-   * @param {{ get:(top:string) => any, set:(top:string, v:object) => void, entries:() => Iterable<[string, any]> }} store 앱 설정에 두는 저장소마다의 값
+   * @param {{ get:(top:string) => any, set:(top:string, v:object, now?:boolean) => void, entries:() => Iterable<[string, any]> }} store 앱 설정에 두는 저장소마다의 값
    *   { base: 기준(configMarks), glob: 원래 저장소에서 읽은 기준(전역을 다른 저장소의 실행이 비교할 때), open: 끝을 확인하지 못한 실행들,
+   *     now: 못 적으면 던짐
    *     seen: 앱이 꺼지는 등으로 남은 표시의 전역 부분은 이미 확인함, ok: 다른 저장소의 실행에서 허용한 전역 줄, refused: 거절한 차이의 해시 }
    */
   constructor(store) {
@@ -61,8 +62,9 @@ export class GitTrust {
         const glob = marksOf(await read(top));
         const s = this.#state(top);
         const others = s.open.filter((x) => this.live.has(x) && x !== me.id);
+        // 표시를 적지 못하면 던져서 시작하지 않아요: 적지 못한 채 앱이 꺼지면, 이 실행이 바꾼 설정을 다음 실행이 묻지 않고 기준으로 삼아요
+        this.store.set(top, { ...(others.length ? s : { base: marksOf(entries), glob }), open: [...others, me.id] }, true);
         this.live.add(me.id);
-        this.store.set(top, { ...(others.length ? s : { base: marksOf(entries), glob }), open: [...others, me.id] });
         return true;
       },
       /** 끝낼 때. config: 이 실행이 시작하며(또는 허용받으며) 본 설정(configPrint) */

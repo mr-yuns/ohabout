@@ -17,7 +17,7 @@ import { AutoTextarea, Avatar, Busy, ErrorLine, FailRow, Icon, LoadingLine, Shee
 import { Fence } from './Fence.jsx';
 import { QuestionText } from './QuestionText.jsx';
 import { SearchField } from './tabParts.jsx';
-import { decisionRecipients, postWorkspaceDecision, readDecisionQuestion } from './workspaceDecision.js';
+import { askedNameOf, decisionRecipients, postWorkspaceDecision, readDecisionQuestion } from './workspaceDecision.js';
 import './workspaceDecision.css';
 
 const TEXT_MAX = 20000;
@@ -175,7 +175,7 @@ function DecisionSheet({ room, roomId, entry, me, onClose, onSent, onView }) {
   const cannot = sending || bad || (decide && !outcome) || (review ? failed === 'gone' || (canDecideReply && !question && !failed) : !to);
   return <Sheet open onClose={() => { if (!sending) onClose(); }} title={title}>
     <div className="wd-form">
-      {review ? <DecisionQuestion question={question} me={me.name} issue={failed === 'gone' ? null : failed} gone={failed === 'gone'} onRetry={readQuestion} onView={onView ? () => { onClose(); onView(review.questionId); } : null} /> : blank ? null : (
+      {review ? <DecisionQuestion question={question} me={askedNameOf(question, me)} issue={failed === 'gone' ? null : failed} gone={failed === 'gone'} onRetry={readQuestion} onView={onView ? () => { onClose(); onView(review.questionId); } : null} /> : blank ? null : (
         <div className="wd-field">
           <h3 id="wd-to">{t('chat.shareBox.toWhom')}</h3>
           {people ? people.length ? <PersonStrip people={people} value={to} onPick={setTo} disabled={locked} /> : <p className="wd-note">{t('mobile.wsScreen.noRecipient')}</p>

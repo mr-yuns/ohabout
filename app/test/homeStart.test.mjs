@@ -23,11 +23,6 @@ test('MA2-02·03·14: 단추를 누르는 효과는 자리 맞춤(transform)을 
   assert.match(read('src/motion.css'), /transition-property:[^;]*\bscale;/);
 });
 
-test('MA2-01: 메모를 고치는 칸도 글에 맞춰 늘어나요(세로로 쌓인 칸 안에서 눌리지 않음)', () => {
-  assert.match(bare(read('src/homeBoard.css')), /\.memo-edit \.memo-input \{ flex: none;/);
-  assert.match(read('src/components/HomeMemo.jsx'), /scrollHeight, 8 \* 20 \+ 16\) \+ el\.offsetHeight - el\.clientHeight/);
-});
-
 test('PA2-01(Mac 도 같음): 북마크 글을 서버 오류로 못 받으면 지워진 글로 보이지 않아요', async () => {
   const data = { bookmarkRefs: { [JSON.stringify(['one', 1])]: [{ roomId: 2, messageId: 3 }, { roomId: 4, messageId: 4 }, { roomId: 2, messageId: 5 }] } };
   const b = new Bookmarks({
@@ -169,14 +164,6 @@ test('MA2-07: 끊긴 동안에도 검색 창의 거르기 칩이 안내 띠에 �
   assert.match(bare(read('src/shell.css')), /:root:has\(\.overlay\.top\.pinned\) \.app > \.app-notice \{ z-index: 49; \}/);
 });
 
-test('MA2-08: 홈 숫자 카드는 아직 모르는 수를 0·모두 읽음이라고 하지 않아요', () => {
-  const ui = read('src/components/HomeBoard.jsx');
-  assert.match(ui, /unread: loadingRooms \? 'loading' : failedRooms \? 'failed' : 'ready'/);
-  assert.match(ui, /\{off \? '—' : <Odometer value=\{n\} \/>\}/);
-  assert.match(ui, /className=\{off && unknown\[key\] === 'failed' \? 'sr-only' : undefined\}/, '같은 실패를 숫자 카드마다 되풀이해 말하지 않음(화면 읽기에는 남김)');
-  assert.match(ui, /agents\.failed && !agentItems\.length && !terms\.length \? <div className="board-fail"><FailRow local onRetry=\{reloadAgents\}/);
-});
-
 test('MA2-12·13: 목록 메뉴의 보관·나가기는 보던 화면을 떠나지 않고, 내가 나간 채널은 "나갔어요"라고 말해요', async () => {
   const app = read('src/App.jsx');
   assert.match(app, /if \(type === 'archive' \|\| type === 'unarchive' \|\| type === 'leave'\) return setOverlay\(\{ type, roomId: id/);
@@ -267,28 +254,17 @@ test('영어에서 내 메모는 홈·폰·겹침 안내 모두 note 라고 불�
   for (const part of [home.memo, chat.memo, misc.memo, mobile.memo]) for (const v of Object.values(part)) if (typeof v === 'string') assert.doesNotMatch(v, /\bmemos?\b/i);
 });
 
-test('메모를 고치는 줄은 회색으로 칠하지 않고, 칸의 테두리로 구분해요', () => {
-  const css = bare(read('src/homeBoard.css'));
-  assert.match(css, /\.memo-row\.editing, \.memo-row\.editing:hover \{ background: transparent; \}/);
-  assert.match(css, /\.memo-edit \.memo-input \{[^}]*border: 1px solid var\(--field-line\)/);
+test('메모장에 적는 칸은 회색으로 칠하지 않아요', () => {
+  assert.match(bare(read('src/components/DayBook.css')), /\.leaf > :is\(textarea, \.leaf-text\) \{[^}]*background: none; box-shadow: none;/);
   assert.doesNotMatch(read('src/ui/memoConflict.css'), /var\(--panel\)/, '겹친 글 칸도 같아요');
 });
 
 test('DM-54: 메모가 겹치면 두 글을 보여 주고 어느 쪽을 남길지 두 단추로 골라요', () => {
   const box = read('src/components/MemoConflict.jsx');
   assert.match(box, /onClick=\{\(\) => onOther\(latest\)\}>\{t\('chat\.memo\.useOther'\)\}[\s\S]*primary" busy=\{busy\} onClick=\{\(\) => onMine\(latest\)\}>\{t\('chat\.memo\.saveMine'\)\}/);
-  const mac = read('src/components/HomeMemo.jsx');
-  assert.match(mac, /await onEdit\(from, draft\); setBase\(null\);/);
-  assert.match(mac, /onMine=\{save\} onOther=\{\(\) => setBase\(null\)\}/);
-  // 겹쳤을 때 고르는 단추는 한 줄에([취소] [다른 기기의 글 쓰기] [내 글로 저장]). [취소]만 아랫줄에 따로 떨어져 있던 것
-  assert.match(mac, /\{!removed && !stale && \(\s*<div className="memo-edit-foot">/, '겹쳤을 때는 아래 단추 줄이 따로 없어요');
-  assert.match(mac, /<DeletedMemoDraft text=\{draft\} onClose=\{\(\) => setBase\(null\)\} \/>/);
-  assert.match(mac, /<MemoConflict base=\{base\} latest=\{m\} busy=\{busy\} onCancel=\{\(\) => setBase\(null\)\}/);
-  assert.match(box, /memo-conflict-acts">\s*\{onCancel && <button type="button" className="btn sm text" disabled=\{busy\} onClick=\{onCancel\}>\{t\('common\.cancel'\)\}<\/button>\}\s*<button type="button" className="btn sm"/);
   assert.match(read('src/ui/memoConflict.css'), /\.memo-conflict-other \{[^}]*box-shadow: inset 0 0 0 1px var\(--line\)/, '바탕이 같은 색이어도 다른 기기의 글 칸이 보여요');
-  const phone = readFileSync(new URL('../../mobile/src/ui/HomeMemo.jsx', import.meta.url), 'utf8');
-  assert.match(phone, /onMine=\{\(m\) => saveEdit\(\{ \.\.\.edit, m \}\)\} onOther=\{\(\) => setEdit\(null\)\}/);
-  assert.match(phone, /\{latest && !edit\.stale && <SheetFooter>/);
+  // 메모장(Mac·폰이 함께 씀)에서 고르면: homeBook.test.mjs · mobile/test/memo-book.test.mjs
+  assert.match(read('src/components/DayBook.jsx'), /onMine=\{\(now\) => saver\.mine\(m\.id, now\)\} onOther=\{\(\) => saver\.drop\(m\.id\)\}/);
 });
 
 test('DM-49·50: 내 에이전트가 기다리는 줄은 작업 이름이 먼저, 승인은 주황 방패·질문은 파랑 물음표, 새 것이 위', async () => {
@@ -490,32 +466,18 @@ test('당겨서 새로고침(Mac·폰)은 조용히 다시 읽을 길을 함께 
 
 test('사진으로 본 어색한 곳: 레일의 내 동그라미 접속 점, 메모 칸 높이, 처음 설정 마지막 화면(전체 QA 끝까지 써 보기)', async () => {
   assert.match(bare(read('src/chatFidelity.css')), /\.rail-me \.presence \{ width: 7px; height: 7px; right: -3px; bottom: -3px;/, '점이 이름 글자를 덮지 않게');
-  assert.match(read('src/components/HomeMemo.jsx'), /new ResizeObserver\(\(\) => \{ if \(el\.offsetWidth !== width\)/, '창 너비가 바뀌면 다시 재요');
+  assert.match(read('src/components/DayBook.jsx'), /new ResizeObserver\(\(\) => \{ if \(el\.offsetWidth !== width\)/, '창 너비가 바뀌면 다시 재요');
   assert.match(bare(read('src/shell.css')), /\.tb-bell \.rail-badge \{ top: 1px; right: 0; \}/, '두 자리 알림 수가 종을 덮지 않음');
   const { createI18n } = await import('../core/i18n/index.mjs');
   const en = createI18n('en');
   assert.equal(en.t('onboarding.done.agents', { list: 'Claude Code, Codex, Cursor', more: 2 }), 'Claude Code, Codex, Cursor +2');
 });
 
-test('DM-59: 홈의 빨간 점은 네 가지(myTurnCount)로 켜고, 받은 판정·질문은 Mac·iPhone 이 같은 함수(turnAsks)로 고르고, Dock 배지의 합은 그대로예요', () => {
+test('채널 목록을 처음부터 못 받았을 때: 안내는 그 자리 하나만, 서버가 돌아오면 저절로 다시 받아요', async () => {
   const app = read('src/App.jsx');
-  assert.match(app, /const homeTurn = myTurnCount\(\{ approvals: turnLocal\.approvals\.length, decisions: asked\.decisions\.length, questions: asked\.questions\.length, asks: keyAsks \}\) > 0;/);
-  assert.match(app, /const asked = turnAsks\(turn\);/);
-  assert.match(read('../mobile/src/ui/MobileApp.jsx'), /const list = turnAsks\(t\);/);
-  assert.match(app, /homeTurn=\{homeTurn\}/);
-  assert.match(app, /window\.room\.setBadge\(liveHome != null \? \(badgeAllowed\(prefs\) \? liveHome : 0\) : badgeCount\(rooms, prefs\)\)/, 'Dock 배지는 안 읽은 글의 합');
-  assert.match(bare(read('src/ui/glass.css')), /\.new-dot\.red \{ background: var\(--badge\); \}/);
-});
-
-test('채널 목록을 처음부터 못 받았을 때: 홈의 "나에게 온 질문"도 모르는 값으로, 안내는 그 자리 하나만, 서버가 돌아오면 저절로 다시 받아요', async () => {
-  const board = read('src/components/HomeBoard.jsx');
-  assert.match(board, /ask: askN \? 'ready' : loadingRooms \? 'loading' : failedRooms \? 'failed' : asksLoad/, '질문은 채널 목록으로 걸러 세니 목록을 모르면 0 이라고 하지 않음');
-  const app = read('src/App.jsx');
-  assert.match(board, /if \(failedRooms\) return <div className="board-fail"><FailRow onRetry=\{onRetryRooms\} \/><\/div>;/, '줄이 있는 동안 스스로 다시 읽음(useFailSpot)');
   assert.match(app, /function retryRooms\(\) \{\n\s*return Promise\.all\(\[loadRooms\(undefined, true\), loadSpaces\(\)\]\)\.then\(\(\) => setNavigationReady\(true\)\)\.catch\(\(\) => \{\}\);/, '다시 읽는 동안 실패 글을 지우지도, 또 실패했다고 알림을 띄우지도 않음');
   assert.match(app, /const roomsRead = loadRooms\(undefined, true\);\n\s*Promise\.all\(\[roomsRead, loadSpaces\(\)\]\)/);
   assert.match(app, /if \(!config\.windowRoomId\) return roomsRead\.then\(\(\) => notify\(e\.message, null, 'error'\), \(\) => \{\}\);/, '그 자리에 나온 실패를 빨간 알림으로 또 말하지 않음(워크스페이스 읽기가 먼저 실패해도)');
   const n = read('src/lib/appNotice.js');
   assert.match(n, /export function useScreenFail\(failed, retry = null, text = '', again = null\)/);
-  assert.match(read('src/components/HomeMemo.jsx'), /failed \? \(quiet \? null : <div className="memo-fail"><FailRow onRetry=\{memos\.reload\} \/><\/div>\)/, '안 읽은 메시지 카드가 이미 알리면 메모는 조용히');
 });

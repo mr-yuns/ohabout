@@ -176,8 +176,7 @@ test('전체 공간: 가입한 사람 모두가 들어 있고, 고치거나 지�
   assert.deepEqual(users.find((u) => u.id === ID.fresh).spaces.map((s) => s.name), ['전체 워크스페이스']);
 });
 
-test('팀 공간 만들기: 회사 관리자만 회사 공간을 만들고, 비구성원은 공간이 있는지도 모름', async () => {
-  assert.equal((await call('POST', '/api/spaces', { name: '플랫폼팀' }, T.out)).status, 403);
+test('팀 공간 만들기: 회사 관리자가 만들면 회사 공간이고(다른 역할은 spaceCreators.test.js), 비구성원은 공간이 있는지도 모름', async () => {
   assert.equal((await call('POST', '/api/spaces', { name: ' ' }, T.back)).error.code, 'bad_name');
   const sAdmin = await ws(T.back);
   const sBack = await ws(T.pub);

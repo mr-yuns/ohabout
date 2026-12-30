@@ -6,12 +6,13 @@ import { tSlots } from '../lib/tSlots.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { WorkspaceConsentButton } from './BotConsentSettings.jsx';
 import { Mark } from './authParts.jsx';
-import { Avatar, BusyButton, Menu, MenuItem, RefreshButton, RetryButton, Select, SlideGroup, useCountsAsDialog, useEscape } from '../ui.jsx';
+import { Avatar, BusyButton, Menu, MenuItem, RefreshButton, RetryButton, Select, SlideGroup, Toggle, useCountsAsDialog, useEscape } from '../ui.jsx';
 import PhotoCrop from '../dialogs/PhotoCrop.jsx';
 import { cropPhoto, loadPhoto, usePhoto } from '../lib/profiles.js';
-import { profileChanges, profileFields, useFollowProfile } from '../lib/profileEdit.js';
+import { ownName, ownTitle, profileBody, profileChanges, profileFields, useFollowProfile, useProfilePrivacy } from '../lib/profileEdit.js';
 import { chatAgents, localAgentOf, terminalAgents } from '../lib/agentCatalog.js';
 import { ACCENT_PRESETS } from '../../core/accent.mjs';
+import { AccentPicker } from './ThemePicker.jsx';
 import { MAC_FLOWS } from '../../core/onboarding.mjs';
 import { seenName } from '../../core/nameRule.mjs';
 import { botPlatformOk } from '../../core/settings.mjs';
@@ -42,8 +43,8 @@ export function initialState({ flow = 'full', step = '', user, prefs, resumed = 
   const hours = prefs?.notifyHours || NOTIFY_HOURS_DEFAULT;
   return {
     flow, i: Math.max(0, list.indexOf(step)), dir: 'next', resumed,
-    name: user?.name || '', title: user?.title || '', tone: Number.isInteger(user?.tone) ? user.tone : null, hasPhoto: (user?.photoV || 0) > 0, photo: undefined, err: '', saving: {},
-    mode: theme.mode || 'system', accent: theme.accent || 'blue', dense: prefs?.compactChat === true,
+    name: ownName(user), title: ownTitle(user), tone: Number.isInteger(user?.tone) ? user.tone : null, hasPhoto: (user?.photoV || 0) > 0, photo: undefined, err: '', saving: {},
+    mode: theme.mode || 'system', accent: theme.accent || 'blue', custom: theme.custom || '', dense: prefs?.compactChat === true,
     scan: 'idle', scanN: 0, found: 0, check: null, scanFail: false, q: '', open: {}, busy: {}, ready: {}, note: {}, away: {},
     alias: '', aliasSaved: null, aliasSeen: false, aliasFail: false, plat: null, linked: null, linkFail: false, // aliasSaved·linked: 저장된 별칭·연결한 에이전트(null 이면 아직 모름). aliasSeen: 저장된 별칭을 칸에 보였는지
     notify: replay && prefs?.notifications !== false, perm: '', banner: 0, hours: hours.mode || 'off', start: hours.start || '09:00', end: hours.end || '18:00', dock: prefs?.dockBadge !== false,
@@ -60,6 +61,8 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
   // 열어 둔 사이 폰에서 이름·직무·색을 바꾸면 손대지 않은 칸은 새 값으로(그대로 두면 [계속]이 옛 값으로 되돌려요)
   const setField = (k) => (f) => patch((c) => ({ [k]: f(c[k]) }));
   const followProfile = useFollowProfile(user, { name: setField('name'), title: setField('title'), tone: setField('tone') });
+  const typedProfile = profileChanges({ name: seenName(st.name) || ownName(user), title: st.title, tone: st.tone }, user);
+  const privacy = useProfilePrivacy(user, { patch: (body) => { patch({ err: '' }); return window.room.api('PATCH', '/api/me', body); }, onUser: (u) => onUser?.(u), onError: (e) => patch({ err: e.message || t('onboarding.err.profile') }), edit: { changes: typedProfile, take: followProfile } });
   useLayoutEffect(() => { patch((c) => (c.photo === undefined ? { hasPhoto: (user?.photoV || 0) > 0 } : {})); }, [user?.photoV, patch]);
   const [cropping, setCropping] = useState(null);
   const [tick, setTick] = useState(0); // 미리보기 말풍선을 처음부터 다시 흘리는 신호
@@ -71,7 +74,7 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
   const pi = pills.indexOf(key);
   // 프로필 단계 밖(미리 보기·봇 이름·완료 요약)에서는 저장된 값으로: 이름을 비우거나 고치다 [나중에]로 넘어온 글은 저장되지 않았어요
   const seen = key === 'profile' ? st : { ...st, ...profileFields(user), photo: undefined, hasPhoto: (user?.photoV || 0) > 0 };
-  const name = seenName(seen.name) || user?.name || t('onboarding.me');
+  const name = seenName(seen.name) || ownName(user) || t('onboarding.me');
   // 별칭을 읽기 전에는 기본 이름을 보이지 않아요(잠깐 보였다 바뀌지 않게 자리만 둬요). 못 읽었으면 "내 봇"으로 불러요.
   const unread = st.aliasSaved === null;
   const alias = key === 'bot' ? cleanAlias(st.alias) || (st.aliasSeen ? '' : st.aliasSaved) : st.aliasSaved;
@@ -141,11 +144,11 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
   async function saveProfile(here) {
     for (let saved = user; ;) {
       const { name: typed, title, tone, photo } = now.current;
-      const changes = profileChanges({ name: seenName(typed) || saved?.name || '', title, tone }, saved); // 바꾼 칸만(다른 기기에서 고친 값을 되돌리지 않게)
-      if (!Object.keys(changes).length && photo === undefined) { if (!seenName(typed)) patch({ name: saved?.name || '' }); return true; }
+      const changes = profileChanges({ name: seenName(typed) || ownName(saved), title, tone }, saved); // 바꾼 칸만(다른 기기에서 고친 값을 되돌리지 않게)
+      if (!Object.keys(changes).length && photo === undefined) { if (!seenName(typed)) patch({ name: ownName(saved) }); return true; }
       patch({ err: '' });
       try {
-        saved = (await window.room.api('PATCH', '/api/me', { ...changes, ...(photo !== undefined ? { photo } : {}) })).user;
+        saved = (await window.room.api('PATCH', '/api/me', profileBody(saved, changes, photo))).user;
       } catch (e) { saveFailed(here, e.message || t('onboarding.err.profile')); return false; }
       followProfile(saved, changes); // 서버가 정리해 저장한 값으로
       onUser?.(saved);
@@ -160,10 +163,21 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
   }
 
   // ---- 화면: 고르는 즉시 저장해 뒤의 앱까지 바뀝니다.
+  // 저장하지 못했으면 고른 표시도 마지막으로 저장된 값으로 되돌려요(같은 것을 다시 고를 수 있게). 그사이 다른 것을 골랐으면 그 결과를 따라요
+  const look = useRef({ run: 0, saved: null });
   const setLook = (p) => {
+    const l = look.current;
+    l.saved ||= { mode: st.mode, accent: st.accent, custom: st.custom };
     patch(p);
-    if ('mode' in p || 'accent' in p) onPrefs?.({ theme: { ...(prefs?.theme || {}), ...(p.mode ? { mode: p.mode } : {}), ...(p.accent ? { accent: p.accent } : {}) } });
     if ('dense' in p) onPrefs?.({ compactChat: p.dense });
+    if (!('mode' in p || 'accent' in p)) return undefined;
+    const run = ++l.run;
+    const saving = onPrefs?.({ theme: { ...(prefs?.theme || {}), ...(p.mode ? { mode: p.mode } : {}), ...(p.accent ? { accent: p.accent } : {}), ...(p.custom ? { custom: p.custom } : {}) } });
+    return Promise.resolve(saving).then((ok) => {
+      if (ok !== false) l.saved = { ...l.saved, ...p };
+      else if (run === l.run) patch(l.saved);
+      return ok;
+    });
   };
 
   // ---- 에이전트: 찾기와 연결
@@ -200,21 +214,25 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
     patch((c) => ({ busy: { ...c.busy, [id]: true }, note: { ...c.note, [id]: '' } }));
     try {
       const { connected } = await window.room.connectLocalAgents(id);
-      const found = await refreshCheck();
-      // 연결한 뒤 다시 살펴보지 못해도 방금 연결한 것은 연결됨이에요
-      if (!found && connected.length) patch((c) => ({ check: { ...c.check, ...Object.fromEntries(connected.map((x) => [x, { ...c.check?.[x], connected: true, available: true }])) } }));
-      if (!connected.length) {
-        const missing = !!found?.[id] && !found[id].available;
-        patch((c) => ({ note: { ...c.note, [id]: t(missing ? 'onboarding.agents.noInstall' : 'onboarding.agents.noLogin', { label: localAgentOf(id)?.label || id }) }, away: { ...c.away, [id]: true }, ...(missing ? { open: { ...c.open, none: true } } : {}) }));
+      // 연결되는 대로 그 줄부터 연결됨이에요: 전체를 다시 살피는 것은 느리고, 이어서 연결하면 앞의 결과를 버려서 기다리면 마지막에 한꺼번에 바뀌어요
+      if (connected.length) {
+        patch((c) => ({ busy: { ...c.busy, [id]: false }, check: { ...c.check, ...Object.fromEntries(connected.map((x) => [x, { ...c.check?.[x], connected: true, available: true }])) } }));
+        await refreshCheck();
+        return; // 살피는 사이 끊거나 다시 연결했으면 그 표시를 건드리지 않아요
       }
+      const found = await refreshCheck();
+      const missing = !!found?.[id] && !found[id].available;
+      patch((c) => ({ note: { ...c.note, [id]: t(missing ? 'onboarding.agents.noInstall' : 'onboarding.agents.noLogin', { label: localAgentOf(id)?.label || id }) }, away: { ...c.away, [id]: true }, ...(missing ? { open: { ...c.open, none: true } } : {}) }));
     } catch (e) { patch((c) => ({ note: { ...c.note, [id]: e.message || t('onboarding.agents.connectFailed') } })); }
     patch((c) => ({ busy: { ...c.busy, [id]: false } }));
   };
   const disconnect = async (id) => {
-    const wait = (on) => patch((c) => ({ busy: { ...c.busy, [id]: on } }));
-    wait('cut');
-    try { await window.room.disconnectLocalAgent(id); await refreshCheck(); } catch (e) { onToast?.(e.message, null, 'error'); }
-    wait(false);
+    patch((c) => ({ busy: { ...c.busy, [id]: 'cut' } }));
+    let cut = null; // true: 끊음 · false: 물었고 취소함 · null: 오류라 모름(다시 살펴봐요)
+    try { cut = await window.room.disconnectLocalAgent(id) !== false; } catch (e) { onToast?.(e.message, null, 'error'); }
+    // 끊은 것도 그 줄부터 바꿔요(다른 것을 연결하는 중이면 이 뒤의 결과를 버릴 수 있어서)
+    patch((c) => ({ busy: { ...c.busy, [id]: false }, ...(cut ? { check: { ...c.check, [id]: { ...c.check?.[id], connected: false } } } : {}) }));
+    if (cut !== false) await refreshCheck();
   };
   const login = async (id) => {
     patch((c) => ({ busy: { ...c.busy, [id]: 'login' } }));
@@ -254,7 +272,11 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
     return () => { window.removeEventListener('focus', back); clearTimeout(timer); };
   }, [lookFor, patch, refreshCheck]);
   const canAll = catalog.filter((a) => ['off'].includes(statusOf(a)));
-  const connectAll = () => canAll.forEach((a, i) => setTimeout(() => connect(a.id), i * 140));
+  const connectAll = () => {
+    const ids = canAll.filter((a) => st.busy[a.id] !== true).map((a) => a.id);
+    patch((c) => ({ busy: { ...c.busy, ...Object.fromEntries(ids.map((id) => [id, true])) } })); // 차례를 기다리는 줄도 연결하는 중으로
+    ids.forEach((id, i) => setTimeout(() => connect(id), i * 140));
+  };
   // 에이전트 단계를 거치지 않고 봇·준비 끝에 와도, 찾기가 일부만 답해도(처음 찾기가 실패한 뒤 등) 연결한 것이 보이게
   const links = st.check || st.linked ? { ...st.linked, ...st.check } : null;
   // 다 읽기 전에 아는 것은 이 Mac 의 기본 AI 뿐이에요(메인이 연결이 없는 기본 AI 는 'none' 으로 줘요). 못 읽었으면 그것만 연결된 것으로 보여요.
@@ -340,7 +362,7 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
           <div className="ob-body">
             <div className={`ob-step k-${key}`} data-dir={st.dir} key={`${key}-${st.dir}-${st.i}`}>
               {key === 'welcome' && <Welcome />}
-              {key === 'profile' && <ProfileStep st={st} patch={patch} name={name} onPhoto={pickPhoto} user={user} toneNow={toneNow} />}
+              {key === 'profile' && <ProfileStep st={st} patch={patch} name={name} onPhoto={pickPhoto} user={user} toneNow={toneNow} privacy={privacy} />}
               {key === 'look' && <LookStep st={st} setLook={setLook} />}
               {key === 'agents' && <AgentsStep st={st} patch={patch} catalog={catalog} terms={terms} statusOf={statusOf} canAll={canAll} connect={connect} disconnect={disconnect} login={login} connectAll={connectAll} onRescan={() => { patch({ scan: 'idle', q: '' }); }} onRecheck={refreshCheck} />}
               {/* 동의 단추는 무엇을 정하는지 한 줄 설명과 함께, 내용 폭만큼(창 폭을 채우면 [이전]·[계속] 같은 다음 단계 단추처럼 보였어요) */}
@@ -382,15 +404,18 @@ function Welcome() {
   const I = { chat: Icon.Chat, bot: Icon.Bot, spark: Icon.Spark };
   return <div className="feat">{rows.map(([ic, title, d], k) => { const C = I[ic]; return <div key={ic} style={{ '--k': k }}><span className="fi"><C size={18} /></span><span><b>{title}</b><small>{d}</small></span></div>; })}</div>;
 }
-function ProfileStep({ st, patch, name, onPhoto, user, toneNow }) {
+function ProfileStep({ st, patch, name, onPhoto, user, toneNow, privacy }) {
   const { t } = useT();
+  // 칸 이름 줄 오른쪽의 공개 스위치(설정 › 계정과 같음, 옛 서버에는 없어요)
+  const openTo = (key) => privacy && <span className="set-openline"><span aria-hidden="true">{t(privacy.text.open)}</span><Toggle checked={privacy.shows[key]} disabled={privacy.busy} onChange={(on) => privacy.show(key, on)} label={t(privacy.text.openTo[key])} /></span>;
   const input = useRef(null);
   const shownPhoto = st.photo !== undefined ? st.photo : null;
   return (
     <>
-      <div className="two">
-        <div className="fld"><label htmlFor="obName">{t('onboarding.profile.name')}</label><input className="input" id="obName" value={st.name} maxLength={20} placeholder={user?.name} data-autofocus onChange={(e) => patch({ name: e.target.value })} /></div>
-        <div className="fld"><label htmlFor="obTitle">{t('onboarding.profile.jobTitle')} <small>{t('ui.optional')}</small></label><input className="input" id="obTitle" value={st.title} maxLength={24} placeholder={t('onboarding.profile.jobPh')} onChange={(e) => patch({ title: e.target.value })} /></div>
+      <div className={privacy ? 'two ob-one' : 'two'}>
+        <div className="fld"><div className="ob-openrow"><label htmlFor="obName">{t('onboarding.profile.name')}</label>{openTo('name')}</div><input className="input" id="obName" value={st.name} maxLength={20} placeholder={ownName(user)} data-autofocus onChange={(e) => patch({ name: e.target.value })} />
+          {privacy && !privacy.shows.name && <small className="set-alias" role="status">{t(privacy.text.seenAs, { name: privacy.alias })}<button type="button" className="link-btn" disabled={privacy.busy} onClick={privacy.redraw}>{t('account.profile.redraw')}</button></small>}{privacy?.shows.name && <small className="set-advised">{t('account.profile.advised')}</small>}</div>
+        <div className="fld"><div className="ob-openrow"><label htmlFor="obTitle">{t('onboarding.profile.jobTitle')} <small>{t('ui.optional')}</small></label>{openTo('title')}</div><input className="input" id="obTitle" value={st.title} maxLength={24} placeholder={t('onboarding.profile.jobPh')} onChange={(e) => patch({ title: e.target.value })} />{privacy?.shows.title && <small className="set-advised">{t('account.profile.advised')}</small>}</div>
       </div>
       <div className="fld"><span className="lbl">{t('onboarding.profile.photo')}</span>
         <div className="swatches ob-tones" role="radiogroup" aria-label={t('onboarding.profile.avatarColor')}>
@@ -412,7 +437,7 @@ function LookStep({ st, setLook }) {
         <SlideGroup className="ttiles" variant="ring">{MODES.map((v) => <button key={v} type="button" className={`ttile${st.mode === v ? ' on' : ''}`} onClick={() => setLook({ mode: v })}><span className="tthumb">{v === 'system' ? <><Thumb m="light" /><Thumb m="dark" /></> : <Thumb m={v} />}</span>{t(`onboarding.look.mode.${v}`)}</button>)}</SlideGroup>
       </div>
       <div className="fld"><span className="lbl">{t('settings.accent.label')} <small>{accName(t, st.accent)}</small></span>
-        <div className="swatches" role="radiogroup" aria-label={t('settings.accent.label')}>{ACCENT_PRESETS.map((a) => <button key={a.value} type="button" role="radio" aria-checked={st.accent === a.value} className={`sw${st.accent === a.value ? ' on' : ''}`} style={{ background: `var(--sw-${a.value})` }} title={accName(t, a.value)} aria-label={accName(t, a.value)} onClick={() => setLook({ accent: a.value })} />)}</div>
+        <AccentPicker value={st.accent} custom={st.custom} onChange={setLook} />
       </div>
       <div className="fld"><span className="lbl">{t('onboarding.look.spacing')}</span>
         <SlideGroup className="seg" variant="seat" role="radiogroup">{[[false, t('onboarding.look.roomy')], [true, t('onboarding.look.compact')]].map(([v, l]) => <button key={String(v)} type="button" role="radio" aria-checked={st.dense === v} className={`seg-item${st.dense === v ? ' on' : ''}`} onClick={() => setLook({ dense: v })}>{l}</button>)}</SlideGroup>
@@ -464,6 +489,8 @@ function AgentsStep({ st, patch, catalog, terms, statusOf, canAll, connect, disc
   const none = catalog.filter((a) => statusOf(a) === 'none' && match(a));
   const term = terms.filter(match);
   const haveAll = catalog.filter((a) => statusOf(a) !== 'none').length;
+  const left = canAll.filter((a) => st.busy[a.id] !== true).length; // 아직 누르지 않은 것
+  const allOn = haveAll > 0 && catalog.every((a) => ['on', 'none'].includes(statusOf(a))); // 로그인할 것이 남았으면 모두 연결한 것이 아니에요
   let k = 0;
   const rows = (list) => list.map((a) => <AgentRow key={a.id} a={a} status={statusOf(a)} st={st} connect={connect} disconnect={disconnect} login={login} patch={patch} k={k++} />);
   const group = (id, label, list, fold) => {
@@ -480,7 +507,7 @@ function AgentsStep({ st, patch, catalog, terms, statusOf, canAll, connect, disc
         <label className="ob-find"><Icon.Search size={14} /><input className="input" data-o="q" value={st.q} placeholder={t('onboarding.agents.findLabel')} aria-label={t('onboarding.agents.findLabel')} spellCheck="false" onChange={(e) => patch({ q: e.target.value })} />{st.q && <button type="button" className="icon-btn" title={t('onboarding.agents.clear')} aria-label={t('onboarding.agents.clearSearch')} onClick={() => patch({ q: '' })}><Icon.Close size={12} /></button>}</label>
         {/* 하나도 없으면 아래 안내의 [다시 확인] 하나로 충분해요 */}
         {(haveAll || q) && <RefreshButton label={t('onboarding.agents.rescan')} onClick={onRescan} />}
-        <button type="button" className="btn sm ob-all" disabled={!canAll.length} onClick={connectAll}>{canAll.length ? t('onboarding.agents.connectAllN', { n: canAll.length }) : haveAll ? <><Icon.Check size={13} />{t('onboarding.agents.allConnected')}</> : t('onboarding.agents.connectAll')}</button>
+        <button type="button" className="btn sm ob-all" disabled={!left} onClick={connectAll}>{left ? t('onboarding.agents.connectAllN', { n: left }) : canAll.length ? <><span className="spin sm" />{t('onboarding.agents.connecting')}</> : allOn ? <><Icon.Check size={13} />{t('onboarding.agents.allConnected')}</> : t('onboarding.agents.connectAll')}</button>
       </div>
       {st.scanFail && <div className="ob-note warn" role="alert"><Icon.Alert size={15} /><span>{t('onboarding.agents.rescanFail')}</span></div>}
       <div className="ob-ags">
@@ -515,9 +542,6 @@ function HowPop({ how, onClose, onRecheck }) {
     </Menu>
   );
 }
-function Toggle({ on, onChange, label }) {
-  return <button type="button" className={`toggle${on ? ' on' : ''}`} role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}><i /></button>;
-}
 function BotStep({ st, patch, known, plats, platNow, name, onGoAgents, hasAgents }) {
   const { t } = useT();
   return (
@@ -538,12 +562,12 @@ function NotifyStep({ st, patch, toggle, test, setHours, onDock }) {
   const { t } = useT();
   return (
     <>
-      <div className="fld-row">{/* [시험 알림]은 설정 › 알림처럼 이름 아래 작은 단추로: 오른쪽에는 스위치 하나만(꺼진 스위치 옆 글자 단추가 켜진 것처럼 보였어요) */}<div><b>{t('onboarding.notify.receive')}</b><button type="button" className="btn sm ob-test-btn" disabled={!st.notify} onClick={test}>{t('settings.notify.test')}</button></div><Toggle on={st.notify || st.perm === 'ask'} onChange={toggle} label={t('onboarding.notify.receive')} /></div>
+      <div className="fld-row">{/* [시험 알림]은 설정 › 알림처럼 이름 아래 작은 단추로: 오른쪽에는 스위치 하나만(꺼진 스위치 옆 글자 단추가 켜진 것처럼 보였어요) */}<div><b>{t('onboarding.notify.receive')}</b><button type="button" className="btn sm ob-test-btn" disabled={!st.notify} onClick={test}>{t('settings.notify.test')}</button></div><Toggle checked={st.notify || st.perm === 'ask'} onChange={toggle} label={t('onboarding.notify.receive')} /></div>
       {st.perm === 'denied' && <div className="ob-note warn"><Icon.Alert size={15} /><span>{t('onboarding.notify.subDenied')}</span><BusyButton className="btn sm" onClick={() => window.room.setupOpenNotifySettings().catch(() => {})}>{t('onboarding.notify.openSettings')}</BusyButton></div>}
       <div className="fld-row"><div><b>{t('onboarding.notify.hoursTitle')}</b></div>
         <SlideGroup className="seg" variant="seat" role="radiogroup">{HOURS.map((v) => <button key={v} type="button" role="radio" aria-checked={st.hours === v} className={`seg-item${st.hours === v ? ' on' : ''}`} onClick={() => setHours(v)}>{t(`onboarding.notify.hours.${v}`)}</button>)}</SlideGroup></div>
       {st.hours !== 'off' && <div className="ob-hours"><TimeSelect value={st.start} label={t('onboarding.notify.startLabel')} onChange={(start) => setHours(st.hours, { start })} /><span>{t('onboarding.notify.from')}</span><TimeSelect value={st.end} label={t('onboarding.notify.endLabel')} onChange={(end) => setHours(st.hours, { end })} /><span>{t('onboarding.notify.until')}</span></div>}
-      <div className="fld-row"><div><b>{t('onboarding.notify.dock')}</b></div><Toggle on={st.dock} onChange={onDock} label={t('onboarding.notify.dock')} /></div>
+      <div className="fld-row"><div><b>{t('onboarding.notify.dock')}</b></div><Toggle checked={st.dock} onChange={onDock} label={t('onboarding.notify.dock')} /></div>
     </>
   );
 }

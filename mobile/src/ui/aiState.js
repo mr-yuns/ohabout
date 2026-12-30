@@ -179,7 +179,7 @@ export function toolNoteBad(parts) {
 }
 
 /**
- * Mac 이 알려 준 고를 수 있는 작업 폴더(remote.info 의 defaultFolder·folders, Mac 에서 이미 확인한 것만) → [{ value, label }].
+ * Mac 이 알려 준 고를 수 있는 작업 폴더(remote.info 의 defaultFolder·folders 는 이미 확인한 것, askFolders 는 내 작업이 있지만 처음 쓰는 것) → [{ value, label }].
  * 기본 작업 폴더는 ''(Mac 이 그때의 기본 폴더로 풀어요). 새 대화 시트와 작업 공간의 폴더 고르기가 같이 써요.
  */
 export function folderOptions(info) {
@@ -188,6 +188,7 @@ export function folderOptions(info) {
   const level = (f) => (info?.folderLevels && typeof info.folderLevels[f] === 'string' ? info.folderLevels[f] : 'ok');
   if (info?.defaultFolder) opts.push({ value: '', label: tNow('mobile.aiState.defaultSuffix', { name: folderName(info.defaultFolder) }), level: level(info.defaultFolder) });
   for (const f of info?.folders || []) if (f !== info.defaultFolder) opts.push({ value: f, label: folderName(f), level: level(f) });
+  for (const f of info?.askFolders || []) if (!opts.some((o) => o.value === f)) opts.push({ value: f, label: folderName(f), level: 'ok' });
   return opts;
 }
 
@@ -470,19 +471,6 @@ export function approvalPreview(a) {
 
 /** 작업 줄을 누르면 가는 화면 [이름, 값]: 채널 작업 공간으로 옮긴 작업은 그 채널의 작업 공간, 그 밖은 작업 화면 */
 export const taskPlace = (r) => (r.channel?.roomId ? ['channelAi.room', { roomId: r.channel.roomId }] : ['homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd, mac: r.mac }]);
-
-/** 입력칸 위 승인 칸이 있는 화면(쌓인 화면 한 칸 { kind, params })이 보는 곳: 에이전트 작업·채널 작업 공간·서비스 봇. 그 밖의 화면은 null */
-export function dockScope(top) {
-  const p = top?.params || {};
-  if (top?.kind === 'homeAi.chat') return p.key ? soloScope(p.key) : null;
-  if (top?.kind === 'channelAi.room') return p.roomId ? roomScope(p.roomId) : null;
-  return top?.kind === 'svcBot.chat' && p.botId ? { kind: 'svc', botId: p.botId } : null;
-}
-/** 위쪽 승인 띠가 알릴 요청: 지금 보는 곳(scope, dockScope)의 것은 입력칸 위 카드가 보여 주므로 빼고 모두. 비면 띠를 숨겨요. */
-export function stripApprovals(list, scope = null) {
-  const here = new Set(scope ? asksOf(list, scope) : []);
-  return (list || []).filter((a) => !here.has(a));
-}
 
 /** 카드 요약: 줄이 12줄을 넘는 요청은 Mac 이 준 요약 대신 고정 글(카드에 보이지 않는 부분이 있어 내용 시트에서 확인) */
 export const CARD_LINES = 12;

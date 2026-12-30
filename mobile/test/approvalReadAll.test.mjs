@@ -61,35 +61,9 @@ test('PA5-27: 앞 계획에서 고른 방식·질문의 답이 다음 요청에 
   assert.match(src, /<AskContent key=\{a\.id\} a=\{a\} facts/);
 });
 
-test('PA5-34: 새 요청이 와도 어떤 시트도 저절로 열리지 않고, 답한 뒤 다음 요청도 저절로 열지 않아요', async () => {
-  const { ApprovalQueue } = await load('/src/ui/aiFeed.js');
-  const remote = new EventEmitter();
-  remote.mac = { sid: 'm1' };
-  remote.approvals = { list: async () => [], respond: async () => ({ answered: true }) };
-  const seen = [];
-  const q = new ApprovalQueue({ remote, onNew: (a) => seen.push(a.id) });
-  q.start();
-  await new Promise((r) => setImmediate(r));
-  for (const id of [1, 2, 3]) remote.emit('approval', { approval: ask({ id, scope: { kind: 'solo', key: `k${id}` } }) });
-  assert.deepEqual(seen, [1, 2, 3], '도착은 알림(진동)');
-  assert.equal(q.state.openId, null);
-  await q.respond(q.state.list[0], 'once');
-  assert.deepEqual([q.state.list.map((a) => a.id), q.state.openId], [[2, 3], null]);
-  q.stop();
-  // 시트를 여는 곳은 모두 사람이 누른 자리(onClick·onOpen·go)예요
-  for (const f of ['MobileApp.jsx', 'HomeAi.jsx', 'Activity.jsx', 'AiSteps.jsx', 'Approvals.jsx', 'AiParts.jsx']) {
-    for (const line of read(f).split('\n').filter((l) => /approvals\??\.open\??\.?\(/.test(l))) assert.match(line, /onOpen=|onClick=|const go = |const openApprovals = /, `${f}: ${line.trim().slice(0, 120)}`);
-  }
-  assert.equal((read('HomeAi.jsx').match(/openApprovals/g) || []).length, 3, '정의 하나와 띠 두 곳의 onOpen 뿐');
-});
-
-test('PA5-34: 글을 쓰는 중에도 띠는 보이고(키보드가 떠 있어도 숨기지 않음), 다른 작업의 요청까지 모두 알려요', async () => {
+test('PA5-34: 글을 쓰는 중에도 띠는 보여요(키보드가 떠 있어도 숨기지 않음)', () => {
   const css = readFileSync(new URL('../src/mobile.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css, /\.kb \.ap-strip/);
-  const { stripApprovals } = await load('/src/ui/aiState.js');
-  const list = [ask({ id: 1, scope: { kind: 'solo', key: 'a' } }), ask({ id: 2, scope: { kind: 'solo', key: 'b' } }), ask({ id: 3, scope: { kind: 'room', roomId: 7 } })];
-  assert.deepEqual(stripApprovals(list, { kind: 'solo', key: 'a' }).map((x) => x.id), [2, 3], '지금 보는 작업의 것은 입력칸 위 카드가 보여요');
-  assert.deepEqual(stripApprovals(list).map((x) => x.id), [1, 2, 3]);
 });
 
 test('S2B-37: 봇의 PC 작업 확인은 카드·시트에서 꾸며 보이고(별표가 그대로 보이지 않게), 링크는 주소까지 보여요', async () => {

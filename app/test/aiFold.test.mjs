@@ -1,9 +1,10 @@
-// 끝난 차례의 일 접기(Codex 앱의 "Worked for 3m 12s")와 보기 방식(간단히·보통·자세히), 걸린 시간(took)
+// 보기 방식(간단히·자세히)과 걸린 시간(took), 플랫폼마다 같은 답의 모양
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { elapsedText, entryParts, entryTook, runSummary, turnFold } from '../src/lib/aiParts.js';
-import { doneLabel } from '../src/lib/turnProgress.js';
+import { elapsedText, entryParts, entryTook, runSummary } from '../src/lib/aiParts.js';
+import { flowTurn } from '../src/lib/turnProgress.js';
+import { spent } from '../src/lib/aiTasks.js';
 import { AI_VIEW_KEY, readAiView, writeAiView } from '../src/lib/aiView.js';
 import { AiLive } from '../electron/aiLive.mjs';
 import { AgentChats } from '../electron/agentChats.mjs';
@@ -18,77 +19,7 @@ import { join } from 'node:path';
 const tool = (id, group, status = 'done', extra = {}) => ({ id, kind: 'tool', group, status, label: 'x', target: id, ...extra });
 const ids = (list) => list.map((p) => p.id);
 
-test('간단히: 답 글 앞의 일(생각·도구·중간 글·고친 파일·할 일·답한 승인·알림)을 한 줄로 접고, 답 글은 밖에', () => {
-  const parts = [
-    { id: 'th', kind: 'thinking', text: '먼저 본다', done: true },
-    { id: 'tx', kind: 'text', text: '코드를 볼게요.' },
-    tool('r1', 'read'), tool('r2', 'read'), tool('c1', 'command'),
-    { id: 'ap', kind: 'approval', state: 'once', tool: 'Bash' },
-    { id: 'd1', kind: 'diff', file: 'a.js', status: 'done', added: 2, removed: 1 },
-    { id: 'td', kind: 'todo', items: [{ text: '고치기', status: 'done' }] },
-    { id: 'no', kind: 'notice', text: '훅 실행함' },
-  ];
-  const { work, after } = turnFold(parts, { mode: 'compact' });
-  assert.deepEqual(ids(work), ids(parts));
-  assert.deepEqual(after, []);
-  assert.equal(runSummary(work).label, '파일 2개 읽음 · 명령 1개 실행함 · 승인 1번 · 파일 1개 고침');
-});
-
-test('간단히: 기다리는 승인·질문·오류 알림은 접지 않고 접은 줄 아래에 원래 차례대로', () => {
-  const parts = [
-    tool('r1', 'read'),
-    { id: 'q', kind: 'question', state: 'answered', questions: [] },
-    tool('c1', 'command'),
-    { id: 'ap', kind: 'approval', state: 'pending', tool: 'Bash' },
-    { id: 'err', kind: 'notice', tone: 'error', text: '실패' },
-    { id: 'no', kind: 'notice', text: '알림' },
-  ];
-  const { work, after } = turnFold(parts);
-  assert.deepEqual(ids(work), ['r1', 'c1', 'no']);
-  assert.deepEqual(ids(after), ['q', 'ap', 'err']);
-});
-
-test('접을 것이 없으면 접은 줄도 없고, 생각 칸 하나뿐이면 그대로(접은 줄 안에 접은 줄 하나가 되지 않게)', () => {
-  assert.deepEqual(turnFold([]), { work: [], after: [] });
-  const think = [{ id: 'th', kind: 'thinking', text: '생각', done: true }];
-  assert.deepEqual(turnFold(think), { work: [], after: think });
-  const legacy = [{ id: 'e:activity', kind: 'activity', text: '› 파일 읽기' }];
-  assert.deepEqual(turnFold(legacy).work, []);
-  const blank = [{ id: 't', kind: 'text', text: '  ' }];
-  assert.deepEqual(turnFold(blank).work, []);
-  const onlyPending = [{ id: 'ap', kind: 'approval', state: 'pending' }];
-  assert.deepEqual(turnFold(onlyPending), { work: [], after: onlyPending });
-  // 생각 + 도구 하나는 접음
-  assert.deepEqual(ids(turnFold([...think, tool('r', 'read')]).work), ['th', 'r']);
-});
-
-test('답 글이 따로 없는 차례(멈춤·실패·흐름 작업): 끝에 이어진 본 글은 지금까지의 답으로 밖에 두고 일만 접음', () => {
-  const parts = [tool('r1', 'read'), { id: 'mid', kind: 'text', text: '중간' }, tool('c1', 'command', 'stopped'), { id: 'end', kind: 'text', text: '여기까지 했어요' }];
-  const { work, after } = turnFold(parts, { answer: false });
-  assert.deepEqual(ids(work), ['r1', 'mid', 'c1']);
-  assert.deepEqual(ids(after), ['end']);
-  // 답 글이 있으면 남은 본 글은 중간 글이라 접음
-  assert.deepEqual(ids(turnFold(parts, { answer: true }).work), ['r1', 'mid', 'c1', 'end']);
-});
-
-test('답 글이 따로 없을 때 끝 본 글 뒤에 알림·훅 줄이 붙어도 그 본 글을 접지 않음(알림·훅은 접은 일 안에)', () => {
-  const parts = [tool('r1', 'read'), { id: 'end', kind: 'text', text: '여기까지 했어요' }, { id: 'no', kind: 'notice', text: '훅 실행함' }, tool('h1', 'hook')];
-  const { work, after } = turnFold(parts, { answer: false });
-  assert.deepEqual(ids(work), ['r1', 'no', 'h1']);
-  assert.deepEqual(ids(after), ['end']);
-  // 밖에 둘 오류 알림은 건너뛰고 찾되 그대로 밖
-  const withError = [tool('r1', 'read'), { id: 'end', kind: 'text', text: '여기까지' }, { id: 'err', kind: 'notice', tone: 'error', text: '실패' }];
-  const out = turnFold(withError, { answer: false });
-  assert.deepEqual(ids(out.work), ['r1']);
-  assert.deepEqual(ids(out.after), ['end', 'err']);
-});
-
-test('보통·자세히는 접지 않음(지금까지의 모양)', () => {
-  const parts = [tool('r1', 'read'), tool('c1', 'command')];
-  for (const mode of ['normal', 'verbose']) assert.deepEqual(turnFold(parts, { mode }), { work: [], after: parts });
-});
-
-test('ACP 차례(Kiro 로 받은 실제 갱신)도 Claude·Codex 와 같은 모양으로 접음', () => {
+test('ACP 차례(Kiro 로 받은 실제 갱신)도 Claude·Codex 와 같은 모양: 글은 그대로, 사이의 일만 한 줄', () => {
   const feed = liveFeed();
   const tr = updateTranslator(feed, { cwd: '/WORK' });
   tr({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '파일을 먼저 본다' } });
@@ -96,28 +27,23 @@ test('ACP 차례(Kiro 로 받은 실제 갱신)도 Claude·Codex 와 같은 모�
   for (const u of JSON.parse(readFileSync(new URL('./fixtures/acp-kiro-tools.json', import.meta.url), 'utf8'))) tr(u);
   tr({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '다 고쳤어요.' } });
   const e = { id: 'acp1', type: 'ai', text: '다 고쳤어요.', parts: finalParts(feed.parts(), '다 고쳤어요.'), took: 75_000 };
-  const { work, after } = turnFold(entryParts(e));
-  assert.deepEqual(work.map((p) => p.kind), ['thinking', 'text', 'tool', 'diff', 'tool']);
-  assert.deepEqual(after, []);
-  assert.equal(runSummary(work).label, '파일 1개 읽음 · 파일 1개 고침 · 명령 1개 실행함');
-  assert.equal(doneLabel(e.took), '1분 15초 동안 작업함');
+  const blocks = flowTurn(entryParts(e));
+  assert.deepEqual(blocks.map((b) => [b.kind, b.parts.map((p) => p.kind)]), [['show', ['text']], ['steps', ['tool', 'diff', 'tool']]], '마지막 답 글은 조각에서 빠져 답 자리에');
+  assert.equal(blocks[1].label, '파일 1개 읽음, 파일 1개 고침, 명령 1개 실행');
+  assert.equal(spent(e.took), '1분 15초');
 });
 
-test('걸린 시간 글: 초·분·시간(초는 한 자리로, 접은 줄·판과 같음), 모르면 "작업 과정", 영어도 같은 규칙', () => {
+test('걸린 시간 글: 초·분·시간, 도는 시계와 답 아래의 시간, 영어도 같은 규칙', () => {
   assert.equal(elapsedText(0), '0초');
   assert.equal(elapsedText(12_400), '12초');
   assert.equal(elapsedText(63_000), '1분 3초');
   assert.equal(elapsedText(3 * 3600e3 + 5 * 60e3), '3시간 5분');
-  assert.equal(doneLabel(192_000), '3분 12초 동안 작업함');
-  assert.equal(doneLabel(300), '1초 동안 작업함', '1초보다 짧아도 0초로 보이지 않게');
-  assert.deepEqual([180e3, 184e3, 3600e3, 3720e3, 7200e3].map(doneLabel), ['3분 동안 작업함', '3분 4초 동안 작업함', '1시간 동안 작업함', '1시간 2분 동안 작업함', '2시간 동안 작업함'], '끝난 시간의 0초·0분은 말하지 않음');
   assert.equal(elapsedText(180e3), '3분 0초', '도는 시계는 자리가 흔들리지 않게 그대로');
-  assert.equal(doneLabel(0), '작업 과정');
+  assert.equal(spent(192_000), '3분 12초');
   setLocale('en');
   try {
     assert.equal(elapsedText(63_000), '1m 3s');
-    assert.equal(doneLabel(192_000), 'Worked for 3m 12s');
-    assert.equal(doneLabel(undefined), 'Work steps');
+    assert.equal(spent(192_000), '3m 12s');
   } finally { setLocale('ko'); }
 });
 
@@ -152,9 +78,8 @@ test('기록 줄의 걸린 시간: 내 말 뒤 첫 답만 시각으로 세고, �
     { id: 'a', type: 'ai', at: at('00:01:00.000') },
     { id: 'b', type: 'ai', at: at('00:05:00.000') },
   ]), [0, 0, 60_000, 0]);
-  // 예전 ACP 기록: 내 말과 답이 0~2ms 간격 → 시간 없음(작업 과정)
+  // 예전 ACP 기록: 내 말과 답이 0~2ms 간격 → 시간 없음
   assert.deepEqual(entryTook([{ id: 'm', type: 'me', at: at('00:00:00.000') }, { id: 'a', type: 'ai', at: at('00:00:00.001') }]), [0, 0]);
-  assert.equal(doneLabel(entryTook([{ type: 'me', at: at('00:00:00.000') }, { type: 'ai', at: at('00:00:00.001') }])[1]), '작업 과정');
 });
 
 test('보기 방식은 이 Mac 에 한 값: 없거나 모르는 값이면 간단히', () => {
@@ -168,6 +93,8 @@ test('보기 방식은 이 Mac 에 한 값: 없거나 모르는 값이면 간단
   assert.equal(readAiView(storage), 'verbose');
   box.set(AI_VIEW_KEY, 'weird');
   assert.equal(readAiView(storage), 'compact');
+  box.set(AI_VIEW_KEY, 'normal');
+  assert.equal(readAiView(storage), 'compact', '저장해 둔 보통은 간단히로');
   assert.equal(readAiView({ getItem() { throw new Error('막힘'); } }), 'compact');
   assert.equal(readAiView(null), 'compact');
 });

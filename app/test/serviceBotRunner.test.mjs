@@ -15,6 +15,7 @@ import { HOLD_MAX_MS, SvcRunner } from '../electron/serviceBots/runner.mjs';
 import { OwnerSeen } from '../electron/serviceBots/ownerSeen.mjs';
 import { SvcHome } from '../electron/serviceBots/home.mjs';
 import { createExecute } from '../electron/serviceBots/execute.mjs';
+import { createSendConsent } from '../electron/sendConsent.mjs';
 import { createSvcIpc } from '../electron/serviceBots/ipc.mjs';
 import { configPrint } from '../electron/serviceBots/gitConfigKeys.mjs';
 import { askShown } from '../electron/approvalParts.mjs';
@@ -108,6 +109,27 @@ const webhookItem = (n, value, extra = {}) => {
   const it = item(n, extra);
   return { ...it, sealedPayload: sealInbox(value, me, { botId: 3, inboxId: it.id }) };
 };
+
+test('봇에게 알려 주는 주인 이름: 결과를 채널에 올리는 일이면 그 채널에서 보이는 이름, 채널이 없거나 묻지 못하면 내 계정의 이름', async () => {
+  const systemOf = async (extra, members) => {
+    const { srv, plat, runner } = setup({ runnerOpts: { ownerName: () => '졸린 수달' } });
+    const api = srv.api;
+    const asked = [];
+    runner.api = async (m, p, b) => { if (!/\/members\?ids=/.test(p)) return api(m, p, b); asked.push(p); if (!members) throw new Error('404'); return { members }; };
+    srv.queue.push(webhookItem(1, { source: 'generic', event: 'generic', action: 'ai', body: { text: 'CI 실패' } }, extra));
+    runner.setUser({ id: OWNER, features: { serviceBots: true } });
+    await wait(() => srv.acks.length === 1, 'ack');
+    return { said: JSON.stringify(plat.calls[0]), asked };
+  };
+  const here = await systemOf({}, [{ userId: OWNER, name: '나주인' }]);
+  assert.match(here.said, /나주인님의 Mac/);
+  assert.doesNotMatch(here.said, /졸린 수달/);
+  assert.deepEqual(here.asked, [`/api/rooms/${ROOM}/members?ids=${OWNER}`]);
+  assert.match((await systemOf({}, null)).said, /졸린 수달님의 Mac/);
+  const nowhere = await systemOf({ roomId: null }, [{ userId: OWNER, name: '나주인' }]);
+  assert.match(nowhere.said, /졸린 수달님의 Mac/);
+  assert.deepEqual(nowhere.asked, []);
+});
 
 test('외부 이벤트 규칙(누가 부르지 않음)의 PC 작업 확인: 앞말이 "GitHub 이벤트(CI 실패)로 시작한", 어디서는 이벤트 출처(채널 없음)', async () => {
   const { srv, asked, runner } = setup({ answers: ['원인 후보를 찾았어요.\n<ohabout-pc-work why="고쳐 보려면 저장소를 바꿔야 해요">테스트 고치기</ohabout-pc-work>'] });
@@ -2414,6 +2436,53 @@ test('서비스 봇의 허용을 거두면 무엇이 시작했든 그 플랫폼�
       told(before.srv, `${name} 시작 전`, quiet, 'ai_consent');
       assert.equal(before.srv.posts.length > 0, at !== null, `${name}: 채널에서 시작했으면 카드`);
     } else assert.deepEqual([before.srv.acks[0].result, before.srv.acks[0].error, before.srv.posts.length], ['cancelled', 'ai_consent', 0], `${name}: 스스로 시작한 일은 채널에 실패를 올리지 않고 건너뛰어요`);
+  }
+});
+
+test('봇 홈에서 거뒀거나 모두 철회했으면 허용한 적 없는 채널에서 동료가 불러도 주인의 서비스 봇이 돌지 않아요. 그 채널을 허용했거나 정한 적이 없으면 그대로 돌아요', async (t) => {
+  const all = [{ provider: 'claude', scope: 'service', version: 1 }];
+  const run = async (name, saved, { online = true, prefs = {}, ran } = {}) => {
+    const [it, server] = mentionBy(OTHER);
+    const h = setup({ server });
+    t.after(() => h.runner.stop());
+    const consent = createSendConsent({ store: { scopedPrefs: () => prefs, setScopedPrefs: (p) => { prefs = { ...prefs, ...p }; } }, consents: async () => ({ grants: [], tells: true, ...saved }), who: () => 'me', online: () => online });
+    h.runner.consentOff = consent.withdrawn;
+    h.srv.queue.push(it);
+    h.runner.setUser({ id: OWNER, features: { serviceBots: true } });
+    await wait(() => h.srv.acks.length === 1, name);
+    assert.equal(h.plat.calls.length, ran ? 1 : 0, name);
+    assert.deepEqual([h.srv.acks[0].result, h.srv.acks[0].error], ran ? ['done', undefined] : ['failed', 'run_error'], name);
+    const own = openAtRest(h.srv.acks[0].summary, me, { key: 'svcrun:101', rev: 1 });
+    if (ran) return;
+    for (const seen of [...h.srv.posts, ...h.srv.edits]) assert.doesNotMatch(JSON.stringify(seen), /허용/, `${name}: 채널에는 까닭이 없음`);
+    assert.equal(own.why, failText('ai_consent'), `${name}: 까닭은 내 실행 기록에만`);
+  };
+  await run('봇 홈에서 거둠', { everywhere: all });
+  await run('이 채널에서 거둠', { everywhere: [], revoked: offAt(ROOM) });
+  await run('다른 채널만 다시 허용', { everywhere: all, grants: offAt(ROOM + 1) });
+  await run('끊긴 동안', {}, { online: false, prefs: { aiOff: [{ ...all[0], everywhere: true, except: [] }] } });
+  await run('이 채널을 허용함', { everywhere: all, grants: offAt(ROOM) }, { ran: true });
+  await run('워크스페이스째 허용함', { everywhere: all, grants: offAt('space') }, { ran: true });
+  await run('정한 적 없음', { everywhere: [] }, { ran: true });
+  await run('다른 채널에서만 거둠', { everywhere: [], revoked: offAt(ROOM + 1) }, { ran: true });
+  await run('다른 플랫폼', { everywhere: [{ ...all[0], provider: 'codex' }] }, { ran: true });
+  await run('채널 봇만 거둠', { everywhere: [{ ...all[0], scope: 'bot' }] }, { ran: true });
+  await run('옛 서버', { revoked: offAt(null) }, { ran: true });
+});
+
+test('동료가 불러 도는 중에 주인이 봇 홈에서 거두거나 모두 철회하면 멈추고, 그 채널의 허용이 살아 있으면 끝까지 해요', async (t) => {
+  for (const [name, except, stops] of [['허용한 적 없는 채널', [], true], ['허용이 살아 있는 채널', [ROOM], false]]) {
+    let end = null;
+    const [it, server] = mentionBy(OTHER);
+    const { srv, runner } = setup({ server, answers: [(o) => new Promise((ok, no) => { end = () => ok('끝났어요'); o.signal.addEventListener('abort', () => no(new Error('aborted'))); })] });
+    t.after(() => runner.stop());
+    srv.queue.push(it);
+    runner.setUser({ id: OWNER, features: { serviceBots: true } });
+    await wait(() => end, `${name} 실행`);
+    runner.withdraw([{ provider: 'claude', scope: 'context', roomId: ROOM, version: 1 }], [{ provider: 'claude', scope: 'service', version: 1, everywhere: true, except }]);
+    if (!stops) end();
+    await wait(() => srv.acks.length === 1, `${name} ack`);
+    assert.equal(srv.acks[0].error, stops ? 'run_error' : undefined, name);
   }
 });
 

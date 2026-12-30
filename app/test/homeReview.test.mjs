@@ -21,7 +21,6 @@ await build({
   stdin: {
     contents: `
 export { default as React, act } from 'react'; export { createRoot } from 'react-dom/client';
-export { default as HomeMemo } from './src/components/HomeMemo.jsx';
 export { default as SearchPalette } from './src/dialogs/SearchPalette.jsx';
 export { default as WhenFields } from './src/components/WhenFields.jsx';
 export { UpdateNeed } from './src/components/UpdateNeed.jsx';
@@ -113,60 +112,18 @@ test('보통 2: 하던 저장이 실패하면 닫지 않고 까닭을 보여요'
   await dlg.end();
 });
 
-const memoRoom = (own = {}) => roomOf({ memoList: async () => own.list || [], memoAdd: async () => ({}), memoEdit: async () => ({}), ...own });
-const memoBox = () => all('textarea.memo-input');
 const typeIn = (el, value) => act(async () => props(el).onChange({ target: { value }, currentTarget: el }));
 const BASE = 'draft:https://a.example:7:memo:';
-
-test('보통 4: Mac 홈 메모에 쓰던 글은 다른 곳에 갔다 와도 남고, 저장하면 지워져요', async () => {
-  kept.clear();
-  memoRoom();
-  const view = () => h(ui.HomeMemo, { onToast() {}, draftBase: BASE });
-  let home = await mount(view());
-  await typeIn(memoBox()[0], '회의 전에 확인할 것');
-  await home.end();
-  home = await mount(view());
-  assert.equal(props(memoBox()[0]).value, '회의 전에 확인할 것');
-  await act(async () => props(all('button').find((b) => String(b.attrs.class).includes('memo-save'))).onClick({}));
-  assert.equal(props(memoBox()[0]).value, '');
-  assert.deepEqual([...kept.keys()], []);
-  await home.end();
-});
-
-test('보통 4: 고치던 메모도 남고, 취소하면 지워지고, 목록을 못 받았을 때 지워진 메모처럼 보이지 않아요', async () => {
-  kept.clear();
-  const memo = { id: 5, rev: 2, text: '배포 순서', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' };
-  memoRoom({ list: [memo] });
-  const view = () => h(ui.HomeMemo, { onToast() {}, draftBase: BASE });
-  let home = await mount(view());
-  await act(async () => props(all('button').find((b) => b.attrs['aria-label'] === '수정')).onClick({}));
-  assert.deepEqual([...kept.keys()], [], '고치기만 누르고 바꾸지 않았으면 남기지 않아요');
-  await typeIn(memoBox()[1], '배포 순서: 태그 먼저');
-  await home.end();
-  home = await mount(view());
-  assert.equal(props(memoBox()[1]).value, '배포 순서: 태그 먼저');
-  assert.notEqual(dom.doc.activeElement, memoBox()[1], '홈을 열 때 포커스를 가져가지 않아요');
-  await home.end();
-  memoRoom({ memoList: async () => { throw new Error('x'); } });
-  home = await mount(view());
-  assert.doesNotMatch(dom.doc.body.textContent, /삭제했어요/);
-  await home.end();
-  memoRoom({ list: [memo] });
-  home = await mount(view());
-  await act(async () => props(all('button').find((b) => b.textContent === '취소')).onClick({}));
-  assert.deepEqual([...kept.keys()], []);
-  await home.end();
-});
 
 test('보통 4: 메모에 쓰던 글은 로그아웃하거나 계정을 뺄 때 그 계정 것만 지워져요', async () => {
   const { sessionKeys, strayDrafts } = await import('../src/lib/draftKey.js');
   const { memoDraftBase } = await import('../src/lib/memoDraft.js');
   assert.equal(memoDraftBase('https://a.example', 7), BASE);
-  const keys = [`${BASE}new`, `${BASE}5`, 'draft:https://a.example:8:memo:new'];
+  const keys = [`${BASE}new:N1`, `${BASE}5`, 'draft:https://a.example:8:memo:new:N2'];
   assert.deepEqual(sessionKeys(keys, { owner: { serverUrl: 'https://a.example', userId: 7 } }), keys.slice(0, 2));
   assert.deepEqual(sessionKeys(keys, { holdDrafts: true }), [], '로그인이 만료된 것이면 남겨요');
   assert.deepEqual(strayDrafts(keys, [{ serverUrl: 'https://a.example', userId: 7 }]), keys.slice(2));
-  assert.match(read('src/App.jsx'), /<HomeMemo key=\{sessionGen\.current\}[^>]*draftBase=\{memoDraftBase\(config\.serverUrl, user\.id\)\}/);
+  assert.match(read('src/App.jsx'), /<HomeBook key=\{sessionGen\.current\}[^>]*draftBase=\{memoDraftBase\(config\.serverUrl, user\.id\)\}/);
 });
 
 const channel = (id, title) => ({ id, title, joined: true, memberCount: 3, spaceId: 1 });
@@ -364,8 +321,7 @@ test('낮음 8: [다른 날짜]는 목록 안에서 바로 보이고, 달력은 
   assert.deepEqual([dec.cells[0].value, dec.cells[0].out, dec.cells.find((c) => c.value === '2026-12-22').off, dec.cells.find((c) => c.value === '2026-12-23').off], ['2026-11-29', true, true, false]);
 });
 
-test('낮음 9·12: 홈의 안 읽은 메시지 수는 한 곳에서만, 나갔던 방에 다시 들어오면 다음에 빠질 때 까닭을 알려요', () => {
-  assert.doesNotMatch(read('src/components/HomeBoard.jsx'), /id="unread"[^>]*count=/);
+test('낮음 12: 나갔던 방에 다시 들어오면 다음에 빠질 때 까닭을 알려요', () => {
   const app = read('src/App.jsx');
   assert.match(app, /const openRoom = useCallback\([^\n]*\n\s+if \(leavingRoom\.current === id\) leavingRoom\.current = null;/);
   assert.match(app, /sessionGen\.current \+= 1;\n\s+leavingRoom\.current = null;/);
@@ -1032,20 +988,6 @@ test('D-24: 가입한 뒤 저절로 로그인하지 못했을 때만 로그인�
   assert.equal(props(field('password')).value, '');
 });
 
-test('시안 34: 열 수 없는 메모는 줄마다 같은 말을 되풀이하지 않고 끝에 한 줄로 모으고, 누르면 펼쳐 지울 수 있어요', async () => {
-  const lock = (id) => ({ id, text: '', locked: true, pinned: false, rev: 1, createdAt: '2026-12-01T00:00:00Z' });
-  const list = [lock(1), { ...lock(2), locked: false, text: '회의 준비' }, lock(3)];
-  memoRoom({ list });
-  await mount(h(ui.HomeMemo, { onToast() {} }));
-  await wait(5);
-  assert.equal(all('.memo-row').length, 1);
-  assert.equal(all('.memo-lockline')[0].textContent, '열 수 없는 메모 2개');
-  assert.doesNotMatch(page(), /아직 메모가/);
-  await click(all('.memo-lockline')[0]);
-  assert.equal(all('.memo-row').length, 3);
-  assert.equal(all('.memo-row')[1].querySelectorAll('button').length, 2, '고정·지우기만(고칠 글이 없어요)');
-});
-
 test('계정 삭제의 답을 받지 못하면 앱이 스스로 결과만 확인하고, 그래도 모를 때만 말해요(삭제 요청은 다시 보내지 않아요)', async () => {
   const asked = []; let sent = 0;
   let answer = async () => { throw Object.assign(new Error('offline'), { code: 'offline' }); };
@@ -1216,6 +1158,73 @@ test('D-24: 연결하지 못했을 때 설치가 안 된 것과 로그인이 안
   have = { claude: 'local' };
   await press('codex');
   assert.equal(row('codex').querySelector('.ob-agnote').textContent, 'Codex 설치가 필요해요.');
+});
+
+test('[모두 연결]: 연결되는 대로 그 줄부터 연결됨으로 바뀌고, 모두 끝나야 모두 연결했다고 해요', async () => {
+  const waits = {}; let looks = 0;
+  roomOf({
+    // 처음 찾기만 답하고, 연결한 뒤 전체를 다시 살피는 것은 끝나지 않아요(느린 Mac)
+    detectLocalAgents: async (ids) => { looks += 1; return looks === 1 ? agentsOf({ claude: 'local', codex: 'local', gemini: 'local' }, ids) : new Promise(() => {}); },
+    connectLocalAgents: (id) => new Promise((ok, no) => { waits[id] = { ok: () => ok({ connected: [id] }), no: () => no(new Error('연결하지 못했어요.')) }; }),
+  });
+  await mount(setup({ step: 'agents' }));
+  await scanned();
+  const all3 = () => ['claude', 'codex', 'gemini'].map((id) => all('.ob-ag').find((x) => x.attrs['data-ag'] === id).querySelector('.ob-slot').textContent);
+  const button = () => all('.ob-all')[0];
+  const answer = (id, how = 'ok') => act(async () => { waits[id][how](); for (let i = 0; i < 10; i += 1) await Promise.resolve(); });
+  assert.equal(button().textContent, '3개 모두 연결');
+  await click(button());
+  assert.deepEqual([all3(), button().textContent], [Array(3).fill('연결하는 중'), '연결하는 중'], '차례를 기다리는 줄도');
+  for (let i = 0; i < 100 && Object.keys(waits).length < 3; i += 1) await wait(20);
+  await answer('codex');
+  assert.deepEqual([all3(), button().textContent], [['연결하는 중', '연결됨', '연결하는 중'], '연결하는 중']);
+  await answer('claude');
+  assert.deepEqual(all3(), ['연결됨', '연결됨', '연결하는 중']);
+  await answer('gemini', 'no');
+  assert.deepEqual([all3(), button().textContent], [['연결됨', '연결됨', '연결'], '1개 모두 연결'], '실패한 것만 다시 누를 수 있어요');
+  await click(button());
+  await wait(20);
+  await answer('gemini');
+  assert.deepEqual([all3(), button().textContent], [Array(3).fill('연결됨'), '모두 연결했어요']);
+});
+
+test('연결 끊기: 다른 것을 연결하는 중이어도 끊은 줄이 연결됨으로 돌아오지 않고, 취소하면 그대로예요', async () => {
+  let looks = 0; let answer = true;
+  roomOf({
+    detectLocalAgents: async (ids) => { looks += 1; return looks === 1 ? { ...agentsOf({ codex: 'local' }, ids), claude: { connected: true, available: true, login: 'local' } } : new Promise(() => {}); },
+    disconnectLocalAgent: async () => answer,
+    connectLocalAgents: async (id) => ({ connected: [id] }),
+  });
+  await mount(setup({ step: 'agents' }));
+  await scanned();
+  const press = (el) => act(async () => { void props(el).onClick({ currentTarget: el }); for (let i = 0; i < 10; i += 1) await Promise.resolve(); }); // 끝나지 않는 살피기를 기다리지 않게
+  const slot = (id) => all('.ob-ag').find((x) => x.attrs['data-ag'] === id).querySelector('.ob-slot');
+  answer = false;
+  await press(slot('claude').querySelector('button'));
+  assert.deepEqual([slot('claude').textContent, looks], ['연결됨', 1], '취소');
+  answer = true;
+  await press(slot('claude').querySelector('button'));
+  assert.equal(slot('claude').textContent, '연결');
+  await press(slot('codex').querySelector('button'));
+  assert.deepEqual(['claude', 'codex'].map((id) => slot(id).textContent), ['연결', '연결됨']);
+  // 앞의 살피기가 끝나지 않은 채 다시 연결해도 그대로 이어져요
+  await press(slot('claude').querySelector('button'));
+  assert.equal(slot('claude').textContent, '연결됨');
+});
+
+test('연결 끊기가 오류로 끝나면 알리고 다시 살펴서, 실제로 끊겼으면 끊긴 것으로 보여요', async () => {
+  let on = true; const toasts = [];
+  roomOf({
+    detectLocalAgents: async () => ({ claude: { connected: on, available: true, login: 'local' } }),
+    disconnectLocalAgent: async () => { on = toasts.length === 0; throw new Error('문제가 생겼어요.'); },
+  });
+  await mount(setup({ step: 'agents', onToast: (x) => toasts.push(x) }));
+  await scanned();
+  const slot = () => all('.ob-ag').find((x) => x.attrs['data-ag'] === 'claude').querySelector('.ob-slot');
+  await click(slot().querySelector('button'));
+  assert.deepEqual([slot().textContent, toasts.length], ['연결됨', 1], '끊기지 않았으면 그대로');
+  await click(slot().querySelector('button'));
+  assert.deepEqual([slot().textContent, toasts.length], ['연결', 2]);
 });
 
 test('D-24: 다시 확인하지 못한 것은 사용자가 눌렀을 때만 알려요', async () => {

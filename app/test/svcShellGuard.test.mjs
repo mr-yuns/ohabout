@@ -3,8 +3,9 @@
 // 아래 PROBES 30개는 리뷰어가 옛 판정에 넣어 NOT FORCED 가 나온 모양 그대로예요(review-mac-runner.md H2, /tmp/fc_probe.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { unsurePrefix, unsureReason, forcedReason, forcedApproval, forcedCommand } from '../electron/serviceBots/extGuard.mjs';
+import { commitRequest, unsurePrefix, unsureReason, forcedReason, forcedApproval, forcedCommand } from '../electron/serviceBots/extGuard.mjs';
 import { parseShell } from '../electron/serviceBots/shellWords.mjs';
+import { describePermission } from '../electron/ai/acp.mjs';
 
 const PROBES = [
   'git push --force',
@@ -205,4 +206,27 @@ test('fix-review: MCP PR 리뷰 쓰기 도구는 강제, 읽기는 그대로', (
     assert.equal(forcedApproval(t, {})?.what, 'PR·MR 리뷰(승인·변경 요청)', t);
   }
   for (const t of ['mcp__github__get_pull_request_reviews', 'mcp__github__list_pull_request_reviews', 'mcp__github__pull_request_read']) assert.equal(forcedApproval(t, {}), null, t);
+});
+
+test('git commit 을 묻는 요청인지(주인이 거절하면 앱도 커밋하지 않아요): 명령 해석은 강제 승인 판정과 같아요', () => {
+  const bash = (command) => ({ tool: 'Bash', input: { command } });
+  for (const c of ['git commit -m x', 'git -C x commit', 'a && git commit', 'git add -A; git commit -qm "a b"', 'git commit --amend', 'git commit -m "--dry-run"', 'git commit -m "docs: --dry-run"', 'git commit -- --short', '/usr/bin/git --no-pager commit',
+    'GIT_EDITOR=true git commit', 'git -c core.hooksPath=/dev/null commit -m x', 'git --git-dir=/x --work-tree /y commit', 'env A=1 git commit', 'timeout 5 git commit -m x || true',
+    'bash -lc "git add . && git commit -m x"', "sh -c 'cd a; git commit'", '(cd a && git commit -m x)', '{ git commit -m x; }', 'if true; then git commit -m x; fi', 'eval "git commit -m x"', 'echo $(git commit -m x)', 'find . -exec git commit -m x \\;', 'xargs git commit',
+    'git merge x; git commit', 'git push --force && git commit -m x', "git commit -m \"$(cat <<'EOF'\nfix\nEOF\n)\""]) assert.equal(commitRequest(bash(c)), true, c);
+  for (const c of ['', 'git status', 'git commit --dry-run', 'git commit --short', 'git commit --help', 'git commit-tree x', 'git log --grep commit', 'git -C commit status', 'git log -- commit', 'git push origin ohabout/x', 'echo "git commit"', 'grep -r "git commit" .', 'npm test', 'rm -rf x']) assert.equal(commitRequest(bash(c)), false, c);
+  for (const c of ['git -C $PWD commit -m x', 'git -C $(pwd) commit -m x', 'git --git-dir=$G commit -m x', 'bash <<EOF\ngit commit -m x\nEOF', 'case x in x) git commit -m x;; esac', 'f() { git commit -m x; }; f',
+    '/opt/homebrew/opt/git/bin/git commit -m x', 'xcrun git commit -m x', 'arch -arm64 git commit']) assert.equal(commitRequest(bash(c)), true, c);
+  for (const c of ['git -C $PWD status', 'bash <<EOF\ngit status\nEOF', 'cat <<EOF\ngit commit\nEOF', 'xcrun git log']) assert.equal(commitRequest(bash(c)), false, c);
+  // ACP 요청은 실행부가 실제로 만드는 모양 그대로(명령이 칸에만 남기도 해요)
+  const acp = (kind, rawInput, title = 'Shell') => describePermission('grok', { options: [{ kind: 'allow_once', name: 'Allow', optionId: 'a' }], toolCall: { toolCallId: '1', kind, title, rawInput } }, '/tmp');
+  const both = 'git add -A && git commit -m x';
+  for (const [kind, raw, title] of [['execute', { command: both }], ['execute', { command: ['git', 'commit', '-m', 'x'] }], ['execute', { cmd: both }], ['execute', { commands: ['ls', both] }], ['execute', { commands: [['git', 'commit', '-m', 'x']] }],
+    ['execute', { script: both }], ['execute', { argv: ['git', 'commit', '-m', 'x'] }], ['other', { command: both }], [undefined, { command: both }], ['execute', {}, 'Run `git commit -m x`']]) assert.equal(commitRequest(acp(kind, raw, title)), true, JSON.stringify([kind, raw]));
+  for (const [kind, raw] of [['execute', { commands: ['git status'] }], ['other', { text: both }], ['edit', { path: 'a', new_string: both }]]) assert.equal(commitRequest(acp(kind, raw)), false, JSON.stringify([kind, raw]));
+  // Codex·ACP 의 모양
+  for (const r of [{ kind: 'command', argv: ['/bin/zsh', '-lc', 'git add . && git commit -m x'], detail: 'zsh' }, { kind: 'command', argv: ['git', 'commit', '-m', 'x'] }, { kind: 'command', argv: 'git commit', request: 'widen' },
+    { kind: 'command', tool: '실행', detail: 'git commit -m x', parts: { command: 'git commit -m x' } }, { kind: 'command', tool: '실행', parts: { command: 'Running `git commit -m x`' } }]) assert.equal(commitRequest(r), true, JSON.stringify(r));
+  for (const r of [null, { kind: 'command', argv: ['git', 'status'], detail: 'git commit' }, { kind: 'command', argv: ['git', 'commit'], request: 'network' }, { kind: 'command', argv: ['git commit'], request: 'stdin' },
+    { kind: 'file', paths: ['git commit'] }, { tool: 'mcp__sh__run', input: { command: 'git commit' } }, { kind: 'command', argv: ['ls'], reason: 'git commit' }]) assert.equal(commitRequest(r), false, JSON.stringify(r));
 });

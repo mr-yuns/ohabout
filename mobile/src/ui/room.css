@@ -283,8 +283,6 @@
 /* 멘션은 @ 와 이름이 줄에서 갈라지지 않게 */
 .room-screen .msg-body .mention { white-space: nowrap; }
 .large-text .room-screen .msg-body .mention { white-space: normal; overflow-wrap: anywhere; text-align: start; } /* 한 줄보다 긴 "@이동료님의 봇"이 말풍선·화면 밖으로 나가지 않게 */
-/* 뒤로 단추 옆 안 읽은 수: 빨간 숫자(시안) */
-.room-screen .bar-side .bar-back-n { background: var(--badge); color: var(--badge-ink); box-shadow: 0 0 0 2px var(--rim-solid); }
 /* 시트 항목(+ 시트 등)은 아래에서 차례로 떠올라요(20ms 간격). 시트가 다 올라오는 때(--dur-slow)에 함께 끝나요. 움직임 줄이기면 바로 보임 */
 .sheet-item { animation: g-rise calc(var(--dur-slow) - 120ms) var(--ease-out) both; }
 .sheet-item:nth-child(2) { animation-delay: 20ms; } .sheet-item:nth-child(3) { animation-delay: 40ms; } .sheet-item:nth-child(4) { animation-delay: 60ms; }
@@ -296,6 +294,14 @@
 .room-screen > .room-chips { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 calc(var(--gut) + var(--right)) 8px calc(var(--gut) + var(--left)); min-width: 0; }
 .room-chip { min-width: 0; max-width: 100%; gap: 4px; }
 .room-chip.notice-chip { flex: 1 1 auto; justify-content: flex-start; }
+/* 안 읽은 메시지 요약 띠(MissedChip.jsx): 위에 뜨는 승인 띠(.ap-strip)와 같은 높이·바탕·글. ✕ 는 띠 안에 */
+.room-screen > .missed-strip { gap: 0; min-height: var(--tap); padding: 0 2px 0 12px; border-radius: var(--r-band); background: var(--group); }
+.missed-chip { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 8px 0 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-md); font-weight: 600; text-align: left; }
+.missed-chip:active { opacity: .85; }
+.missed-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); }
+.missed-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.missed-go { flex: none; color: var(--accent-ink); }
+.missed-chip > .spin { flex: none; }
 .room-chip-text { flex: none; font-weight: 600; }
 .room-chip-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-weight: 400; }
 .room-chip > svg { flex: none; }

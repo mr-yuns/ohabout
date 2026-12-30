@@ -7,8 +7,7 @@
 .chats-screen .archive-block > .foldaway, .chats-screen .archive-block .rows { align-self: stretch; }
 .chats-screen .home-group .room-row .badge.at { background: var(--badge); color: var(--badge-ink); font-weight: 600; }
 
-/* 방 화면 머리: 뒤로 단추 옆 안 읽은 수(알약), 제목은 이름 + ⌄ */
-.bar-side .bar-back-n { margin-left: -8px; min-width: var(--h-count); height: var(--h-count); padding: 0 4px; border-radius: var(--r-pill); display: inline-grid; place-items: center; background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-caption); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+/* 방 화면 머리: 제목은 이름 + ⌄ */
 .room-screen { background: var(--tray-img), var(--tray); }
 .room-screen .msg-area { background: transparent; }
 

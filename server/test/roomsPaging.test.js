@@ -295,7 +295,7 @@ test('counts: 첫 쪽에만, 앱의 막대 배지(railCounts)·공간 배지(spa
       const { body: plain } = await env.get('/api/rooms', user);
       const { body: spaces } = await env.get('/api/spaces', user);
       const pages = await walk(env, user, { archived: false, limit: 5, counts: true });
-      const { bySpace, unread, mentions, ...rail } = pages[0].counts;
+      const { bySpace, unread, mentions, home, ...rail } = pages[0].counts; // home: 1.0.0 앱의 홈 막대 수(새 홈은 쓰지 않음)
       assert.deepEqual(rail, railCounts(plain.rooms, {}));
       // 폰 아래 탭(mobile navLists.js tabCounts): 알림 끈 방을 뺀 안 읽은 글만, 종류별
       const tab = (kind) => plain.rooms.filter((r) => r.joined && !r.archived && !r.muted && (kind === 'dm' ? r.dm : !r.dm)).reduce((n, r) => n + (r.unread || 0), 0);
