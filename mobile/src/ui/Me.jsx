@@ -41,6 +41,7 @@ import { phoneSettings } from '../bridge/recentPhotos.js';
 import './settingsAccount.css';
 import './settingsFinal.css';
 import { cleanTheme } from '@core/settings.mjs';
+import { MEDIA_QUALITIES, readMediaQuality, saveMediaQuality } from '../bridge/mediaQuality.js';
 import { TEXT_SIZES, longestWord, readTextSize, saveTextSize } from './textSize.js';
 import { macWhy } from './macWhy.js';
 import { cleanLanguage } from '@core/i18n/locale.mjs';
@@ -319,6 +320,7 @@ export function DisplayPage({ theme, onTheme, onBack }) {
   const now = cleanTheme(theme);
   const set = (patch) => onTheme({ ...now, ...patch });
   const [textSize, setTextSize] = useState(readTextSize);
+  const [quality, setQuality] = useState(readMediaQuality);
   const saved = isHexColor(now.custom) ? now.custom : DEFAULT_CUSTOM_ACCENT;
   // 색 고르개를 끄는 동안과 16진 값을 쓰는 동안은 화면에만 미리 보여 주고, 저장은 확정할 때 한 번만 합니다(서버 설정 저장에 분당 한도가 있음).
   const [live, setLive] = useState('');
@@ -363,6 +365,16 @@ export function DisplayPage({ theme, onTheme, onBack }) {
             {TEXT_SIZES.map((s) => (
               <button key={s.value} type="button" role="radio" aria-checked={textSize === s.value} className={textSize === s.value ? 'on' : ''}
                 onClick={() => { if (textSize !== s.value) { haptic('select'); setTextSize(saveTextSize(s.value)); } }}><span>{t(`mobile.me.size.${s.value}`)}</span></button>
+            ))}
+          </SlideGroup>
+        </div>
+      </Section>
+      <Section className="seg-section" title={t('settings.appearance.media')}>
+        <div className="text-size-pick">
+          <SlideGroup variant="seat" className="seg seg-n" role="radiogroup" aria-label={t('settings.appearance.media')} style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+            {MEDIA_QUALITIES.map((v) => (
+              <button key={v} type="button" role="radio" aria-checked={quality === v} className={quality === v ? 'on' : ''}
+                onClick={() => { if (quality !== v) { haptic('select'); setQuality(saveMediaQuality(v)); } }}><span>{t(`settings.appearance.${v === 'original' ? 'mediaOriginal' : 'mediaNormal'}`)}</span></button>
             ))}
           </SlideGroup>
         </div>

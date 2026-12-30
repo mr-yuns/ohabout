@@ -61,7 +61,7 @@ const NOT_SENDING = [
   ['대화방의 글과 파일(봇을 부르면 봇 동의)', `
     kept:list kept:drop api room:local room:setFolder room:setExtraFolders room:setReview room:aiChosen room:agentOn room:setAutoAnswer reminders:list reminders:set
     threads:hidden threads:unfollow scheduled:list scheduled:add scheduled:sendNow scheduled:cancel scheduled:dismissLate bookmarks:refs bookmarks:list bookmarks:set room:botAliases
-    room:clear room:delete file:cancelDraft file:upload file:places file:keep file:again file:image file:look file:video video:open video:write video:fit video:stop
+    room:clear room:delete file:cancelDraft file:upload file:places file:keep file:again file:image file:look file:video video:open video:write video:fit video:stop photo:heic
     file:save file:preview search:messages search:thread search:rooms search:status room:names room:shelf text:save link:preview room:applyDefaultFolder room:typing`],
   ['계정·기기·열쇠', `
     invite:pending invite:title invite:dismiss invite:share invite:accept auth:restore auth:login auth:resetFinish auth:recoveryStart auth:recoveryCheck auth:recoveryFinish

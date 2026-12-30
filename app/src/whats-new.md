@@ -42,6 +42,8 @@
   - en **See what it is doing.** Press the status line while an agent works to see the commands it is running and the files it has read.
 
 ### 개선
+- 큰 사진과 동영상, 20MB가 넘는 파일을 앱이 알아서 줄여 보내고, 사진·동영상 화질은 설정에서 원본으로 바꿀 수 있어요.
+  - en Large photos and videos and files over 20 MB are made smaller before they are sent, and you can switch photo and video quality to Original in Settings.
 - (phone) 에이전트가 일하는 중간에 쓴 글도 줄이지 않고 Mac과 똑같이 보여요.
   - en What an agent writes along the way now shows in full, just like on your Mac.
 - 에이전트에 보내는 자료를 모든 플랫폼에서 한 번에 허용하거나 철회할 수 있어요.

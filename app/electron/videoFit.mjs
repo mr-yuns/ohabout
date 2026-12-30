@@ -1,4 +1,4 @@
-// 20MB(FILE_MAX)가 넘는 동영상을 줄여서 보내기(D-27)의 Mac 부품. iPhone 의 OhaboutVideoFit.swift 와 같은 일을 같은 값(core/videoFit.mjs)으로 해요.
+// 큰 동영상을 줄여서 보내기(D-27)의 Mac 부품. iPhone 의 OhaboutVideoFit.swift 와 같은 일을 같은 값(core/sendFit.mjs)으로 해요.
 // - 줄이기는 macOS 의 AVAssetExportSession 이 다른 프로세스(osascript 의 자바스크립트)에서 해요: 크기를 고르고 파일 크기 한도를 주면 자르지 않고 화질을 낮춰 맞춰요.
 //   macOS 의 avconvert 는 크기 한도를 받지 않아 20MB 에 맞출 수 없어요.
 // - 화면이 고른 파일을 조각으로 받아 앱 임시 폴더에 두고 해요. 화면이 준 경로는 열지 않아요. 프로세스는 샌드박스 안이라 이 폴더 밖에 쓰거나 홈 폴더를 읽거나 네트워크를 쓰지 못해요.
@@ -104,11 +104,11 @@ export class VideoFits {
   #job(id) { const job = this.#jobs.get(id); if (!job) throw cancelled(); return job; }
   #wait(id, job) { clearTimeout(job.idle); job.idle = setTimeout(() => this.stop(id), this.idleMs); job.idle.unref?.(); }
 
-  /** 줄일 파일을 받을 자리를 만들어요. max: 줄인 결과의 한도 */
-  async open(id, { name, size, max }) {
+  /** 줄일 파일을 받을 자리를 만들어요. max: 줄인 결과의 한도, target: 부품에 줄 한도(core/sendFit.mjs fitPlan) */
+  async open(id, { name, size, max, target = fitTarget(max) }) {
     if (!fittable(name) || !Number.isSafeInteger(size) || size <= max || this.#jobs.size >= JOBS) throw problem('failed', 'input');
     this.stop(id);
-    const job = { size, max, got: 0, type: /\.mov$/i.test(name) ? 'com.apple.quicktime-movie' : 'public.mpeg-4' };
+    const job = { size, max, target, got: 0, type: /\.mov$/i.test(name) ? 'com.apple.quicktime-movie' : 'public.mpeg-4' };
     this.#jobs.set(id, job);
     this.#wait(id, job);
     try {
@@ -156,7 +156,7 @@ export class VideoFits {
     const was = await secondsOf(job.source);
     const output = join(job.dir, `out${extname(job.source)}`);
     let step = Math.max(0, SIDES.findIndex(([s]) => s <= side));
-    let target = fitTarget(job.max);
+    let { target } = job;
     let shown = 0;
     for (let n = 1; ; n += 1) {
       const from = shown;

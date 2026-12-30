@@ -23,6 +23,9 @@ export const releases = [
           "title": "개선",
           "items": [
             {
+              "text": "큰 사진과 동영상, 20MB가 넘는 파일을 앱이 알아서 줄여 보내고, 사진·동영상 화질은 설정에서 원본으로 바꿀 수 있어요."
+            },
+            {
               "app": "iPhone",
               "text": "에이전트가 일하는 중간에 쓴 글도 줄이지 않고 Mac과 똑같이 보여요."
             },
@@ -63,6 +66,9 @@ export const releases = [
         {
           "title": "Improvements",
           "items": [
+            {
+              "text": "Large photos and videos and files over 20 MB are made smaller before they are sent, and you can switch photo and video quality to Original in Settings."
+            },
             {
               "app": "iPhone",
               "text": "What an agent writes along the way now shows in full, just like on your Mac."

@@ -5,7 +5,7 @@ import { FEEDBACK_ACCEPT, FEEDBACK_FILE_MAX, FEEDBACK_FILES_MAX, checkFeedbackFi
 import { blockedAttachNotice, THUMB_EDGE, FULL_EDGE } from '../../electron/fileKinds.mjs';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import { askTogether } from '../../core/placeAsk.mjs';
-import { canFit, fitLook, fitVideo, stopFit } from './videoFit.js';
+import { canFit, fitFile, fitLook, mayFit, stopFit } from './videoFit.js';
 import { shrinkImage } from './imageShrink.js';
 import { workLine } from './workLine.js';
 import { NEW } from './outbox.js';
@@ -26,17 +26,18 @@ export function roomFiles(roomId) {
     // keep: 올리기 전에 이 Mac 에 남김(남기지 못하는 Mac 이면 false), again: 남겨 둔 것을 올림
     keep: (file) => window.room.keepFile(roomId, file),
     again: (uploadId) => window.room.uploadKeptFile(roomId, uploadId),
-    // 20MB 가 넘는 동영상: 줄여 보낼 수 있는지, 줄이기(번호는 uploadId)
+    // 큰 사진·동영상·파일: 줄일 수도 있는지(20MB 가 넘으면 줄여 보낼 수 있는지), 줄이기(번호는 uploadId)
+    mayFit,
     canFit,
-    fit: fitVideo,
-    moved: (uploadId, id) => moveLook(roomFiles(roomId), NEW + uploadId, id), // 다 올림: 그려 둔 첫 장면을 새 번호로
+    fit: fitFile,
+    moved: (uploadId, id) => moveLook(roomFiles(roomId), NEW + uploadId, id), // 다 올림: 그려 둔 그림을 새 번호로
     askPlaces,
     cancelDraft: uploadId => { stopFit([uploadId]); return window.room.cancelFileDraft(roomId, uploadId).catch(() => {}); },
     // 실행 파일(.exe·.sh 등)은 방에 붙이지 않습니다. 올리기 전에 이름으로 막고 알립니다.
     check: (f) => blockedAttachNotice(f.name),
     // 붙여만 두고 보내지 않은 파일을 빼면 방 서버에서도 지웁니다(서버는 올린 사람의, 아직 글에 붙지 않은 파일만 지웁니다).
     discard: (f) => { if (f.keep) window.room.dropKeptFiles([f.keep]).catch(() => {}); return window.room.api('DELETE', `/api/rooms/${roomId}/files/${f.id}`).catch(() => {}); },
-    thumb: (f) => window.room.fileImage(roomId, f.id),
+    thumb: (f) => (f.id.startsWith?.(NEW) ? fitLook(f.id.slice(NEW.length)).then((x) => { if (!x) throw new Error(tNow('misc.file.imageFail')); return `data:image/jpeg;base64,${x.p}`; }) : window.room.fileImage(roomId, f.id)),
     // 크게 보기용: 목록의 줄인 그림(1280px) 대신 글자가 읽히는 큰 그림을 받습니다.
     // 아이폰 사진(HEIC)은 메인이 바꿔 주는 동안 오래 걸려, 줄이는 그림처럼 지금 보는 장부터 하나씩 맡겨요
     full: (f, rank) => (/^image\/hei[cf]$/.test(f.mime || '') ? heicTurn(() => window.room.fileImage(roomId, f.id, true), rank) : window.room.fileImage(roomId, f.id, true).then((got) => (got?.bytes ? shrinkImage(got, rank) : got))),

@@ -1,8 +1,8 @@
-// 화면 밖 일꾼(게임 계산 gameWork.js, Mac 의 큰 그림 줄이기 imageShrink.js, 폰의 찍은 위치 빼기·붙인 사진 줄이기 mobile/src/bridge/{placeWork,thumbWork}.js)의 주소 확인. 정책은 앱에 하나만 있어야 해서 함께 써요.
+// 화면 밖 일꾼(게임 계산 gameWork.js, Mac 의 큰 그림 줄이기 imageShrink.js, 보낼 사진 줄이기 sendFit.js, 폰의 찍은 위치 빼기·붙인 사진 줄이기 mobile/src/bridge/{placeWork,thumbWork}.js)의 주소 확인. 정책은 앱에 하나만 있어야 해서 함께 써요.
 // Trusted Types: 폰 화면의 CSP 는 require-trusted-types-for 'script' 라 new Worker 에 그냥 주소를 넣으면 막혀요(mobile/src/bridge/csp.js).
 // 정책 ohabout-worker 하나만 만들고, 같은 출처의 일꾼 파일(WORKER_PATH_RE) 주소만 통과시켜요. 다른 주소는 막아요.
 let ttPolicy = null;
-export const WORKER_PATH_RE = /\/(?:gameWork|placeWork|thumbWork|imageShrink)\.worker(?:-[\w-]+)?\.js$/;
+export const WORKER_PATH_RE = /\/(?:gameWork|placeWork|thumbWork|imageShrink|sendFit)\.worker(?:-[\w-]+)?\.js$/;
 export function trustedWorkerUrl(url, tt = globalThis.trustedTypes) {
   const href = String(url);
   if (!tt?.createPolicy) return href;

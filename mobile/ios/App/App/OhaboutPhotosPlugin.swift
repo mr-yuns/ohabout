@@ -228,13 +228,16 @@ public final class OhaboutPhotosPlugin: CAPPlugin, CAPBridgedPlugin, PHPhotoLibr
     /// 고른 사진 하나를 온전한 파일로 꺼내요. iCloud 에만 있으면 받는 동안 photoProgress { id, part(0~1) } 를 알려요.
     /// → { name, mime, size }. 결과는 iOS 의 [사진] 고르기가 웹 화면에 넘기는 것과 같게: HEIC·RAW 는 JPEG 로, Live Photo 는 사진만, HEVC 동영상은 H.264 로.
     /// 동영상이 max 를 넘으면 꺼내지 않고 { big: true, name, mime, size, seconds, poster(첫 장면 JPEG) } 만 알려요. 줄이기는 보낼 때 따로 해요(fit).
+    /// keepMax: 사진은 이 크기까지 꺼내 줘요. 웹 화면이 줄여 보내요(src/bridge/videoFit.js).
     /// 찍은 자리(위치)는 빼요: iOS 의 고르기 창은 '위치가 포함됨'이라고 알리고 끄게 해 주지만 우리 판에는 그 표시가 없어서, 모르는 사이에 나가지 않게요.
     @objc func prepare(_ call: CAPPluginCall) {
         guard let id = call.getString("id") else { call.reject("missing id", "failed"); return }
-        let limit = call.getInt("max") ?? Int.max
+        let most = call.getInt("max") ?? Int.max
+        let keep = call.getInt("keepMax") ?? most
         work.async { [self] in
             guard readable, let asset = asset(id) else { call.reject("gone", "gone"); return }
             drop(id)
+            let limit = asset.mediaType == .video ? most : max(most, keep)
             let job = PhotoJob(asset: asset, folder: Self.folder, limit: limit, images: images, work: work)
             jobs[id] = job
             job.start(progress: { [weak self] part in

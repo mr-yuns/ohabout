@@ -148,10 +148,11 @@ function pickLocalFiles(accept) {
 }
 
 function Thumb({ source, f, className, onBad }) {
-  const [src, setSrc] = useState(() => thumbReady(source, f));
+  const ready = () => thumbReady(source, f) || lookReady(source, f)?.src || null; // 붙일 때 그려 둔 그림이 있으면 받는 동안 그것으로
+  const [src, setSrc] = useState(ready);
   useEffect(() => {
     let alive = true;
-    setSrc(thumbReady(source, f));
+    setSrc(ready());
     thumbOf(source, f).then((url) => alive && setSrc(url)).catch(() => { if (alive) onBad(); });
     return () => { alive = false; };
   }, [f.id, source]);
@@ -232,7 +233,7 @@ export function AttachChips({ attach, onToast }) {
           <button type="button" className="attach-x" title={t('chat.poll.remove')} aria-label={t('chat.attachUi.removeOf', { name: f.name })} onClick={() => attach.removeFailure(f.uploadId)}><Icon.Close size={12} /></button>
         </div>
       ))}
-      {attach.uploads.map((u) => (u.fit ? <DraftFilm key={u.uploadId} source={attach.source} f={{ id: NEW + u.uploadId, name: u.name }} fitting={u.uploadId} label={u.name} onRemove={() => attach.cancelUpload(u.uploadId)} /> : (
+      {attach.uploads.map((u) => (u.fit || u.look ? <DraftFilm key={u.uploadId} source={attach.source} f={{ id: NEW + u.uploadId, name: u.name }} fitting={u.uploadId} label={u.name} onRemove={() => attach.cancelUpload(u.uploadId)} /> : (
         <div key={u.uploadId} className="attach-tile loading" role="group" aria-label={t('chat.attachUi.uploadingOf', { name: u.name })} title={u.name}>
           <span className="attach-busy"><i className="spin sm" aria-hidden="true" />{t('chat.poll.uploadingTile')}</span>
           <FileName className="attach-name" lines={2} name={u.name} />
@@ -260,7 +261,7 @@ function useLook(source, f, again = false) {
   return look;
 }
 
-/** 입력칸의 동영상 타일: 첫 장면 위에 재생 표시와 길이. 줄이는 중(fitting: 그 번호)이면 재생 표시 자리에 고리. 첫 장면이 없으면 여느 파일 타일 */
+/** 입력칸의 동영상 타일: 첫 장면 위에 재생 표시와 길이. 줄이거나 올리는 중인 사진·동영상(fitting: 그 번호)이면 재생 표시 자리에 고리. 그림이 없으면 여느 파일 타일 */
 function DraftFilm({ source, f, label, fitting = '', onOpen, onRemove }) {
   const { t } = useT();
   const look = useLook(source, f);
@@ -282,10 +283,10 @@ function DraftFilm({ source, f, label, fitting = '', onOpen, onRemove }) {
   );
 }
 
-/** 큰 동영상을 줄이는 중: 어디까지 했는지(고리) */
+/** 줄이는 중: 어디까지 했는지(고리). 다 줄여 올리는 동안은 꽉 찬 고리 */
 function Fitting({ id }) {
   const { t } = useT();
-  const part = useFit([id]) ?? 0;
+  const part = useFit([id]) ?? 1;
   return <span className="attach-busy" role="progressbar" aria-label={t('chat.poll.uploadingTile')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)}><PartRing part={part} size={26} /></span>;
 }
 
@@ -307,7 +308,7 @@ export function DropHint({ attach }) {
 // tile: 사진 묶음의 한 칸. 칸을 꽉 채우고, 묶음이 크기를 정해요
 function FileImage({ f, source, pending, tile = false, onOpen }) {
   const { t } = useT();
-  const [src, setSrc] = useState(() => thumbReady(source, f));
+  const [src, setSrc] = useState(() => thumbReady(source, f) || lookReady(source, f)?.src || null);
   const [failed, setFailed] = useState(null); // 받지 못한 까닭(던져진 오류, 그리지 못한 그림이면 true)
   const turn = useRef(0); // 늦게 온 응답이 새 응답을 덮지 않게
   const read = () => {

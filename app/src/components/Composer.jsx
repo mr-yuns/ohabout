@@ -189,7 +189,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   const [uploads, setUploads] = useState(() => composerMemo.uploads(draftKey));
   const attach = useAttach(source, { initial: first.current?.files, pending: memoBusy, memo: composerMemo, key: draftKey, failures, uploads });
   const { files } = attach;
-  // 줄이는 중인 큰 동영상은 기다리지 않고 보낼 수 있어요: 보낼 줄이 이어받아요. 질문만 서버가 받은 뒤 붙으므로 다 될 때까지 기다려요
+  // 줄이는 중인 파일은 기다리지 않고 보낼 수 있어요: 보낼 줄이 이어받아요. 질문만 서버가 받은 뒤 붙으므로 다 될 때까지 기다려요
   const fitting = asking ? 0 : uploads.filter((u) => u.fit).length;
   const uploading = attach.uploading - fitting;
   // 보내기 직전 멘션 명단을 기다리는 동안 글이 바뀌었는지 볼 때 쓰는 지금 값(폰 roomDraft.js sameDraft 와 같은 칸: 글·첨부·답장·고른 봇·매크로)
@@ -938,8 +938,8 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       // 일반 글은 화면에 그릴 글자·첨부 이름도 함께 넘깁니다(App 이 보낼 줄에 넣고 곧바로 돌아옴). 질문은 지금처럼 서버가 받을 때까지 기다립니다.
       if (scheduleAt) await window.room.scheduledAdd(roomId, (({ alsoChannel: _also, ...rest }) => rest)(payload), scheduleAt); // 예약 보내기는 "채널에도 보내기"를 붙이지 않아요(사본은 답글이 닿은 뒤에만 보냄)
       else {
-        const later = asking ? [] : composerMemo.hand(draftKey); // 줄이는 중인 큰 동영상
-        const all = [...files, ...later.map((x) => ({ id: NEW + x.uploadId, name: x.name, size: x.size, draftOrder: x.order }))].sort((a, b) => (a.draftOrder ?? 0) - (b.draftOrder ?? 0));
+        const later = asking ? [] : composerMemo.hand(draftKey); // 줄이는 중인 파일
+        const all = [...files, ...later.map((x) => ({ id: NEW + x.uploadId, name: x.name, size: x.size, image: x.image, draftOrder: x.order }))].sort((a, b) => (a.draftOrder ?? 0) - (b.draftOrder ?? 0));
         await onSend(payload, asking ? undefined : { text: wireBody, files: all.map(({ id, name, size, image, w, h, keep }) => ({ id, name, size, image, w, h, keep })), later }, retryQuestion);
       }
       setAlsoChannel(false); // "채널에도 보내기"는 보낸 글마다 다시 골라요

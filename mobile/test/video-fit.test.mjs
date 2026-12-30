@@ -13,7 +13,7 @@ const root = new URL('..', import.meta.url);
 const server = await createServer({ root: root.pathname, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
 after(() => server.close());
 const load = (p) => server.ssrLoadModule(p);
-const { canFit, env, fitPart, fitVideo, heldVideo, holdVideo, needsFit, stopFit, stopFits } = await load('/src/bridge/videoFit.js');
+const { canFit, env, fitPart, fitFile, heldVideo, holdVideo, needsFit, stopFit, stopFits } = await load('/src/bridge/videoFit.js');
 const { photoLibrary } = await load('/src/bridge/recentPhotos.js');
 const { picks } = await load('/src/ui/photoStore.js');
 const { roomDraft, messageRequest, forgetRoomDrafts } = await load('/src/ui/roomDraft.js');
@@ -62,7 +62,7 @@ test('고르기 창·파일·카메라의 큰 동영상: 한 바이트도 다르
   const s = fake();
   const blob = movie('IMG_1.MOV', 60);
   assert.deepEqual([needsFit(blob), await canFit(blob)], [true, true]);
-  const small = await fitVideo(blob, 'k');
+  const small = await fitFile(blob, 'k');
   assert.deepEqual([small.name, small.type, small.size, needsFit(small)], ['IMG_1.MOV', 'video/quicktime', 700 * 1024, false]);
   assert.ok(s.copied().equals(Buffer.from(await blob.arrayBuffer())));
   const [{ side, max, target, photo }] = s.fits;
@@ -81,8 +81,8 @@ test('시작하기 전에 알 수 있는 것: 너무 긴 동영상·동영상이
 test('같은 파일은 한 번만 줄이고, 여럿이면 차례로. 고리는 넘기기부터 이어지고 뒤로 가지 않음', async () => {
   const s = fake({ hold: true });
   const [a, b] = [movie('a.mov', 30), movie('b.mov', 30)];
-  const one = fitVideo(a, 'a'); assert.equal(fitVideo(a, 'a'), one);
-  const two = fitVideo(b, 'b');
+  const one = fitFile(a, 'a'); assert.equal(fitFile(a, 'a'), one);
+  const two = fitFile(b, 'b');
   await until(() => s.answers.length === 1, '첫 줄이기');
   assert.ok(fitPart(['a']) > 0.3 && fitPart(['a']) < 1); assert.equal(fitPart(['b']), 0);
   assert.equal(fitPart(['a', 'b']), fitPart(['a']) / 2);
@@ -94,7 +94,7 @@ test('같은 파일은 한 번만 줄이고, 여럿이면 차례로. 고리는 �
 
 test('그만두기: 부품의 답을 기다리지 않고 바로 끝나고 지우며, 다음 것은 이어서 함', async () => {
   const s = fake({ hold: true });
-  const one = fitVideo(movie('a.mov', 30), 'a'); const two = fitVideo(movie('b.mov', 30), 'b'); const three = fitVideo(movie('c.mov', 30), 'c');
+  const one = fitFile(movie('a.mov', 30), 'a'); const two = fitFile(movie('b.mov', 30), 'b'); const three = fitFile(movie('c.mov', 30), 'c');
   await until(() => s.answers.length === 1, '줄이기');
   stopFit(['a', 'c']);
   await assert.rejects(one, { code: 'cancelled', message: '' }); await assert.rejects(three, { code: 'cancelled' });
@@ -107,17 +107,17 @@ test('그만두기: 부품의 답을 기다리지 않고 바로 끝나고 지우
 test('앱이 뒤로 가 멈추면 앞으로 왔을 때 다시 함: 넘겨 둔 원본은 다시 넘기지 않고, 끝없이 되풀이하지 않음', async (t) => {
   quiet(t);
   const s = fake({ hold: true });
-  const one = fitVideo(movie('a.mov', 30), 'a');
+  const one = fitFile(movie('a.mov', 30), 'a');
   await until(() => s.answers.length === 1, '줄이기'); s.answers[0].no('interrupted');
   await until(() => s.answers.length === 2, '다시'); s.answers[1].ok(); await one;
   assert.deepEqual(s.calls.map(([x]) => x), ['open', 'awake', 'release']);
   env.plugin.fit = async () => { throw no('interrupted'); };
-  await assert.rejects(fitVideo(movie('b.mov', 30), 'b'), { code: 'file_too_large' });
+  await assert.rejects(fitFile(movie('b.mov', 30), 'b'), { code: 'file_too_large' });
 });
 
 test('까닭: 저장 공간이 모자라면 그 말을, 줄여도 넘치거나 까닭을 모르면 20MB가 넘는다고, 연결이 끊긴 것이면 다시 보내기만', async (t) => {
   quiet(t); fake();
-  const why = async (code) => { env.plugin.fit = async () => { throw no(code); }; return fitVideo(movie('여행.mov', 30), 'a').then(() => '', (e) => [e.code, e.message]); };
+  const why = async (code) => { env.plugin.fit = async () => { throw no(code); }; return fitFile(movie('여행.mov', 30), 'a').then(() => '', (e) => [e.code, e.message]); };
   assert.deepEqual(await why('no_space'), ['no_space', '파일을 이 폰에 저장하지 못했어요. 저장 공간을 확인해 주세요.']);
   for (const code of ['too_large', 'failed', undefined]) assert.deepEqual(await why(code), ['file_too_large', '여행.mov 파일은 20MB가 넘어 보낼 수 없어요.']);
   assert.equal((await why('offline'))[0], 'offline');
@@ -133,7 +133,7 @@ test('사진 판의 큰 동영상: 원본을 웹 화면으로 가져오지 않�
   const lib = photoLibrary({ ...env.plugin, prepare: async () => answer, read: () => assert.fail('원본을 읽지 않음') });
   const file = await lib.bring('사진/1', { max: 20 * MB, fit: true });
   assert.deepEqual([file.name, file.size, needsFit(file), heldVideo(file).size, await canFit(file)], ['IMG_9.mov', 0, true, 90 * MB, true]);
-  const small = await fitVideo(file, 'p');
+  const small = await fitFile(file, 'p');
   assert.deepEqual([s.fits[0].photo, s.fits[0].side, small.size, s.calls], ['사진/1', 720, 700 * 1024, [['release'], ['release']]], '살펴본 것과 줄인 것 모두 치움');
   await assert.rejects(lib.bring('a', { max: 20 * MB }), { code: 'too_large' });
   answer = big({ seconds: 900 });
@@ -199,7 +199,7 @@ test('줄이지 못하면 그 줄에 까닭과 ↻ 가 남고, 계정이 바뀌�
 
 test('보낼 글 옆: 줄이는 동안에는 도는 표시 대신 고리와 ✕ 하나만, 화면 읽기에는 보내는 중과 몇 퍼센트인지. 두 언어', async () => {
   const s = fake({ hold: true });
-  const job = fitVideo(movie('a.mov', 30), 'a'); job.catch(() => {});
+  const job = fitFile(movie('a.mov', 30), 'a'); job.catch(() => {});
   await until(() => s.answers.length === 1, '줄이기');
   const html = (o) => renderToStaticMarkup(React.createElement(SendState, { onDiscard() {}, onRetry() {}, ...o }));
   assert.match(html({ fits: ['a'] }), /role="progressbar" aria-label="보내는 중"[^>]*aria-valuenow="\d+".*aria-label="보내기 취소"/);
@@ -253,7 +253,7 @@ test('채널에서 나가거나 내보내지면 입력칸과 보낼 줄에서 �
   c.d.keepIn(store, '3/0');
   const { done } = await c.photos([holdVideo('p1', big())]);
   await until(() => s.answers.length === 1, '줄이기');
-  const typed = fitVideo(movie('b.mov', 30), 'typed'); typed.catch(() => {});
+  const typed = fitFile(movie('b.mov', 30), 'typed'); typed.catch(() => {});
   const keys = [...c.d.snapshot().outbox[0].uploads.map((f) => f.key), 'typed'];
   assert.deepEqual(keys.map((k) => fitPart([k]) != null), [true, true], '둘 다 줄이는 중');
   c.d.edit({ files: [{ key: 'typed', name: 'b.mov', size: 9 }] });
@@ -267,8 +267,8 @@ test('워크스페이스에서 빠지면 줄이기만 멈추고, 보낼 줄은 �
   const s = fake({ hold: true }); const c = chat();
   const { done } = await c.photos([holdVideo('p1', big())]);
   await until(() => s.answers.length === 1, '줄이기');
-  const typed = fitVideo(movie('b.mov', 30), 'typed'); typed.catch(() => {});
-  const other = fitVideo(movie('c.mov', 30), 'other'); other.catch(() => {});
+  const typed = fitFile(movie('b.mov', 30), 'typed'); typed.catch(() => {});
+  const other = fitFile(movie('c.mov', 30), 'other'); other.catch(() => {});
   c.d.edit({ text: '쓰던 글', files: [{ key: 'typed', name: 'b.mov', size: 9 }] });
   c.d.pause(); await done; await assert.rejects(typed, { code: 'cancelled' }); await rest(20);
   assert.deepEqual([c.d.snapshot().outbox.map((x) => [x.state, x.inFlight, failReason(x)]), c.d.snapshot().text, c.d.snapshot().files.length], [[['failed', false, '']], '쓰던 글', 1]);

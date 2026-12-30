@@ -1,6 +1,6 @@
 // 입력칸에서 기다리던 보내기를, 다른 대화로 옮긴 뒤에도 이어 가기(카카오톡·Slack 처럼 누른 것은 간 것으로 봐요. 규칙은 sendBlock.js, 화면 안의 기다림은 useHeldSend.js).
 // - 일반 글은 붙인 파일이 다 오르면 그 대화로 한 번만 보냅니다. 끊겨 있으면 '연결되면 보내기' 줄로 갑니다.
-//   줄이는 중인 큰 동영상은 입력칸에서 보낼 때처럼 기다리지 않고 보낼 줄이 이어받습니다(later).
+//   줄이는 중인 파일은 입력칸에서 보낼 때처럼 기다리지 않고 보낼 줄이 이어받습니다(later).
 // - 봇을 부른 글은 연결돼 있고 이미 허용한 봇일 때만 갑니다. 끊긴 채 5분이 지나거나 누른 지 30분이 지나면 그만둡니다.
 // - 옮긴 자리에서 정할 수 없는 것(질문, 아직 열리지 않은 대화, 처음 부르는 봇)은 저절로 보내지 않고, 5분 안에 돌아오면 그 자리에서 이어 갑니다.
 // - 앱의 지금 서버·계정으로 쓴 글만 갑니다(mine). 기다리는 사이 계정을 바꾸거나 로그인이 끝났으면 그만둡니다.
@@ -48,7 +48,7 @@ export function createHeldAway({ memo, read, clear }) {
     drop(key);
     const later = memo.hand(key);
     clear(key);
-    const all = [...files, ...later.map((x) => ({ id: NEW + x.uploadId, name: x.name, size: x.size, draftOrder: x.order }))].sort((a, b) => (a.draftOrder ?? 0) - (b.draftOrder ?? 0));
+    const all = [...files, ...later.map((x) => ({ id: NEW + x.uploadId, name: x.name, size: x.size, image: x.image, draftOrder: x.order }))].sort((a, b) => (a.draftOrder ?? 0) - (b.draftOrder ?? 0));
     app.post(job, { ...job.payload, files: files.map((f) => f.id) }, { text: job.payload.body, files: all.map(({ id, name, size, image, w, h, keep }) => ({ id, name, size, image, ...(w > 0 && h > 0 ? { w, h } : {}), ...(keep ? { keep } : {}) })), later }); // keep: 이 Mac 에 남겨 둔 사본의 번호(앱을 껐다 켜도 줄의 파일이 남게)
   }
   return {

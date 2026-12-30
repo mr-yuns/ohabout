@@ -1,5 +1,6 @@
 import { t } from '../../core/i18n/index.mjs';
 import { askTogether } from '../../core/placeAsk.mjs';
+import { isPhoto, renamed } from '../../core/sendFit.mjs';
 import { attachNotice, bytesOf } from './attachNotice.js';
 import { FILE_MAX, FILES_PER_MESSAGE, intlLocale } from './format.js';
 
@@ -58,27 +59,34 @@ async function upload(memo, ticket, source, item) {
   if (!memo.end(ticket, [{ ...uploaded, draftOrder: item.order }]) && memo.sameEpoch(ticket)) source.discard?.(uploaded);
 }
 
-/** 20MB 가 넘는 동영상(item.fit)을 줄여, 여느 파일처럼 남기고 올려요 → 붙이지 못한 까닭. 줄이는 사이 보내면 보낼 줄이 이어받아요(finishUpload) */
+/** 큰 사진·동영상·파일(item.fit)을 줄여요 → 이어서 남기고 올리면 참, 아니면 붙이지 못한 까닭. 줄이는 사이 보내면 보낼 줄이 이어받아요(finishUpload) */
 async function shrink(memo, ticket, source, item) {
   try { item.file = await source.fit(item.fit.file, item.uploadId); } catch (err) { return ticket.handed ? '' : fail(memo, ticket, source, item, ticket.paused ? new Error('') : err); }
   if (!memo.valid(ticket)) return '';
+  if (item.file !== item.fit.file) item.name = renamed(item.name, item.file.type);
   item.size = item.file.size;
   delete item.fit;
-  memo.fitted(ticket);
+  memo.fitted(ticket, item.name);
+  return true;
+}
+/** 줄인 것(shrunk: shrink 의 답)을 여느 파일처럼 남기고 올려요 → 붙이지 못한 까닭 */
+async function attach(memo, ticket, source, item, shrunk) {
+  const why = await shrunk;
+  if (why !== true) return why;
   const problems = [];
   for (const job of await keepAll(memo, source, [{ ticket, item }], problems)) problems.push(await upload(memo, job.ticket, source, job.item));
   return problems.filter(Boolean).join(' ');
 }
 
 /**
- * 보낼 줄이 이어받은 동영상(x: 입력칸 기억의 hand)을 줄이고 남기고 올려요. 다시 부르면 끝난 데서 이어서 해요 → 올린 파일
+ * 보낼 줄이 이어받은 파일(x: 입력칸 기억의 hand)을 줄이고 남기고 올려요. 다시 부르면 끝난 데서 이어서 해요 → 올린 파일
  * still(): 그사이 로그인이 바뀌었거나 줄이 사라졌으면 던져요. 위치가 남아 보내지 않겠다고 했으면 place 가 붙은 오류를 던져요.
  */
 export async function finishUpload(source, x, still = () => {}) {
   if (x.up) return x.up;
   const small = x.small ||= await source.fit(x.file, x.uploadId);
   still();
-  const file = { name: x.name, mime: small.type || 'application/octet-stream', bytes: await bytesOf(small), uploadId: x.uploadId };
+  const file = { name: small === x.file ? x.name : renamed(x.name, small.type), mime: small.type || 'application/octet-stream', bytes: await bytesOf(small), uploadId: x.uploadId };
   still();
   let kept = false;
   const no = await askTogether([x], async () => { kept = await source.keep(file); }, (ids) => source.askPlaces(ids));
@@ -107,10 +115,10 @@ export async function resumeDraftFiles(memo, key, source, rows) {
 
 // 채널·스레드별로 자리를 먼저 잡아 연속 드롭이나 채널 이동 중에도 5개 제한과 순서를 지킵니다.
 // 파일 고르기 창으로 고른 묶음도 끌어다 놓은 것과 같게, 걸린 파일만 빼고 나머지는 붙입니다(안내는 빠진 파일만 알림).
-// 20MB 가 넘는 동영상은 줄이는 동안 기다리지 않고 돌아가요. 그 뒤에 붙이지 못하면 late(까닭)으로 알려요.
+// 줄일 수도 있는 것(core/sendFit.mjs)은 줄이는 동안 기다리지 않고 돌아가요. 20MB 가 넘는 것이 있을 때만 먼저 읽어 봐요: 없으면 부르자마자 자리를 잡아, 붙이고 바로 보내도 빠지지 않아요. 그 뒤에 붙이지 못하면 late(까닭)으로 알려요.
 export async function addDraftFiles(memo, key, source, files, late = () => {}) {
   const fits = new Set();
-  for (const file of files) if (file.size > FILE_MAX && await source.canFit?.(file)) fits.add(file);
+  for (const file of files) if (file.size > FILE_MAX ? await source.canFit?.(file) : source.mayFit?.(file)) fits.add(file);
   const free = Math.max(0, FILES_PER_MESSAGE - memo.occupied(key));
   const big = [];
   const over = [];
@@ -124,11 +132,17 @@ export async function addDraftFiles(memo, key, source, files, late = () => {}) {
     if (jobs.length + shrinks.length >= free) { over.push(file.name); continue; }
     const name = file.name === 'image.png' ? t('chat.attach.pastedImage', { time: new Date().toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' }) }) : file.name || t('chat.attach.fileFallback');
     const uploadId = crypto.randomUUID();
-    const fit = fits.has(file) ? { file, size: file.size } : null;
+    const fit = fits.has(file) ? { file, size: file.size, ...(isPhoto(file) ? { image: true } : {}) } : null;
     const ticket = memo.begin(key, { uploadId, name, fit });
     (fit ? shrinks : jobs).push({ ticket, item: { uploadId, file, name, ...(fit ? { fit } : {}), size: file.size, order: ticket.order, cancel: () => source.cancelDraft?.(uploadId) } });
   }
-  for (const { ticket, item } of shrinks) void shrink(memo, ticket, source, item).then((why) => { if (why) late(why); });
+  // 읽어 보니 줄일 것이 없는 파일은 여느 파일과 함께 남겨요: 찍은 위치를 한 번에 묻게
+  const going = shrinks.map((job) => ({ ...job, shrunk: shrink(memo, job.ticket, source, job.item) }));
+  const plain = await Promise.all(going.map(async ({ item: { file } }) => file.size <= FILE_MAX && !(await source.canFit(file))));
+  for (const [i, { ticket, item, shrunk }] of going.entries()) {
+    if (!plain[i]) void attach(memo, ticket, source, item, shrunk).then((why) => { if (why) late(why); });
+    else { const why = await shrunk; if (why === true) jobs.push({ ticket, item }); else problems.push(why); }
+  }
   // 모두 남긴 다음에 올려요: 앞 파일을 올리는 동안 앱이 꺼져도 뒤 파일까지 남아 있게
   for (const { ticket, item } of await keepAll(memo, source, jobs, problems)) problems.push(await upload(memo, ticket, source, item));
   return attachNotice({ maxBytes: FILE_MAX, maxFiles: FILES_PER_MESSAGE, big, over, problems: problems.filter(Boolean) });
@@ -171,7 +185,7 @@ export async function retryDraftFile(memo, key, source, uploadId) {
   if (!item) return;
   const ticket = memo.begin(key, { uploadId, name: item.name, fit: item.fit });
   memo.takeFailure(key, uploadId);
-  if (item.fit) return shrink(memo, ticket, source, item);
+  if (item.fit) return attach(memo, ticket, source, item, shrink(memo, ticket, source, item));
   const problems = [];
   for (const job of await keepAll(memo, source, [{ ticket, item }], problems)) problems.push(await upload(memo, job.ticket, source, job.item));
   return problems.filter(Boolean).join(' ');
