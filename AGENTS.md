@@ -50,4 +50,6 @@ cd app && node --test test/i18nDict.test.mjs test/i18nPacks.test.mjs test/i18nSh
 
 - Never write a commit message, pull request title or branch name in Korean. All of them are in English, including commits that will be squashed.
 - Commit messages and titles are `<type>(<scope>): <summary>`, branches are `<type>/<short-description>`. The full rules are in [CONTRIBUTING.md](CONTRIBUTING.md#commit-messages-and-pull-request-titles).
+- Never branch from `main` or open a pull request against it. Start from the current release branch (`release/1-0-1` for version 1.0.1) and merge back into it; only the release branch is merged into `main`, in one pull request per version (Dependabot updates are the exception). If no release branch exists, ask a maintainer. See [Release branches](CONTRIBUTING.md#release-branches).
+- Run the tests of every package you changed before merging into the release branch. The full CI runs only on the release pull request.
 - Delete the working branch once its pull request is merged, including the local copy. Never reuse a merged branch.
