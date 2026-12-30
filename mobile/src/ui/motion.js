@@ -14,6 +14,9 @@ export function prefersInstantSheet() {
   return nativeVoiceOver || prefersReducedMotion();
 }
 
+/** iOS VoiceOver 가 켜져 있는지 */
+export const voiceOverOn = () => nativeVoiceOver;
+
 export async function followMotionPreference() {
   const sync = () => {
     const root = document.documentElement;

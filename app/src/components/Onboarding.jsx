@@ -12,6 +12,7 @@ import { cropPhoto, loadPhoto, usePhoto } from '../lib/profiles.js';
 import { ownName, ownTitle, profileBody, profileChanges, profileFields, useFollowProfile, useProfilePrivacy } from '../lib/profileEdit.js';
 import { chatAgents, localAgentOf, terminalAgents } from '../lib/agentCatalog.js';
 import { ACCENT_PRESETS } from '../../core/accent.mjs';
+import { AccentPicker } from './ThemePicker.jsx';
 import { MAC_FLOWS } from '../../core/onboarding.mjs';
 import { seenName } from '../../core/nameRule.mjs';
 import { botPlatformOk } from '../../core/settings.mjs';
@@ -43,7 +44,7 @@ export function initialState({ flow = 'full', step = '', user, prefs, resumed = 
   return {
     flow, i: Math.max(0, list.indexOf(step)), dir: 'next', resumed,
     name: ownName(user), title: ownTitle(user), tone: Number.isInteger(user?.tone) ? user.tone : null, hasPhoto: (user?.photoV || 0) > 0, photo: undefined, err: '', saving: {},
-    mode: theme.mode || 'system', accent: theme.accent || 'blue', dense: prefs?.compactChat === true,
+    mode: theme.mode || 'system', accent: theme.accent || 'blue', custom: theme.custom || '', dense: prefs?.compactChat === true,
     scan: 'idle', scanN: 0, found: 0, check: null, scanFail: false, q: '', open: {}, busy: {}, ready: {}, note: {}, away: {},
     alias: '', aliasSaved: null, aliasSeen: false, aliasFail: false, plat: null, linked: null, linkFail: false, // aliasSaved·linked: 저장된 별칭·연결한 에이전트(null 이면 아직 모름). aliasSeen: 저장된 별칭을 칸에 보였는지
     notify: replay && prefs?.notifications !== false, perm: '', banner: 0, hours: hours.mode || 'off', start: hours.start || '09:00', end: hours.end || '18:00', dock: prefs?.dockBadge !== false,
@@ -162,10 +163,21 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
   }
 
   // ---- 화면: 고르는 즉시 저장해 뒤의 앱까지 바뀝니다.
+  // 저장하지 못했으면 고른 표시도 마지막으로 저장된 값으로 되돌려요(같은 것을 다시 고를 수 있게). 그사이 다른 것을 골랐으면 그 결과를 따라요
+  const look = useRef({ run: 0, saved: null });
   const setLook = (p) => {
+    const l = look.current;
+    l.saved ||= { mode: st.mode, accent: st.accent, custom: st.custom };
     patch(p);
-    if ('mode' in p || 'accent' in p) onPrefs?.({ theme: { ...(prefs?.theme || {}), ...(p.mode ? { mode: p.mode } : {}), ...(p.accent ? { accent: p.accent } : {}) } });
     if ('dense' in p) onPrefs?.({ compactChat: p.dense });
+    if (!('mode' in p || 'accent' in p)) return undefined;
+    const run = ++l.run;
+    const saving = onPrefs?.({ theme: { ...(prefs?.theme || {}), ...(p.mode ? { mode: p.mode } : {}), ...(p.accent ? { accent: p.accent } : {}), ...(p.custom ? { custom: p.custom } : {}) } });
+    return Promise.resolve(saving).then((ok) => {
+      if (ok !== false) l.saved = { ...l.saved, ...p };
+      else if (run === l.run) patch(l.saved);
+      return ok;
+    });
   };
 
   // ---- 에이전트: 찾기와 연결
@@ -202,21 +214,25 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
     patch((c) => ({ busy: { ...c.busy, [id]: true }, note: { ...c.note, [id]: '' } }));
     try {
       const { connected } = await window.room.connectLocalAgents(id);
-      const found = await refreshCheck();
-      // 연결한 뒤 다시 살펴보지 못해도 방금 연결한 것은 연결됨이에요
-      if (!found && connected.length) patch((c) => ({ check: { ...c.check, ...Object.fromEntries(connected.map((x) => [x, { ...c.check?.[x], connected: true, available: true }])) } }));
-      if (!connected.length) {
-        const missing = !!found?.[id] && !found[id].available;
-        patch((c) => ({ note: { ...c.note, [id]: t(missing ? 'onboarding.agents.noInstall' : 'onboarding.agents.noLogin', { label: localAgentOf(id)?.label || id }) }, away: { ...c.away, [id]: true }, ...(missing ? { open: { ...c.open, none: true } } : {}) }));
+      // 연결되는 대로 그 줄부터 연결됨이에요: 전체를 다시 살피는 것은 느리고, 이어서 연결하면 앞의 결과를 버려서 기다리면 마지막에 한꺼번에 바뀌어요
+      if (connected.length) {
+        patch((c) => ({ busy: { ...c.busy, [id]: false }, check: { ...c.check, ...Object.fromEntries(connected.map((x) => [x, { ...c.check?.[x], connected: true, available: true }])) } }));
+        await refreshCheck();
+        return; // 살피는 사이 끊거나 다시 연결했으면 그 표시를 건드리지 않아요
       }
+      const found = await refreshCheck();
+      const missing = !!found?.[id] && !found[id].available;
+      patch((c) => ({ note: { ...c.note, [id]: t(missing ? 'onboarding.agents.noInstall' : 'onboarding.agents.noLogin', { label: localAgentOf(id)?.label || id }) }, away: { ...c.away, [id]: true }, ...(missing ? { open: { ...c.open, none: true } } : {}) }));
     } catch (e) { patch((c) => ({ note: { ...c.note, [id]: e.message || t('onboarding.agents.connectFailed') } })); }
     patch((c) => ({ busy: { ...c.busy, [id]: false } }));
   };
   const disconnect = async (id) => {
-    const wait = (on) => patch((c) => ({ busy: { ...c.busy, [id]: on } }));
-    wait('cut');
-    try { await window.room.disconnectLocalAgent(id); await refreshCheck(); } catch (e) { onToast?.(e.message, null, 'error'); }
-    wait(false);
+    patch((c) => ({ busy: { ...c.busy, [id]: 'cut' } }));
+    let cut = null; // true: 끊음 · false: 물었고 취소함 · null: 오류라 모름(다시 살펴봐요)
+    try { cut = await window.room.disconnectLocalAgent(id) !== false; } catch (e) { onToast?.(e.message, null, 'error'); }
+    // 끊은 것도 그 줄부터 바꿔요(다른 것을 연결하는 중이면 이 뒤의 결과를 버릴 수 있어서)
+    patch((c) => ({ busy: { ...c.busy, [id]: false }, ...(cut ? { check: { ...c.check, [id]: { ...c.check?.[id], connected: false } } } : {}) }));
+    if (cut !== false) await refreshCheck();
   };
   const login = async (id) => {
     patch((c) => ({ busy: { ...c.busy, [id]: 'login' } }));
@@ -256,7 +272,11 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
     return () => { window.removeEventListener('focus', back); clearTimeout(timer); };
   }, [lookFor, patch, refreshCheck]);
   const canAll = catalog.filter((a) => ['off'].includes(statusOf(a)));
-  const connectAll = () => canAll.forEach((a, i) => setTimeout(() => connect(a.id), i * 140));
+  const connectAll = () => {
+    const ids = canAll.filter((a) => st.busy[a.id] !== true).map((a) => a.id);
+    patch((c) => ({ busy: { ...c.busy, ...Object.fromEntries(ids.map((id) => [id, true])) } })); // 차례를 기다리는 줄도 연결하는 중으로
+    ids.forEach((id, i) => setTimeout(() => connect(id), i * 140));
+  };
   // 에이전트 단계를 거치지 않고 봇·준비 끝에 와도, 찾기가 일부만 답해도(처음 찾기가 실패한 뒤 등) 연결한 것이 보이게
   const links = st.check || st.linked ? { ...st.linked, ...st.check } : null;
   // 다 읽기 전에 아는 것은 이 Mac 의 기본 AI 뿐이에요(메인이 연결이 없는 기본 AI 는 'none' 으로 줘요). 못 읽었으면 그것만 연결된 것으로 보여요.
@@ -417,7 +437,7 @@ function LookStep({ st, setLook }) {
         <SlideGroup className="ttiles" variant="ring">{MODES.map((v) => <button key={v} type="button" className={`ttile${st.mode === v ? ' on' : ''}`} onClick={() => setLook({ mode: v })}><span className="tthumb">{v === 'system' ? <><Thumb m="light" /><Thumb m="dark" /></> : <Thumb m={v} />}</span>{t(`onboarding.look.mode.${v}`)}</button>)}</SlideGroup>
       </div>
       <div className="fld"><span className="lbl">{t('settings.accent.label')} <small>{accName(t, st.accent)}</small></span>
-        <div className="swatches" role="radiogroup" aria-label={t('settings.accent.label')}>{ACCENT_PRESETS.map((a) => <button key={a.value} type="button" role="radio" aria-checked={st.accent === a.value} className={`sw${st.accent === a.value ? ' on' : ''}`} style={{ background: `var(--sw-${a.value})` }} title={accName(t, a.value)} aria-label={accName(t, a.value)} onClick={() => setLook({ accent: a.value })} />)}</div>
+        <AccentPicker value={st.accent} custom={st.custom} onChange={setLook} />
       </div>
       <div className="fld"><span className="lbl">{t('onboarding.look.spacing')}</span>
         <SlideGroup className="seg" variant="seat" role="radiogroup">{[[false, t('onboarding.look.roomy')], [true, t('onboarding.look.compact')]].map(([v, l]) => <button key={String(v)} type="button" role="radio" aria-checked={st.dense === v} className={`seg-item${st.dense === v ? ' on' : ''}`} onClick={() => setLook({ dense: v })}>{l}</button>)}</SlideGroup>
@@ -469,6 +489,8 @@ function AgentsStep({ st, patch, catalog, terms, statusOf, canAll, connect, disc
   const none = catalog.filter((a) => statusOf(a) === 'none' && match(a));
   const term = terms.filter(match);
   const haveAll = catalog.filter((a) => statusOf(a) !== 'none').length;
+  const left = canAll.filter((a) => st.busy[a.id] !== true).length; // 아직 누르지 않은 것
+  const allOn = haveAll > 0 && catalog.every((a) => ['on', 'none'].includes(statusOf(a))); // 로그인할 것이 남았으면 모두 연결한 것이 아니에요
   let k = 0;
   const rows = (list) => list.map((a) => <AgentRow key={a.id} a={a} status={statusOf(a)} st={st} connect={connect} disconnect={disconnect} login={login} patch={patch} k={k++} />);
   const group = (id, label, list, fold) => {
@@ -485,7 +507,7 @@ function AgentsStep({ st, patch, catalog, terms, statusOf, canAll, connect, disc
         <label className="ob-find"><Icon.Search size={14} /><input className="input" data-o="q" value={st.q} placeholder={t('onboarding.agents.findLabel')} aria-label={t('onboarding.agents.findLabel')} spellCheck="false" onChange={(e) => patch({ q: e.target.value })} />{st.q && <button type="button" className="icon-btn" title={t('onboarding.agents.clear')} aria-label={t('onboarding.agents.clearSearch')} onClick={() => patch({ q: '' })}><Icon.Close size={12} /></button>}</label>
         {/* 하나도 없으면 아래 안내의 [다시 확인] 하나로 충분해요 */}
         {(haveAll || q) && <RefreshButton label={t('onboarding.agents.rescan')} onClick={onRescan} />}
-        <button type="button" className="btn sm ob-all" disabled={!canAll.length} onClick={connectAll}>{canAll.length ? t('onboarding.agents.connectAllN', { n: canAll.length }) : haveAll ? <><Icon.Check size={13} />{t('onboarding.agents.allConnected')}</> : t('onboarding.agents.connectAll')}</button>
+        <button type="button" className="btn sm ob-all" disabled={!left} onClick={connectAll}>{left ? t('onboarding.agents.connectAllN', { n: left }) : canAll.length ? <><span className="spin sm" />{t('onboarding.agents.connecting')}</> : allOn ? <><Icon.Check size={13} />{t('onboarding.agents.allConnected')}</> : t('onboarding.agents.connectAll')}</button>
       </div>
       {st.scanFail && <div className="ob-note warn" role="alert"><Icon.Alert size={15} /><span>{t('onboarding.agents.rescanFail')}</span></div>}
       <div className="ob-ags">

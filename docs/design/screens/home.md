@@ -1,19 +1,19 @@
 # 홈(달력과 메모장)
 
-Mac 홈과 iPhone 내 메모(채팅·에이전트 목록 머리의 ⋯ › 내 메모)는 같은 부품으로 그리는 같은 화면이에요. 날짜를 고르고 그날의 메모장에 적으면 저절로 저장돼요.
+Mac 홈과 iPhone의 달력·메모(왼쪽 목록)는 같은 부품으로 그려요. iPhone은 달력(달력과 그날의 메모장)과 메모(모든 메모의 목록과 메모 한 장)로 나눠요. 날짜를 고르고 그날의 메모장에 적으면 저절로 저장돼요.
 
 | 파일 | 하는 일 |
 |---|---|
 | `app/src/components/DayBook.jsx` · `DayBook.css` | 달력(`MonthCalendar`) · 메모장(`DayPad`) · 메모 목록(`MemoIndex`), 셋이 함께 쓰는 상태(`useDayBook`) |
 | `app/src/components/HomeBook.jsx` · `homeBoard.css` | Mac 홈의 틀(안내 띠 · 시작 목록 · 달력과 메모장) |
-| `mobile/src/ui/HomeMemo.jsx` · `dayBook.css` | iPhone 내 메모의 틀과 크기 |
+| `mobile/src/ui/HomeMemo.jsx` · `dayBook.css` | iPhone 달력·메모의 틀과 크기 |
 | `app/src/lib/memoSaver.js` · `useMemoBook.js` · `memoDraft.js`(폰은 `mobile/src/ui/memoDraft.js`) | 저장 · 다른 기기와 겹침 · 저장 전의 글을 기기에 남기기 |
 | `app/src/lib/memoDays.js` · `app/core/memos.mjs` | 날짜 셈 · 메모의 모양과 한도 |
 
 ## 배치
 
 - **Mac:** 왼쪽 위 달력, 그 아래 내 메모 목록, 오른쪽 큰 메모장. 창이 좁으면 달력을 먼저 줄이고, 아주 좁으면 달력 → 메모장 → 목록으로 쌓아요. 처음 쓰는 사람의 시작 목록과 처음 설정 이어 하기 카드는 맨 위에 와요.
-- **iPhone:** 달력 → 메모장 → 목록을 위에서 아래로.
+- **iPhone:** 달력은 달력 → 그날의 메모장을 위에서 아래로. 메모는 모든 메모의 목록이고, 누르면 그 메모 하나가 화면을 차지해요. 고정·삭제는 그 화면의 머리에, 새 메모 [+]는 목록 화면의 머리에 있어요. 두 화면에 같은 메모장을 함께 두지 않아요.
 - 홈에는 할 일·안 읽은 메시지·에이전트 카드를 두지 않아요. 나를 기다리는 일은 위 막대의 종과 막대 단추의 배지가 알려요.
 
 ## 달력

@@ -44,6 +44,15 @@ export function statusText(bot, asks = [], now = Date.now()) {
 }
 const failedNow = (bot, now) => lastFailed(bot, bot.last, now);
 
+/** 서비스 봇 탭의 숫자: 목록에 "승인 기다림"으로 보이는 것과 같게 세요. asks: 이 폰이 아는 서비스 봇의 승인 요청, bots: 받은 봇 목록(받기 전이면 null) */
+export function botWaitCount(bots, asks = []) {
+  const known = new Set((bots || []).map((b) => b.id));
+  return (bots || []).reduce((n, b) => {
+    const mine = asks.filter((a) => a.svcBot?.botId === b.id);
+    return n + (botRow(b, { asks: mine }).tail?.kind === 'wait' ? Math.max(1, mine.length + (b.asks || 0)) : 0);
+  }, asks.filter((a) => !known.has(a.svcBot?.botId)).length);
+}
+
 /**
  * 목록 한 줄: { line 마지막 일이나 지금 하는 일, at 그때, tail 줄 끝 상태({ kind: 'wait'|'busy'|'failed'|'paused', text }) }.
  * still: Mac 이 꺼져 지금 상태를 몰라요(도는 표시·기다림을 빼고 마지막 일만)

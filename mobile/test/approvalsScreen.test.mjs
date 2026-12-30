@@ -1,4 +1,4 @@
-// 폰 승인 요청 목록 화면: 에이전트 탭의 띠를 누르면 목록이 열리고(2026-12-23 확정 28번), 목록 화면에서는 위쪽 알림 줄을 숨겨요.
+// 폰 승인 요청 목록 화면: 에이전트 탭의 띠를 누르면 목록이 열려요(2026-12-23 확정 28번).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,16 +6,12 @@ import { ko } from './support/dict.mjs';
 
 const read = (f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8');
 
-test('승인 목록 화면이 띠·경로·알림 줄에 이어져 있어요', () => {
+test('승인 목록 화면이 에이전트 목록의 띠와 경로에 이어져 있어요', () => {
   assert.match(read('routes.jsx'), /approvals: \(p, c\) => <ApprovalsScreen rooms=\{c\.rooms\} onBack=\{c\.back\} \/>/);
   assert.match(read('ListRoot.jsx'), /onApprovals=\{\(\) => c\.go\('approvals', \{ tab: 'ai' \}\)\}/);
-  assert.match(read('MobileApp.jsx'), /go\('approvals', \{ tab: 'ai' \}\)/, '띠에서 열어도 에이전트 탭이 골라진 채');
   assert.match(read('HomeAi.jsx'), /const openApprovals = \(\) => \{ if \(onApprovals\) onApprovals\(\); else approvals\.open\(approvals\.list\[0\]\.id\); \};/);
-  // 승인 목록·알림 화면에는 띠가 없고(같은 목록이 이미 있음), 설정 안쪽 화면은 머리줄 오른쪽 작은 표시만
-  // 띠는 승인과 이어지는 쌓인 화면에만(PR-02): 만들기·설정·알림·승인 목록 화면에는 없음
-  // 에이전트 세션 안에서는 다른 작업의 요청만 띠로(그 세션의 요청은 입력칸 위 승인 카드, 2026-12-23 확정 5번)
-  assert.match(read('MobileApp.jsx'), /const STRIP_KINDS = new Set\(\['room', 'thread', 'channelAi\.room', 'homeAi\.chat', 'svcBot\.chat'\]\);/);
-  assert.match(read('MobileApp.jsx'), /STRIP_KINDS\.has\(topKind\)/);
+  // 대화 위 띠는 없어지고(2026-12-30), 다른 작업의 요청은 아래 탭 숫자로 알려요
+  assert.match(read('MobileApp.jsx'), /<TabBar tab=\{shownTab\(nav, isDm\)\} counts=\{counts\}/);
 });
 
 test('승인 표시는 한 부품(PR-02): 방패 + 글 + 꺾쇠, 에이전트 탭은 같은 부품의 카드 모양, 글을 쓰는 중에도 보임(PA5-34: 이제 이 띠가 유일한 알림)', async () => {
@@ -34,7 +30,7 @@ test('승인 표시는 한 부품(PR-02): 방패 + 글 + 꺾쇠, 에이전트 �
   const css = readFileSync(new URL('../src/mobile.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css, /\.kb \.ap-strip/);
   assert.doesNotMatch(css, /ap-pill/, '옛 모양(작은 알약)은 없음');
-  assert.match(read('HomeAi.jsx'), /<ApprovalStrip inline list=\{approvals\.list\}/);
+  assert.match(read('HomeAi.jsx'), /<ApprovalStrip inline list=\{taskApprovals\}/);
 });
 
 test('승인 목록 카드: 바로 허용은 도구 요청이 카드에 다 보일 때만, 계획·도구가 아닌 것은 내용 시트에서 확정', async () => {
@@ -60,9 +56,9 @@ test('승인 목록 카드: 바로 허용은 도구 요청이 카드에 다 보�
   assert.equal(ko('mobile.approvals.none'), '기다리는 승인이 없어요');
 });
 
-test('목록 위 승인 띠는 배지와 같은 목록 전체로, 순서는 나눔 → 승인 띠', () => {
+test('목록 위 승인 띠는 에이전트 탭 배지와 같은 목록 전체로, 순서는 나눔 → 승인 띠', () => {
   const home = read('HomeAi.jsx');
-  assert.match(home, /<ApprovalStrip inline list=\{approvals\.list\}/, '거르기로 가려진 것도 배지와 같은 수로');
+  assert.match(home, /<ApprovalStrip inline list=\{taskApprovals\}/, '거르기로 가려진 것도 배지와 같은 수로(서비스 봇의 요청은 서비스 봇 탭에서)');
   assert.doesNotMatch(home, /task-filters/, '칩 줄 없음(B7: 거르기는 머리 아이콘)');
   assert.ok(home.indexOf('<AgentSeg') < home.indexOf('className="task-approvals"'));
 });

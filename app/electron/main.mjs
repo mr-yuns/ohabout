@@ -4539,14 +4539,18 @@ async function disconnectLocal(id) {
   if ((working || cut.jobs || cut.repeats || cut.unsure) && (!(await confirmStops('disconnect', { name: platformName(id), working, unsure: cut.unsure })(cut.repeats, { jobs: cut.jobs })) || orchestrator.epoch !== epoch)) return false;
   const personal = store.scopedPrefs();
   store.setScopedPrefs({ localAgents: localAgentIds(personal.localAgents).filter((ai) => ai !== id), ...(personal.defaultAi === id ? { defaultAi: 'none' } : {}) });
-  orchestrator.disconnectPlatform(id, { wasDefault: personal.defaultAi === id });
-  svcRunner.disconnect(id);
-  for (const run of askRuns.values()) if (run.agent === id) run.ac.abort('disconnect');
-  if (id === 'codex') codexToolList.forget();
-  acpPool.closeAgent(id);
-  orchestrator.solo.source?.reset();
-  orchestrator.solo.content?.clear();
-  await checkAi(true);
+  // 여기부터는 이미 끊은 것이에요: 뒷정리 하나가 잘못돼도 나머지를 마치고 화면에 알려요(끊었는데 연결됨으로 남지 않게)
+  const failed = (e) => appLog.warn('agents', '연결을 끊은 뒤의 정리를 다 하지 못했어요', e); // hangul-ok: log
+  for (const tidy of [
+    () => orchestrator.disconnectPlatform(id, { wasDefault: personal.defaultAi === id }),
+    () => svcRunner.disconnect(id),
+    () => { for (const run of askRuns.values()) if (run.agent === id) run.ac.abort('disconnect'); },
+    () => { if (id === 'codex') codexToolList.forget(); },
+    () => acpPool.closeAgent(id),
+    () => orchestrator.solo.source?.reset(),
+    () => orchestrator.solo.content?.clear(),
+  ]) try { tidy(); } catch (e) { failed(e); }
+  try { await checkAi(true); } catch (e) { aiCheckCache = null; failed(e); } // 옛 확인 결과를 다시 쓰지 않게
   if (personal.defaultAi === id) void orchestrator.defaultAgentChanged().catch(() => {}); // 기본 플랫폼이 없어지면 방의 에이전트도 바뀌어요
   orchestrator.emit('soloList', { cached: false }); // 기억을 비웠으니 다시 읽게(cached 로 읽으면 다른 에이전트의 작업까지 잠깐 사라져요)
   send('prefs:changed', prefsNow());

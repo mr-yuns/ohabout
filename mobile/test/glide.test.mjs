@@ -211,11 +211,11 @@ test('시트: 올라오는 중 닫기·내려가는 중 다시 열기·끌다 �
 });
 
 // 시트를 흉내 낸 무대에 올려요. touch(type, [[id, y]…]): 화면에 닿아 있는 손가락
-async function sheetOn(t) {
+async function sheetOn(t, props = {}, more = null) {
   const { Sheet } = await server.ssrLoadModule('/src/ui/parts.jsx');
-  const s = { panel: el('panel', { offsetHeight: 400 }), back: el('back'), scrim: el('scrim'), open: true, closed: 0, tree: null };
+  const s = { panel: el('panel', { offsetHeight: 400, querySelector: () => more, offsetTop: 100, contains: () => true }), back: el('back'), scrim: el('scrim'), open: true, closed: 0, tree: null, props };
   s.draw = await mount(t, () => {
-    s.tree = Sheet({ open: s.open, title: 'x', onClose: () => { s.closed += 1; }, children: null });
+    s.tree = Sheet({ open: s.open, title: 'x', onClose: () => { s.closed += 1; }, children: null, ...s.props });
     if (s.tree) {
       const [bg, sheet] = s.tree.children.props.children;
       s.tree.children.props.ref.current = s.back; bg.props.ref.current = s.scrim; sheet.props.ref.current = s.panel;
@@ -265,6 +265,92 @@ test('시트: 끄는 중 둘째 손가락이 닿아도 첫 손가락을 따라�
   s.touch('touchend', []);
   assert.equal(s.panel.move, back, '남은 손가락은 끌기가 아님');
   assert.equal(s.closed, 0);
+});
+
+// 높이 700 인 시트에서 나머지가 위에서 200 부터: 작을 때는 480 내려가 있어요(아래 여백 20)
+async function smallSheet(t) {
+  const list = { scrollTop: 0, scrollTo() { list.scrollTop = 0; } };
+  const more = el('more', { closest: () => list });
+  more.top = 200;
+  Object.defineProperty(more, 'offsetTop', { get: () => 100 + more.top });
+  const s = await sheetOn(t, { peek: true }, more);
+  const had = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = (e) => ({ ...had(e), paddingBottom: '20px' });
+  t.after(() => { globalThis.getComputedStyle = had; });
+  s.open = false; await s.draw(); await act(async () => s.panel.move?.onfinish());
+  Object.assign(s.panel, { offsetHeight: 700 });
+  s.open = true; await s.draw(); await s.draw();
+  const grip = () => s.tree.children.props.children[1].props.children[0];
+  const drag = async (from, by, ms) => {
+    s.panel.y = from; s.scrim.op = 1; more.op = from ? 0 : 1;
+    s.touch('touchstart', [[1, 500]]);
+    s.touch('touchmove', [[1, 500 + Math.sign(by) * 6]], 1);
+    const held = Number(/-?[\d.]+/.exec(s.panel.style.transform)?.[0] ?? 0);
+    s.touch('touchmove', [[1, 500 + by]], ms);
+    s.touch('touchmove', [[1, 500 + by]], ms + 1);
+    const mid = [s.panel.style.transform, Number(Number(more.style.opacity || 1).toFixed(4)), Number(s.scrim.style.opacity)];
+    await act(async () => { s.touch('touchend', []); });
+    await s.draw();
+    return { held, mid };
+  };
+  return { s, more, list, grip, drag, at: () => [s.panel.style.transform, more.style.opacity, more.inert, grip().props['aria-expanded']] };
+}
+const LOW = ['translateY(480px)', '0', true, false];
+const TALL = ['', '', false, true];
+
+test('작게 여는 시트: 앞부분만 올라오고, 올리면 손가락을 따라 커지고, 머리를 내리면 작아졌다가 닫혀요', async (t) => {
+  const w = await smallSheet(t);
+  assert.equal(px(w.s.panel.move.to), 'translate(0px, 480px)');
+  assert.deepEqual(w.at(), LOW);
+  const up = await w.drag(480, -120, 400);
+  assert.equal(up.held, 480, '잡은 자리에서 그대로');
+  assert.deepEqual(up.mid, ['translateY(366px)', 0.2375, 1], '커지는 만큼 나머지가 또렷해지고 뒤 배경은 그대로');
+  assert.deepEqual(w.at(), LOW, '조금만 올리고 천천히 놓으면 다시 작게');
+  await w.drag(480, -300, 900);
+  assert.deepEqual(w.at(), TALL, '반 넘게 올리면 전체');
+  assert.equal(px(w.s.panel.move.to), 'translate(0px, 0px)');
+  await w.drag(0, 60, 400);
+  assert.deepEqual(w.at(), TALL, '조금 내리고 놓으면 그대로 전체');
+  await w.drag(0, 300, 900);
+  assert.deepEqual([w.at(), w.s.closed], [LOW, 0], '전체에서 내리면 닫히지 않고 먼저 작게');
+});
+
+test('작게 여는 시트: 작을 때 아래로 끌면 닫히고, 손잡이를 누르면 커지고 다시 누르면 맨 위부터 작게', async (t) => {
+  const w = await smallSheet(t);
+  await act(async () => { w.grip().props.onClick(); }); await w.s.draw();
+  assert.deepEqual(w.at(), TALL);
+  w.list.scrollTop = 90;
+  await act(async () => { w.grip().props.onClick(); }); await w.s.draw();
+  assert.deepEqual([w.at(), w.list.scrollTop], [LOW, 0]);
+  await w.drag(480, 100, 300);
+  assert.equal(w.s.closed, 1);
+});
+
+test('작게 여는 시트: 줄일 것이 없으면 처음부터 전체이고, 값이 새로 와 길이가 바뀌면 작은 높이를 다시 맞춰요', async (t) => {
+  const w = await smallSheet(t);
+  w.more.top = 260; await w.s.draw();
+  assert.equal(w.at()[0], 'translateY(420px)');
+  w.more.top = 650; await w.s.draw(); await w.s.draw();
+  assert.deepEqual(w.at(), TALL);
+});
+
+test('작게 여는 시트: 열어 둔 동안 작게 볼 것이 없어지면 전체로 돌아오고, 닫히는 중에 다시 열면 또 작게', async (t) => {
+  const w = await smallSheet(t);
+  w.s.props.peek = false; await w.s.draw();
+  assert.deepEqual([w.s.panel.style.transform, w.more.inert], ['', false], '내려간 채 멈추지 않아요');
+  w.s.props.peek = true;
+  w.s.open = false; await w.s.draw(); await act(async () => w.s.panel.move?.onfinish());
+  w.s.open = true; await w.s.draw(); await w.s.draw();
+  await act(async () => { w.grip().props.onClick(); }); await w.s.draw();
+  assert.deepEqual(w.at(), TALL);
+  w.s.open = false; await w.s.draw();
+  w.s.open = true; await w.s.draw(); await w.s.draw();
+  assert.deepEqual(w.at(), LOW);
+});
+
+test('놓은 자리: 쓸어 놓은 쪽으로, 천천히면 가까운 쪽으로', async () => {
+  const { sheetGoesLow } = await server.ssrLoadModule('/src/ui/parts.jsx');
+  assert.deepEqual([sheetGoesLow(400, -1, 480), sheetGoesLow(40, 1, 480), sheetGoesLow(200, 0, 480), sheetGoesLow(300, 0.1, 480)], [false, true, false, true]);
 });
 
 test('시트: 움직임 줄이기에서는 끌다 놓아도 미끄러지지 않고 바로 제자리', async (t) => {
@@ -426,4 +512,100 @@ test('움직임은 한곳에서: 화면 쌓기·시트에 정해진 자리에서
     const rule = css.match(new RegExp(`\\n${sel.replaceAll('.', '\\.')} \\{([^}]*)\\}`))[1];
     assert.doesNotMatch(rule, /animation|transition/, sel);
   }
+});
+
+// 높이 760 인 긴 목록, 화면 874: 절반(437)만 보이게 323 내려가 있어요
+test('긴 목록을 절반만 여는 시트: 올리면 전체, 내리면 다시 절반이고 작을 때 더 내리면 닫히며, 찾기 칸을 누르면 커져요', async (t) => {
+  const list = { scrollTop: 0, scrollTo() { list.scrollTop = 0; } };
+  let kb = 0;
+  html.style = { getPropertyValue: () => (kb ? `${kb}px` : '') };
+  const s = await sheetOn(t, { peek: 'half' }, null);
+  t.after(() => { delete html.style; });
+  s.panel.querySelector = (q) => (q === '.sheet-items' ? list : null);
+  const tallWas = globalThis.innerHeight; globalThis.innerHeight = 874; t.after(() => { globalThis.innerHeight = tallWas; });
+  const again = async (h) => { s.open = false; await s.draw(); await act(async () => s.panel.move?.onfinish()); s.panel.offsetHeight = h; s.open = true; await s.draw(); await s.draw(); };
+  const sheet = () => s.tree.children.props.children[1];
+  const at = () => [s.panel.style.transform, sheet().props.children[0].props['aria-expanded']];
+  const drag = async (from, by, ms) => {
+    s.panel.y = from; s.scrim.op = 1;
+    s.touch('touchstart', [[1, 500]]);
+    s.touch('touchmove', [[1, 500 + Math.sign(by) * 6]], 1);
+    s.touch('touchmove', [[1, 500 + by]], ms);
+    s.touch('touchmove', [[1, 500 + by]], ms + 1);
+    await act(async () => { s.touch('touchend', []); });
+    await s.draw();
+  };
+  await again(760);
+  assert.equal(px(s.panel.move.to), 'translate(0px, 323px)');
+  assert.deepEqual(at(), ['translateY(323px)', false]);
+  await drag(323, -220, 900);
+  assert.deepEqual(at(), ['', true], '올리면 전체');
+  list.scrollTop = 40;
+  await drag(0, 220, 900);
+  assert.deepEqual([at(), list.scrollTop, s.closed], [['translateY(323px)', false], 0, 0], '내리면 닫히지 않고 다시 절반, 목록은 맨 위부터');
+  await act(async () => { sheet().props.onFocus({ target: { nodeType: 1, tagName: 'INPUT', type: 'search' } }); }); await s.draw();
+  assert.deepEqual(at(), ['', true], '찾기 칸을 누르면 키보드에 가리지 않게 전체');
+  // 키보드가 떠서 시트가 낮아진 동안 내림: 닫히지 않고 키보드를 접으며, 놓은 자리에서 절반까지 이어 가요
+  const { KEYBOARD_MS } = await server.ssrLoadModule('/src/ui/keyboard.js');
+  s.panel.getBoundingClientRect = () => ({ top: 874 - kb - s.panel.offsetHeight + s.panel.y });
+  const type = async (low, high, by, all = high) => { // 키보드가 뜬 높이 low, 접으면 high
+    let blurred = 0;
+    const was = document.activeElement;
+    kb = 336; list.scrollHeight = all - 200; list.clientHeight = low - 200;
+    Object.defineProperty(s.panel, 'offsetHeight', { configurable: true, get: () => (kb && s.back.style.bottom !== '0px' ? low : high) });
+    document.activeElement = { nodeType: 1, tagName: 'INPUT', type: 'search', blur() { blurred += 1; kb = 0; } };
+    s.panel.y = by;
+    const moves = s.panel.moves.length;
+    s.touch('touchstart', [[1, 500 - by]]); s.panel.y = 0;
+    s.touch('touchmove', [[1, 506 - by]], 1); s.touch('touchmove', [[1, 500]], 900); s.touch('touchmove', [[1, 500]], 901);
+    s.panel.y = by;
+    await act(async () => { s.touch('touchend', []); });
+    await s.draw();
+    document.activeElement = was;
+    Object.defineProperty(s.panel, 'offsetHeight', { configurable: true, writable: true, value: high });
+    return { blurred, moves: s.panel.moves.length - moves };
+  };
+  assert.deepEqual([await type(464, 760, 220), at(), s.closed], [{ blurred: 1, moves: 1 }, ['translateY(323px)', false], 0], '키보드를 접고 절반');
+  // 키보드 위 자리(74)에서 220 내린 294 → 키보드가 없는 높이의 윗변(114)에서 180 내린 자리
+  assert.deepEqual([px(s.panel.move.from), px(s.panel.move.to), s.panel.move.ms], ['translate(0px, 180px)', 'translate(0px, 323px)', KEYBOARD_MS], '윗변이 놓은 자리에서 튀지 않음');
+  s.panel.y = 0;
+  assert.deepEqual([(await type(464, 760, 220, 464)).blurred, at(), s.closed], [1, ['translateY(323px)', false], 0], '찾아서 몇 명만 남아 목록이 다 보여도 절반');
+  s.panel.y = 0;
+  await again(400);
+  assert.deepEqual([(await type(400, 400, 120)).blurred, s.closed], [0, 1], '짧은 목록은 키보드가 떠 있어도 줄이지 않고 전처럼 닫힘');
+  kb = 0; s.closed = 0; s.panel.y = 0;
+  // 화면 아래로 내려간 줄에 초점이 가면 커짐
+  await again(760);
+  await act(async () => { sheet().props.onFocus({ target: { nodeType: 1, tagName: 'BUTTON', getBoundingClientRect: () => ({ bottom: s.panel.getBoundingClientRect().top + 400 }) } }); }); await s.draw();
+  s.panel.y = 700; await act(async () => { sheet().props.onFocus({ target: s.panel }); }); await s.draw(); s.panel.y = 0;
+  assert.deepEqual(at(), ['translateY(323px)', false], '보이는 줄과, 열릴 때(올라오는 중) 초점을 받는 시트 자체는 그대로');
+  await act(async () => { sheet().props.onFocus({ target: { nodeType: 1, tagName: 'BUTTON', getBoundingClientRect: () => ({ bottom: s.panel.getBoundingClientRect().top + 480 }) } }); }); await s.draw();
+  assert.deepEqual(at(), ['', true], '가려진 줄');
+  // 끄는 동안 누른 줄이 목록에서 빠져도 그 줄에서 뗀 것을 들음
+  await again(760);
+  const row = el('row', { removeEventListener(type) { delete this.on[type]; } });
+  s.panel.y = 323;
+  s.panel.on.touchstart({ type: 'touchstart', target: row, timeStamp: 0, cancelable: false, touches: [{ identifier: 1, clientX: 100, clientY: 500 }] });
+  assert.deepEqual(Object.keys(row.on), [], '닿기만 했을 때는 달지 않음');
+  s.touch('touchmove', [[1, 490]], 1); s.touch('touchmove', [[1, 280]], 900); s.touch('touchmove', [[1, 280]], 901);
+  await act(async () => { row.on.touchend({ type: 'touchend', target: row, touches: [] }); }); await s.draw();
+  assert.deepEqual([at(), Object.keys(row.on)], [['', true], []]);
+  await again(760);
+  await drag(323, 120, 300);
+  assert.equal(s.closed, 1, '작을 때 더 내리면 닫힘');
+  // 움직임 줄이기에서도 가려진 줄에 초점이 가면 커짐
+  media.matches = true;
+  try {
+    await again(760);
+    assert.deepEqual(at(), ['translateY(323px)', false]);
+    await act(async () => { sheet().props.onFocus({ target: { nodeType: 1, tagName: 'BUTTON', getBoundingClientRect: () => ({ bottom: s.panel.getBoundingClientRect().top + 480 }) } }); }); await s.draw();
+    assert.deepEqual(at(), ['', true]);
+  } finally { media.matches = false; }
+  await again(500);
+  assert.equal(s.panel.style.transform, '', '한 줄쯤 더 있으면 처음부터 모두');
+  assert.equal(sheet().props.children[0].type, 'div', '줄일 것이 없으면 손잡이는 누르는 단추가 아님');
+  // 뼈대로 열린 뒤 목록이 옴: 윗변이 보이던 자리에서 절반까지 올라감
+  s.props.peek = false; await again(300);
+  s.panel.y = 0; s.panel.offsetHeight = 760; s.props.peek = 'half'; await s.draw(); await s.draw();
+  assert.deepEqual([px(s.panel.move.from), px(s.panel.move.to), at()], ['translate(0px, 460px)', 'translate(0px, 323px)', ['translateY(323px)', false]]);
 });

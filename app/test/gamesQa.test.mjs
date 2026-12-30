@@ -273,10 +273,11 @@ test('결정 43·44: 고른 손을 단추 이름에("바위 내기"), 시작 전
 
 test('PA3c-19 마피아의 낮: 쓰던 글이 있거나 창이 열려 있으면 토론 화면으로 저절로 넘기지 않아요', async () => {
   const { handsBusy } = await load('/src/lib/games.js');
-  const doc = ({ active = null, areas = [], dialog = false } = {}) => ({ activeElement: active, querySelector: () => (dialog ? {} : null), querySelectorAll: () => areas });
+  const doc = ({ active = null, areas = [], dialog = false } = {}) => ({ activeElement: active, querySelectorAll: (q) => (q === 'textarea' ? areas : dialog ? [{ closest: () => (dialog === 'covered' ? {} : null) }] : []) });
   const area = (value) => ({ tagName: 'TEXTAREA', value });
   assert.equal(handsBusy(doc()), false);
   assert.equal(handsBusy(doc({ dialog: true })), true);
+  assert.equal(handsBusy(doc({ dialog: 'covered' })), false, '다른 화면에 가려진 채 남은 시트');
   assert.equal(handsBusy(doc({ areas: [area('쓰던 글')] })), true);
   assert.equal(handsBusy(doc({ active: area(''), areas: [area('')] })), false, 'Mac: 빈 입력칸의 포커스는 늘 있어요');
   assert.equal(handsBusy(doc({ active: area(''), areas: [area('')] }), { focus: true }), true, '폰: 키보드가 올라와 있어요');

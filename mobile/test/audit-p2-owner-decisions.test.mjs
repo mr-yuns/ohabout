@@ -27,10 +27,9 @@ test('PH-023 로그인한 기기: 줄을 누르면 [이름 바꾸기] 시트로 
   assert.match(dev, /setRenaming\(d\); \}\}>\{t\('account\.devices\.rename'\)\}<\/SheetAction>/);
 });
 
-test('MF-01 오늘 끝난 작업: 머리 ⋯ 에서 열고, 오늘 끝난 작업만 최근 순으로, 누르면 그 작업', async (t) => {
+test('MF-01 오늘 끝난 작업: 오늘 끝난 작업만 최근 순으로, 누르면 그 작업', async (t) => {
   const { HomeDone } = await load('ui/Home.jsx');
   const { ApprovalContext } = await load('ui/Approvals.jsx');
-  assert.match(read('ui/ListRoot.jsx'), /label: 'home\.board\.cardDone', run: \(\) => c\.go\('homeDone'\)/);
   assert.match(read('ui/routes.jsx'), /homeDone: \(p, c\) => <HomeDone c=\{c\} onOpenTask=\{\(r\) => c\.go\(\.\.\.taskPlace\(r\)\)\} \/>/);
   const now = Date.now(); const day = 864e5;
   const alertTasks = [

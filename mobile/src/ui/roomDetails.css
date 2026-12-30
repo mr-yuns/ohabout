@@ -51,8 +51,7 @@
 /* 초대하기 시트(RoomInvite.jsx) */
 .invite-head { min-width: 0; flex: 1; }
 .invite-sub { margin: 2px 0 0; color: var(--sub); font-size: var(--fs-md); }
-.invite-foot { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 8px; margin: 12px calc(-1 * var(--sp-2)) 0; padding: 12px var(--sp-2) calc(12px + var(--bottom)); border-top: .5px solid var(--sep); background: var(--surface); color: var(--sub); font-size: var(--fs-base); }
-.invite-picked { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.invite-picked { min-width: 0; color: var(--sub); font-size: var(--fs-base); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .invite-pane { display: flex; flex-direction: column; gap: 12px; }
 .invite-pane .sheet-note { margin: 0; text-align: left; } /* 왼쪽에 맞춘 칸과 제목 사이라 설명도 왼쪽 */
 .invite-field { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-md); color: var(--sub); }
@@ -69,7 +68,6 @@
 /* 초대하기는 정보 시트를 대신해 한 장 가득(아래 단추 줄이 시트 맨 아래에 붙음) */
 .sheet:has(.invite-head) { height: calc(100% - var(--top) - 12px); max-height: none; }
 .sheet:has(.invite-head) .sheet-items { flex: 1; }
-.sheet:has(.invite-head) .invite-foot { margin-top: auto; }
 .sheet:has(.invite-head) .sheet-items { display: flex; flex-direction: column; }
 /* 초대 사람 줄은 카드로 묶고 찾기 칸은 시트 폭을 채워요 */
 .sheet:has(.invite-head) .search { margin: 0 0 12px; width: 100%; }

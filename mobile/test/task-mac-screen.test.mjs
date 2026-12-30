@@ -5,6 +5,7 @@ import React from 'react';
 import { load, phone, quietRoom } from './support/screen.mjs';
 import { join, line, mac } from './support/twoMacs.mjs';
 
+const { createI18n } = await import('../../app/core/i18n/index.mjs');
 const { SoloChat } = await load('ui/HomeAi.jsx');
 const { useTasks } = await load('ui/Home.jsx');
 const { RemoteAi } = await load('bridge/remote.js');
@@ -18,7 +19,12 @@ async function open(t, locale, { made = true, before = null, see, listed = false
   const settle = async () => { for (let i = 0; i < 6; i += 1) await s.settle(); };
   const Screen = (props) => React.createElement(SoloChat, { ...props, tasks: useTasks(room, listed) }); // MobileApp 처럼 고른 Mac 의 작업 목록을 받아 넘겨요
   await s.open(Screen, { room, sKey: KEY, ai: 'claude', name: '장바구니', cwd: '/w', mac: made ? a.sid : '', me: { id: 7 }, toast() {}, onBack() {} }); await settle();
+  const { t: say } = createI18n(locale);
+  // Mac 이 여럿이면 ⋯ 정보 시트의 "실행할 Mac" 줄. 시트는 연 채로 두고 값을 읽어요
+  const info = async () => { await s.run(() => s.propsOf(s.button(say('session.info.title'))).onClick({})); await settle(); };
+  const macRow = () => s.all('.nav-row').find((x) => x.querySelector('.nav-title')?.textContent === say('mobile.aiParts.runMac'));
   return {
+    info, macName: () => macRow().querySelector('.nav-value').textContent,
     s, a, b, p, rows: () => s.all('.ai-row').map((x) => x.textContent).join('|'), box: () => s.all('textarea').at(-1), chip: () => s.all('.ai-meter').at(-1),
     act: async (fn) => { await s.run(fn); await settle(); }, waits: () => s.all('.sk-row').length > 0, fails: () => s.all('.load-fail').length, settle,
   };
@@ -30,7 +36,7 @@ test('만든 Mac 이 꺼지면 보던 대화는 그대로이고 고른 Mac 이 �
     const others = () => v.b.asked.filter(([op, x]) => x.key === KEY || (op !== 'limits' && op !== 'approval.list')); // 사용 한도와 앱 전체의 승인 목록은 고른 Mac 의 것
     const look = () => [v.rows(), v.box().getAttribute('placeholder'), v.chip()?.className, v.chip()?.hasAttribute('disabled'), v.waits(), v.fails()];
     await v.act(() => v.p.power(v.a, false)); assert.match(v.rows(), /A의 답/); assert.deepEqual(others(), []);
-    const row = () => v.s.all('.mac-row-name')[0].textContent; const off = row();
+    await v.info(); const row = v.macName; const off = row();
     await new Promise((r) => { setTimeout(r, 4600); }); await v.settle(); assert.deepEqual([off, row()], ['MacBook', 'MacBook'], '잠깐은 그대로 보이다가, 꺼진 뒤에도 어느 Mac 인지으로(다른 Mac 이 켜져 있으니 "켜진 Mac 없음"이 아님)');
     const auto = look(); await v.act(() => { v.b.on = false; v.p.status(); }); assert.deepEqual(look(), auto, '모든 Mac 이 꺼진 때와 같음');
     v.a.log.push(line('a2', '쌓인 말')); v.a.on = true; v.b.on = true; await v.act(() => v.p.status([v.b, v.a]));
@@ -60,7 +66,9 @@ test('고른 Mac 이 다른 Mac 이 된 뒤에도 보내기와 이 작업의 승
 test('전에 고른 iMac 이 아니라 이 작업의 Mac 이 꺼졌다고 하고, Mac 시트도 그 Mac 에 표시(자동은 없음: 이 작업의 Mac 으로 가요). 다른 Mac 을 고르면 줄·띠·시트가 함께 바뀜(한국어·영어)', async (t) => {
   for (const [locale, off, other] of [['ko', 'Mac 꺼짐', '다른 Mac'], ['en', 'Mac is off', 'Another Mac']]) await t.test(locale, async (t2) => {
     const c = mac('c', { device: 'mini' }); const v = await open(t2, locale, { before: (p) => { p.status([...p.macs, c]); p.remote.pickMac(p.macs[1].sid); } });
-    const see = () => [v.s.all('.mac-row-name')[0].textContent, v.s.all('.mac-banner-text').map((x) => x.textContent).join()]; assert.deepEqual(see(), ['MacBook', '']);
+    await v.info(); const see = () => [v.macName(), v.s.all('.mac-banner-text').map((x) => x.textContent).join()]; assert.deepEqual(see(), ['MacBook', '']);
+    // 머리에서 뺀 에이전트·폴더는 같은 시트 위쪽에
+    const titles = v.s.all('.nav-title').map((x) => x.textContent); assert.ok(titles.some((x) => x.startsWith('Claude Code')) && titles.includes('w'), titles.join('|'));
     v.b.on = false; await v.act(() => v.p.power(v.a, false)); await new Promise((r) => { setTimeout(r, 4600); }); await v.settle(); assert.deepEqual(see(), ['MacBook', off]);
     await v.act(() => { v.s.propsOf(v.s.button(other)).onClick({}); }); const rows = () => v.s.all('.switch-row').map((x) => x.textContent); const on = () => v.s.all('.choice').map((x) => !!v.s.propsOf(x).checked);
     assert.deepEqual([rows().length, on()], [3, [true, false, false]], rows().join('|')); await v.act(() => { v.s.propsOf(v.s.all('.choice')[2]).onChange(); });

@@ -41,9 +41,6 @@ export function removeKindFromGroup(groups, id, rooms, kind) {
 
 const live = (rooms) => (rooms || []).filter((r) => r.joined && !r.archived);
 
-/** 안 읽은 것: 채널·다이렉트 메시지를 가리지 않고 최근 순(알림을 끈 방은 탭 숫자처럼 뺌) */
-export const unreadRooms = (rooms) => byRecent(live(rooms).filter((r) => !r.muted && (r.unread || 0) > 0));
-
 export const RECENT_MAX = 12;
 export const recentKey = (userId) => `recentRooms:${userId}`;
 
@@ -92,9 +89,9 @@ export const waitingTasks = (rows) => [...(rows || [])].filter((r) => r.unread &
 
 /**
  * 채널·DM = 그 종류의 안 읽은 수(알림을 끈 방은 뺌), 에이전트 = 답을 기다리는 작업(tasks, aiState.js waitingTotal: 홈 카드·띠·알림과 같은 수),
- * 알림 단추 = 알림 화면의 안 읽은 것(아직 읽지 않은 내 차례 unread + 새 답글 스레드 + 새 답변 작업). unread 를 주지 않으면 내 차례를 모두 세요
+ * activity = 알림 화면의 안 읽은 것(아직 읽지 않은 내 차례 unread + 새 답글 스레드 + 새 답변 작업). unread 를 주지 않으면 내 차례를 모두 세요
  */
-export function tabCounts({ rooms, decisions = 0, questions = 0, threads = 0, agents = 0, asks = 0, devices = 0, tasks = 0, unread = tasks + decisions + questions + asks, live: server = null }) {
+export function tabCounts({ rooms, decisions = 0, questions = 0, threads = 0, agents = 0, asks = 0, devices = 0, tasks = 0, agentWaits = 0, botWaits = 0, unread = tasks + decisions + questions + asks, live: server = null }) {
   const counted = live(rooms).filter((r) => !r.muted);
   const sum = (list) => list.reduce((n, r) => n + (r.unread || 0), 0);
   // server: 방 목록을 쪽으로 받는 중이면 서버 수(@app/lib/roomFeed.js live 의 unread{channel, dm}·mentions, 설계 H4c). 받은 줄로 센 값과 같은 규칙이에요.
@@ -104,14 +101,11 @@ export function tabCounts({ rooms, decisions = 0, questions = 0, threads = 0, ag
     channels,
     dms,
     ...(tasks ? { tasks } : {}),
-    ...(devices ? { devices } : {}), // 설정 탭: 기다리는 새 기기 로그인 요청
+    ...(agentWaits ? { agentWaits } : {}), // 에이전트 탭과 서비스 봇 탭의 숫자
+    ...(agents ? { agentNews: agents } : {}), // 에이전트 탭의 점: 아직 읽지 않은 새 답변
+    ...(botWaits ? { botWaits } : {}),
+    ...(devices ? { devices } : {}), // ☰ 점·설정 톱니: 기다리는 새 기기 로그인 요청
     activity: unread + threads + agents,
-    mentions: server?.mentions ?? roomsOfKind(live(rooms), 'channel').reduce((n, r) => n + (r.mentions || 0), 0), // 채팅 탭 빨간 숫자: 나를 부른 글(알림을 끈 방도 셈)
+    mentions: server?.mentions ?? roomsOfKind(live(rooms), 'channel').reduce((n, r) => n + (r.mentions || 0), 0), // 채널 탭 빨간 숫자: 나를 부른 글(알림을 끈 방도 셈)
   };
-}
-
-/** 대화 머리의 뒤로 단추 옆 빨간 숫자: 이 대화를 뺀 다른 채널에서 나를 부른 글(채널 탭의 빨간 숫자와 같은 규칙). 그냥 안 읽은 글은 세지 않아요 */
-export function mentionsElsewhere(mentions, rooms, id) {
-  const here = roomsOfKind(live(rooms), 'channel').find((r) => r.id === id);
-  return Math.max(0, (mentions || 0) - (here?.mentions || 0));
 }

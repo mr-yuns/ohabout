@@ -1,7 +1,7 @@
 // 홈 큰 제목 아래의 워크스페이스 전환기: 지금 워크스페이스(이름 + ▾) 한 줄, 누르면 목록 시트(체크).
 // 첫 워크스페이스를 만들 수 있게, 전체 워크스페이스만 있는 상태에서도 만들 수 있는 사람에게는 이 단추가 보입니다.
 import React, { useEffect, useState } from 'react';
-import { Avatar, Busy, ErrorLine, Field, Icon, LoadingLine, NewDot, Sheet, errorText, haptic } from './parts.jsx';
+import { Avatar, Busy, ErrorLine, Field, Icon, LoadingLine, NewDot, Sheet, SheetFooter, errorText, haptic } from './parts.jsx';
 import { SearchField } from './tabParts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { useReread } from '@app/lib/useReread.js';
@@ -127,9 +127,8 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
               </button>
             );
           })}</div> : <p className="sheet-note">{memberQuery.trim() ? t('nav.people.noMatch', { q: memberQuery.trim() }) : t('nav.people.none')}</p>}
-          {error ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {error}</p> : null}
         </div>
-        <div className="ws-foot"><Busy className="btn primary lg" onClick={create}>{t('space.dlg.create')}</Busy></div>
+        <SheetFooter>{error ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {error}</p> : null}<Busy className="btn primary lg wide" onClick={create}>{t('space.dlg.create')}</Busy></SheetFooter>
       </Sheet>
     </>
   );

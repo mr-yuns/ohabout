@@ -308,7 +308,7 @@ test('받기: 옛 서버면 받은 목록에 legacy 표시(머리는 예전 접�
   assert.match(src('src/App.jsx'), /onlineLegacy=\{spaceOnline\.legacy\}/);
 });
 
-test('Mac·폰이 같은 함수: Mac 막대 숫자·목록과 폰 DM 목록 위 접속자 줄·시트가 useSpaceOnline 하나', () => {
+test('Mac·폰이 같은 함수: Mac 막대 숫자·목록과 폰 접속자 수·시트·다이렉트 메시지 줄의 점이 useSpaceOnline 하나', () => {
   const app = src('src/App.jsx');
   assert.match(app, /import \{ useSpaceOnline \} from '\.\/lib\/onlineCount\.js';/);
   // 받기 전·바꾸는 중·끊김: 숫자 없음(배지 없음, 화면 읽기는 '현재 접속자')
@@ -329,18 +329,21 @@ test('Mac·폰이 같은 함수: Mac 막대 숫자·목록과 폰 DM 목록 위 
   // 머리는 한 줄(긴 워크스페이스 이름은 말줄임): 두 줄이 되면 아래 44px 굴림 높이와 겹쳐요
   assert.match(rail, /className="menu-label rpop-head online-menu-head"/);
   assert.match(src('src/styles.css'), /\.online-menu-head \{ white-space: nowrap; min-width: 0; \}\n\.online-menu-head > span \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/);
-  assert.match(src('src/styles.css'), /\.online-list \{ max-height: min\(calc\(60vh - 44px\), 420px\); overflow-y: auto; \}/, 'Mac 창은 머리를 두고 목록만 굴림(창 60vh 안에서 겹친 스크롤 없음)');
+  assert.match(src('src/styles.css'), /\.online-list \{ max-height: min\(calc\(60vh - 44px - var\(--h-sm\) - 8px\), 420px\); overflow-y: auto; \}/, 'Mac 창은 머리와 찾기 칸을 두고 목록만 굴림(창 60vh 안에서 겹친 스크롤 없음)');
   const phone = src('../mobile/src/ui/OnlinePeople.jsx');
-  assert.match(phone, /import \{ useSpaceOnline \} from '@app\/lib\/onlineCount\.js';/);
+  assert.match(phone, /import \{ useOnlineFind, useSpaceOnline \} from '@app\/lib\/onlineCount\.js';/);
   assert.match(phone, /nav\.rail\.onlineHeadAll/);
   assert.match(phone, /u\.online \? <span className="presence"/);
-  // 폰 안에서는 프로필과 같은 '접속 안 함', 묶음 제목의 화면 읽기 이름에는 접속 수까지
+  // 폰 안에서는 프로필과 같은 '접속 안 함', 머리 단추의 화면 읽기 이름에는 접속 수까지(끊기면 이름만)
   assert.match(phone, /u\.title \|\| t\(u\.online \? 'room\.presence\.online' : 'mobile\.profile\.offline'\)/);
   assert.doesNotMatch(phone, /room\.presence\.offline/);
-  assert.match(phone, /<h2><button type="button" aria-haspopup="dialog" aria-expanded=\{open\} aria-label=\{label\} onClick=/);
+  assert.match(phone, /className="icon-btn online-key" aria-haspopup="dialog" aria-expanded=\{open\} aria-label=\{n == null \? t\('nav\.rail\.onlineMenu'\) : t\('nav\.rail\.online', \{ n \}\)\} onClick=/);
   assert.match(phone, /else if \(m\?\.type === 'spaces\.changed'\) spacesChanged\(m\.spaceId\);/);
   // 당겨서 새로 고치면 접속자 목록도: 눌러 보는 시험은 mobile/test/list-root
-  assert.match(src('../mobile/src/ui/ListRoot.jsx'), /<Chats kind="dm" [^\n]*lead=\{<OnlineLine c=\{c\} active=\{active && part === 'dm'\} pullRef=\{peoplePull\} \/>\}/);
+  const root = src('../mobile/src/ui/ListRoot.jsx');
+  assert.match(root, /<OnlineProvider c=\{c\} part=\{people \? part : ''\} active=\{active && people\} pullRef=\{peoplePull\}>/);
+  assert.match(phone, /<OnlineIds\.Provider value=\{ids\}>\{children\}<\/OnlineIds\.Provider>/);
+  assert.match(src('../mobile/src/ui/Rooms.jsx'), /const online = !!useContext\(OnlineIds\)\?\.has\(props\.r\.dm\?\.userId\);/);
 });
 
 test('역할마다 목록·접속 수·전체 수·배지가 같음: 일반 구성원·회사 관리자·앱 관리자·관리자가 숨긴 본인·스스로 숨은 본인·다른 회사 관리자', async (t) => {
@@ -388,7 +391,7 @@ test('역할마다 목록·접속 수·전체 수·배지가 같음: 일반 구�
     assert.equal(r.status, 200, JSON.stringify(r));
     const rows = onlineRows(readOnline(r).people, U[k]);
     const counts = onlineCounts(rows);
-    const badge = onlineCounts(onlineRows(readOnline(r).people, U[k])).online; // Mac App.jsx onlineCount·폰 OnlineLine 숫자와 같은 길
+    const badge = onlineCounts(onlineRows(readOnline(r).people, U[k])).online; // Mac App.jsx onlineCount·폰 OnlineKey 숫자와 같은 길
     // 쪽으로 받는 길(P5): 서버가 센 수 + 내가 그 수에 없으면 1(나는 연결돼 있으면 늘 접속 중, useSpaceOnline)이 예전 줄로 센 수와 같아요
     const p = await raw('GET', `${onlinePath(space)}&limit=30`, undefined, T[k]);
     assert.equal(p.paged, true);

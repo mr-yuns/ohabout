@@ -124,7 +124,8 @@ test('다른 기기에서 답했거나 시간이 지나면 묻던 창을 거두�
 });
 
 test('글을 쓰는 중이거나 다른 창·메뉴가 열려 있으면 창으로 가로막지 않아요. 빈 칸에 커서만 있으면 열어요', () => {
-  const doc = (active, open = null) => ({ activeElement: active, querySelector: () => open });
+  const doc = (active, open = null) => ({ activeElement: active, querySelectorAll: () => (open ? [open] : []) });
+  const seen = (inert) => ({ closest: () => (inert ? {} : null) });
   const field = (tagName, value, more = {}) => ({ tagName, value, isContentEditable: false, ...more });
   assert.equal(isOccupied(doc(field('TEXTAREA', '회의'))), true);
   assert.equal(isOccupied(doc(field('TEXTAREA', '  '))), false);
@@ -132,14 +133,15 @@ test('글을 쓰는 중이거나 다른 창·메뉴가 열려 있으면 창으�
   assert.equal(isOccupied(doc(field('INPUT', 'on', { type: 'checkbox' }))), false);
   assert.equal(isOccupied(doc({ tagName: 'DIV', isContentEditable: true, textContent: '글' })), true);
   assert.equal(isOccupied(doc({ tagName: 'BODY' })), false);
-  assert.equal(isOccupied(doc({ tagName: 'BODY' }, {})), true);
+  assert.equal(isOccupied(doc({ tagName: 'BODY' }, seen(false))), true);
+  assert.equal(isOccupied(doc({ tagName: 'BODY' }, seen(true))), false, '다른 화면에 가려진 채 남은 시트');
   // 설정처럼 화면을 채우는 쪽(.page)과 폰의 안쪽 화면(.screen)은 그 위에 창을 띄워도 쓰던 것이 그대로라 막지 않아요
-  let asked = ''; isOccupied({ activeElement: null, querySelector: (q) => { asked = q; return null; } });
+  let asked = ''; isOccupied({ activeElement: null, querySelectorAll: (q) => { asked = q; return []; } });
   assert.doesNotMatch(asked, /role="dialog"/);
   assert.match(asked, /\.overlay, \.sheet/);
 });
 
-const doc = (active, open = null) => ({ activeElement: active, querySelector: () => open });
+const doc = (active, open = null) => ({ activeElement: active, querySelectorAll: () => (open ? [open] : []) });
 const at = (sel, more = {}) => ({ tagName: 'DIV', isContentEditable: false, closest: (q) => (q.split(', ').includes(sel) ? {} : null), ...more });
 
 test('글쇠를 그대로 받는 곳(터미널·게임 판·안에 띄운 다른 화면)에 초점이 있으면 창을 띄우지 않아요', () => {
@@ -151,7 +153,7 @@ test('글쇠를 그대로 받는 곳(터미널·게임 판·안에 띄운 다른
 /** 창을 띄울 때를 고르는 것: typed 는 마지막으로 글쇠를 친 때(ms) */
 function waiting({ active = { tagName: 'BODY' }, typed = -Infinity } = {}) {
   const w = { now: 10_000, typed, page: doc(active), log: [] };
-  w.stop = openWhenQuiet(() => w.log.push('open'), () => w.log.push('held'), { doc: { get activeElement() { return w.page.activeElement; }, querySelector: (q) => w.page.querySelector(q) }, now: () => w.now, typed: () => w.typed });
+  w.stop = openWhenQuiet(() => w.log.push('open'), () => w.log.push('held'), { doc: { get activeElement() { return w.page.activeElement; }, querySelectorAll: (q) => w.page.querySelectorAll(q) }, now: () => w.now, typed: () => w.typed });
   w.pass = (ms) => { w.now += ms; mock.timers.tick(ms); };
   return w;
 }

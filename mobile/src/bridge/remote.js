@@ -1002,11 +1002,12 @@ export class RemoteAi extends Emitter {
 /**
  * 작업 화면의 다리(RemoteAi.forTask): 화면이 쓰는 모양은 RemoteAi 와 같아요. 작업은 만든 Mac 에만 있어서, 고른 Mac(RemoteAi.mac)이 저절로 바뀌어도 만든 Mac 을 따라가요.
  * "이 작업의 Mac" 은 여기 한 곳(#sid)에서만 정해요:
- *   사람이 화면을 연 뒤 직접 고른 Mac → 만든 Mac → (만든 Mac 을 모르면) 지금 고른 Mac
+ *   사람이 이 화면을 보며 직접 고른 Mac → 만든 Mac → (만든 Mac 을 모르면) 지금 고른 Mac
  * 그 Mac 이 꺼졌거나 목록에 없으면 mac 이 null 이라, 다른 Mac 이 켜져 있어도 화면은 Mac 이 꺼진 것과 같아요.
  */
 export class TaskRemote {
   #from; #home; #picks;
+  #hand = ''; #away = false; // 화면이 가려지기 전에 직접 고른 것 · 지금 가려져 있는지(rest)
   #heard = new Map(); // 승인 소식을 듣는 함수 → 실제로 붙인 함수
   constructor(from, home, groups) {
     this.#from = from;
@@ -1015,8 +1016,16 @@ export class TaskRemote {
     Object.assign(this, groups(this));
   }
 
-  // 화면을 연 뒤 직접 고른 Mac(알림이 잠깐 바꾼 것은 아님)
-  get #chosen() { const r = this.#from; return (r.picks === this.#picks ? null : r.lent ? r.lent.pick : r.pick)?.sid || ''; }
+  get #handed() { return this.#hand && this.#from.sameMac(this.#hand) ? this.#hand : ''; } // 목록에서 없어졌으면(로그아웃) 고르지 않은 것과 같아요
+  // 이 화면을 보는 동안 직접 고른 Mac(알림이 잠깐 바꾼 것은 아님)
+  get #chosen() { const r = this.#from; return this.#away || r.picks === this.#picks ? this.#handed : (r.lent ? r.lent.pick : r.pick)?.sid || ''; }
+  /** 화면이 가려졌는지(다른 탭·위에 쌓인 화면). 가려진 동안 다른 화면에서 고른 Mac 은 이 작업이 따라가지 않아요 */
+  rest(away) {
+    if (away === this.#away) return;
+    if (away) this.#hand = this.#chosen; else this.#picks = this.#from.picks;
+    this.#away = away;
+  }
+
   get #made() { return this.#from.seenMacs.has(this.#home) ? this.#home : ''; }
   get #want() { return this.#chosen || this.#made || this.#from.mac?.sid; }
   get #sid() { return this.#from.sameMac(this.#want); }

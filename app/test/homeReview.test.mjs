@@ -1160,6 +1160,73 @@ test('D-24: 연결하지 못했을 때 설치가 안 된 것과 로그인이 안
   assert.equal(row('codex').querySelector('.ob-agnote').textContent, 'Codex 설치가 필요해요.');
 });
 
+test('[모두 연결]: 연결되는 대로 그 줄부터 연결됨으로 바뀌고, 모두 끝나야 모두 연결했다고 해요', async () => {
+  const waits = {}; let looks = 0;
+  roomOf({
+    // 처음 찾기만 답하고, 연결한 뒤 전체를 다시 살피는 것은 끝나지 않아요(느린 Mac)
+    detectLocalAgents: async (ids) => { looks += 1; return looks === 1 ? agentsOf({ claude: 'local', codex: 'local', gemini: 'local' }, ids) : new Promise(() => {}); },
+    connectLocalAgents: (id) => new Promise((ok, no) => { waits[id] = { ok: () => ok({ connected: [id] }), no: () => no(new Error('연결하지 못했어요.')) }; }),
+  });
+  await mount(setup({ step: 'agents' }));
+  await scanned();
+  const all3 = () => ['claude', 'codex', 'gemini'].map((id) => all('.ob-ag').find((x) => x.attrs['data-ag'] === id).querySelector('.ob-slot').textContent);
+  const button = () => all('.ob-all')[0];
+  const answer = (id, how = 'ok') => act(async () => { waits[id][how](); for (let i = 0; i < 10; i += 1) await Promise.resolve(); });
+  assert.equal(button().textContent, '3개 모두 연결');
+  await click(button());
+  assert.deepEqual([all3(), button().textContent], [Array(3).fill('연결하는 중'), '연결하는 중'], '차례를 기다리는 줄도');
+  for (let i = 0; i < 100 && Object.keys(waits).length < 3; i += 1) await wait(20);
+  await answer('codex');
+  assert.deepEqual([all3(), button().textContent], [['연결하는 중', '연결됨', '연결하는 중'], '연결하는 중']);
+  await answer('claude');
+  assert.deepEqual(all3(), ['연결됨', '연결됨', '연결하는 중']);
+  await answer('gemini', 'no');
+  assert.deepEqual([all3(), button().textContent], [['연결됨', '연결됨', '연결'], '1개 모두 연결'], '실패한 것만 다시 누를 수 있어요');
+  await click(button());
+  await wait(20);
+  await answer('gemini');
+  assert.deepEqual([all3(), button().textContent], [Array(3).fill('연결됨'), '모두 연결했어요']);
+});
+
+test('연결 끊기: 다른 것을 연결하는 중이어도 끊은 줄이 연결됨으로 돌아오지 않고, 취소하면 그대로예요', async () => {
+  let looks = 0; let answer = true;
+  roomOf({
+    detectLocalAgents: async (ids) => { looks += 1; return looks === 1 ? { ...agentsOf({ codex: 'local' }, ids), claude: { connected: true, available: true, login: 'local' } } : new Promise(() => {}); },
+    disconnectLocalAgent: async () => answer,
+    connectLocalAgents: async (id) => ({ connected: [id] }),
+  });
+  await mount(setup({ step: 'agents' }));
+  await scanned();
+  const press = (el) => act(async () => { void props(el).onClick({ currentTarget: el }); for (let i = 0; i < 10; i += 1) await Promise.resolve(); }); // 끝나지 않는 살피기를 기다리지 않게
+  const slot = (id) => all('.ob-ag').find((x) => x.attrs['data-ag'] === id).querySelector('.ob-slot');
+  answer = false;
+  await press(slot('claude').querySelector('button'));
+  assert.deepEqual([slot('claude').textContent, looks], ['연결됨', 1], '취소');
+  answer = true;
+  await press(slot('claude').querySelector('button'));
+  assert.equal(slot('claude').textContent, '연결');
+  await press(slot('codex').querySelector('button'));
+  assert.deepEqual(['claude', 'codex'].map((id) => slot(id).textContent), ['연결', '연결됨']);
+  // 앞의 살피기가 끝나지 않은 채 다시 연결해도 그대로 이어져요
+  await press(slot('claude').querySelector('button'));
+  assert.equal(slot('claude').textContent, '연결됨');
+});
+
+test('연결 끊기가 오류로 끝나면 알리고 다시 살펴서, 실제로 끊겼으면 끊긴 것으로 보여요', async () => {
+  let on = true; const toasts = [];
+  roomOf({
+    detectLocalAgents: async () => ({ claude: { connected: on, available: true, login: 'local' } }),
+    disconnectLocalAgent: async () => { on = toasts.length === 0; throw new Error('문제가 생겼어요.'); },
+  });
+  await mount(setup({ step: 'agents', onToast: (x) => toasts.push(x) }));
+  await scanned();
+  const slot = () => all('.ob-ag').find((x) => x.attrs['data-ag'] === 'claude').querySelector('.ob-slot');
+  await click(slot().querySelector('button'));
+  assert.deepEqual([slot().textContent, toasts.length], ['연결됨', 1], '끊기지 않았으면 그대로');
+  await click(slot().querySelector('button'));
+  assert.deepEqual([slot().textContent, toasts.length], ['연결', 2]);
+});
+
 test('D-24: 다시 확인하지 못한 것은 사용자가 눌렀을 때만 알려요', async () => {
   let fail = false;
   roomOf({ detectLocalAgents: async (ids) => { if (fail) throw new Error('끊김'); return agentsOf({ claude: 'local' }, ids); }, connectLocalAgents: async (id) => ({ connected: [id] }), disconnectLocalAgent: async () => true });

@@ -51,13 +51,15 @@ test('에이전트: 끊기는 일이 있어 물었고 취소했으면 연결을 
 });
 
 test('MA7-04 에이전트: 연결 끊기가 실패하면 그 줄에 까닭이 보인다', async (t) => {
-  const page = await mac(t, mods, { room: agentsRoom({ disconnectLocalAgent: async () => { throw new Error('지금은 바꿀 수 없어요.'); } }) });
+  let looks = 0;
+  const page = await mac(t, mods, { room: agentsRoom({ checkAi: async () => { looks += 1; return agentsRoom().checkAi(); }, disconnectLocalAgent: async () => { looks = 0; throw new Error('지금은 바꿀 수 없어요.'); } }) });
   const said = toasts();
   await open(page, { initialTab: 'ai', onToast: said.onToast });
   await page.press(/Gemini.* 메뉴/);
   await page.press(/^연결 끊기$/);
   assert.match(page.text(), /지금은 바꿀 수 없어요/);
   assert.equal(said.list.length, 0);
+  assert.equal(looks, 1, '실제로 끊겼을 수도 있어 다시 확인해요');
 });
 
 test('MA7-07 작업 공간 한도: 범위를 보여 주고, 벗어난 값은 말없이 되돌리지 않고 알린다', async (t) => {
@@ -722,4 +724,24 @@ test('S2B-16 채널 기억(작업 공간의 좁은 칸): 글이 칸 폭을 다 �
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.bot-memory\.compact \.bot-memory-line \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto auto;/);
   assert.match(css, /\.bot-memory\.compact \.bot-memory-line > :is\(\.grow, form\) \{ grid-column: 1 \/ -1; \}/);
+});
+
+test('에이전트 연결: 연결하면 다시 확인하는 동안에도 [연결] 단추로 돌아가지 않는다', async (t) => {
+  const off = { connected: false, available: false, login: 'disconnected' };
+  for (const [name, how] of [['한 줄의 [연결]', 'row'], ['[모두 연결]', 'all']]) await t.test(name, async (t) => {
+    let looks = 0;
+    const page = await mac(t, mods, { room: agentsRoom({
+      checkAi: () => { looks += 1; return looks === 1 ? Promise.resolve({ claude: { connected: true, available: true, login: 'ok' }, gemini: off }) : new Promise(() => {}); },
+      connectLocalAgents: async () => ({ connected: ['gemini'], missing: [] }),
+    }) });
+    await open(page, { initialTab: 'ai' });
+    const row = () => page.all('.agent-row').find((x) => /Gemini/.test(x.textContent));
+    if (!row()) await page.press(/^다른 에이전트 \d+개 보기$/);
+    assert.match(row().textContent, /연결 안 됨/);
+    if (how === 'all') await page.press(/^모두 연결$/);
+    else await page.on([...row().querySelectorAll('button')].find((b) => /^연결$/.test(b.textContent)), 'onClick');
+    await page.settle();
+    assert.equal(looks, 2, '뒤에서 다시 확인해요');
+    assert.doesNotMatch(row().textContent, /연결/);
+  });
 });

@@ -77,7 +77,7 @@ test('설정 창: 항목 줄의 제목은 SetTitle, 설명은 이름만으로 �
   const src = read('dialogs/Settings.jsx');
   // 이름만으로 알 수 없는 것만 한 줄로 두고(D-24), 물음표 도움말(help)은 알림 받는 시간의 승인 요청에만 남깁니다.
   // 설명은 흐린 한 줄까지: 첫 문장만 보이고 남은 설명은 ⓘ 말풍선으로(점검 Mac 설정 001~021, lib/descLine.js)
-  assert.match(src, /function SetTitle\(\{ title, help, desc, warn = false \}\) \{\n\s*const \{ line, more \} = splitDesc\(desc\);\n\s*const tip = \[more, help\]\.filter\(Boolean\)\.join\('\\n\\n'\);\n\s*const head = <div className="set-title"><b>\{title\}<\/b>\{tip && <HelpTip label=\{title\} text=\{tip\} \/>\}<\/div>;/);
+  assert.match(src, /function SetTitle\(\{ title, value, help, desc, warn = false \}\) \{\n\s*const \{ line, more \} = splitDesc\(desc\);\n\s*const tip = \[more, help\]\.filter\(Boolean\)\.join\('\\n\\n'\);\n\s*const head = <div className="set-title"><b>\{title\}<\/b>\{value \? <small className="set-title-value">\{value\}<\/small> : null\}\{tip && <HelpTip label=\{title\} text=\{tip\} \/>\}<\/div>;/);
   assert.match(src, /<SetTitle title="내 차례에 에이전트가 할 일 제안" desc="[^"]*확정은 내가 승인해요\." \/>/);
   assert.match(src, /<SetTitle title="방해 금지" desc="승인 요청도 알리지 않아요\." \/>/);
   assert.match(src, /<SetTitle title="질문 조사에 내 에이전트 설정 사용" \/>/);

@@ -71,7 +71,7 @@ test('U-095 당기기: 채널 둘러보기·사람 고르기·방 안 찾기·�
   assert.match(read('ui/RoomSettings.jsx'), /<div className="scroll grouped" \{\.\.\.pull\.bind\}>/);
   assert.match(read('ui/RoomScreen.jsx'), /usePull\(pullRoom, \{ edge: 'bottom' \}\)/);
   assert.match(read('ui/RoomDetails.jsx'), /onPull=\{denied \? null : pullDetails\}/);
-  assert.match(read('mobile.css'), /html\.kb-fit \.tabbar \{ display: none; \}/);
+  assert.match(read('mobile.css'), /\.tabbar\.away, \.kb \.tabbar,[^{]*\{ opacity: 0; visibility: hidden; pointer-events: none;/, '키보드가 떠 있으면 아래 탭은 숨어요');
 });
 
 test('U-106 채널 설정: 전송 동의는 설정으로 잇는 한 줄, 화면 아래 범위 안내·"바로 저장돼요" 표시는 없음(저장 규칙 하나)', () => {

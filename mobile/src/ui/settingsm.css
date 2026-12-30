@@ -6,11 +6,9 @@
 @media (prefers-reduced-transparency: reduce) { .section-body, .m-setup .m-grp { background: var(--glass-strong-solid); } }
 .nav-icon { width: 30px; height: 30px; border-radius: var(--r-ctl); }
 .nav-row, .switch-row { min-height: 52px; }
-/* 찾는 동안에는 결과를 내려도 찾기 칸이 접힌 머리줄 바로 아래에 붙어 남아요. 붙은 뒤에는 머리줄과 한 판이라 가는 선은 칸 아래에만 */
-.settings-search.on { position: sticky; top: calc(max(var(--bar-row), 2.55rem) + 6px); z-index: 4; } /* 위 여백(--top)은 스크롤 칸의 안쪽 여백이라 저절로 빠져요 */
-.settings-search.on::before { content: ''; position: absolute; z-index: -1; inset: -.65rem 0 -.5rem; border-bottom: .5px solid var(--sep); background: var(--glass-strong-solid); opacity: 0; pointer-events: none; }
-.settings-tab > .tab-top.collapsed ~ .scroll > .settings-search.on::before { opacity: 1; }
-.settings-tab:has(> .scroll > .settings-search.on) > .tab-top::before { border-bottom-color: transparent; }
+/* 찾는 동안에는 결과를 내려도 찾기 칸이 머리 바로 아래에 붙어 남고, 결과는 그 뒤로 흐려지며 지나가요 */
+.settings-search.on { position: sticky; top: calc(var(--lap) + 6px); z-index: 4; } /* 스크롤 칸은 머리 뒤(--lap)에서 시작해요(sidePanel.css) */
+.settings-search.on::before { content: ''; position: absolute; z-index: -1; inset: -6px 0 -16px; background: linear-gradient(var(--tray) calc(100% - 16px), transparent); pointer-events: none; }
 /* 설정 검색: 결과 카드 · 없음 한 줄 · 고른 줄을 연 화면에서 잠깐 옅게 밝히기(SettingSpot.jsx) */
 .settings-none { margin: 32px var(--gut) 0; color: var(--sub); font-size: var(--fs-base); text-align: center; }
 .settings-found .nav-row.danger { justify-content: flex-start; }

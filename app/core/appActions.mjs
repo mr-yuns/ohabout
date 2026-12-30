@@ -15,7 +15,7 @@ export const askNoticeKey = (agentId, assist = true) => `${agentId}@${ASK_NOTICE
 export const askNoticeSeen = (saved, agentId, assist) => saved === askNoticeKey(agentId) || (!assist && saved === askNoticeKey(agentId, false));
 
 // 카드 글은 읽을 때 옮겨요(모듈을 불러올 때 t 를 부르지 않음).
-const ACCENT_IDS = ['blue', 'indigo', 'violet', 'pink', 'red', 'orange', 'green', 'teal', 'mono'];
+const ACCENT_IDS = ['blue', 'indigo', 'violet', 'purple', 'pink', 'rose', 'red', 'orange', 'brown', 'mustard', 'olive', 'green', 'teal', 'sky', 'mono'];
 export const ACCENT_LABEL = Object.defineProperties({}, Object.fromEntries(ACCENT_IDS.map((id) => [id, { enumerable: true, get: () => t(`ai.card.accent.${id}`) }])));
 
 const KEYWORDS_PER_PROPOSAL = 5;

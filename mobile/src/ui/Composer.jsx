@@ -13,6 +13,7 @@ import FileName from '@app/ui/FileName.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { tSlots } from '@app/lib/tSlots.jsx';
 import { writeArea } from './focusZoom.js';
+import { useRest } from './composerRest.js';
 import { Avatar, EMOJI_QUICK_MAX, Icon, RetryButton, Sheet, SheetAction, Spinner, errorText, composerMax, haptic, pasteWillCut, useAutoGrow } from './parts.jsx';
 import { IMAGE_TYPES, clipboardImageFiles, nativeImagePaste, onImagePaste, readClipboardImage, setPasteTarget } from '../bridge/imageClipboard.js';
 import { heldAskKey, useHeldSend } from '@app/lib/useHeldSend.js';
@@ -368,6 +369,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
   const consentApi = useCallback((...a) => room.api(...a), [room]);
   const quoteHeld = useQuoteHeld(consentApi, roomId, replyBy, calling, members, me?.id);
   // 지금 서버에 보낼 수 있는지. 띠(offline)는 보낼 수 있는 때에도 떠요(다른 기기의 연결이 많아 실시간만 막힘). cut: 띠가 뜬 채 정말 보낼 수 없음
+  const { card, rest } = useRest(!!text || files.length > 0 || !!replyTo || asking);
   const linked = () => up(room);
   const online = useSyncExternalStore(useCallback((fn) => { room.on('state', fn); return () => room.off('state', fn); }, [room]), linked, linked);
   const cut = offline && !online;
@@ -452,7 +454,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
           <RetryButton onClick={submit} disabled={!canSend}>{t('chat.msg.sendAgain')}</RetryButton>
         </div>
       ) : null}
-      <div className={`composer-card${cut && asking ? ' offline' : ''}`} {...writeArea}>
+      <div ref={card} className={`composer-card${cut && asking ? ' offline' : ''}${rest ? ' rest' : ''}`} {...writeArea}>
         {askTo ? (
           <div ref={fades} className="composer-reply composer-ask">
             <Icon.AskPerson size={16} />

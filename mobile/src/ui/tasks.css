@@ -68,11 +68,8 @@
 .ap-lcard-pre.mono { font-family: var(--mono, ui-monospace, monospace); -webkit-line-clamp: 1; }
 
 /* 에이전트 사용 한도(Mac 에서 연결한 플랫폼 모두, 한도를 모르면 "볼 수 없어요"): 탭의 짧은 줄 + 막대, 시트의 줄, 새 작업·작업 화면의 한 줄. 색은 있는 변수만 씁니다(경고 기준 이상은 --warn, 다 쓰면 --danger). */
-/* 사용 한도 자세히 시트(Claude·Codex 앱의 사용량 화면 모양, Mac 사용 한도 창과 같은 차례): 머리 제목 · ↻ / 플랫폼 머리(아이콘 · 이름) /
+/* 사용 한도 자세히 시트(Claude·Codex 앱의 사용량 화면 모양, Mac 사용 한도 창과 같은 차례): 머리 제목 / 플랫폼 머리(아이콘 · 이름) /
    "5시간 한도 ···· 42%" · 가는 막대 · 흐린 다시 채워지는 때 */
-.limit-sheet-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.limit-sheet-head .sheet-title { flex: 1; min-width: 0; }
-.limit-refresh { flex: none; margin-right: -13px; } /* 제목 옆 ↻(RefreshButton, 누르는 칸 44): 그림의 오른쪽 끝이 아래 카드와 한 줄에 */
 .limit-group { margin: 0 0 12px; padding: 4px 0 8px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
 .limit-group-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px 4px; font-size: var(--fs-md); font-weight: 600; color: var(--ink-2); }
 .limit-group-head > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

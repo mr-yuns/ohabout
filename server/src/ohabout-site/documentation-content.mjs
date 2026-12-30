@@ -60,7 +60,7 @@ export const documentation = {
         ], [
           '왼쪽 아이콘 막대에서 홈을 열어요.',
           '달력에서 날짜를 선택하고 메모장에 적어요. 날짜를 정하지 않은 메모는 내 메모 목록의 + 를 눌러 적어요.',
-          '크게 보기를 누르면 날짜마다 메모 제목이 보여요. iPhone에서는 채팅 화면 위쪽의 ⋯에서 내 메모를 열어요.',
+          '크게 보기를 누르면 날짜마다 메모 제목이 보여요. iPhone에서는 왼쪽 위 단추를 눌러 달력이나 메모를 열어요.',
         ]],
         ['notifications', '알림에서 메시지나 작업 열기', [
           '앱 아이콘의 배지와 macOS 알림은 읽지 않은 항목과 기기의 알림 설정에 따라 달라질 수 있어요. 알림 목록에서 안 읽은 것만을 선택하면 읽지 않은 알림만 보여요.',
@@ -69,12 +69,13 @@ export const documentation = {
           '알림에서 내 차례, 새 답글이 달린 스레드나 새 답변이 온 작업을 열어요.',
           '내 차례에서 승인이나 응답을 기다리는 항목을 열고, 내용을 확인한 뒤 답해요.',
         ]],
-        ['phone-home', 'iPhone에서 찾고 확인하기', [
-          'iPhone 아래 막대에는 검색, 채팅, 에이전트, 설정이 있어요. 채팅에서는 채널과 DM을, 에이전트에서는 에이전트와 서비스 봇을 화면 위쪽에서 바꿔 봐요. 사용 한도와 알림은 두 화면의 오른쪽 위에 있고, 알림 단추에는 읽지 않은 알림 수가 보여요.',
+        ['phone-home', 'iPhone 화면 둘러보기', [
+          '화면 아래에서 채널, 다이렉트 메시지, 에이전트, 서비스 봇을 오가요. 나를 기다리는 것이 있으면 아이콘에 숫자가, 새 메시지나 답변이 있으면 점이 보여요.',
+          '왼쪽 위 단추를 누르거나 화면 왼쪽 끝에서 오른쪽으로 쓸면 목록이 열려요. 달력과 메모, 채널 둘러보기, 최근에 본 곳이 있고 맨 아래에 설정과 검색이 있어요.',
           '검색에서 채널과 다이렉트 메시지, 에이전트 작업을 찾을 수 있어요. 메시지 내용은 내 Mac이 켜져 있을 때 함께 찾아요.',
         ]],
         ['usage', '에이전트 사용 한도 보기', [
-          'Mac은 위 막대의 알림 왼쪽에서, iPhone은 화면 오른쪽 위의 고리에서 기본 플랫폼의 한도를 얼마나 썼는지 볼 수 있어요. 누르면 연결한 플랫폼마다 남은 한도와 다시 채워지는 때가 보여요.',
+          'Mac은 위 막대의 알림 왼쪽에서, iPhone은 화면 오른쪽 위의 고리에서 기본 플랫폼의 한도를 얼마나 썼는지 볼 수 있어요. 누르면 연결한 플랫폼마다 남은 한도와 다시 채워지는 때가 보여요. iPhone에서는 기본 플랫폼이 먼저 보이고, 위로 올리면 나머지도 보여요.',
           'Mac이 꺼져 있으면 iPhone에는 마지막으로 받은 값이 보여요. 한도를 알려 주지 않는 플랫폼도 있어요.',
         ]],
       ],
@@ -165,7 +166,7 @@ export const documentation = {
       description: '한 메시지에서 이야기를 이어 가고, 사진을 보내고, 앞서 나눈 말이나 자료를 다시 찾아요.',
       sections: [
         ['threads', '메시지에 답글 달기', [
-          '스레드에서는 처음 메시지와 그에 달린 답글을 함께 읽을 수 있어요. 내가 참여한 스레드는 Mac에서는 채널 목록 위의 스레드, iPhone에서는 채팅 화면 오른쪽 위 ⋯의 스레드에 모여요. 새 답글이 있는 스레드는 굵게 보여요.',
+          '스레드에서는 처음 메시지와 그에 달린 답글을 함께 읽을 수 있어요. 내가 참여한 스레드는 Mac의 채널 목록 위에 있는 스레드에 모여요. 새 답글이 있는 스레드는 굵게 보여요.',
         ], [
           '채널이나 다이렉트 메시지에서 이어 가고 싶은 메시지를 찾아요.',
           '메시지의 ‘스레드에 답글’을 선택해 스레드를 열어요.',
@@ -189,7 +190,7 @@ export const documentation = {
           '연결을 기다리는 동안 앱을 껐다 켜면 iPhone은 이어서 저절로 보내고, Mac에서는 ↻를 눌러 보내요.',
         ]],
         ['bookmarks', '메시지 북마크하기', [
-          '메시지의 ⋯에서 북마크를 누르면 나중에 다시 찾을 수 있어요. 북마크는 Mac에서는 채널 목록 위, iPhone에서는 채팅 화면 오른쪽 위 ⋯에 있고 두 기기에서 같은 목록이 보여요.',
+          '메시지의 ⋯에서 북마크를 누르면 나중에 다시 찾을 수 있어요. Mac에서는 채널 목록 위의 북마크에 모두 모이고, iPhone에서는 채널 정보의 북마크에서 그 채널의 것을 볼 수 있어요.',
         ]],
       ],
       links: [['doc-channels', '채널에서 대화하기'], ['doc-dms', '다이렉트 메시지 보내기']],
@@ -292,7 +293,7 @@ export const documentation = {
         ]],
         ['review', '실행 결과와 승인 요청 확인하기', [
           'Mac 왼쪽의 서비스 봇에서 봇을 열어 진행 중인 작업과 최근 결과를 확인해요. 봇이 승인을 요청하면 하려는 일을 읽고 승인하거나 거절해요. 예를 들어 빌드 알림을 채널에 연결하면 외부에서 받은 테스트 결과가 그 채널에 올라와요. 봇을 실행하는 Mac이 꺼져 있으면 켜질 때까지 최대 24시간 기다려요.',
-          '폰의 에이전트 탭에서 서비스 봇을 선택하면 진행 상태와 결과를 보고, 일을 시키거나 멈추고, 승인 요청에 답할 수 있어요. 봇이 확인을 기다리거나 일을 하지 못하면 주인의 폰으로 알림이 와요. 봇을 실행하는 Mac이 켜져 있어야 해요. 봇 만들기와 삭제, 연결, 설정은 Mac에서 해요.',
+          '폰의 서비스 봇 탭에서 진행 상태와 결과를 보고, 일을 시키거나 멈추고, 승인 요청에 답할 수 있어요. 봇이 확인을 기다리거나 일을 하지 못하면 주인의 폰으로 알림이 와요. 봇을 실행하는 Mac이 켜져 있어야 해요. 봇 만들기와 삭제, 연결, 설정은 Mac에서 해요.',
         ]],
         ['earlier-bots', '이전 버전에서 보낸 메시지', [
           '이전 방식의 봇이 보낸 메시지는 기존 채널에 남고 글쓴이 옆에 ‘옛 서비스 봇’이 표시돼요. 이전 봇의 토큰과 중계 방식은 종료되었어요. 계속 사용할 자동화는 새 서비스 봇에서 설정하세요.',
@@ -563,7 +564,7 @@ export const documentation = {
         ], [
           'Open Home from the icon bar on the left.',
           'Select a day on the calendar and write in the notepad. For a note without a date, select + in the My notes list.',
-          'Select Large view to see note titles on each day. On iPhone, open My notes from the ⋯ button at the top of Chats.',
+          'Select Large view to see note titles on each day. On iPhone, tap the button at the top left and open Calendar or Notes.',
         ]],
         ['notifications', 'Open a conversation or task from a notification', [
           'App badges and macOS notifications depend on your unread activity and device settings. Choose Unread only in the list to hide the ones you have read.',
@@ -572,12 +573,13 @@ export const documentation = {
           'Choose an item that needs your input, a thread with new replies or a task with a new answer.',
           'Open an item waiting for your input and read the request before responding or approving it.',
         ]],
-        ['phone-home', 'Search and check notifications on iPhone', [
-          'The bar at the bottom of the iPhone app has Search, Chats, Agents and Settings. At the top of the screen, switch between Channels and DMs in Chats, or between Agents and Service bots in Agents. Usage limits and notifications are at the top right of both. The notifications button shows how many you haven’t read.',
+        ['phone-home', 'Find your way around on iPhone', [
+          'Move between Channels, Direct messages, Agents and Service bots at the bottom of the screen. An icon shows a number when something is waiting for you, and a dot when there are new messages or answers.',
+          'Tap the button at the top left, or swipe right from the left edge, to open the list. It has your calendar, notes, channels to browse and recent places, with Settings and Search at the bottom.',
           'Search finds channels, direct messages and agent tasks. It also looks through message text while your Mac is on.',
         ]],
         ['usage', 'Check your agent usage limits', [
-          'See how much of your default platform’s limit you have used to the left of the bell in the top bar on Mac, or in the ring at the top right on iPhone. Select it to see the limits for each connected platform and when they refill.',
+          'See how much of your default platform’s limit you have used to the left of the bell in the top bar on Mac, or in the ring at the top right on iPhone. Select it to see the limits for each connected platform and when they refill. On iPhone, your default platform appears first, and swiping up shows the rest.',
           'If your Mac is off, iPhone shows the last values it received. Some platforms do not report their limits.',
         ]],
       ],
@@ -668,7 +670,7 @@ export const documentation = {
       description: 'Keep replies with their original message, send photos and find things people shared earlier.',
       sections: [
         ['threads', 'Reply in a thread', [
-          'You can read the original message and its replies together in the thread. Threads you are part of are collected under Threads, above the channel list on Mac and in the ⋯ menu at the top right of Chats on iPhone. Threads with new replies are bold.',
+          'You can read the original message and its replies together in the thread. Threads you are part of are collected under Threads, above the channel list on Mac. Threads with new replies are bold.',
         ], [
           'Find the message you want to respond to in a channel or direct message.',
           'Choose Reply in thread on the message.',
@@ -692,7 +694,7 @@ export const documentation = {
           'If you quit and reopen the app while a message is waiting, iPhone keeps sending it by itself. On Mac, choose ↻ to send it.',
         ]],
         ['bookmarks', 'Bookmark a message', [
-          'Choose Bookmark from a message’s ⋯ menu to find it again later. Bookmarks are above the channel list on Mac and in the ⋯ menu at the top right of Chats on iPhone, and both devices show the same list.',
+          'Choose Bookmark from a message’s ⋯ menu to find it again later. On Mac, all of them are under Bookmarks above the channel list. On iPhone, open Bookmarks in a channel’s info to see the ones from that channel.',
         ]],
       ],
       links: [['doc-channels', 'Talk in a channel'], ['doc-dms', 'Send a direct message']],
@@ -795,7 +797,7 @@ export const documentation = {
         ]],
         ['review', 'Review runs and approvals', [
           'Open Service Bots on Mac and choose a bot to see active runs and recent results. When a bot asks for approval, read what it wants to do, then approve or decline. For example, a build alert can post test results from an external service in its channel. If the Mac that runs the bot is off, a run waits up to 24 hours for it.',
-          'On your phone, select Service bots in the Agents tab to see progress and results, give a bot work or stop it, and answer approval requests. The owner’s phone gets a notification when a bot needs approval or could not do its work. The Mac that runs the bot needs to be on. Use Mac to create or delete a bot, manage connections and change settings.',
+          'On your phone, open the Service bots tab to see progress and results, give a bot work or stop it, and answer approval requests. The owner’s phone gets a notification when a bot needs approval or could not do its work. The Mac that runs the bot needs to be on. Use Mac to create or delete a bot, manage connections and change settings.',
         ]],
         ['earlier-bots', 'Messages from earlier bots', [
           'Messages already posted by an earlier bot remain in the original channel with an “Old service bot” badge. The old bot token and relay are retired. Set up any automation you still need with a new service bot.',

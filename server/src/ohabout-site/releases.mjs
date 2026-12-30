@@ -11,7 +11,7 @@ export const releases = [
           "items": [
             {
               "name": "달력과 메모장",
-              "text": "Mac의 홈과 iPhone의 내 메모에서 날짜를 골라 메모를 적고, 크게 보기로 한 달의 메모를 한눈에 볼 수 있어요."
+              "text": "Mac의 홈과 iPhone의 달력에서 날짜를 골라 메모를 적고, 크게 보기로 한 달의 메모를 한눈에 볼 수 있어요."
             },
             {
               "name": "접히지 않는 답",
@@ -20,6 +20,11 @@ export const releases = [
             {
               "name": "지금 하는 일 보기",
               "text": "일하는 중에 보이는 상태 줄을 누르면 실행 중인 명령과 읽은 파일을 볼 수 있어요."
+            },
+            {
+              "name": "iPhone 아래 탭 넷",
+              "app": "iPhone",
+              "text": "채널, 다이렉트 메시지, 에이전트, 서비스 봇을 어느 화면에서든 아래 탭으로 바로 오가고, 왼쪽 위 단추로 연 목록에서 달력과 메모, 최근에 본 곳을 찾을 수 있어요."
             },
             {
               "name": "내 정보 공개 정하기",
@@ -57,11 +62,26 @@ export const releases = [
             },
             {
               "app": "iPhone",
+              "text": "채널과 다이렉트 메시지 목록 오른쪽 위에서 지금 접속한 사람 수를 보고 눌러서 누가 있는지 보거나 찾을 수 있고, 다이렉트 메시지 목록의 얼굴에도 접속 표시가 붙어요."
+            },
+            {
+              "app": "Mac",
+              "text": "접속자 목록에서 이름, 직함, 이메일로 사람을 찾을 수 있어요."
+            },
+            {
+              "app": "Mac",
+              "text": "처음 설정에서 에이전트를 여러 개 연결하면 연결된 것부터 하나씩 연결됨으로 보여요."
+            },
+            {
+              "app": "iPhone",
               "text": "안 읽은 메시지가 많은 채널을 열면 놓친 내용을 요약해 볼 수 있어요."
             },
             {
               "app": "iPhone",
               "text": "에이전트 입력창에서 @를 치면 작업 폴더의 파일을 골라 넣을 수 있어요."
+            },
+            {
+              "text": "강조색에 자주, 장미, 갈색, 겨자, 올리브, 하늘을 더해 열다섯 가지에서 고를 수 있어요."
             },
             {
               "text": "에이전트 작업의 보기 방식을 간단히와 자세히 둘로 정리했어요."
@@ -105,7 +125,7 @@ export const releases = [
           "items": [
             {
               "name": "Calendar and notepad",
-              "text": "Pick a day in Home on your Mac or My notes on your iPhone and write, and Large view shows the notes for the whole month."
+              "text": "Pick a day in Home on your Mac or Calendar on your iPhone and write, and Large view shows the notes for the whole month."
             },
             {
               "name": "Answers stay open",
@@ -114,6 +134,11 @@ export const releases = [
             {
               "name": "See what it is doing",
               "text": "Press the status line while an agent works to see the commands it is running and the files it has read."
+            },
+            {
+              "name": "Four tabs on iPhone",
+              "app": "iPhone",
+              "text": "Move between channels, direct messages, agents and service bots from the bottom tabs on any screen, and open the list at the top left for your calendar, notes and recents."
             },
             {
               "name": "Choose what others see",
@@ -151,11 +176,26 @@ export const releases = [
             },
             {
               "app": "iPhone",
+              "text": "See how many people are online above Channels and Direct messages, tap to browse or search them, and spot who is online by their faces."
+            },
+            {
+              "app": "Mac",
+              "text": "Search the online list by name, title, or email."
+            },
+            {
+              "app": "Mac",
+              "text": "During setup, each agent now shows Connected as soon as it is ready."
+            },
+            {
+              "app": "iPhone",
               "text": "Catch up on channels with many unread messages with a summary."
             },
             {
               "app": "iPhone",
               "text": "Type @ in an agent message to pick a file from the task's folder."
+            },
+            {
+              "text": "Pick from fifteen accent colors, now with purple, rose, brown, mustard, olive and sky."
             },
             {
               "text": "The agent task view now has two choices, Compact and Verbose."

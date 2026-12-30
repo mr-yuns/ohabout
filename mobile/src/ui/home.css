@@ -62,6 +62,11 @@
 /* 접속자 시트: 머리 = 제목(접속 중 n명 · 전체 m명) + 워크스페이스 이름 한 줄, 줄 = 아바타(접속 중만 초록 점) · 이름/직함 · [메시지] */
 .online-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .online-head small { color: var(--sub); font-size: var(--fs-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sheet .online-head > .search { margin: 10px 0 0; }
+.sheet:has(> .sheet-heading > .online-head.tall) { height: calc(100% - var(--top) - 12px); max-height: none; } /* 사람이 많으면 한 장 가득: 찾는 동안 시트 높이가 오르내리지 않게(사람 초대와 같음) */
+.sheet:has(> .sheet-heading > .online-head.tall) > .sheet-items { flex: 1; }
+.text-tight.kb .online-head > :is(.sheet-title, small) { display: none; } /* 큰 글자라 줄이 몇 안 보일 때(textSize.js) 키보드가 뜨면 제목을 접어 찾은 사람이 보이게 */
+.text-tight.kb .online-head > .search { margin-top: 0; }
 .online-people > li { display: flex; align-items: center; gap: var(--sp-2); }
 .online-people .sheet-person { flex: 1; min-width: 0; }
 .online-people .online-msg { flex: none; }

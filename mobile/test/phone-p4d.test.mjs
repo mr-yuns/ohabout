@@ -23,9 +23,10 @@ test('알림 화면: 거르기 칩(모두/안 읽은 것만)과 모두 읽음은
   assert.match(src, /\{t\('nav\.sort\.noUnread'\)\}/, '안 읽은 것만으로 걸러 비면 "처리할 일이 없어요"라고 하지 않음');
 });
 
-test('북마크 목록은 머리 ⋯ 에서(U-107): 알림 화면에는 북마크 바로 가기를 두지 않아요', () => {
+test('북마크 목록은 채널 정보에서: 왼쪽 목록과 알림 화면에는 북마크 바로 가기를 두지 않아요', () => {
   assert.doesNotMatch(read('src/ui/Activity.jsx'), /icon="Bookmark"/);
-  assert.match(read('src/ui/ListRoot.jsx'), /icon: 'Bookmark', label: 'chat\.bookmarks\.title', run: \(\) => c\.go\('bookmarks'\)/);
+  assert.doesNotMatch(read('src/ui/SideMenu.jsx'), /Bookmark/);
+  assert.match(read('src/ui/routes.jsx'), /onBookmarks=\{\(id\) => c\.go\('bookmarks', /);
 });
 
 test('방 안 찾기 종류 칩(Mac searchIndex filterMatch 와 같은 기준): 질문 · 판정(요청 포함) · 첨부 · 봇 답', () => {

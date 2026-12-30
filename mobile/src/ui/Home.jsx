@@ -1,4 +1,4 @@
-// 첫 화면(ListRoot.jsx)이 쓰는 조각: 워크스페이스 고르개(SpaceSwitcher)·시작 목록(StartCard), 그리고 머리 ⋯ 의 '오늘 끝난 작업' 화면(HomeDone)과 내 Mac 의 작업 목록(useTasks).
+// 첫 화면(ListRoot.jsx)이 쓰는 조각: 워크스페이스 고르개(SpaceSwitcher)·시작 목록(StartCard), 그리고 '오늘 끝난 작업' 화면(HomeDone)과 내 Mac 의 작업 목록(useTasks).
 import { START_HINTS } from '@core/onboarding.mjs';
 import React, { useContext, useEffect, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
@@ -58,7 +58,7 @@ export function useTasks(room, active, onFail = null, againMs = TASKS_AGAIN_MS) 
   return sid && !off ? rows || [] : [];
 }
 
-/** 오늘 끝난 작업(머리 ⋯): 가장 최근 것부터 */
+/** 오늘 끝난 작업: 가장 최근 것부터 */
 export function HomeDone({ c, onOpenTask }) {
   const { t } = useT();
   const approvals = useContext(ApprovalContext);
@@ -84,7 +84,7 @@ export function HomeDone({ c, onOpenTask }) {
 }
 
 /**
- * 채팅 탭 머리의 워크스페이스 이름 ▾(채널·DM 이 고른 워크스페이스를 따라요). 고를 워크스페이스가 하나뿐이고 만들 수도 없으면 그리지 않아요.
+ * 왼쪽 목록 위의 워크스페이스 이름 ▾(채널·DM 이 고른 워크스페이스를 따라요). 고를 워크스페이스가 하나뿐이고 만들 수도 없으면 그리지 않아요.
  */
 export function SpaceSwitcher({ c }) {
   const { t } = useT();

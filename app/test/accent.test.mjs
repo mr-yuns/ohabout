@@ -1,4 +1,4 @@
-// 강조색 9종 + 직접 고르기(core/accent.mjs): 정해 둔 색의 대비, 직접 고른 색의 보정, 옛 앱 호환.
+// 강조색 15종 + 직접 고르기(core/accent.mjs): 정해 둔 색의 대비, 직접 고른 색의 보정, 옛 앱 호환.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,9 +15,9 @@ const tokens = (mode, accent) => ({ ...decls(body(':root')), ...(mode === 'dark'
 const PRESET_IDS = ACCENT_PRESETS.map((p) => p.value);
 const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
-test('정해 둔 강조색은 9종이고, 이름(파랑·남색·보라·핑크·빨강·주황·초록·청록·흑연)·저장 값·CSS 가 같은 목록', () => {
-  assert.deepEqual(ACCENT_PRESETS.map((p) => p.label), ['파랑', '남색', '보라', '핑크', '빨강', '주황', '초록', '청록', '흑연']);
-  assert.deepEqual(PRESET_IDS, ['blue', 'indigo', 'violet', 'pink', 'red', 'orange', 'green', 'teal', 'mono']);
+test('정해 둔 강조색은 15종이고(직접 선택까지 16칸이라 8칸 두 줄·4칸 네 줄이 꽉 참), 이름·저장 값·CSS 가 같은 목록', () => {
+  assert.deepEqual(ACCENT_PRESETS.map((p) => p.label), ['파랑', '남색', '보라', '자주', '핑크', '장미', '빨강', '주황', '갈색', '겨자', '올리브', '초록', '청록', '하늘', '흑연']);
+  assert.deepEqual(PRESET_IDS, ['blue', 'indigo', 'violet', 'purple', 'pink', 'rose', 'red', 'orange', 'brown', 'mustard', 'olive', 'green', 'teal', 'sky', 'mono']);
   assert.deepEqual(THEME_ACCENTS, [...PRESET_IDS, 'custom']);
   const inCss = [...css.matchAll(/^:root\[data-accent="(\w+)"\] \{ --accent:/gm)].map((m) => m[1]);
   assert.deepEqual([...new Set(inCss)].sort(), [...PRESET_IDS.filter((a) => a !== 'blue'), 'custom'].sort());
@@ -34,7 +34,7 @@ test('기준 바탕·글자색 상수가 tokens.css 와 같음(밝게·어둡게
 });
 
 for (const mode of ['light', 'dark']) {
-  test(`9종 모두 ${mode === 'light' ? '밝게' : '어둡게'}: 채움 위 글자·글자색(카드·옅은 바탕 위) 4.5:1, 채움은 바탕과 3:1 이상`, () => {
+  test(`15종 모두 ${mode === 'light' ? '밝게' : '어둡게'}: 채움 위 글자·글자색(카드·옅은 바탕 위) 4.5:1, 채움은 바탕과 3:1 이상`, () => {
     for (const accent of PRESET_IDS) {
       const t = tokens(mode, accent);
       const soft = accentDerived(t['--accent'], mode)['--accent-soft'];
@@ -51,7 +51,7 @@ test('견본 토큰(--sw-*)은 실제 채움 값과 같음', () => {
   for (const mode of ['light', 'dark']) for (const accent of PRESET_IDS) assert.equal(tokens(mode, accent)[`--sw-${accent}`], tokens(mode, accent)['--accent'], `${accent} ${mode}`);
 });
 
-test('iOS 16.0·16.1 용 고정색(@supports 블록)이 9종 모두·밝게·어둡게 core/accent.mjs 계산값과 같음', () => {
+test('iOS 16.0·16.1 용 고정색(@supports 블록)이 15종 모두·밝게·어둡게 core/accent.mjs 계산값과 같음', () => {
   const sup = css.slice(supportsAt);
   for (const mode of ['light', 'dark']) for (const accent of PRESET_IDS) {
     const fixed = decls(body(sel(mode, accent), supportsAt));
@@ -134,7 +134,7 @@ test('옛 앱 호환: 옛 앱의 정리 규칙(5종)은 새 강조색·직접 �
   // test/fixtures/settings.before-accent.mjs: 강조색 9종을 넣기 전 main 의 실제 core/settings.mjs
   const oldClean = oldSettings.cleanTheme;
   assert.deepEqual(oldSettings.THEME_ACCENTS, ['blue', 'violet', 'green', 'teal', 'mono']);
-  for (const accent of ['indigo', 'pink', 'red', 'orange', 'custom']) assert.deepEqual(oldClean({ mode: 'dark', accent, custom: '#e0527a' }), { mode: 'dark', accent: 'blue' }, accent);
+  for (const accent of ['indigo', 'pink', 'red', 'orange', 'sky', 'brown', 'custom']) assert.deepEqual(oldClean({ mode: 'dark', accent, custom: '#e0527a' }), { mode: 'dark', accent: 'blue' }, accent);
   const OLD = oldSettings.THEME_ACCENTS;
   for (const accent of OLD) assert.equal(cleanTheme({ accent }).accent, accent);
   // 옛 앱이 저장한 { mode, accent } 는 custom 없이 와도 깨지지 않음
@@ -159,4 +159,15 @@ test('색 고르개·16진 입력: 끄는 동안은 미리보기(applyAccent)만
     // 16진 입력은 입력 중 미리보기, Enter·blur 에서 확정
     assert.match(src, /if \(h\) preview\(h\); \}\} onBlur=\{commitText\} onKeyDown=\{\(e\) => \{ if \(e\.key === 'Enter'\)/, file);
   }
+});
+
+test('강조색 칸은 줄을 꽉 채워요: Mac 은 세 곳(막대 창·설정·처음 설정)이 같은 부품으로 8칸 두 줄, 양끝까지 고르게', () => {
+  assert.equal((ACCENT_PRESETS.length + 1) % 8, 0, '마지막 줄이 비지 않게');
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  assert.match(read('../src/styles.css'), /\n\.accent-picker \{ display: grid; grid-template-columns: repeat\(8, max-content\);/);
+  for (const [file, sel] of [['styles.css', '.theme-pop'], ['settingsPage.css', '.set-accrow'], ['onboarding.css', '.ob']]) {
+    const src = read(`../src/${file}`); const at = src.indexOf(`${sel} .accent-picker {`);
+    assert.ok(at >= 0, sel); assert.match(src.slice(at, src.indexOf('}', at)), /justify-content: space-between;/, sel);
+  }
+  for (const f of ['components/Rail.jsx', 'dialogs/Settings.jsx', 'components/Onboarding.jsx']) assert.match(read(`../src/${f}`), /<AccentPicker /, f);
 });

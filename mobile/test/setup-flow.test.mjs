@@ -52,14 +52,14 @@ test('끝낸 계정이 새 폰에서 로그인하면 알림 안내만(흐름 dev
   assert.deepEqual(core.PHONE_FLOWS.full, ['push', 'profile', 'look', 'notify', 'consent']);
 });
 
-test('MobileApp 연결: 서버 설정을 받은 뒤에만 판단하고, 처음 설정은 앱 위 한 화면이며, 설정 탭에서 다시 볼 수 있음', () => {
+test('MobileApp 연결: 서버 설정을 받은 뒤에만 판단하고, 처음 설정은 앱 위 한 화면이며, 설정 화면에서 다시 볼 수 있음', () => {
   const app = read('src/ui/MobileApp.jsx');
   assert.match(app, /shared\.loaded/); // 서버 설정을 받은 뒤
   assert.match(app, /decideSetup\(\{\s*where: 'phone'/);
   assert.match(app, /permission: pushPerm/);
   assert.match(app, /<Setup /);
   assert.match(app, /replaySetup/);
-  assert.match(read('src/ui/ListRoot.jsx'), /onReplaySetup=\{c\.replaySetup\}/);
+  assert.match(read('src/ui/routes.jsx'), /settings: \(p, c\) => <Settings [^\n]*onReplaySetup=\{c\.replaySetup\}/);
   assert.match(read('src/ui/Me.jsx'), /t\('mobile\.me\.replaySetup'\)/);
   assert.equal(ko('mobile.me.replaySetup'), '처음 설정 다시 보기');
   // 나중에를 누른 폰도 설정 › 폰 알림의 [폰 알림 받기]를 켤 때 권한을 물어요(settings-push.test.mjs 가 눌러 봐요)

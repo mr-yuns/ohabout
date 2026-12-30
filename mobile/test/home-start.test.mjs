@@ -98,12 +98,13 @@ test('PA1-06: 실패 줄 앞의 ⓘ 는 글이 길어도 글과 같은 줄에서
   assert.match(src('mobile.css'), /\.inline-error:has\(> svg:first-child\) \{ flex-wrap: nowrap; align-items: flex-start; \}/);
 });
 
-test('DP-22: 계정 삭제의 넘길 권한은 이 화면으로 돌아오거나 앱이 앞에 오면 저절로 다시 읽고, [다시 확인]이 보여요', () => {
+test('DP-22: 계정 삭제의 넘길 권한은 이 화면으로 돌아오거나 앱이 앞에 오면 저절로 다시 읽어요(당겨서도, 단추는 없음)', () => {
   const me = src('ui/Me.jsx');
   const page = me.slice(me.indexOf('export function AccountDeletionPage'), me.indexOf('export function PasswordPage'));
   assert.match(page, /if \(wentAway\.current\) \{ wentAway\.current = false; again\.current\(\); \}/);
   assert.match(page, /room\.on\?\.\('foreground', front\);/);
-  assert.match(page, /onClick=\{recheck\}[\s\S]{0,120}>\{t\('mobile\.me\.delCheckAgain'\)\}<\/Busy>/);
+  assert.match(page, /onPull=\{!uncertain && handoffs\?\.length \? recheck : undefined\}/);
+  assert.doesNotMatch(page, /onClick=\{recheck\}/);
   assert.match(src('ui/routes.jsx'), /<AccountDeletionPage active=\{p\.active\}/);
   assert.doesNotMatch(ko('mobile.me.delHint') + en('mobile.me.delHint'), /당겨|pull/i);
 });
@@ -116,7 +117,7 @@ test('DP-28·113: 최근 이모지는 왼쪽부터, 다이렉트 메시지 알�
 
 test('PA2-04·DP-115: 큰 글자에서도 탭 막대·거르기 칩·배지가 잘리지 않아요(탭은 그림만, 칩은 높이 대신 최소 높이, 배지는 그림 기준)', () => {
   const css = src('mobile.css');
-  assert.match(css, /\.tabbar \{ -webkit-text-size-adjust: 100%; \}/);
+  assert.match(/\n\.tab-badge \{([^}]*)\}/.exec(css)[1], /font-size: min\(var\(--fs-xs\), 13px\);[^}]*line-height: 18px;/, '탭에는 글자가 없고, 숫자는 큰 글씨에도 칸 안에서 멈춰요');
   const chip = /\n\.chat-chip \{([^}]*)\}/.exec(css)[1];
   assert.match(chip, /min-height: var\(--h-chip\);/);
   assert.doesNotMatch(chip, /[^-]height: var\(--h-chip\)/);
@@ -169,7 +170,7 @@ test('시작 목록: 이미 한 일은 "해 보기" 대신 체크로 보이고, 
     const room = quietRoom({ epoch: `start-${locale}`, user: { id: 7 }, prefs: memoryPrefs(), remote: { mac, macs: [mac], macGen: 1, picked: null, on() {}, off() {} } });
     keepTasks(room, 'm1', []);
     const went = [];
-    const c = { room, user: { id: 7 }, me: { id: 7 }, spaces: [], space: null, org: null, conn: null, counts: {}, shared: { chatGroups: [] }, groupSel: {}, setGroupSel() {}, turn: { status: 'ready', list: {} }, listState: { loading: false }, go: (...x) => went.push(x), toast() {}, openRoom: (...x) => went.push(['room', ...x]), pullAll: async () => {} };
+    const c = { tab: 'channel', room, user: { id: 7 }, me: { id: 7 }, spaces: [], space: null, org: null, conn: null, counts: {}, shared: { chatGroups: [] }, groupSel: {}, setGroupSel() {}, turn: { status: 'ready', list: {} }, listState: { loading: false }, go: (...x) => went.push(x), toast() {}, openRoom: (...x) => went.push(['room', ...x]), pullAll: async () => {} };
     const show = (rooms, alertTasks = []) => p.open(ListRoot, { c: { ...c, rooms, alertTasks } });
     const rows = () => p.all('.home-start-row').map((x) => (x.textContent.includes(tryIt) ? 0 : x.querySelector('.home-start-ok')?.getAttribute('aria-label') === doneWord ? 1 : '?'));
     const old = '2020-01-01T00:00:00.000Z';

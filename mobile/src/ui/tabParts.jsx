@@ -1,6 +1,6 @@
 // 탭 화면들이 함께 쓰는 부품: 큰 제목 줄, 찾기 칸, 폭을 나눠 채우는 고르기 단추.
 import React, { useEffect, useRef, useState } from 'react';
-import { HeaderStatus, Icon } from './parts.jsx';
+import { Icon } from './parts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 
 /**
@@ -52,7 +52,6 @@ export function BigHead({ title, lead = null, right = null }) {
         <span className="toolbar-title" aria-hidden={!collapsed}>{title}</span>
         <div className="toolbar-side">{right}</div>
       </header>
-      <HeaderStatus />
     </>
   );
 }

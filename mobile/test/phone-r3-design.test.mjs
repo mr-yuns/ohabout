@@ -27,8 +27,8 @@ test('B0 칩: 거르기 칩 32(누르는 자리 44), 상태 칩은 24(--h-tag), 
 
 test('B0 시트 한 모양: 줄 높이 48, ✕ 는 full 시트에서만 보임, 묶음 사이 가는 선', () => {
   const parts = read('../src/ui/parts.jsx');
-  assert.match(parts, /export function Sheet\(\{ open: want, onClose, title, which = '', titleLead = null, titleEnd = null, children, head, onPull = null, replace = false, full = false, held = false, dirty, locked = false \}\)/);
-  assert.match(parts, /className=\{`sheet\$\{look\.full \? ' full' : ''\}`\}/);
+  assert.match(parts, /export function Sheet\(\{ open: want, onClose, title, which = '', titleLead = null, titleEnd = null, children, head, onPull = null, replace = false, full = false, held = false, peek = false, stay = '', dirty, locked = false \}\)/);
+  assert.match(parts, /className=\{`sheet\$\{look\.full \? ' full' : ''\}\$\{small \? ' small' : ''\}`\}/);
   assert.match(css, /\.sheet-item \{[^}]*min-height: max\(var\(--row-1\), var\(--tap\)\);/);
   assert.match(root, /--row-1: 48px; --row-2: 64px; --row-face: 68px;/);
   assert.match(css, /\.sheet-group \+ \.sheet-group \{/);
@@ -73,11 +73,14 @@ test('B5 길게 누르기 시트: 미리보기 상자 없이 반응 줄 → 아�
   assert.ok(bar > 0 && bar < quick && quick < rest);
 });
 
-test('B2 목록 머리: 고리 · 알림 · ⋯ 와 워크스페이스 고르개는 첫 화면의 머리 한 곳에만', () => {
+test('B2 목록 머리는 ☰ 와 고리만, 워크스페이스 고르개는 왼쪽 목록 한 곳에만', () => {
   const root = read('../src/ui/ListRoot.jsx');
-  assert.match(root, /<TabUsage [^\n]*\n\s*<IconButton icon="Bell"[^\n]*badge=\{c\.counts\?\.activity \|\| 0\}[^\n]*c\.go\('notifications'\)[^\n]*\n\s*<HeadMenu /);
-  assert.match(root, /tab === 'chat' && spaced \? <SpaceSwitcher c=\{c\} \/>/);
-  for (const f of ['Chats.jsx', 'HomeAi.jsx', 'Tabs.jsx', 'BrowseChannels.jsx']) {
+  assert.match(root, /<IconButton icon="Lines"[^\n]*onClick=\{c\.openSide\} \/>/);
+  assert.match(root, /<TabUsage [^\n]*\n\s*<\/div>/);
+  const side = read('../src/ui/SideMenu.jsx');
+  assert.match(side, /spaced \? <SpaceSwitcher c=\{c\} \/>/);
+  assert.doesNotMatch(side, /'notifications'|icon: 'Bell'/, '알림은 아래 탭의 숫자로');
+  for (const f of ['ListRoot.jsx', 'Chats.jsx', 'HomeAi.jsx', 'Tabs.jsx', 'BrowseChannels.jsx']) {
     const src = read(`../src/ui/${f}`);
     assert.doesNotMatch(src, /c\.go\('notifications'\)|SpaceSwitch|bell=/, f);
   }
@@ -131,7 +134,10 @@ test('B7 에이전트 목록: 첫 줄은 Mac 한 줄, 거르기 단추 하나, �
   const home = read('../src/ui/HomeAi.jsx');
   assert.match(home, /<section className="task-group side-mac"><h2>\{t\('mobile\.side\.devices'\)\}<\/h2><MacLine /);
   assert.match(home, /<ListFilter label=\{t\('mobile\.side\.filter'\)\}[^\n]*\n\s*\{viewSections\}/);
-  assert.doesNotMatch(home, /MacChip|MacConnection|LimitStrip|task-filters|className="task-sort"|starter|Icon\.Plus/);
+  assert.doesNotMatch(home, /MacChip|MacConnection|LimitStrip|task-filters|className="task-sort"|starter/);
+  // ＋ 는 목록 아래 한 줄 입력창의 붙이기 하나뿐(떠 있는 새 작업 단추 없음)
+  const askBar = home.slice(home.indexOf('function AskBar('), home.indexOf('export default function HomeAi('));
+  assert.deepEqual([home.match(/Icon\.Plus/g).length, askBar.match(/Icon\.Plus/g).length], [1, 1]);
   // 거르기 시트: 에이전트 · 정렬, 줄마다 설명 없음
   const sheet = home.slice(home.indexOf('const viewSections = <>'), home.indexOf('const filterBtn ='));
   assert.ok(sheet.length > 100);

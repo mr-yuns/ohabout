@@ -200,6 +200,15 @@ export const ORIGIN_TAG = tTable('bots.origin', ['template', 'moved', 'copy']);
 export const PAUSED_WHY = { conn: 'bots.homeTab.connPaused', consent: 'bots.fail.ai_consent' };
 
 /**
+ * 봇 대화의 차례(Mac·폰 공통): 끝난 일은 끝난 차례로, 도는 일은 늘 맨 아래로.
+ * 봇이 허용을 기다리는 사이 다른 일을 먼저 끝내면 번호는 앞인데 아직 도는 일이 생겨요. 시작한 차례로 두면 "일하는 중"이 끝난 대화 위에 남아요.
+ */
+export function talkOrder(runs = []) {
+  const at = (r) => (['done', 'failed', 'cancelled'].includes(r.state) ? Date.parse(r.endedAt || r.createdAt || '') || 0 : Infinity);
+  return runs.map((r) => [at(r), r]).sort(([a, x], [b, y]) => (a === b ? x.id - y.id : a < b ? -1 : 1)).map(([, r]) => r);
+}
+
+/**
  * 끝난 실행에 [다시 하기]를 둘 수 있나(MA6a-01). 서버가 그 일을 다시 줄 세울 수 있는지(again) 알려 줘요.
  * again 이 없는 옛 서버에서는 같은 글·같은 실행을 새로 보낼 수 있는 봇 대화와 [지금 실행]만 돼요(electron/serviceBots/ipc.mjs retryRun).
  */

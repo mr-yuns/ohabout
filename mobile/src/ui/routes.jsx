@@ -1,5 +1,5 @@
 // 화면 이름 → 화면. 화면 사이 이동(go('이름', 값))이 이 이름을 씁니다. home 은 아래 탭 셋(채팅 · 에이전트 · 설정, ListRoot.jsx)입니다.
-// notifications 는 탭 머리줄의 알림 단추로 여는 알림 화면(예전 활동 탭)입니다.
+// notifications 는 알림 화면(예전 활동 탭)입니다.
 // 홈 대화(homeAi.chat)·채널 AI(channelAi.room)는 내 Mac의 AI를 쓰는 화면입니다(room.remote, docs/remote-ai.md).
 //   p: 화면에 넘긴 값(방 번호 등) · c: MobileApp 이 넘기는 공용 값(room·user·목록·내 차례·이동 함수 등)
 import React from 'react';
@@ -22,6 +22,7 @@ const IdentityScreen = lazyScreen(() => import('./Auth.jsx'), { pick: (m) => m.I
 const later = (load, name) => lazyScreen(load, { pick: (m) => m[name], where: name === 'default' ? 'page' : name, fallback: <div className="screen" aria-busy="true" /> });
 const me = (name) => later(() => import('./Me.jsx'), name);
 const [AboutPage, AccountDeletionPage, AccountPage, AiPermissionsPage, BlocksPage, BotAliasPage, BotPage, DevicesPage, DisplayPage, LanguagePage, ModerationPage, OrgPage, PasswordPage, PushPage, ReportsPage, RulesPage] = ['AboutPage', 'AccountDeletionPage', 'AccountPage', 'AiPermissionsPage', 'BlocksPage', 'BotAliasPage', 'BotPage', 'DevicesPage', 'DisplayPage', 'LanguagePage', 'ModerationPage', 'OrgPage', 'PasswordPage', 'PushPage', 'ReportsPage', 'RulesPage'].map(me);
+const Settings = later(() => import('./Me.jsx'), 'default');
 const RoomSettings = later(() => import('./RoomSettings.jsx'), 'default');
 const BrowseChannels = later(() => import('./BrowseChannels.jsx'), 'default');
 const Ask = later(() => import('./Ask.jsx'), 'default');
@@ -40,7 +41,6 @@ import './botMemory.css';
 import SettingSpot from './SettingSpot.jsx';
 import ThreadsScreen from './Threads.jsx';
 import { taskPlace } from './aiState.js';
-import { mentionsElsewhere } from './navLists.js';
 
 // 새로 만든 대화로 넘어갈 때는 고르던 화면(프로필·새 대화) 자리에 끼웁니다(뒤로 가면 탭으로).
 // 목록이 알려 주는 방 종류(모르면 null)
@@ -51,15 +51,17 @@ const toRoom = (c) => (roomId) => { c.refreshAll(); c.go('room', { roomId }, { r
 
 export const ROUTES = {
   home: (p, c) => <ListRoot c={c} active={p.active} />,
+  settings: (p, c) => <Settings active={p.active} room={c.room} push={c.push} user={c.user} org={c.org} onGo={c.go} onBack={c.back} toast={c.toast} theme={c.shared?.theme} language={c.shared?.language} onReplaySetup={c.replaySetup} connLost={!!c.conn?.notice} />, // 왼쪽 목록의 톱니
   search: (p, c) => <div className="screen"><Search c={c} onClose={c.back} /></div>,
-  // 머리 ⋯ 의 '오늘 끝난 작업': 오늘 끝난 작업만 모은 목록(DP-05)
+  // 오늘 끝난 작업만 모은 목록(DP-05)
   homeDone: (p, c) => <HomeDone c={c} onOpenTask={(r) => c.go(...taskPlace(r))} />,
   identity: (p, c) => <IdentityScreen room={c.room} email={c.user.email} onBack={c.back} />, // 닫힌 채널의 띠 [본인 확인하기]
-  memos: (p, c) => <MemoScreen c={c} />, // 머리 ⋯ 의 '내 메모'
+  calendar: (p, c) => <MemoScreen c={c} calendar />, // 왼쪽 목록의 '달력'
+  memos: (p, c) => <MemoScreen c={c} />, // 왼쪽 목록의 '메모'
   profile: (p, c) => <Profile c={c} person={p.person} fromPicker={!!p.fromPicker} fromRoom={p.fromRoom ?? null} />, // fromRoom: 연 방(그 사람과의 DM 이면 [메시지] 없음)
   dmPick: (p, c) => <DmPick c={c} />,
   groupPick: (p, c) => <GroupPick c={c} />,
-  browseChannels: (p, c) => <BrowseChannels c={c} />, // 머리 ⋯ 의 '채널 둘러보기': 공개 채널 찾아 참여
+  browseChannels: (p, c) => <BrowseChannels c={c} />, // 왼쪽 목록의 '채널 둘러보기': 공개 채널 찾아 참여
   roomSettings: (p, c) => <RoomSettings c={c} roomId={p.roomId} start={p.page || ''} />, // 채널 설정(채널 정보·줄 시트의 [채널 설정], Mac 채널 설정 창과 같은 칸)
   chatGroup: (p, c) => <GroupEdit c={c} fields={p.fields} groupId={p.groupId} kind={p.kind} />,
   approvals: (p, c) => <ApprovalsScreen rooms={c.rooms} onBack={c.back} />,
@@ -68,10 +70,10 @@ export const ROUTES = {
   decisions: (p, c) => <TurnList c={c} kind="decision" />,
   questions: (p, c) => <TurnList c={c} kind="question" />,
   bookmarks: (p, c) => <BookmarkList c={c} roomId={p.roomId ?? null} />, // roomId: 채널 정보 시트의 '이 채널의 북마크'(그 방만). fromRoom: 대화의 알림 줄 [보기]로 연 전체 북마크. 
-  threads: (p, c) => <ThreadsScreen c={c} active={p.active} />, // 머리 ⋯ 의 '스레드': 내가 낀 스레드 모두(Mac 왼쪽 [스레드]와 같음)
+  threads: (p, c) => <ThreadsScreen c={c} active={p.active} />, // 내가 낀 스레드 모두(Mac 왼쪽 [스레드]와 같음)
   room: (p, c) => (
     <RoomScreen
-      room={c.room} roomId={p.roomId} backBadge={mentionsElsewhere(c.counts?.mentions, c.rooms, p.roomId)} dmHint={roomDm(c, p.roomId)} focusId={p.focusId} openStage={!!p.stage} openInvite={!!p.invite} me={c.me} turn={c.turn} toast={c.toast} active={p.active} offline={!!c.conn?.notice}
+      room={c.room} roomId={p.roomId} dmHint={roomDm(c, p.roomId)} focusId={p.focusId} openStage={!!p.stage} openInvite={!!p.invite} me={c.me} turn={c.turn} toast={c.toast} active={p.active} offline={!!c.conn?.notice}
       onBack={c.back} onTurnChanged={c.loadTurn} onThread={(threadId, o = {}) => c.go('thread', { roomId: p.roomId, threadId, focusId: o.focusId, answering: !!o.answering })}
       onAskAi={(decisionId) => c.go('channelAi.room', { roomId: p.roomId, ...(decisionId ? { decisionId } : {}) })} onProfile={(person) => c.go('profile', { userId: person.id, person, fromRoom: p.roomId })} onSvcBot={(b) => c.go('svcBot.chat', { botId: b.id, name: b.name })}
       botPlatform={c.shared?.bot?.platform || ''} onMemory={c.user?.features?.sealed === true ? () => c.go('botMemory.room', { roomId: p.roomId }) : null}
@@ -129,7 +131,7 @@ export const ROUTES = {
   ),
 };
 
-// 설정에서 들어간 안쪽 화면(계정·테마·폰 알림·봇·비밀번호·기기·회사·차단·내 신고·앱 정보 등)에도 아래 탭 막대를 남겨요(설정 탭이 선택된 채).
+// 설정에서 들어간 안쪽 화면(계정·테마·폰 알림·봇·비밀번호·기기·회사·차단·내 신고·앱 정보 등)은 설정 위에 쌓여요.
 for (const name of Object.keys(ROUTES)) {
   if (name !== 'org' && !name.startsWith('settings.')) continue;
   const render = ROUTES[name];

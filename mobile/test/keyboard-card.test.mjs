@@ -23,7 +23,7 @@ async function screenOf(t, { inRoom = false } = {}) {
     questions: [{ id: 'q', question: '어느 폴더로 옮길까요?', options: ['가', '나', '다'].map((label) => ({ label })) }] };
   const h = React.createElement;
   const Page = () => h('div', { className: `screen${inRoom ? '' : ' ai-screen'}` },
-    h('button', { className: 'ap-strip' }), h('button', { className: 'mac-row' }),
+    h('button', { className: 'ap-strip' }), h('button', { className: 'room-chips' }),
     h('div', { className: 'msg-area' }, h('div', { className: 'scroll' }, inRoom ? h('textarea', { className: 'decide-note' }) : null)),
     inRoom ? null : h('div', { className: 'ai-dock' }, h(ApprovalCard, { a, compact: true, onRespond: noop, onOpen: noop })),
     h('div', { className: 'composer' }, h('textarea', { className: 'composer-input' })));
@@ -111,30 +111,30 @@ test('큰 글씨에서 화면이 낮은 정도: 글자 크기와 키보드를 �
   assert.equal(x.has('large-text'), false);
 });
 
-test('큰 글씨로 카드에 답할 때의 모양: 두 띠를 접고, 카드는 안에서 굴러가며 단추가 아래에 붙어 있어요', () => {
+test('큰 글씨로 카드에 답할 때의 모양: 승인 띠를 접고, 카드는 안에서 굴러가며 단추가 아래에 붙어 있어요', () => {
   const css = readFileSync(new URL('../src/ui/permit.css', import.meta.url), 'utf8');
-  assert.match(css, /\n\.text-tight \.ai-screen:has\(> \.ai-dock > \.pm-card\) > :is\(\.ap-strip, \.mac-row\) \{ display: none; \}/);
-  assert.match(css, /\n\.text-snug \.ai-screen:has\(> \.ai-dock > \.pm-card\):has\(> :is\(\.mac-banner, \.limit-note, \.ai-limit-card, \.ai-todo-strip\)\) > :is\(\.ap-strip, \.mac-row\) \{ display: none; \}/);
+  assert.match(css, /\n\.text-tight \.ai-screen:has\(> \.ai-dock > \.pm-card\) > \.ap-strip \{ display: none; \}/);
+  assert.match(css, /\n\.text-snug \.ai-screen:has\(> \.ai-dock > \.pm-card\):has\(> :is\(\.mac-banner, \.limit-note, \.ai-limit-card, \.ai-todo-strip\)\) > \.ap-strip \{ display: none; \}/);
   assert.match(css, /\n\.text-tight \.ai-dock > \.pm-card\.ask > \.ap-ask \{ display: contents; \}/, '단추 줄이 질문 칸이 아니라 카드에 붙어요');
   assert.match(css, /\n\.ai-dock > \.pm-card \{[^}]*overflow-y: auto;/);
 });
 
-test('키가 작은 폰에서 쓰는 동안: 띠가 셋이 되는 네 가지 모두에서 두 띠를 접어요', () => {
+test('키가 작은 폰에서 쓰는 동안: 띠가 셋이 되는 네 가지 모두에서 승인 띠를 접어요', () => {
   const css = readFileSync(new URL('../src/ui/permit.css', import.meta.url), 'utf8');
-  const rules = [...css.matchAll(/^ *(\S*)[^\n]*\.ai-screen:has\(> \.ai-dock > \.pm-card\):has\(> :is\(([^)]*)\)\) > :is\(\.ap-strip, \.mac-row\) \{ display: none; \}/gm)];
+  const rules = [...css.matchAll(/^ *(\S*)[^\n]*\.ai-screen:has\(> \.ai-dock > \.pm-card\):has\(> :is\(([^)]*)\)\) > \.ap-strip \{ display: none; \}/gm)];
   assert.deepEqual(rules.map((r) => r[1]), ['.text-snug', 'html.kb-fit']);
   for (const [, , bands] of rules) assert.equal(bands, '.mac-banner, .limit-note, .ai-limit-card, .ai-todo-strip'); // 한도 카드 2, 할 일 줄 11 넘쳤어요(667·17px)
 });
 
-test('보통 글씨: 키 812 까지의 폰은 띠가 둘 겹쳤을 때만 두 띠를 접어요', () => {
+test('보통 글씨: 키 812 까지의 폰은 띠가 둘 겹쳤을 때만 승인 띠를 접어요', () => {
   const css = readFileSync(new URL('../src/ui/permit.css', import.meta.url), 'utf8');
   const bands = ':is(.mac-banner, .limit-note, .ai-limit-card, .ai-todo-strip)';
-  assert.ok(css.includes(`@media (max-height: 812px) {\n  html.kb-fit .ai-screen:has(> .ai-dock > .pm-card):has(> ${bands} ~ ${bands}) > :is(.ap-strip, .mac-row) { display: none; }\n}`));
+  assert.ok(css.includes(`@media (max-height: 812px) {\n  html.kb-fit .ai-screen:has(> .ai-dock > .pm-card):has(> ${bands} ~ ${bands}) > .ap-strip { display: none; }\n}`));
 });
 
 test('쓰는 동안의 모양: 띠를 접고 카드째 굴러가며 단추는 붙어 있어요', () => {
   const css = readFileSync(new URL('../src/ui/permit.css', import.meta.url), 'utf8');
-  assert.match(css, /html\.kb-ask \.ai-screen :is\(\.ap-strip, \.mac-row\) \{ display: none; \}/);
+  assert.match(css, /html\.kb-ask \.ai-screen \.ap-strip \{ display: none; \}/);
   assert.match(css, /\n\.ai-dock > \.pm-card\.ask > \.ap-ask \{ flex: none; overflow: visible; \}/);
   assert.match(css, /\n\.ai-dock > \.pm-card\.ask > \.ap-ask > \.ap-btns \{ position: sticky; bottom: 0;/);
   // 목록(답을 기다리는 작업)의 카드에서 붙여 두면 단추가 보기와 입력칸을 덮어요

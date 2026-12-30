@@ -131,3 +131,12 @@ test('폰 RetryButton: onError 가 없으면 오류를 삼키지 않고 console.
   // 움직임 줄이기: 도는 표시가 멈춰도 흐린 줄·단추로 처리 중
   assert.match(css('../../app/src/ui/retry.css'), /:where\(html\[data-reduced-motion\]\) :is\(\.fail-row\.busy/);
 });
+
+test('폰은 화면을 당겨서 새로 고쳐요: 늘 보이는 "새로고침" 단추를 또 두지 않아요(2026-12-30 소유자)', () => {
+  const dir = new URL('../src/ui/', import.meta.url);
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.jsx') && f !== 'parts.jsx')) {
+    const src = fs.readFileSync(new URL(file, dir), 'utf8');
+    for (const [tag] of src.matchAll(/<RefreshButton\b[^\n]*/g)) assert.match(tag, /\blabel=\{t\(/, `${file}: ↻ 는 다시 하기처럼 하는 일이 따로 있을 때만`);
+    assert.doesNotMatch(src, /'misc\.notice\.refresh'|onClick=\{(?:recheck|refresh|pullList)\}/, `${file}: 당겨서 하는 일을 단추로 또 둠`);
+  }
+});

@@ -89,7 +89,7 @@ export function sheetKeyboardPlan({ sheetHeight, area, full = false, from, to, c
 
 // 열린 시트(.sheet-back, 문서 끝에 그려짐)를 키보드와 함께 옮길 준비: --kb 가 바뀌기 전에 지금 높이를 재고 아래 끝을 지금 자리에 묶어 둬요.
 // skip: 지금 막 여는 시트(처음부터 새 자리에서 올라옴). 닫히는 시트는 있던 자리에 묶어 두기만 해요('stay').
-export function sheetsOf(from, to, skip = null, list = document.querySelectorAll('body > .sheet-back:not(.covered)')) {
+export function sheetsOf(from, to, skip = null, list = document.querySelectorAll('.sheet-back:not(.covered)')) {
   return [...list].filter((back) => back !== skip).map((back) => {
     if (back.classList.contains('closing')) { back.style.bottom = `${from}px`; return { back, plan: 'stay' }; }
     const panel = back.querySelector(':scope > .sheet');
@@ -257,10 +257,14 @@ export function keyboardFollows() {
 export function followKeyboard() {
   const root = document.documentElement;
   // 아래 안전 영역(홈 막대 자리) 높이. 키보드가 뜨면 입력칸은 이만큼의 아래 여백을 내려놓습니다(mobile.css 의 .kb-fit).
-  const probe = document.createElement('div');
-  probe.className = 'kb-probe';
-  probe.setAttribute('aria-hidden', 'true');
-  document.body.appendChild(probe);
+  // 아래 탭이 있는 화면의 입력칸은 그 위에 떠 있어, 내려놓는 여백이 탭 높이만큼 더 커요(tabsProbe).
+  const [probe, tabsProbe] = ['kb-probe', 'kb-probe tabs'].map((name) => {
+    const el = document.createElement('div');
+    el.className = name;
+    el.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(el);
+    return el;
+  });
 
   let height = 0; // 배치에 반영한 키보드 높이
   let guessed = 0; // 알림보다 먼저 내려가는 것으로 본 앞 높이(leaves). 알림이 오면 지워요
@@ -355,7 +359,7 @@ export function followKeyboard() {
     root.classList.toggle('kb', to > 0);
     if (from === 0) { screen = document.activeElement?.closest?.('.screen') || null; keep(); }
     const p = partsOf(screen);
-    const safe = probe.offsetHeight;
+    const safe = (p?.dock?.closest('.layer.tabbed') && !p.dock.closest('.screen.pushed, [aria-modal="true"]') ? tabsProbe : probe).offsetHeight;
     const lift = (h) => (h > 0 ? Math.max(0, h - safe) : 0); // 키보드 높이 h 일 때 입력칸이 올라가는 거리
     const up = lift(to) - lift(from);
     openRoom(screen, p, up);
@@ -444,5 +448,6 @@ export function followKeyboard() {
     finish?.();
     subs.forEach((s) => s.remove());
     probe.remove();
+    tabsProbe.remove();
   };
 }

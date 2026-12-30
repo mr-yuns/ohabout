@@ -34,7 +34,7 @@ test('이름을 숨긴 칩: 칩 글에는 이름이 없고 마크·모델만, �
 
 test('새 작업 시트: 제목은 "새 작업", 에이전트 그림·이름·폴더는 가운데, 모델 칩과 둥근 보내기는 아래 입력창에', () => {
   const src = read('../src/ui/HomeAi.jsx');
-  assert.match(src, /<Sheet full open=\{open\} onClose=\{\(\) => \{ if \(!busy\) setOpen\(false\); \}\} title=\{t\('solo\.newTask'\)\} titleEnd=\{<UsageRing room=\{room\} data=\{limits\} onRefresh=\{refreshLimits\} \/>\}>/);
+  assert.match(src, /<Sheet full open=\{open\} onClose=\{\(\) => \{ if \(!busy\) setOpen\(false\); \}\} title=\{t\('solo\.newTask'\)\} titleEnd=\{<UsageRing room=\{room\} data=\{limits\} ai=\{connection\} onRefresh=\{refreshLimits\} \/>\}>/);
   const box = src.slice(src.indexOf('<Sheet full open={open}'));
   assert.match(box, /<span className="task-mark" aria-hidden="true"><PlatformIcon id=\{connection\} label=\{label\} size=\{34\} \/><\/span>[^]*?<button type="button" className="task-agent"[^\n]*\n\s*<span>\{label\}<\/span>/, '에이전트: 그림과 이름');
   assert.ok(box.indexOf('className="task-picks"') < box.indexOf('task-compose"'), '에이전트·폴더가 쓰는 칸 위');

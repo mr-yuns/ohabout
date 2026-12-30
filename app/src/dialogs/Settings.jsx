@@ -534,7 +534,7 @@ function LocalAgentRow({ agent, info, isDefault, tools, onReload, onSetDefault, 
     try {
       const { connected: done, missing = [] } = await window.room.connectLocalAgents(agent.id);
       setNeed(done.length ? '' : missing.includes(agent.id) ? 'install' : 'login');
-      onReload();
+      onReload(done);
     } catch (e) { setProblem(e.message); }
   }
   // 설치하거나 로그인하고 앱으로 돌아오면 조용히 다시 봐요(찾기만 해요. 연결은 [연결]을 눌러야). 못 찾은 동안만.
@@ -555,15 +555,15 @@ function LocalAgentRow({ agent, info, isDefault, tools, onReload, onSetDefault, 
     setMenu(null);
     setProblem('');
     setLeaving(true); // 메인이 멈추는 일을 세고 묻는 동안 메뉴 단추가 기다리는 중으로 보여요
-    try { if (await window.room.disconnectLocalAgent(agent.id) === false) return; } catch (e) { setProblem(e.message); return; } finally { setLeaving(false); } // false: 끊기는 일이 있어 물었고 취소함
+    try { if (await window.room.disconnectLocalAgent(agent.id) === false) return; } catch (e) { setProblem(e.message); onReload(); return; } finally { setLeaving(false); } // false: 끊기는 일이 있어 물었고 취소함
     onReload();
     onToast?.(t('settings.agents.disconnected', { name: agent.label }), null, 'info', { label: t('settings.users.undo'), run: async () => {
       try {
         const { connected: done, missing = [] } = await window.room.connectLocalAgents(agent.id);
         if (!done.length) onToast?.(t(missing.includes(agent.id) ? 'settings.agents.notInstalled' : 'settings.agents.loginNotFound', { name: agent.label }), null, 'note');
         else if (isDefault) onSetDefault(agent.id);
-      } catch (e) { onToast?.(e.message, null, 'error'); }
-      onReload();
+        onReload(done);
+      } catch (e) { onToast?.(e.message, null, 'error'); onReload(); }
     } });
   }
   return (
@@ -691,11 +691,17 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
     window.room.api('PUT', '/api/me/bot', { platform: id === 'none' ? 'none' : id }).catch((e) => onToast?.(e.message || t('settings.bot.platformFailed'), null, 'error'));
   };
   const agMatch = (a) => !agq.trim() || `${a.label} ${a.id} ${a.cmd || ''} ${a.maker || ''}`.toLowerCase().includes(agq.trim().toLowerCase());
+  // ids: 방금 연결한 것. 다시 확인하는 동안 [연결] 단추로 돌아가 보이지 않게 그 줄부터 연결된 것으로 바꿔요
+  const reload = (ids) => {
+    if (Array.isArray(ids) && ids.length) setCheck((c) => (c && !c.failed ? { ...c, ...Object.fromEntries(ids.map((id) => [id, { ...c[id], connected: true, available: true, login: 'ok' }])) } : c));
+    return load(true);
+  };
   const connectAll = async () => {
+    let done = [];
     try {
-      const { connected } = await window.room.connectLocalAgents('all');
-      if (!connected.length) onToast?.(t('settings.agents.noLogins'), null, 'note');
-    } finally { load(true); }
+      done = (await window.room.connectLocalAgents('all')).connected;
+      if (!done.length) onToast?.(t('settings.agents.noLogins'), null, 'note');
+    } finally { reload(done); }
   };
   return (
     <>
@@ -727,10 +733,10 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
       {agq.trim() && !chatAgents().some(agMatch) && !terminalAgents().some(agMatch) ? <div className="set-rows agent-none"><div className="set-row"><span className="hint">{t('settings.agents.noMatch', { query: agq.trim() })}</span></div></div> : <>
       {/* 2. 대화로 쓰는 에이전트: Claude·Codex 와 ACP 로 붙는 CLI(Orca 의 목록). 설치·로그인한 것만 연결돼요. */}
       <AgentGroup title={t('settings.agents.chatTitle')} hint={t('settings.agents.chatHint')} action={<BusyButton className="btn sm text agent-group-action" onClick={connectAll}>{t('settings.agents.connectAll')}</BusyButton>}
-        agents={chatAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} onReload={() => load(true)} onSetDefault={setDefault} onToast={onToast} />
+        agents={chatAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} onReload={reload} onSetDefault={setDefault} onToast={onToast} />
       {/* 3. 터미널로 여는 에이전트: ACP 를 내지 않는 CLI. 새 대화에서 고르면 그 폴더의 터미널 탭으로 열려요. */}
       <AgentGroup title={t('settings.agents.termTitle')} collapsed
-        agents={terminalAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} onReload={() => load(true)} onSetDefault={setDefault} onToast={onToast} />
+        agents={terminalAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} onReload={reload} onSetDefault={setDefault} onToast={onToast} />
       </>}
       {/* 4. 에이전트 작업: 에이전트가 일하는 방식(작업 공간 탭에서 옮김, U-075). 한도가 풀리면 자동으로 이어서 하기(소유자 결정 2: 기본 켬) · 보조 에이전트 진행 요약(소유자 결정 1: 기본 켬), 설계 agent-visibility */}
       <div className="set-group agent-group">
@@ -1060,10 +1066,10 @@ function IsolationTable({ onToast }) {
 // 설정 줄의 제목. help 는 이름만으로 드러나지 않는 줄에만 넘깁니다(제목 옆 ? 말풍선, ui.jsx 의 HelpTip).
 // desc: 이름 아래 늘 보이는 한 줄 설명(켜고 끄면 무엇이 달라지는지). 긴 설명만 help(? 말풍선)에 둡니다(점검: 설명이 ? 에만 있어 차이를 알기 어려웠음).
 // warn: 설명 줄을 주의 색으로(켜 두면 위험한 것을 늘 보이게).
-function SetTitle({ title, help, desc, warn = false }) {
+function SetTitle({ title, value, help, desc, warn = false }) {
   const { line, more } = splitDesc(desc);
   const tip = [more, help].filter(Boolean).join('\n\n');
-  const head = <div className="set-title"><b>{title}</b>{tip && <HelpTip label={title} text={tip} />}</div>;
+  const head = <div className="set-title"><b>{title}</b>{value ? <small className="set-title-value">{value}</small> : null}{tip && <HelpTip label={title} text={tip} />}</div>;
   return line ? <div className="set-title-wrap">{head}<p className={`set-row-desc one${warn ? ' warn' : ''}`} title={typeof line === 'string' ? line : undefined}>{line}</p></div> : head;
 }
 
@@ -1452,8 +1458,8 @@ function Appearance({ prefs, onPrefs, user }) {
           </SlideGroup>
         </div>
         <div className="set-row stack">
-          <SetTitle title={t('settings.accent.label')} />
-          <div className="set-accrow"><span className="set-accname">{ACCENT_OPTIONS.find((o) => o.value === theme.accent)?.label}</span><AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} /></div>
+          <SetTitle title={t('settings.accent.label')} value={ACCENT_OPTIONS.find((o) => o.value === theme.accent)?.label} />
+          <div className="set-accrow"><AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} /></div>
         </div>
         <div className="set-row stack">
           <SetTitle title={t('settings.tint.label')} />

@@ -35,7 +35,7 @@ test('관리자에서 내려오면 열어 둔 관리 화면만 걷어요: 회사
   assert.deepEqual(withoutAdmin([home, reports, face, room], { isAdmin: false }), [home, room]);
   for (const [stack, user] of [[[home, users, face], { isAdmin: false, orgAdmin: true }], [[home, reports, face], { isAdmin: true }], [[home, at('settings.account')], { isAdmin: false }]]) assert.equal(withoutAdmin(stack, user), stack);
   const app = src('ui/MobileApp.jsx');
-  assert.match(app, /setStack\(\(s\) => withoutAdmin\(s, user\)\); \}, \[user\]\)/);
+  assert.match(app, /setNav\(\(n\) => mapStacks\(n, \(s\) => withoutAdmin\(s, user\)\)\); \}, \[user\]\)/, '다른 탭에 둔 화면까지');
   assert.match(app, /m\?\.type === 'hello'\) setUser\(\(u\) => mergeMe\(u, m\.user\)\)/);
   assert.match(app, /m\?\.type === 'hello'\) loadOrg\(\);/, '끊긴 사이 회사 관리자에서 내려왔을 수 있음');
   assert.match(app, /m\?\.type === 'org_changed'\) \{ loadOrg\(\); room\.api\('GET', '\/api\/me'\)\.then\(\(r\) => setUser\(\(u\) => mergeMe\(u, r\?\.user\)\)/);

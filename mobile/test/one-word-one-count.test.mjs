@@ -5,8 +5,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { plainPreview } from '../../app/core/notificationPreview.mjs';
 import { ko } from './support/dict.mjs';
 import { load, phone, quietRoom } from './support/screen.mjs';
-import { waitingTotal } from '../src/ui/aiState.js';
-import { mentionsElsewhere, tabCounts } from '../src/ui/navLists.js';
+import { svcAsks, taskAsks, waitingTotal } from '../src/ui/aiState.js';
+import { tabCounts } from '../src/ui/navLists.js';
 
 const noop = () => {};
 const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
@@ -30,10 +30,15 @@ test('기다리는 수: 탭 배지·알림 단추·띠·목록 띠가 요청 건
   assert.equal(strip(), said);
   await s.open(WaitBand, { n, onOpen: noop });
   assert.equal(strip(), said);
-  await s.open(TabBar, { tab: 'chat', counts, onTab: noop });
-  assert.ok(s.all('button').some((b) => b.getAttribute('aria-label') === `에이전트, ${said}`));
+  // 아래 탭은 에이전트와 서비스 봇이 따로라 두 숫자를 더하면 띠의 수와 같아요
+  const { botWaitCount } = await load('ui/svcBots.js');
+  const split = { agentWaits: waitingTotal(taskAsks(LIST)), botWaits: botWaitCount([{ id: 2, name: '리뷰 봇' }], svcAsks(LIST)) };
+  assert.deepEqual([split.agentWaits, split.botWaits, split.agentWaits + split.botWaits], [3, 1, n]);
+  await s.open(TabBar, { tab: 'channel', counts: tabCounts({ rooms: [], tasks: n, ...split }), onTab: noop });
+  const names = s.all('button').map((b) => b.getAttribute('aria-label'));
+  for (const [name, count] of [['에이전트', 3], ['서비스 봇', 1]]) assert.ok(names.includes(`${name}, ${ko('mobile.approvals.waitTasks', { n: count })}`), names.join(' / '));
   // 에이전트 쪽의 점·알림 줄·목록 머리도 같은 함수로 세요
-  for (const [file, call] of [['ListRoot.jsx', 'waitingTotal(taskAsks(asks))'], ['HomeAi.jsx', 'waitingTotal(taskApprovals)'], ['Activity.jsx', 'waitingTotal(approvalRows)'], ['MobileApp.jsx', 'waitingTotal(approvals.list)'], ['Approvals.jsx', 'tasks: waitingTotal(list), n: list.length']]) assert.ok(read(`ui/${file}`).includes(call), file);
+  for (const [file, call] of [['MobileApp.jsx', 'agentWaits: waitingTotal(taskAsks(approvals.list))'], ['HomeAi.jsx', 'waitingTotal(taskApprovals)'], ['Activity.jsx', 'waitingTotal(approvalRows)'], ['MobileApp.jsx', 'waitingTotal(approvals.list)'], ['Approvals.jsx', 'tasks: waitingTotal(list), n: list.length']]) assert.ok(read(`ui/${file}`).includes(call), file);
 });
 
 test('작업 안의 띠: 지금 연 작업을 뺀 수라는 것이 글에 드러나요', async (t) => {
@@ -43,15 +48,14 @@ test('작업 안의 띠: 지금 연 작업을 뺀 수라는 것이 글에 드러
   assert.equal(s.all('.ap-strip-text')[0].textContent, '다른 작업 3개가 답을 기다려요');
 });
 
-test('뒤로 단추의 빨간 수: 다른 채널에서 나를 부른 글만. 안 읽은 글과 이 채널의 몫은 빼요', () => {
-  const rooms = [{ id: 1, joined: true, unread: 9, mentions: 2 }, { id: 2, joined: true, unread: 4 }, { id: 3, joined: true, dm: { userId: 5 }, unread: 3, mentions: 3 }];
-  const { mentions } = tabCounts({ rooms });
-  assert.equal(mentionsElsewhere(mentions, rooms, 1), 0, '나머지 채널은 안 읽은 글뿐');
-  assert.equal(mentionsElsewhere(mentions, rooms, 2), 2);
-  assert.equal(mentionsElsewhere(mentions, rooms, 3), 2, '다이렉트 메시지에서 봐도 채널의 멘션');
-  assert.equal(mentionsElsewhere(undefined, rooms, 2), 0);
+test('대화 머리의 뒤로 단추 옆에는 수를 두지 않아요: 같은 수가 아래 탭에 있어요', async (t) => {
+  const { Header } = await load('ui/parts.jsx');
+  const s = await phone(t);
+  await s.open(Header, { title: '일반', onBack: noop, backBadge: 3 });
+  assert.equal(s.all('.bar-back').length, 1);
+  assert.equal(s.all('.bar-back-n').length, 0);
+  assert.doesNotMatch(read('ui/RoomScreen.jsx'), /bar-back-n|backBadge/);
 });
-
 test('플랫폼 칩: 자물쇠와 ⌄ 가 함께 서지 않아요. 바꿀 것이 없으면 ⌄ 도 없어요', async (t) => {
   const { AiChip } = await load('ui/AiChip.jsx');
   const s = await phone(t);

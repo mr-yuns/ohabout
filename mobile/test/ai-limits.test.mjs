@@ -79,15 +79,20 @@ test('그림: 값이 있으면 막대·주의 색이 붙고, 없으면(Mac 꺼�
     // 시트는 닫혀 있으면 그리지 않음
     assert.doesNotMatch(h(React.createElement(LimitSheet, { open: false, onClose() {}, data: data() })), /한도/);
     // 열린 시트(Claude·Codex 앱의 사용량 화면 모양, 2026-12-15 소유자 피드백): 플랫폼 머리(아이콘 · 이름) 아래 "5시간 한도 ··· 42%" + 막대,
-    // 퍼센트는 줄 오른쪽 끝에 숫자만("42% 사용" 아님), 머리에 '↻ 새로고침' 한 단추(2026-12-21 소유자: ↻ + 글자)
+    // 퍼센트는 줄 오른쪽 끝에 숫자만("42% 사용" 아님)
     const sheet = h(React.createElement(LimitSheet, { open: true, onClose() {}, data: more, onRefresh: async () => {} }));
     assert.match(sheet, /class="limit-group-head"><span class="agent-icon">[\s\S]*?<span>Claude Code<\/span>/);
     assert.match(sheet, /<span class="limit-row-head"><span>5시간 한도<\/span><b>42%<\/b><\/span><span class="limit-bar ok"/);
     assert.match(sheet, /<span class="limit-row-head"><span>5시간 한도<\/span><b>85%<\/b><\/span><span class="limit-bar warn"/);
     assert.doesNotMatch(sheet, /% 사용</);
-    assert.match(sheet, /<button type="button" class="icon-btn refresh-btn limit-refresh" aria-label="새로고침"><svg [^>]*>[\s\S]*?<\/svg><\/button>/);
+    assert.doesNotMatch(sheet, /refresh-btn/, '당겨서 새로 고치니 ↻ 단추는 없음(2026-12-30 소유자)');
+    // 고리에서 열면 그 플랫폼만 작게 먼저, 나머지는 올려야 보이는 묶음에(2026-12-30 소유자)
+    const small = h(React.createElement(LimitSheet, { open: true, onClose() {}, data: more, lead: 'codex' }));
+    assert.match(small, /<button type="button" class="sheet-grip" aria-label="모두 보기" aria-expanded="false">/);
+    const [first, rest] = small.split('data-peek-rest');
+    assert.deepEqual([/<span>Codex<\/span>/.test(first), /<span>Claude Code<\/span>/.test(first), /<span>Claude Code<\/span>/.test(rest), /<span>Codex<\/span>/.test(rest)], [true, false, true, false]);
+    for (const props of [{ data: more }, { data: { ...more, platforms: more.platforms.slice(0, 1) }, lead: 'claude' }, { data: more, lead: 'none' }]) assert.doesNotMatch(h(React.createElement(LimitSheet, { open: true, onClose() {}, ...props })), /data-peek-rest|<button[^>]*sheet-grip/, '하나뿐이거나 먼저 보일 것이 없으면 예전대로');
     assert.match(sheet, /<p class="limit-none">이 플랫폼은 남은 한도를 볼 수 없어요\.<\/p>/);
-    assert.doesNotMatch(h(React.createElement(LimitSheet, { open: true, onClose() {}, data: more })), /limit-refresh/, '다시 읽을 수 없으면 ↻ 도 없음');
   } finally { await server.close(); }
 });
 
@@ -100,14 +105,13 @@ test('연결: 폰은 limits 요청을 보내고, 에이전트 탭·새 작업·�
   assert.match(src('src/ui/HomeAi.jsx'), /<MacLine remote=\{remote\} macs=\{macs\} mac=\{mac\} off=\{off\} lost=\{lost\} onGuide=\{onMacGuide\} \/>/);
   assert.doesNotMatch(src('src/ui/HomeAi.jsx'), /LimitStrip/);
   assert.doesNotMatch(src('src/ui/AiParts.jsx'), /LimitGroups|summaryLine|ai\.chat\.limits/);
-  // 사용 한도 시트 안에서도 아래로 당기면 다시 읽어요(시트 안 손가락은 뒤 목록을 새로 고치지 않음). 시트 제목 옆에는 ↻ 도(당기기가 닫기 손짓과 겹침)
-  assert.match(src('src/ui/AiLimits.jsx'), /<Sheet open=\{open\} onClose=\{onClose\} title=\{t\('ai\.chat\.limits'\)\} head=\{head\} onPull=\{onRefresh\}>/);
-  assert.match(src('src/ui/AiLimits.jsx'), /<RefreshButton className="limit-refresh" onClick=\{\(\) => Promise\.resolve\(onRefresh\(\)\)\.catch\(\(\) => \{\}\)\} \/>/, '받는 동안 ↻ 가 돌아요(RefreshButton)');
+  // 사용 한도 시트 안에서도 아래로 당기면 다시 읽어요(시트 안 손가락은 뒤 목록을 새로 고치지 않음)
+  assert.match(src('src/ui/AiLimits.jsx'), /<Sheet open=\{open\} onClose=\{onClose\} title=\{t\('ai\.chat\.limits'\)\} onPull=\{onRefresh\} peek=\{peek\}>/);
   assert.match(src('src/ui/parts.jsx'), /const behind = fromPortal\(e\);/);
   assert.match(src('src/ui/AiParts.jsx'), /useLimitsRefresh\(room, picked\.mac\?\.sid \|\| '', active && !!picked\.mac && !picked\.off\)/, '작업의 Mac 이 아니라 고른 Mac 의 한도');
   assert.match(src('src/ui/AiLimits.jsx'), /remote\.limits\(true\)/);
-  assert.match(src('src/ui/HomeAi.jsx'), /<LimitNote warnOnly key=\{connection\} data=\{limits\} ai=\{connection\}/);
-  assert.match(src('src/ui/AiParts.jsx'), /<LimitNote warnOnly data=\{limits\} ai=\{ai\}/);
+  assert.match(src('src/ui/HomeAi.jsx'), /<LimitNote warnOnly ringed key=\{connection\} data=\{limits\} ai=\{connection\}/);
+  assert.match(src('src/ui/AiParts.jsx'), /<LimitNote warnOnly data=\{limits\} ai=\{ai\} ringed /);
 });
 
 test('이름표는 폰의 언어로: Mac 이 보낸 구간 코드로 만들고, 모르는 구간도 "한도" 낱말이 겹치지 않음', () => {
@@ -167,10 +171,10 @@ test('머리 줄의 고리: 기본 플랫폼에서 가장 많이 쓴 한도, 누
 
 test('목록 머리와 작업 화면의 같은 자리(오른쪽 단추 묶음의 맨 앞)에 고리', () => {
   const src = (p) => readFileSync(new URL(`../src/ui/${p}`, import.meta.url), 'utf8');
-  // 채널·DM·에이전트·서비스 봇의 머리는 한 벌(ListRoot.jsx): 고리 · 알림 · ⋯ (그린 모양은 list-root.test.mjs)
-  assert.match(src('ListRoot.jsx'), /side-keys">\s*<TabUsage room=\{c\.room\} active=\{active\} \/>\s*<IconButton icon="Bell"[^\n]*\n\s*<HeadMenu /);
+  // 채널·DM·에이전트·서비스 봇의 머리는 한 벌(ListRoot.jsx): ☰ · (채널·DM 은 접속자 수) · 고리 (그린 모양은 list-root.test.mjs, 알림은 왼쪽 목록 side-menu.test.mjs)
+  assert.match(src('ListRoot.jsx'), /side-keys">\s*\{people \? <OnlineKey \/> : null\}\s*<TabUsage room=\{c\.room\} active=\{active\} \/>\s*<\/div>/);
   assert.match(src('HomeAi.jsx'), /<Sheet full [^\n]*titleEnd=\{<UsageRing room=\{room\} data=\{limits\}/, '새 작업 시트는 제목 오른쪽 끝');
-  assert.match(src('AiParts.jsx'), /right=\{<>\s*<UsageRing room=\{room\} data=\{limits\}[^\n]*\n[^\n]*icon="More"/);
+  assert.match(src('AiParts.jsx'), /right=\{<>\s*<UsageRing room=\{room\} data=\{limits\} ai=\{ai\}[^\n]*\n[^\n]*icon="More"/);
   assert.match(src('RoomScreen.jsx'), /\{joined \? <TabUsage room=\{room\} active=\{active\} \/> : null\}\s*\{menuRow \? <IconButton icon="More"/, '채널·DM 대화');
   assert.match(src('Ask.jsx'), /<Header title=\{t\('ai\.ask\.title'\)\}[^\n]*right=\{<TabUsage room=\{c\.room\} active=\{active\} \/>\}/, '묻기는 넣을 단추가 없어 고리만');
   assert.match(readFileSync(new URL('../../app/electron/main.mjs', import.meta.url), 'utf8'), /platform: defaultAiOf\(p\) \}; \};[\s\S]*\.\.\.usageFacts\(\) \};/);

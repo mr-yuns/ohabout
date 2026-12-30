@@ -99,10 +99,12 @@ test('서버로 가는 요청: 만들기·고치기는 평문 허용 목록(번�
   assert.ok(isSealedKey(memoKey(newMemoId())));
 });
 
-test('메모를 아는 서버에서만: Mac 홈의 메모장, 폰 머리 ⋯ 의 "내 메모". 다른 기기에서 바뀌면 다시 읽어요', () => {
+test('메모를 아는 서버에서만: Mac 홈의 메모장, 폰 왼쪽 목록의 달력·메모. 다른 기기에서 바뀌면 다시 읽어요', () => {
   assert.match(read('../src/lib/useMemoList.js'), /msg\?\.type === 'memo\.changed'/);
   assert.match(read('../src/App.jsx'), /memos=\{user\.features\?\.memos === true\}/);
-  assert.match(read('../../mobile/src/ui/ListRoot.jsx'), /c\.user\?\.features\?\.memos === true \? \{ id: 'memos', [^\n]*run: \(\) => c\.go\('memos'\) \} : null/);
+  const side = read('../../mobile/src/ui/SideMenu.jsx');
+  assert.match(side, /const memos = c\.user\?\.features\?\.memos === true;/);
+  for (const id of ['calendar', 'memos']) assert.match(side, new RegExp(`memos \\? \\{ id: '${id}'`));
 });
 
 test('되돌리기 막기(memoRevGuard): 이 기기가 본 가장 큰 판보다 낮은 판은 풀지 않고 rollback, 본 판은 기기에 남아요. Mac 메인·폰이 같은 함수', () => {

@@ -198,8 +198,7 @@ test('문장 다듬기 실패: 까닭 아래 [다시 시도]가 고른 말투로
 });
 
 test('사람 초대: 단추는 아래 한 줄 전체, 고른 이름은 그 위', () => {
-  assert.match(read('ui/RoomInvite.jsx'), /<div className="invite-foot">[^\n]*\n\s+\{picked\.length \? <span className="invite-picked">[^\n]*\n\s+<Busy className="btn primary lg wide" disabled=\{!picked\.length\}/);
-  assert.match(read('ui/roomDetails.css'), /\.invite-foot \{[^}]*flex-direction: column/);
+  assert.match(read('ui/RoomInvite.jsx'), /<SheetFooter>[^\n]*\n\s+\{picked\.length \? <span className="invite-picked">[^\n]*\n\s+<Busy className="btn primary lg wide" disabled=\{!picked\.length\}/);
 });
 
 test('그룹 만들기: 이름 칸과 다음 칸(찾기·목록) 사이는 16', () => {

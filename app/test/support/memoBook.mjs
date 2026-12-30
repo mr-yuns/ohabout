@@ -1,4 +1,4 @@
-// 달력과 메모장(src/components/DayBook.jsx)을 Mac 홈(homeBook.test.mjs)과 폰 내 메모(mobile/test/memo-book.test.mjs)에서 같은 장면으로 써 보는 시험.
+// 달력과 메모장(src/components/DayBook.jsx)을 Mac 홈(homeBook.test.mjs)과 폰의 달력·메모(mobile/test/memo-book.test.mjs)에서 같은 장면으로 써 보는 시험.
 import assert from 'node:assert/strict';
 import { heldTimers, later } from './heldTimers.mjs';
 import { SAVE_MS } from '../../src/lib/memoSaver.js';
@@ -52,6 +52,7 @@ export function memoServer(rows = []) {
 /**
  * open(t, server) → { screen, show(), leave(), restart(), told: 알림들 }
  * show: 화면을 (다시) 열어요 · leave: 다른 화면으로 · restart: 앱을 껐다 켬(남긴 글만 이어져요) · small: 크게 보기에서 작게(Esc·뒤로)
+ * fresh: 목록의 [+] · see: 달력과 메모 목록이 다른 화면인 곳(폰)에서 그 화면으로 옮겨요. 한 화면인 Mac 은 주지 않아요
  */
 export function bookCases(test, name, open) {
   const today = () => dayKey();
@@ -60,6 +61,8 @@ export function bookCases(test, name, open) {
     const server = Object.assign(memoServer(rows), more);
     const w = Object.assign(await open(t, server), { server, held });
     const { screen } = w;
+    w.see ||= async () => {};
+    w.fresh ||= () => screen.on(screen.all('.memos-h')[0].querySelector('button'), 'onClick');
     w.saved = async () => { await screen.run(() => { while (held.size) held.fire(); }); await screen.settle(); };
     w.boxes = () => screen.all('textarea');
     w.value = (el) => screen.propsOf(el).value;
@@ -86,16 +89,20 @@ export function bookCases(test, name, open) {
     assert.deepEqual(w.server.calls.map((c) => c.slice(0, 3)), [['add', '장보기\n우유', today()]]);
     assert.equal(w.boxes()[0], box, '저장돼도 같은 칸');
     assert.equal(w.doc.activeElement, box);
+    await w.see('memos');
     assert.deepEqual(w.rows(), ['장보기']);
-    assert.match(w.day(today()).attrs.class, /\bhas\b/);
-    assert.match(w.day(today()).attrs['aria-label'], /메모 1개$/);
+    await w.see('calendar');
+    if (w.boxes().length === 0) await w.edit();
     await w.write('장보기\n우유, 빵');
     await w.saved();
     assert.deepEqual(w.server.texts(), ['장보기\n우유, 빵']);
+    assert.match(w.day(today()).attrs.class, /\bhas\b/);
+    assert.match(w.day(today()).attrs['aria-label'], /메모 1개$/);
   });
 
   test(`${name}: 쓰다가 날을 옮겨도 앞 날의 메모로 저장되고, 돌아오면 그 글이 있어요`, async (t) => {
     const w = await world(t);
+    await w.see('calendar');
     const other = addDays(today(), today().endsWith('-01') ? 1 : -1);
     await w.write('오늘 쓰던 글');
     await w.goDay(other);
@@ -246,6 +253,7 @@ export function bookCases(test, name, open) {
 
   test(`${name}: 보고 있지 않은 메모가 겹치면 어느 메모인지 알려요`, async (t) => {
     const w = await world(t, [row('A', '처음 글', { day: today() })]);
+    await w.see('calendar');
     await screenType(w, await w.edit(), '내 글\n둘째 줄');
     w.server.kept.set('A', { ...w.server.kept.get('A'), text: '다른 기기 글', rev: 2 });
     await w.goDay(addDays(today(), today().endsWith('-01') ? 1 : -1));
@@ -274,15 +282,18 @@ export function bookCases(test, name, open) {
 
   test(`${name}: 목록의 [+]는 날짜 없는 메모예요. 달력에는 보이지 않고 목록에만 있어요`, async (t) => {
     const w = await world(t);
-    await w.screen.on(w.screen.all('.memos-h')[0].querySelector('button'), 'onClick');
+    await w.see('memos');
+    await w.fresh();
     assert.equal(w.title(), '메모');
     await w.write('언젠가 할 일');
     await w.saved();
     assert.deepEqual(w.server.calls.map((c) => c.slice(0, 3)), [['add', '언젠가 할 일', '']]);
     assert.deepEqual(w.rows(), ['언젠가 할 일']);
+    await w.see('calendar');
     assert.equal(w.screen.all('.cal-day.has').length, 0);
     await w.goDay(today());
     assert.deepEqual(w.pad(), ['']);
+    await w.see('memos');
     await w.screen.on(w.screen.all('.memos-row')[0], 'onClick');
     assert.deepEqual([w.title(), w.pad()[0]], ['메모', '언젠가 할 일']);
   });
@@ -296,11 +307,13 @@ export function bookCases(test, name, open) {
     assert.deepEqual(w.pad(), ['첫째', '둘째']);
     await w.screen.press('맨 위에 고정');
     assert.deepEqual(w.server.calls.at(-1), ['pin', 'A', true]);
+    await w.see('memos');
     assert.deepEqual(w.rows(), ['첫째', '둘째'], '고정한 것 먼저');
   });
 
   test(`${name}: 크게 보기는 날짜 칸에 메모 제목을 보이고 넘치면 +N, 날짜를 누르면 그 메모장, 메모장 없이 닫아도 고른 날 그대로`, async (t) => {
     const w = await world(t, [1, 2, 3, 4, 5].map((n) => row(`M${n}`, `메모 ${n}\n속`, { day: today(), createdAt: `2026-12-01T0${n}:00:00.000Z` })));
+    await w.see('calendar');
     await w.screen.press('크게 보기');
     assert.equal(w.screen.all('.pad').length + w.screen.all('.memos').length, 0);
     await w.fits(3); // 칸 하나에 세 줄
@@ -318,6 +331,7 @@ export function bookCases(test, name, open) {
 
   test(`${name}: 달력은 화살표·Home·End·PageUp·PageDown 으로 옮기고, Tab 으로는 고른 날 하나에만 들어와요`, async (t) => {
     const w = await world(t);
+    await w.see('calendar');
     const stops = () => w.screen.all('.cal-day').filter((b) => String(b.attrs.tabindex) === '0').map((b) => b.attrs['data-day']);
     assert.deepEqual(stops(), [today()]);
     const press = async (key, from) => { await w.screen.on(w.screen.all('.cal-grid')[0], 'onKeyDown', { key, target: w.day(from) }); await w.screen.settle(); };
@@ -334,12 +348,15 @@ export function bookCases(test, name, open) {
 
   test(`${name}: 열 수 없는 메모는 목록 끝에 한 줄로 모으고, 누르면 펼쳐요. 글 칸은 없고 지울 수만 있어요`, async (t) => {
     const w = await world(t, [row('L1', '', { locked: true }), row('A', '회의 준비'), row('L2', '', { locked: true })]);
+    await w.see('memos');
     assert.deepEqual(w.rows(), ['회의 준비', '열 수 없는 메모 2개']);
     await w.screen.on(w.screen.all('.memos-locked')[0], 'onClick');
     assert.equal(w.rows().length, 4);
     await w.screen.on(w.screen.all('.memos-row')[2], 'onClick');
     assert.equal(w.boxes().length + w.screen.all('.leaf-text').length, 0);
-    assert.equal(w.screen.all('.leaf.locked')[0].querySelectorAll('button').length, 1);
+    assert.equal(w.screen.all('.leaf.locked').length, 1);
+    assert.ok(w.screen.button('삭제'));
+    assert.equal(w.screen.button('맨 위에 고정'), null);
   });
 
   test(`${name}: 목록을 받지 못해도 새 글은 적을 수 있고, 다시 받으면 저장돼요`, async (t) => {
@@ -350,6 +367,7 @@ export function bookCases(test, name, open) {
     w.server.fail = {};
     await w.screen.run(() => w.server.say());
     await until(() => w.server.texts()[0] === '끊긴 채 쓴 글', w.screen);
+    await w.see('memos');
     await until(() => w.rows()[0] === '끊긴 채 쓴 글', w.screen);
   });
 
@@ -364,6 +382,7 @@ export function bookCases(test, name, open) {
   test(`${name}: 자정이 지나면 오늘을 따라가고, 쓰는 중이면 그 메모장은 그대로예요`, async (t) => {
     t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 31, 23, 59) });
     const w = await world(t);
+    await w.see('calendar');
     const now = () => w.screen.all('.cal-day').find((b) => b.attrs['aria-current'] === 'date')?.attrs['data-day'];
     assert.deepEqual([now(), w.title()], ['2026-12-31', '12월 31일 목요일']);
     t.mock.timers.setTime(new Date(2027, 0, 1, 0, 1).getTime());

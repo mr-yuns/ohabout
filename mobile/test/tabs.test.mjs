@@ -1,4 +1,4 @@
-// 화면 이름표(routes.jsx)와 첫 화면의 쪽들(채널·DM 목록, 에이전트, 설정)·알림 화면: 화면 모듈을 vite 로 불러 한 번씩 그려 봅니다(불러오기만으로 깨지지 않는지, VoiceOver 이름이 맞는지). 탭·두 칸·⋯ 을 눌러 보는 시험은 list-root.
+// 화면 이름표(routes.jsx)와 첫 화면의 쪽들(채널·DM 목록, 에이전트)·설정·알림 화면: 화면 모듈을 vite 로 불러 한 번씩 그려 봅니다(불러오기만으로 깨지지 않는지, VoiceOver 이름이 맞는지). 탭 목록·왼쪽 목록을 눌러 보는 시험은 list-root·side-menu.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -28,24 +28,28 @@ const ctx = (over = {}) => ({
 });
 const vite = () => createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
 
-test('화면 이름표: 알림·찾기·머리 ⋯ 의 목록은 쌓이는 화면, 설정은 탭이라 따로 쌓는 화면이 없음', async () => {
+test('화면 이름표: 알림·찾기·왼쪽 목록의 화면과 설정은 쌓이는 화면', async () => {
   const server = await vite();
   try {
     const { ROUTES } = await server.ssrLoadModule('/src/ui/routes.jsx');
-    for (const name of ['home', 'search', 'profile', 'dmPick', 'groupPick', 'chatGroup', 'notifications', 'room', 'thread', 'org', 'homeAi.chat', 'channelAi.room', 'settings.account', 'decisions', 'questions', 'bookmarks', 'threads', 'memos', 'homeDone', 'browseChannels']) {
+    for (const name of ['home', 'search', 'profile', 'dmPick', 'groupPick', 'chatGroup', 'notifications', 'room', 'thread', 'org', 'homeAi.chat', 'channelAi.room', 'settings.account', 'decisions', 'questions', 'bookmarks', 'threads', 'calendar', 'memos', 'homeDone', 'browseChannels']) {
       assert.equal(typeof ROUTES[name], 'function', `${name} 화면`);
     }
     assert.equal(ROUTES.newChat, undefined, '옛 새 대화 화면은 없음');
-    assert.equal(ROUTES.settings, undefined, '설정은 탭이라 따로 쌓는 화면이 없음');
-    // 설정 탭의 화면: 제목은 첫 화면의 머리에 있고, 뒤로 가기 없음, 계정 줄과 로그아웃(알림 단추 없음)
+    assert.equal(typeof ROUTES.settings, 'function', '설정은 왼쪽 목록의 톱니로 여는 화면');
+    // 설정 화면: 뒤로 가기, 계정 줄과 로그아웃(알림 단추 없음)
     const { default: Settings } = await server.ssrLoadModule('/src/ui/Me.jsx');
     const c = ctx();
-    const settings = renderToStaticMarkup(React.createElement(Settings, { tab: true, room: { ...c.room, accounts: async () => [] }, push: { state: 'off' }, user: c.user, org: null, onGo: noop, toast: noop }));
-    assert.doesNotMatch(settings, /aria-label="뒤로"|실험실|작업 \(베타\)|aria-label="알림/);
+    const settings = renderToStaticMarkup(React.createElement(Settings, { onBack: noop, room: { ...c.room, accounts: async () => [] }, push: { state: 'off' }, user: c.user, org: null, onGo: noop, toast: noop }));
+    assert.match(settings, /aria-label="뒤로"/);
+    assert.doesNotMatch(settings, /실험실|작업 \(베타\)|aria-label="알림/);
     assert.match(settings, /로그아웃/);
     const memoScreen = renderToStaticMarkup(ROUTES.memos({}, ctx({ user: { id: 1, features: { memos: true } } })));
-    assert.match(memoScreen, /<h1>내 메모<\/h1>/, "머리 ⋯ 의 '내 메모'가 여는 화면");
-    assert.match(memoScreen, /<section class="cal" aria-label="달력">/, '메모를 읽는 동안에도 달력은 바로 보여요');
+    assert.match(memoScreen, /<h1>메모<\/h1>/, "왼쪽 목록의 '메모'가 여는 화면");
+    assert.doesNotMatch(memoScreen, /class="cal"/, '달력은 왼쪽 목록의 달력 화면에만');
+    const calendar = renderToStaticMarkup(ROUTES.calendar({}, ctx({ user: { id: 1, features: { memos: true } } })));
+    assert.match(calendar, /<h1>달력<\/h1>/);
+    assert.match(calendar, /<section class="cal" aria-label="달력">/, '메모를 읽는 동안에도 달력은 바로 보여요');
   } finally {
     await server.close();
   }
@@ -97,7 +101,7 @@ test('채널·DM 쪽은 그 종류만 최근 순 한 목록, 거르는 시트에
     assert.doesNotMatch(act, /회사 관리/, '관리자가 아니면 회사 관리 줄 없음');
     const { default: HomeAi } = await server.ssrLoadModule('/src/ui/HomeAi.jsx');
     const ai = renderToStaticMarkup(React.createElement(HomeAi, { room: c.room, toast: noop, active: true, onOpen: noop }));
-    assert.doesNotMatch(ai, /head-more|aria-label="알림/, '알림과 ⋯ 은 첫 화면의 머리에만');
+    assert.doesNotMatch(ai, /head-more|aria-label="알림/, '알림은 왼쪽 목록에만');
     assert.match(ai, /Mac 없음/, '까닭은 맨 위 Mac 줄에');
     assert.doesNotMatch(ai, /<textarea/, 'Mac이 연결되지 않으면 본문 입력창을 만들지 않음');
   } finally {
@@ -128,14 +132,14 @@ test('알림 화면: 최근 알림 묶음 없이 처리하거나 읽을 것만, 
   } finally {await server.close();}
 });
 
-test('탭 화면 읽기 이름은 보이는 배지와 같은 것을 말함(PH-006): 숫자=멘션·답을 기다리는 작업·기기 요청 수, 회색 점=새 메시지, 배지가 없으면 이름만', async () => {
+test('탭 화면 읽기 이름은 보이는 배지와 같은 것을 말함(PH-006): 숫자=멘션·안 읽은 다이렉트 메시지·답을 기다리는 작업 수, 점=새 메시지, 배지가 없으면 이름만', async () => {
   const server = await vite();
   try {
     const { TabBar, tabAria } = await server.ssrLoadModule('/src/ui/Tabs.jsx');
-    const names = (counts) => [...renderToStaticMarkup(React.createElement(TabBar, { tab: 'chat', counts, onTab: noop })).matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map((m) => m[1]);
-    assert.deepEqual(names({ channels: 4, mentions: 1, dms: 3, tasks: 2, devices: 1 }), ['채팅, 나를 멘션한 메시지 1개', '에이전트, 답을 기다리는 작업 2개', '설정, 새 기기 로그인 요청 1개'], '보이는 숫자 1(멘션)을 무엇의 수인지와 함께 읽음, 안 읽은 4 가 아님');
-    assert.deepEqual(names({ channels: 0, dms: 3 }), ['채팅, 새 메시지 있음', '에이전트', '설정']);
-    assert.deepEqual(names({ channels: 0, dms: 0, activity: 9 }), ['채팅', '에이전트', '설정']);
+    const names = (counts, more = {}) => [...renderToStaticMarkup(React.createElement(TabBar, { tab: 'channel', counts, onTab: noop, ...more })).matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map((m) => m[1]);
+    assert.deepEqual(names({ channels: 4, mentions: 1, dms: 3, agentWaits: 2, botWaits: 1, devices: 1 }), ['채널, 나를 멘션한 메시지 1개', '다이렉트 메시지, 안 읽은 메시지 3개', '에이전트, 답을 기다리는 작업 2개', '서비스 봇, 답을 기다리는 작업 1개'], '보이는 숫자 1(멘션)을 무엇의 수인지와 함께 읽음, 안 읽은 4 가 아님');
+    assert.deepEqual(names({ channels: 3, dms: 0 }), ['채널, 새 메시지 있음', '다이렉트 메시지', '에이전트', '서비스 봇']);
+    assert.deepEqual(names({ channels: 0, dms: 0, activity: 9 }, { svc: false }), ['채널', '다이렉트 메시지', '에이전트']);
     const { createI18n } = await import('../../app/core/i18n/index.mjs');
     const en = createI18n('en').t;
     assert.equal(tabAria(en, 'Chats', { kind: 'count', what: 'mentions', n: 1 }), 'Chats, 1 mention of you');

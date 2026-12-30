@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setLocale } from '@core/i18n/index.mjs';
-import { afterFail, botGone, botRow, keepSends, lastRunId, mergeRuns, nowAgain, nowSeen, pendingSends, runItem, sendFail, settle, statusText, todoRows, triggerRows } from '../src/ui/svcBots.js';
+import { afterFail, botGone, botRow, botWaitCount, keepSends, lastRunId, mergeRuns, nowAgain, nowSeen, pendingSends, runItem, sendFail, settle, statusText, todoRows, triggerRows } from '../src/ui/svcBots.js';
+import { talkOrder } from '@app/lib/serviceBots.js';
 import { ApprovalQueue } from '../src/ui/aiFeed.js';
 import { approvalQuestion, approvalWhere, approveLabel, asksOf, directAllow, macOnlyText, svcAsks, taskAsks, waitingTotal } from '../src/ui/aiState.js';
 
@@ -93,6 +94,19 @@ test('쪽 합치기: 번호로 한 번만, 나중에 받은 것으로, 오래된
 // ---------- 보낸 글과 요청 번호
 
 const LOST = { failed: '끊겼어요', code: 'timeout' };
+
+test('대화 차례: 먼저 시작한 일이 아직 돌면 끝난 대화 아래에 두고, 끝나면 그 자리에 그대로 있어요(Mac 과 같은 함수)', () => {
+  const early = run(1, { kind: 'mention', state: 'running', endedAt: null });
+  const list = [early, run(2, { endedAt: ago(6) }), run(3, { endedAt: ago(4) }), run(4, { state: 'waiting_mac', endedAt: null })];
+  const ids = (x) => talkOrder(x).map((r) => r.id);
+  assert.deepEqual(ids(list), [2, 3, 1, 4]);
+  assert.deepEqual(ids([{ ...early, state: 'needs_owner' }, ...list.slice(1)]), [2, 3, 1, 4], '허용을 기다리는 일도 아래에');
+  assert.deepEqual(ids([{ ...early, state: 'done', endedAt: ago(1) }, ...list.slice(1)]), [2, 3, 1, 4], '끝난 뒤 위로 튀지 않음');
+  assert.deepEqual(ids([run(3), run(2), run(1)]), [1, 2, 3], '같은 때 끝났으면 번호대로');
+  assert.deepEqual(list.map((r) => r.id), [1, 2, 3, 4], '받은 목록은 그대로(이전 것 받기는 번호로 해요)');
+  assert.match(read('../src/ui/SvcBots.jsx'), /const talk = useMemo\(\(\) => talkOrder\(runs\), \[runs\]\);\n  const items = useMemo\(\(\) => talk\.map\(/);
+  assert.match(read('../../app/src/components/ServiceBotChat.jsx'), /talkOrder\(runs\.filter\(/);
+});
 
 test('답을 받지 못한 글: 실행에 실린 요청 번호로 맞춰 "보내지 못함"을 스스로 거둬요', () => {
   const x = { askId: 'a1', text: '고쳐 줘', at: ago(3), after: 5, ...LOST };
@@ -205,6 +219,24 @@ test('승인 묶기: 봇의 요청은 그 봇 화면에만, 채널의 내 AI 칸
 test('에이전트 탭의 수: 봇의 요청도 답을 기다리는 작업으로 함께 세요', () => {
   const task = { id: 1, kind: 'tool', scope: { kind: 'solo', key: 'k' } };
   assert.equal(waitingTotal([task, svcAsk(3, 1), svcAsk(3, 2)]), 3);
+});
+
+test('서비스 봇 탭의 숫자: 목록에 "승인 기다림"으로 보이는 것과 같게 세요', () => {
+  const idle = bot({ id: 1 });
+  const held = bot({ id: 2, live: [{ id: 9, state: 'needs_owner' }] }); // 다른 Mac 이 묻는 중이라 이 폰에 요청이 없어요
+  const own = bot({ id: 3, asks: 2 }); // 봇이 따로 모아 둔 확인할 것
+  const asked = bot({ id: 4 });
+  assert.equal(botWaitCount([idle], []), 0, '쉬는 봇');
+  assert.equal(botWaitCount([asked], [svcAsk(1, 4), svcAsk(2, 4)]), 2, '요청이 있는 봇은 요청 수');
+  assert.equal(botWaitCount([held], []), 1, 'needs_owner 는 하나');
+  assert.equal(botWaitCount([own], []), 2, 'bot.asks 만 있어도 그 수');
+  assert.equal(botWaitCount([own], [svcAsk(3, 3)]), 3, '요청과 bot.asks 는 더해요');
+  assert.equal(botWaitCount(null, [svcAsk(1, 4), svcAsk(2, 5)]), 2, '목록을 받기 전에는 아는 요청 수');
+  assert.equal(botWaitCount([idle], [svcAsk(1, 99)]), 1, '목록에 없는 봇의 요청도 세요');
+  const all = [idle, held, own, asked];
+  const asks = [svcAsk(1, 4), svcAsk(2, 99)];
+  assert.equal(botWaitCount(all, asks), 0 + 1 + 2 + 1 + 1);
+  for (const b of all) assert.equal(botRow(b, { asks: asks.filter((a) => a.svcBot.botId === b.id), now: NOW }).tail?.kind === 'wait', b !== idle, `목록 줄과 같은 판단: ${b.id}`);
 });
 
 test('승인 카드: 어느 봇이 어디서인지(채널 이름까지), 봇 이름은 한 번만', () => {

@@ -3,7 +3,7 @@
 // 띠가 없는 화면은 mobile.css 의 --toast-top 그대로예요. 띠의 높이와 겹치는 줄 수가 화면마다 달라 실제 자리를 재요.
 import { useLayoutEffect } from 'react';
 
-const BANDS = '.ap-strip, .mac-banner, .mac-row, .ai-limit, .room-chips, .ms-bar, .side-parts, .activity-chips, .tab-pane:not(.tab-pane-hidden) .settings-search, .ms-actions > li:first-child, .room-find-filters, .room-search-hits > li:first-child, .sheet-heading';
+const BANDS = '.ap-strip, .mac-banner, .ai-limit, .room-chips, .ms-bar, .side-title, .activity-chips, .settings-search, .ms-actions > li:first-child, .room-find-filters, .room-search-hits > li:first-child, .sheet-heading';
 const GAP = 8;
 
 /** 처음 자리(top)와 알림 줄 높이, 보이는 띠들의 { top, bottom } → 어느 띠와도 겹치지 않는 자리 */
@@ -75,6 +75,8 @@ export function useToastPlace(ref) {
       ro.disconnect();
       mo.disconnect();
       mo.observe(document.body, { childList: true }); // 시트는 body 바로 아래에 그려요
+      const layer = document.querySelector('.layer.top');
+      if (layer) mo.observe(layer, { childList: true }); // 덮여도 남는 시트(Sheet stay)는 화면 층 안에
       if (now?.matches('.sheet-back')) mo.observe(now, { attributes: true, attributeFilter: ['class'] }); // 닫히기 시작함(.closing)
       const body = now?.querySelector('.sheet, .msg-area, .scroll');
       if (body) ro.observe(body);
