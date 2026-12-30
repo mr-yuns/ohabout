@@ -146,7 +146,7 @@ import { remoteRoomFiles } from './remoteRoomFiles.mjs';
 import { explainSensitive } from './secrets.mjs';
 import { resumeCommand, resumeScript, desktopPtyArgs, desktopResult, PTY_BIN, validSessionId, mcpLoginCommand, aiLoginCommand } from './resume.mjs';
 import { cachedPreview } from './linkPreview.mjs';
-import { shouldNotify, shouldBounce, shouldNotifyAiDone, osNotifyAllowed, badgeLabel, deliverNotify, notificationKey, passGap, badgeAllowed, badgeCount, badgeDelta, shouldTellMain, RoomStates, knownRooms, notifyHoursOf, keywordList } from './notifyRules.mjs';
+import { shouldNotify, shouldBounce, shouldNotifyAiDone, osNotifyAllowed, badgeLabel, deliverNotify, notificationKey, passGap, badgeAllowed, badgeCount, badgeDelta, shouldTellMain, RoomStates, joinedIn, knownRooms, notifyHoursOf, keywordList } from './notifyRules.mjs';
 import { KeyVault, trustAnswerApplies } from './keys.mjs';
 import * as account from './account.mjs';
 import { Content, FILE_MAX, TEXT_MAX } from './content.mjs';
@@ -2161,7 +2161,7 @@ const remoteAi = new RemoteAi({
       needUser();
       const ai = optionAi(rawAi);
       if (!localAgentAllowed(ai)) throw localError(t('main.app.connectAgentFirstThen4'));
-      const scope = aiOptionScope(ai, { roomId: roomNo(roomId), use: 'bot' }, soloStore, search.rooms);
+      const scope = aiOptionScope(ai, { roomId: roomNo(roomId), use: 'bot' }, soloStore, myRooms);
       const models = isAcpPlatform(ai) ? (acpChoices(ai, scope).state === 'live' ? acpChoices(ai, scope).models : []) : await modelCatalog.models(ai);
       if (patch) {
         // aiOptionsPatch 는 모든 칸을 채워 돌려주므로(빈 값 = 기본값) 폰이 보낸 칸(모델·추론 강도)만 골라 써요.
@@ -2302,7 +2302,7 @@ async function remoteScopeOptions(ai, where, patch, fields = ['model', 'effort']
   const still = holdSession();
   if (!localAgentAllowed(ai)) throw localError(t('main.app.connectAgentFirstThen4'));
   if (where.key) await orchestrator.solo.mustKnow(where.key); // 다른 Mac 의 작업(고른 Mac 이 바뀐 사이 옛 폰이 물음)이면 여기서 거절: 저장할 곳이 없는데 플랫폼의 마지막 값만 바뀌지 않게
-  const scope = aiOptionScope(ai, where, soloStore, search.rooms);
+  const scope = aiOptionScope(ai, where, soloStore, myRooms);
   acpScopeOk(ai, scope);
   const models = isAcpPlatform(ai) ? (acpChoices(ai, scope).state === 'live' ? acpChoices(ai, scope).models : []) : await modelCatalog.models(ai);
   if (patch) {
@@ -2760,6 +2760,8 @@ function showBadge() {
 // 주 창을 닫아 둔 동안(win 없음) 새 글의 알림·배지를 메인이 직접 판단하려고 방의 참여·알림 끔 상태를 기억합니다.
 // 방 목록 응답(화면의 GET /api/rooms, 창이 없을 때는 메인이 다시 읽음)과 room.prefs 이벤트로 맞춥니다.
 const roomStates = new RoomStates();
+// 내가 있는 채널인지: 찾기 색인의 목록은 로그인하고 조금 뒤에 차므로, 화면이 받아 둔 채널 목록에서도 봐요(그사이 연 채널의 모델 칸이 비지 않게)
+const myRooms = joinedIn(search, roomStates);
 const primaryClosed = () => !win || win.isDestroyed();
 let roomStatesTimer = null;
 function readRoomStates() {
@@ -5293,7 +5295,7 @@ function rememberOptions(ai, scope, picked) {
 handle('ai:info', async (rawAi, force, rawScope) => {
   const ai = optionAi(rawAi);
   if (!localAgentAllowed(ai)) return { available: false, connected: false, models: [], options: {}, userMode: '' };
-  const scope = aiOptionScope(ai, rawScope, soloStore, search.rooms);
+  const scope = aiOptionScope(ai, rawScope, soloStore, myRooms);
   acpScopeOk(ai, scope);
   if (isAcpPlatform(ai)) {
     const c = acpChoices(ai, scope);
@@ -5329,7 +5331,7 @@ handle('ai:setOptions', async (rawAi, raw, rawScope) => {
   const ai = optionAi(rawAi);
   if (!localAgentAllowed(ai)) throw localError(t('main.app.connectAgentFirstThen4'));
   const patch = aiOptionsPatch(ai, raw);
-  const scope = aiOptionScope(ai, rawScope, soloStore, search.rooms);
+  const scope = aiOptionScope(ai, rawScope, soloStore, myRooms);
   acpScopeOk(ai, scope);
   // 보호를 크게 낮추는 저장(Codex 전체 접근, Claude 모든 권한 건너뛰기)은 화면이 아니라 메인 프로세스의 확인 창으로 한 번 더 받습니다(화면의 스크립트가 대신 누를 수 없게).
   if (fullAccessNeedsConfirm(ai, patch, { scoped: !!scope, own: scopeOwn(scope, ai), global: storedAiOptions(store.get('prefs') || {}, ai) })) {
@@ -5381,7 +5383,7 @@ handle('ai:acpPrepare', async (rawAi, rawScope) => {
   needUser();
   const ai = optionAi(rawAi);
   if (!isAcpPlatform(ai) || !localAgentAllowed(ai)) throw localError(t('main.app.connectAgentFirstThen3'));
-  const scope = aiOptionScope(ai, rawScope, soloStore, search.rooms);
+  const scope = aiOptionScope(ai, rawScope, soloStore, myRooms);
   if (!scope?.key) throw localError(t('main.app.scopeIsntValid'));
   await orchestrator.solo.prepareAcp(scope.key);
   const c = acpChoices(ai, scope);
