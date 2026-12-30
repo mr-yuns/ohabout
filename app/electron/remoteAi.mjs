@@ -48,7 +48,7 @@ import { answerText, pickedLabels } from './ai/acpAsk.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
 const ENTRY_ID = /^[A-Za-z0-9._:/-]{1,200}$/;
-export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.file', 'solo.send', 'solo.stop', 'queue.steer', 'queue.send', 'queue.cancel', 'file.drop', 'solo.watch', 'room.file', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.flowUnqueue', 'ws.flowAuto', 'ws.flowLeave', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.taskChange', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'ai.commands', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'ai.sent', 'svcBots.list', 'svcBots.open', 'svcBots.todo', 'svcBots.ask', 'svcBots.runNow', 'svcBots.cancel', 'svcBots.noSend', 'svcBots.extAct', 'svcBots.retry', 'svcBots.memoryOk', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'turn.undo', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.notice', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
+export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.file', 'solo.send', 'solo.stop', 'queue.steer', 'queue.send', 'queue.cancel', 'file.drop', 'solo.watch', 'room.file', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.flowUnqueue', 'ws.flowAuto', 'ws.flowLeave', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.taskChange', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'ai.commands', 'ai.mentions', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'ai.sent', 'svcBots.list', 'svcBots.open', 'svcBots.todo', 'svcBots.ask', 'svcBots.runNow', 'svcBots.cancel', 'svcBots.noSend', 'svcBots.extAct', 'svcBots.retry', 'svcBots.memoryOk', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'turn.undo', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.notice', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -211,6 +211,7 @@ function commandsPlace(a) {
   return { ai: a.ai, folder };
 }
 const COMMANDS_MAX = 1000;
+const MENTIONS_MAX = 50; // @파일 후보(한 번에 보일 수만큼, 더 치면 좁혀져요)
 const COMMANDS_BYTES = 120000;
 /**
  * "/" 목록을 폰에 보낼 모양으로: 화면이 쓰는 칸만 남겨요(스킬 파일의 경로 path 와 상태 등은 보내지 않음).
@@ -1839,6 +1840,14 @@ export class RemoteAi {
         if (!d.commands) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
         const items = await d.commands(place);
         return { items: Array.isArray(items) ? slimCommands(items) : null };
+      }
+      // 폰 입력칸의 @파일 찾기: 그 자리의 Mac 입력칸과 같은 찾기(main.mjs remoteMentions). 연결한 폴더는 상대 경로, 채널에 더한 폴더는 그 폴더의 경로까지
+      case 'ai.mentions': {
+        const place = commandsPlace(a);
+        if (place.botId || (a.query !== undefined && typeof a.query !== 'string')) throw refuse('bad_request', t('main.remoteAi.couldntProcessRequest'));
+        if (!d.mentions) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        const items = await d.mentions(place, a.query || '');
+        return { items: (Array.isArray(items) ? items : []).filter((i) => typeof i?.path === 'string' && i.path.length <= 1000).slice(0, MENTIONS_MAX).map((i) => ({ path: i.path, dir: !!i.dir })) };
       }
       // AI에게 묻기(폰, docs/remote-ai.md): 화면의 묻기와 같은 길(main.mjs startAsk). 폰이 보낸 값은 askRequest 가 질문·워크스페이스·앞선 쌍·보고 있는 채널(context)만 남기고 걸러요
       // (앞선 카드(prior)·방·글 번호·발췌·한도는 폰이 정하지 못함. 보는 채널도 묻기 세션이 참여 여부를 다시 확인해요). 켜짐·처음 안내 확인·에이전트·동시 2개는 Mac 이 다시 봐요. 답은 이 요청을 보낸 폰 하나에만 이벤트(ask)로 가요.

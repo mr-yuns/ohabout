@@ -48,6 +48,10 @@ export const releases = [
               "text": "멈춘 Codex 목표를 목표 줄의 이어 하기로 바로 다시 시작할 수 있어요."
             },
             {
+              "app": "iPhone",
+              "text": "에이전트 입력창에서 @를 치면 작업 폴더의 파일을 골라 넣을 수 있어요."
+            },
+            {
               "text": "에이전트 작업의 보기 방식을 간단히와 자세히 둘로 정리했어요."
             },
             {
@@ -114,6 +118,10 @@ export const releases = [
             {
               "app": "Mac",
               "text": "Pick up a paused Codex goal again with Resume in the goal bar."
+            },
+            {
+              "app": "iPhone",
+              "text": "Type @ in an agent message to pick a file from the task's folder."
             },
             {
               "text": "The agent task view now has two choices, Compact and Verbose."
