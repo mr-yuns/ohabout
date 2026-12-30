@@ -2178,6 +2178,7 @@ const remoteAi = new RemoteAi({
       return { model: now.model || '', effort: now.effort || '' };
     },
     commands: remoteCommands, // 폰 입력칸의 "/" 목록
+    mentions: remoteMentions, // 폰 입력칸의 @파일 찾기
     soloOptions: remoteTaskOptions, // 에이전트 작업의 모델·추론 강도·승인 방식(폰 작업 화면의 칩)
     // 폰 작업 정보의 되풀이와 기록 길이(Mac 작업 정보 칸과 같은 판정·같은 값)
     // 폰이 이름 같은 파일을 가려 열게, 고친 파일을 이 폴더들 안의 자리로 바꿔 보내요(remotePath.mjs). 변경 사항의 폴더와 같은 차례
@@ -2444,6 +2445,22 @@ async function remoteCommands({ key, roomId, botId, ai, folder }) {
   const items = await read();
   still();
   return items || null;
+}
+/** 폰 입력칸의 @파일 찾기(remoteAi.mjs ai.mentions): Mac 입력칸과 같은 폴더·같은 판정·같은 가림. 아직 시작하지 않은 새 작업은 확인받은 폴더만. 쓸 수 없으면 빈 목록 */
+async function remoteMentions({ key, roomId, folder }, query) {
+  needUser();
+  const still = holdSession();
+  const read = async () => {
+    if (roomId) return roomMentions(roomId, query);
+    if (key) return soloMentions(key, query);
+    const solo = orchestrator.solo;
+    if (!folder || !solo.folderConfirmed(folder)) return null;
+    const { cwd } = remoteFolder(folder, phoneFolders(solo.askFolders(200)));
+    return solo.folderProblem(cwd, { home: false }) ? null : mentions.search([mentionRoot(cwd)], mentionQuery(query));
+  };
+  const found = await read();
+  still();
+  return found?.items || [];
 }
 // 폰의 지금 보내기(steer)가 끼워 넣지 않을 글인지. 목록을 읽는 사이 로그아웃했으면 던져요
 async function phoneCommand(scope, body) {
@@ -4746,14 +4763,15 @@ orchestrator.agentItems = async (scope, ai) => (typeof scope === 'number' ? slas
 // 내 AI 입력칸의 @파일·@폴더 멘션: 그 채널의 참고 폴더(와 추가 폴더) 안의 파일·폴더를 검색합니다. 폴더가 준비되지 않았으면 빈 목록.
 // 목록은 이 Mac 의 메모리에만 두고(mentionIndex.mjs: .gitignore·비밀값 규칙·상한), 서버로 보내지 않습니다.
 const mentionRoot = (dir, prefix = '') => ({ dir, label: basename(dir), prefix });
-handle('ai:mentions', async (rawRoom, query) => {
+async function roomMentions(rawRoom, query) {
   const roomId = roomNo(rawRoom);
   const q = mentionQuery(query);
   if (!orchestrator.me || orchestrator.roomUnavailable(roomId)) return { items: [], partial: false };
   const folder = store.room(roomId).folder;
   if (!folder || orchestrator.folderState(roomId) !== 'ok') return { items: [], partial: false };
   return mentions.search([mentionRoot(folder), ...orchestrator.extraFolders(roomId).map((d) => mentionRoot(d, `${d.replace(/\/+$/, '')}/`))], q);
-});
+}
+handle('ai:mentions', roomMentions);
 // /memory: 이 채널의 AI 가 읽는 지침 파일(CLAUDE.md·AGENTS.md) 목록과 편집기에서 열기. 경로는 화면이 보내지 않고 번호로만 고릅니다.
 // 내 대화의 작업 폴더(작업 공간이 있으면 그 폴더). /memory 는 작업 기억 진입 파일도 보여요(memoryFiles.mjs).
 const roomFolderOk = (roomId) => orchestrator.chatCwd(roomId);
@@ -6701,14 +6719,14 @@ handle('solo:commands', async (rawKey, force) => {
   return shownSlashItems(await soloSlash(c.ai, c.cwd, force === true, soloNo(rawKey)));
 });
 // @파일 멘션: 그 세션의 폴더 안(실행과 같은 판정을 통과하고 이 앱에서 확인받은 폴더만, soloRunner.fileContext). 못 쓰면 빈 목록.
-handle('solo:mentions', async (rawKey, query) => {
-  needUser();
+async function soloMentions(rawKey, query) {
   const q = mentionQuery(query);
   const c = await orchestrator.solo.fileContext(soloNo(rawKey)).catch(() => null);
   if (!c) return { items: [], partial: false };
   // 홈 폴더 세션: 로그인 정보·키·앱 데이터 폴더는 후보로 내지 않습니다.
   return mentions.search([{ ...mentionRoot(c.cwd), ...(c.protect ? { skip: homeMentionSkip() } : {}) }], q);
-});
+}
+handle('solo:mentions', (key, query) => { needUser(); return soloMentions(key, query); });
 // /memory: 그 세션의 AI 가 읽는 지침 파일. 폴더는 실행과 같은 판정을 통과하고 확인받은 것만(못 쓰면 사용자 설정 파일만).
 handle('solo:memory', async (rawKey) => {
   needUser();

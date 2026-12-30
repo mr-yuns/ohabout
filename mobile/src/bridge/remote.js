@@ -305,6 +305,8 @@ export class RemoteAi extends Emitter {
       sent: (at) => v.request('ai.sent', at).then((v) => v.src), sentFull: (at) => this.#fullImage(v, 'ai.sent', at),
       // 입력칸의 "/" 목록(place: { key }·{ roomId }·{ botId }·{ ai, folder }). null: Mac 이 읽지 못함. 옛 Mac 은 bad_op
       commands: (place) => v.request('ai.commands', place).then((r) => (Array.isArray(r?.items) ? r.items : null)),
+      // 입력칸의 @파일 찾기(같은 place, 서비스 봇은 없음) → [{ path, dir }]. 옛 Mac 은 bad_op
+      mentions: (place, query) => v.request('ai.mentions', { ...place, query }).then((r) => (Array.isArray(r?.items) ? r.items : [])),
     };
     const approvals = {
       list: () => v.request('approval.list').then((v) => v.items),

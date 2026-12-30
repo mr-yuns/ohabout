@@ -21,3 +21,9 @@ export function slashPick(text, at, item, { sends = false, items = [] } = {}) {
   if (item.kind === 'app' && sends && !item.hint) return { ...replaceSlash(text, at), send: `/${item.name}` };
   return replaceSlash(text, at, `/${item.name}`);
 }
+
+/** @파일 후보 한 줄: 이름(폴더면 끝에 /)과 들어 있는 폴더 */
+export function fileRow({ path, dir }) {
+  const p = String(path || '').replace(/\/+$/, ''), cut = p.lastIndexOf('/');
+  return { name: `${p.slice(cut + 1)}${dir ? '/' : ''}`, at: cut > 0 ? p.slice(0, cut) : '' };
+}
