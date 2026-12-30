@@ -37,6 +37,7 @@
     "vite": "^7.1.0"
   },
   "overrides": {
+    "tar": "^8.2.3",
     "app-builder-lib": {
       "minimatch": "11.0.10"
     },
