@@ -194,7 +194,7 @@ test('막대의 화면 모양 단추: 현재 접속자와 내 계정 사이, 누
   assert.doesNotMatch(account, /theme|THEME_MODE_OPTIONS|lookOpen|⌘⇧L/);
   assert.match(rail, /<AccountButton user=\{user\} offline=\{offline\} onSettings=/);
   assert.match(rail, /className="prow prow-btn" title="내 프로필"/);
-  assert.match(rail, /onClick=\{go\(\(\) => openProfile\(\{ userId: user\.id, person: user \}\)\)\}/);
+  assert.match(rail, /onClick=\{go\(\(\) => openProfile\(\{ userId: user\.id, person: me \}\)\)\}/);
   assert.match(app, /onOpenLook=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'appearance' \}\)\}/);
   assert.match(app, /theme=\{prefs\.theme\} onTheme=\{\(theme\) => savePrefs\(\{ theme \}\)\}/);
   assert.match(settings, /import \{ ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, TINT_OPTIONS, useTheme \} from '\.\.\/components\/ThemePicker\.jsx';/);

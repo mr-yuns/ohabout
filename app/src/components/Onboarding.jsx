@@ -6,10 +6,10 @@ import { tSlots } from '../lib/tSlots.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { WorkspaceConsentButton } from './BotConsentSettings.jsx';
 import { Mark } from './authParts.jsx';
-import { Avatar, BusyButton, Menu, MenuItem, RefreshButton, RetryButton, Select, SlideGroup, useCountsAsDialog, useEscape } from '../ui.jsx';
+import { Avatar, BusyButton, Menu, MenuItem, RefreshButton, RetryButton, Select, SlideGroup, Toggle, useCountsAsDialog, useEscape } from '../ui.jsx';
 import PhotoCrop from '../dialogs/PhotoCrop.jsx';
 import { cropPhoto, loadPhoto, usePhoto } from '../lib/profiles.js';
-import { profileChanges, profileFields, useFollowProfile } from '../lib/profileEdit.js';
+import { ownName, ownTitle, profileBody, profileChanges, profileFields, useFollowProfile, useProfilePrivacy } from '../lib/profileEdit.js';
 import { chatAgents, localAgentOf, terminalAgents } from '../lib/agentCatalog.js';
 import { ACCENT_PRESETS } from '../../core/accent.mjs';
 import { MAC_FLOWS } from '../../core/onboarding.mjs';
@@ -42,7 +42,7 @@ export function initialState({ flow = 'full', step = '', user, prefs, resumed = 
   const hours = prefs?.notifyHours || NOTIFY_HOURS_DEFAULT;
   return {
     flow, i: Math.max(0, list.indexOf(step)), dir: 'next', resumed,
-    name: user?.name || '', title: user?.title || '', tone: Number.isInteger(user?.tone) ? user.tone : null, hasPhoto: (user?.photoV || 0) > 0, photo: undefined, err: '', saving: {},
+    name: ownName(user), title: ownTitle(user), tone: Number.isInteger(user?.tone) ? user.tone : null, hasPhoto: (user?.photoV || 0) > 0, photo: undefined, err: '', saving: {},
     mode: theme.mode || 'system', accent: theme.accent || 'blue', dense: prefs?.compactChat === true,
     scan: 'idle', scanN: 0, found: 0, check: null, scanFail: false, q: '', open: {}, busy: {}, ready: {}, note: {}, away: {},
     alias: '', aliasSaved: null, aliasSeen: false, aliasFail: false, plat: null, linked: null, linkFail: false, // aliasSaved·linked: 저장된 별칭·연결한 에이전트(null 이면 아직 모름). aliasSeen: 저장된 별칭을 칸에 보였는지
@@ -60,6 +60,8 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
   // 열어 둔 사이 폰에서 이름·직무·색을 바꾸면 손대지 않은 칸은 새 값으로(그대로 두면 [계속]이 옛 값으로 되돌려요)
   const setField = (k) => (f) => patch((c) => ({ [k]: f(c[k]) }));
   const followProfile = useFollowProfile(user, { name: setField('name'), title: setField('title'), tone: setField('tone') });
+  const typedProfile = profileChanges({ name: seenName(st.name) || ownName(user), title: st.title, tone: st.tone }, user);
+  const privacy = useProfilePrivacy(user, { patch: (body) => { patch({ err: '' }); return window.room.api('PATCH', '/api/me', body); }, onUser: (u) => onUser?.(u), onError: (e) => patch({ err: e.message || t('onboarding.err.profile') }), edit: { changes: typedProfile, take: followProfile } });
   useLayoutEffect(() => { patch((c) => (c.photo === undefined ? { hasPhoto: (user?.photoV || 0) > 0 } : {})); }, [user?.photoV, patch]);
   const [cropping, setCropping] = useState(null);
   const [tick, setTick] = useState(0); // 미리보기 말풍선을 처음부터 다시 흘리는 신호
@@ -71,7 +73,7 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
   const pi = pills.indexOf(key);
   // 프로필 단계 밖(미리 보기·봇 이름·완료 요약)에서는 저장된 값으로: 이름을 비우거나 고치다 [나중에]로 넘어온 글은 저장되지 않았어요
   const seen = key === 'profile' ? st : { ...st, ...profileFields(user), photo: undefined, hasPhoto: (user?.photoV || 0) > 0 };
-  const name = seenName(seen.name) || user?.name || t('onboarding.me');
+  const name = seenName(seen.name) || ownName(user) || t('onboarding.me');
   // 별칭을 읽기 전에는 기본 이름을 보이지 않아요(잠깐 보였다 바뀌지 않게 자리만 둬요). 못 읽었으면 "내 봇"으로 불러요.
   const unread = st.aliasSaved === null;
   const alias = key === 'bot' ? cleanAlias(st.alias) || (st.aliasSeen ? '' : st.aliasSaved) : st.aliasSaved;
@@ -141,11 +143,11 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
   async function saveProfile(here) {
     for (let saved = user; ;) {
       const { name: typed, title, tone, photo } = now.current;
-      const changes = profileChanges({ name: seenName(typed) || saved?.name || '', title, tone }, saved); // 바꾼 칸만(다른 기기에서 고친 값을 되돌리지 않게)
-      if (!Object.keys(changes).length && photo === undefined) { if (!seenName(typed)) patch({ name: saved?.name || '' }); return true; }
+      const changes = profileChanges({ name: seenName(typed) || ownName(saved), title, tone }, saved); // 바꾼 칸만(다른 기기에서 고친 값을 되돌리지 않게)
+      if (!Object.keys(changes).length && photo === undefined) { if (!seenName(typed)) patch({ name: ownName(saved) }); return true; }
       patch({ err: '' });
       try {
-        saved = (await window.room.api('PATCH', '/api/me', { ...changes, ...(photo !== undefined ? { photo } : {}) })).user;
+        saved = (await window.room.api('PATCH', '/api/me', profileBody(saved, changes, photo))).user;
       } catch (e) { saveFailed(here, e.message || t('onboarding.err.profile')); return false; }
       followProfile(saved, changes); // 서버가 정리해 저장한 값으로
       onUser?.(saved);
@@ -340,7 +342,7 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
           <div className="ob-body">
             <div className={`ob-step k-${key}`} data-dir={st.dir} key={`${key}-${st.dir}-${st.i}`}>
               {key === 'welcome' && <Welcome />}
-              {key === 'profile' && <ProfileStep st={st} patch={patch} name={name} onPhoto={pickPhoto} user={user} toneNow={toneNow} />}
+              {key === 'profile' && <ProfileStep st={st} patch={patch} name={name} onPhoto={pickPhoto} user={user} toneNow={toneNow} privacy={privacy} />}
               {key === 'look' && <LookStep st={st} setLook={setLook} />}
               {key === 'agents' && <AgentsStep st={st} patch={patch} catalog={catalog} terms={terms} statusOf={statusOf} canAll={canAll} connect={connect} disconnect={disconnect} login={login} connectAll={connectAll} onRescan={() => { patch({ scan: 'idle', q: '' }); }} onRecheck={refreshCheck} />}
               {/* 동의 단추는 무엇을 정하는지 한 줄 설명과 함께, 내용 폭만큼(창 폭을 채우면 [이전]·[계속] 같은 다음 단계 단추처럼 보였어요) */}
@@ -382,15 +384,18 @@ function Welcome() {
   const I = { chat: Icon.Chat, bot: Icon.Bot, spark: Icon.Spark };
   return <div className="feat">{rows.map(([ic, title, d], k) => { const C = I[ic]; return <div key={ic} style={{ '--k': k }}><span className="fi"><C size={18} /></span><span><b>{title}</b><small>{d}</small></span></div>; })}</div>;
 }
-function ProfileStep({ st, patch, name, onPhoto, user, toneNow }) {
+function ProfileStep({ st, patch, name, onPhoto, user, toneNow, privacy }) {
   const { t } = useT();
+  // 칸 이름 줄 오른쪽의 공개 스위치(설정 › 계정과 같음, 옛 서버에는 없어요)
+  const openTo = (key) => privacy && <span className="set-openline"><span aria-hidden="true">{t(privacy.text.open)}</span><Toggle checked={privacy.shows[key]} disabled={privacy.busy} onChange={(on) => privacy.show(key, on)} label={t(privacy.text.openTo[key])} /></span>;
   const input = useRef(null);
   const shownPhoto = st.photo !== undefined ? st.photo : null;
   return (
     <>
-      <div className="two">
-        <div className="fld"><label htmlFor="obName">{t('onboarding.profile.name')}</label><input className="input" id="obName" value={st.name} maxLength={20} placeholder={user?.name} data-autofocus onChange={(e) => patch({ name: e.target.value })} /></div>
-        <div className="fld"><label htmlFor="obTitle">{t('onboarding.profile.jobTitle')} <small>{t('ui.optional')}</small></label><input className="input" id="obTitle" value={st.title} maxLength={24} placeholder={t('onboarding.profile.jobPh')} onChange={(e) => patch({ title: e.target.value })} /></div>
+      <div className={privacy ? 'two ob-one' : 'two'}>
+        <div className="fld"><div className="ob-openrow"><label htmlFor="obName">{t('onboarding.profile.name')}</label>{openTo('name')}</div><input className="input" id="obName" value={st.name} maxLength={20} placeholder={ownName(user)} data-autofocus onChange={(e) => patch({ name: e.target.value })} />
+          {privacy && !privacy.shows.name && <small className="set-alias" role="status">{t(privacy.text.seenAs, { name: privacy.alias })}<button type="button" className="link-btn" disabled={privacy.busy} onClick={privacy.redraw}>{t('account.profile.redraw')}</button></small>}{privacy?.shows.name && <small className="set-advised">{t('account.profile.advised')}</small>}</div>
+        <div className="fld"><div className="ob-openrow"><label htmlFor="obTitle">{t('onboarding.profile.jobTitle')} <small>{t('ui.optional')}</small></label>{openTo('title')}</div><input className="input" id="obTitle" value={st.title} maxLength={24} placeholder={t('onboarding.profile.jobPh')} onChange={(e) => patch({ title: e.target.value })} />{privacy?.shows.title && <small className="set-advised">{t('account.profile.advised')}</small>}</div>
       </div>
       <div className="fld"><span className="lbl">{t('onboarding.profile.photo')}</span>
         <div className="swatches ob-tones" role="radiogroup" aria-label={t('onboarding.profile.avatarColor')}>
@@ -515,9 +520,6 @@ function HowPop({ how, onClose, onRecheck }) {
     </Menu>
   );
 }
-function Toggle({ on, onChange, label }) {
-  return <button type="button" className={`toggle${on ? ' on' : ''}`} role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}><i /></button>;
-}
 function BotStep({ st, patch, known, plats, platNow, name, onGoAgents, hasAgents }) {
   const { t } = useT();
   return (
@@ -538,12 +540,12 @@ function NotifyStep({ st, patch, toggle, test, setHours, onDock }) {
   const { t } = useT();
   return (
     <>
-      <div className="fld-row">{/* [시험 알림]은 설정 › 알림처럼 이름 아래 작은 단추로: 오른쪽에는 스위치 하나만(꺼진 스위치 옆 글자 단추가 켜진 것처럼 보였어요) */}<div><b>{t('onboarding.notify.receive')}</b><button type="button" className="btn sm ob-test-btn" disabled={!st.notify} onClick={test}>{t('settings.notify.test')}</button></div><Toggle on={st.notify || st.perm === 'ask'} onChange={toggle} label={t('onboarding.notify.receive')} /></div>
+      <div className="fld-row">{/* [시험 알림]은 설정 › 알림처럼 이름 아래 작은 단추로: 오른쪽에는 스위치 하나만(꺼진 스위치 옆 글자 단추가 켜진 것처럼 보였어요) */}<div><b>{t('onboarding.notify.receive')}</b><button type="button" className="btn sm ob-test-btn" disabled={!st.notify} onClick={test}>{t('settings.notify.test')}</button></div><Toggle checked={st.notify || st.perm === 'ask'} onChange={toggle} label={t('onboarding.notify.receive')} /></div>
       {st.perm === 'denied' && <div className="ob-note warn"><Icon.Alert size={15} /><span>{t('onboarding.notify.subDenied')}</span><BusyButton className="btn sm" onClick={() => window.room.setupOpenNotifySettings().catch(() => {})}>{t('onboarding.notify.openSettings')}</BusyButton></div>}
       <div className="fld-row"><div><b>{t('onboarding.notify.hoursTitle')}</b></div>
         <SlideGroup className="seg" variant="seat" role="radiogroup">{HOURS.map((v) => <button key={v} type="button" role="radio" aria-checked={st.hours === v} className={`seg-item${st.hours === v ? ' on' : ''}`} onClick={() => setHours(v)}>{t(`onboarding.notify.hours.${v}`)}</button>)}</SlideGroup></div>
       {st.hours !== 'off' && <div className="ob-hours"><TimeSelect value={st.start} label={t('onboarding.notify.startLabel')} onChange={(start) => setHours(st.hours, { start })} /><span>{t('onboarding.notify.from')}</span><TimeSelect value={st.end} label={t('onboarding.notify.endLabel')} onChange={(end) => setHours(st.hours, { end })} /><span>{t('onboarding.notify.until')}</span></div>}
-      <div className="fld-row"><div><b>{t('onboarding.notify.dock')}</b></div><Toggle on={st.dock} onChange={onDock} label={t('onboarding.notify.dock')} /></div>
+      <div className="fld-row"><div><b>{t('onboarding.notify.dock')}</b></div><Toggle checked={st.dock} onChange={onDock} label={t('onboarding.notify.dock')} /></div>
     </>
   );
 }

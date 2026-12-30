@@ -15,6 +15,7 @@ import { buildItems, firstFill, previewFloor, quotable, replyTargetId } from '..
 import { blockedRuns, inBlockedRun } from '../lib/blockedRuns.js';
 import LockedRun from './LockedRun.jsx';
 import { roomFiles } from '../lib/fileSource.js';
+import { meIn } from '../lib/members.js';
 import { roomKind } from '../../core/roomTerms.mjs';
 import { scrollPlan } from '../lib/roomCache.js';
 import { isNoticeFolded, loadFolded, noticeList } from '../lib/notice.js';
@@ -33,9 +34,10 @@ const EMPTY = [];
 // spaceName: 실제 대화와 같은 워크스페이스 표시를 쓰려고 받아요.
 // 칸을 눌러 실제 대화(Room)가 되어도 머리 줄·글 목록·입력칸·옆 칸이 한 칸도 움직이지 않게, 실제 대화와 같은 부품과 값으로 그려요(App previewChat):
 // 공지 줄·진행 줄(누를 수 없음), 새 메시지 줄(marker), 같은 스크롤 자리(scrollPlan), 입력칸 위 상태 줄 자리, 실제와 같은 입력칸(ComposerShell: 초안·봇 칩).
-export default function ChatPreview({ snap, user, views, linkPreview, title, info = null, online = null, spaceName = '', aiOn = false, infoOn = false, onPanel, draftKey = null, prefScope = null, marker = null, missed = null, flowLine = null, botChip = null, local = null, progress = undefined, askMarks = null }) {
+export default function ChatPreview({ snap, user: account, views, linkPreview, title, info = null, online = null, spaceName = '', aiOn = false, infoOn = false, onPanel, draftKey = null, prefScope = null, marker = null, missed = null, flowLine = null, botChip = null, local = null, progress = undefined, askMarks = null }) {
   const { t } = useT();
   const { room, members, messages, me } = snap;
+  const user = meIn(account, members); // 이 방에서 보이는 내 이름으로
   const canPost = !!me && !room.archived && !room.dmUnavailable; // Room.jsx 와 같은 조건
   const thread = useRef(null);
   const stick = useRef(true);

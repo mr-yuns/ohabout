@@ -57,6 +57,13 @@
 .set-prof-f { padding: 16px 16px 8px; display: flex; flex-direction: column; gap: 16px; }
 .set-count { margin-left: auto; font-weight: 400; color: var(--sub); font-variant-numeric: tabular-nums; }
 .set-prof-f .field > label { display: flex; align-items: center; gap: 6px; }
+/* 칸 이름 줄 오른쪽의 공개 스위치, 이름 칸 아래의 임시 이름과 [다시 뽑기] */
+.set-openline { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; color: var(--sub); font-size: var(--fs-meta); white-space: nowrap; }
+.set-openline > .set-count { margin-right: 4px; }
+.set-prof-f .field-head { flex-wrap: wrap; row-gap: 2px; } /* 스위치 글이 길면(회사 밖에도 공개) 다음 줄로 */
+.set-alias { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-width: 0; color: var(--sub); font-size: var(--fs-meta); overflow-wrap: anywhere; }
+.set-advised { color: var(--sub); font-size: var(--fs-meta); }
+.set-alias .link-btn { flex: none; padding-inline: 0; color: var(--accent-ink); }
 .set-err { color: var(--danger); font-size: var(--fs-meta); display: inline-flex; gap: 5px; align-items: center; }
 .set-foot-bar { display: flex; align-items: center; gap: 8px; padding: 12px 16px; margin-top: 10px; border-top: 1px solid var(--line-soft); min-height: 56px; }
 .set-foot-bar .grow { flex: 1; }

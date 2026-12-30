@@ -476,8 +476,8 @@ test('L6 방 만들기: spaceId 가 숫자가 아니거나 없는 공간이면 4
   assert.equal((await call('POST', '/api/rooms', { title: '숫자 글자', spaceId: String(S.team) }, T.back)).room.spaceId, S.team);
 });
 
-test('L7 보관 권한(canArchive): 앱 관리자는 회사 공간을 만들 수 없고 회사 관리자가 소유한다', async () => {
-  assert.equal((await call('POST', '/api/spaces', { name: '앱 관리자가 만들 수 없는 회사 공간' }, T.admin)).status, 403);
+test('L7 보관 권한(canArchive): 앱 관리자가 만든 공간은 회사 것이 아니고, 회사 공간은 회사 관리자가 소유한다', async () => {
+  assert.ok(!(await call('POST', '/api/spaces', { name: '앱 관리자가 만든 공간' }, T.admin)).space.org);
   // 일반 구성원(공간·서버 관리자가 아님): 이 시험에서 새로 가입해 승인
   const signed = await call('POST', '/api/signup', { email: 'plain@example.com', name: '보통구성원', password: 'password-test-2' });
   assert.equal((await rawRequest(base, 'PATCH', `/api/org/users/${signed.user.id}`, { status: 'active' }, T.back)).status, 200);

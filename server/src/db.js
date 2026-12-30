@@ -7,6 +7,12 @@ import { dirname, join } from 'node:path';
 import { LEGACY_STAGES, parseStages } from './stages.js';
 import { eraseLeftoversOf } from './accountLeftovers.js';
 import { SITE_COUNTS_SQL } from './siteCounts.js';
+import { nameKey, newAlias } from './aliasNames.mjs';
+
+// 새 계정의 이름·직함·이메일을 처음에 비공개로 둘지. 늘 비공개예요.
+// 시험 전용 환경 값 OHABOUT_TEST_PUBLIC_PROFILES=1(ci/test-tmpdir.mjs 가 넣음)이 있을 때만 공개로 시작해요: 가입한 이름을 다른 사람이 본다고 보는 시험이 많아서예요.
+// 운영에서는 쓰지 않아요. 실제로 켜는 서버(server.js 의 configFromEnv 와 시작 코드)는 privateProfiles 를 늘 true 로 넘겨 이 값을 보지 않아요.
+export const privateProfilesByDefault = () => process.env.OHABOUT_TEST_PUBLIC_PROFILES !== '1';
 
 // 기다리는 질문의 번호를 구하는 식. 인덱스와 조회에서 같은 식을 사용합니다.
 export const QUESTION_LINK_SQL = `CASE kind
@@ -715,7 +721,8 @@ function fillAuditOrg(db) {
   }
 }
 
-export function openDb(path) {
+/** privateProfiles: 공개 여부가 아직 없는 계정을 비공개로 둘지(migrateProfilePrivacy) */
+export function openDb(path, { privateProfiles = privateProfilesByDefault() } = {}) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec('PRAGMA busy_timeout = 3000');
@@ -1035,6 +1042,14 @@ export function openDb(path) {
   if (!ucols.includes('recovery_rejected_at')) db.exec('ALTER TABLE users ADD COLUMN recovery_rejected_at TEXT');
   // recovery_rejects: 잇달아 거절한 횟수. 두 번까지만 받고, 마지막으로 거절한 때(recovery_rejected_at)부터 7일이 지나면 처음부터 세요(server.js rejectReplacement).
   if (!ucols.includes('recovery_rejects')) db.exec('ALTER TABLE users ADD COLUMN recovery_rejects INTEGER NOT NULL DEFAULT 0');
+  // 이름·직함·이메일 공개(본인이 정함, 처음에는 비공개): name·title 은 다른 사람에게 보이는 값이고, 본인이 적은 값은 real_name·real_title 이에요.
+  // 이름을 비공개로 두면 name 은 임시 이름(alias, aliasNames.mjs)이고, 직함을 비공개로 두면 title 이 비어요. 그래서 이름을 내보내는 모든 길과 찾기는 name·title 만 읽으면 돼요.
+  // 이메일(email)은 로그인에도 써서 그대로 두고, 내보낼 때 show_email 을 봐요(server.js emailFor).
+  // alias 가 비어 있으면 아직 옮기지 않은 줄(옛 서버가 만든 계정)이거나 삭제된 계정·옛 서비스 봇이에요(migrateProfilePrivacy).
+  if (!ucols.includes('real_name')) db.exec("ALTER TABLE users ADD COLUMN real_name TEXT NOT NULL DEFAULT ''");
+  if (!ucols.includes('real_title')) db.exec("ALTER TABLE users ADD COLUMN real_title TEXT NOT NULL DEFAULT ''");
+  if (!ucols.includes('alias')) db.exec("ALTER TABLE users ADD COLUMN alias TEXT NOT NULL DEFAULT ''");
+  for (const col of ['show_name', 'show_title', 'show_email']) if (!ucols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`);
   db.exec('DROP TRIGGER IF EXISTS users_keys_at');
   db.exec('DROP INDEX IF EXISTS users_keys_at');
   db.exec('CREATE TRIGGER IF NOT EXISTS users_keys_seq AFTER INSERT ON users BEGIN UPDATE users SET keys_seq = (SELECT MAX(keys_seq) FROM users) + 1 WHERE id = NEW.id; END');
@@ -1267,7 +1282,61 @@ export function openDb(path) {
   // 서버 고유 번호: 처음 열 때 한 번 무작위로 만들고 그대로 둡니다. 앱은 이 번호로 이 Mac 의 자료(대화 사본·내 AI 기록 등)를 나눠,
   // 서버 주소가 바뀌어도(DB 를 새 서버로 옮김) 같은 자료를 씁니다. 운영 DB 사본으로 띄운 시험 서버는 --new-server-id 로 새로 만듭니다.
   db.prepare('INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)').run('server_id', newServerIdValue());
+  migrateProfilePrivacy(db, privateProfiles);
   return db;
+}
+
+/** 그 임시 이름을 이미 누가 쓰는지: 보이는 이름·본인이 적은 이름·임시 이름, 사람의 봇 별칭과 서비스 봇 이름 */
+export function aliasTaken(db, exceptUserId = 0) {
+  const same = (col) => `lower(replace(${col}, ' ', '')) = ?1`;
+  const row = db.prepare(`SELECT 1 FROM users WHERE id != ?2 AND (${same('name')} OR ${same('real_name')} OR ${same('alias')})
+    UNION ALL SELECT 1 FROM personal_bots WHERE alias_key = ?1 UNION ALL SELECT 1 FROM svc_bots WHERE name_key = ?1 AND deleted_at IS NULL LIMIT 1`);
+  return (key) => !!row.get(key, exceptUserId);
+}
+
+/**
+ * 공개 여부가 없는 계정(이 판으로 올릴 때 이미 있던 계정, 옛 서버로 되돌린 사이 가입한 계정)의 이름·직함을 real_* 로 옮기고 임시 이름을 하나씩 뽑아요.
+ * 줄마다 alias 로 옮겼는지 봐서 여러 번 열어도 결과가 같고, 한 묶음으로 저장해요.
+ */
+function migrateProfilePrivacy(db, privateProfiles) {
+  const people = "status != 'deleted' AND bot_room IS NULL";
+  // 옛 서버로 되돌린 사이: 삭제한 계정에 남은 값은 지우고, 바꾼 이름·직함은 본인이 적은 값으로 받아요(보이는 값은 공개 여부대로 되돌림).
+  const shown = "CASE WHEN show_name = 1 THEN real_name ELSE alias END", shownTitle = "CASE WHEN show_title = 1 THEN real_title ELSE '' END";
+  const fresh = db.prepare(`SELECT id, name, title FROM users WHERE alias = '' AND ${people} ORDER BY id`).all();
+  const drifted = db.prepare(`SELECT 1 FROM users WHERE (status = 'deleted' AND (alias != '' OR real_name != '' OR real_title != '' OR show_email != 0))
+    OR (alias != '' AND ${people} AND (name != ${shown} OR title != ${shownTitle})) LIMIT 1`).get();
+  if (!fresh.length && !drifted) return;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.exec("UPDATE users SET real_name = '', real_title = '', alias = '', show_name = 0, show_title = 0, show_email = 0 WHERE status = 'deleted' AND (alias != '' OR real_name != '' OR real_title != '' OR show_email != 0)");
+    db.exec(`UPDATE users SET real_name = name, name = CASE WHEN show_name = 1 THEN name ELSE alias END WHERE alias != '' AND ${people} AND name != ${shown}`);
+    db.exec(`UPDATE users SET real_title = title, title = CASE WHEN show_title = 1 THEN title ELSE '' END WHERE alias != '' AND ${people} AND title != ${shownTitle}`);
+    if (fresh.length) {
+      const all = (sql) => db.prepare(sql).all().map((r) => r.k);
+      const used = new Set([...['name', 'real_name', 'alias'].flatMap((col) => all(`SELECT ${col} AS k FROM users WHERE ${col} != ''`)).map(nameKey),
+        ...all('SELECT alias_key AS k FROM personal_bots'), ...all('SELECT name_key AS k FROM svc_bots WHERE deleted_at IS NULL')]);
+      // 본인의 언어: 앱에서 고른 언어, 고르지 않았으면 알림을 받는 폰의 언어, 둘 다 모르면 한국어(옛 앱의 언어, requestLocale.mjs FALLBACK_LOCALE)
+      const picked = db.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'language'");
+      const phone = db.prepare("SELECT lang FROM push_devices WHERE user_id = ? AND lang != '' LIMIT 1");
+      const langOf = (id) => {
+        let own = '';
+        try { own = JSON.parse(picked.get(id)?.value || '""'); } catch { /* 읽을 수 없으면 고르지 않은 것으로 */ }
+        return (own && own !== 'auto' ? own : phone.get(id)?.lang) || 'ko';
+      };
+      const show = privateProfiles ? 0 : 1;
+      const move = db.prepare(`UPDATE users SET real_name = name, real_title = title, alias = ?1, name = CASE WHEN ?2 = 1 THEN name ELSE ?1 END, title = CASE WHEN ?2 = 1 THEN title ELSE '' END,
+        show_name = ?2, show_title = ?2, show_email = ?2 WHERE id = ?3`);
+      for (const u of fresh) {
+        const alias = newAlias(langOf(u.id), (key) => used.has(key));
+        used.add(nameKey(alias));
+        move.run(alias, show, u.id);
+      }
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    try { db.exec('ROLLBACK'); } catch {} // SQLite 가 먼저 되돌렸으면 원래 오류를 돌려줘요
+    throw error;
+  }
 }
 
 // #9에서 봇을 뺀 뒤에도 작성자 이름과 bot_room은 글 표시에 필요해요.
@@ -1886,7 +1955,9 @@ function nameCleaner({ name, email }) {
 // 처리 전 신고는 신고한 사람이 탈퇴해도 관리자가 볼 수 있게 남기고, 그 사람과 이어지는 것만 빼요: 번호, 둘뿐인 다이렉트 메시지의 번호, 설명과 처리 메모에 적힌 이름과 메일.
 // 신고된 메시지의 발췌는 고치지 않아요(증거이고, 신고된 사람이 자기 글과 견주면 바뀐 자리로 누가 신고했는지 알게 돼요). 본인에 대한 신고에 남긴 메모(own_note)도 그 사람만 보는 자기 글이라 그대로예요.
 function leaveReports(db, userId, user) {
-  const clean = nameCleaner(user);
+  // 보이던 이름과 본인이 적은 이름, 임시 이름을 모두 찾아요(신고한 사람이 어느 이름을 적었는지 알 수 없어요)
+  const cleaners = [...new Set([user.real_name || user.name, user.name, user.alias || user.name])].map((name) => nameCleaner({ name, email: user.email }));
+  const clean = (text) => cleaners.reduce((s, one) => one(s), text);
   db.prepare("UPDATE moderation_reports SET room_id = NULL, message_id = NULL, body_rev = NULL WHERE reporter_id = ? AND room_id IN (SELECT id FROM rooms WHERE kind = 'dm')").run(userId);
   const save = db.prepare('UPDATE moderation_reports SET reporter_id = NULL, note = ?, resolution_note = ? WHERE id = ?');
   for (const r of db.prepare('SELECT id, note, resolution_note FROM moderation_reports WHERE reporter_id = ?').all(userId)) save.run(clean(r.note), clean(r.resolution_note), r.id);
@@ -1898,7 +1969,7 @@ function leaveReports(db, userId, user) {
 export function eraseAccountData(db, userId, at, grantProofKey) {
   db.exec('BEGIN IMMEDIATE');
   try {
-    const user = db.prepare("SELECT email, name, public_key, sign_public_key FROM users WHERE id = ? AND status != 'deleted'").get(userId);
+    const user = db.prepare("SELECT email, name, real_name, alias, public_key, sign_public_key FROM users WHERE id = ? AND status != 'deleted'").get(userId);
     if (!user) {
       db.exec('COMMIT');
       return false;
@@ -2059,7 +2130,7 @@ export function eraseAccountData(db, userId, at, grantProofKey) {
     db.prepare(`UPDATE audit SET target_name = '삭제된 계정', target_email = '',
       detail = replace(replace(detail, ?2, ''), ?3, '') WHERE target_id = ?1 OR target_email = ?2`).run(userId, user.email, emailKey);
     db.prepare("UPDATE audit SET detail = '' WHERE actor_id IS NULL AND target_id IS NULL AND detail IN (?, ?)").run(user.email, emailKey);
-    db.prepare(`UPDATE users SET email = '#deleted:' || id, name = '삭제된 계정', title = '', status_text = '', key_replacement_proof = NULL, key_previous = NULL, recovery_rejected_at = NULL, recovery_rejects = 0,
+    db.prepare(`UPDATE users SET email = '#deleted:' || id, name = '삭제된 계정', title = '', real_name = '', real_title = '', alias = '', show_name = 0, show_title = 0, show_email = 0, status_text = '', key_replacement_proof = NULL, key_previous = NULL, recovery_rejected_at = NULL, recovery_rejects = 0,
       tone = NULL, photo = '', photo_v = 0, profile_v = profile_v + 1, login_hash = '', kdf_salt = '', kdf_n = 0, enc_private_key = '',
       enc_sign_key = '', status = 'deleted', is_admin = 0, must_change = 0, reset_at = NULL, reset_by = NULL,
       org_admin = 0, approval_by = '', org_admin_candidate = 0, directory_hidden = 0, org_only = 0 WHERE id = ?`).run(userId);

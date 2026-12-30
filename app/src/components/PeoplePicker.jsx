@@ -62,13 +62,14 @@ export default function PeoplePicker({ user, spaceId, online, favorites = [], mo
   }, [key, asks, spaceId, refind.tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const answer = asks && found?.q === key ? found : null;
   const everyone = useMemo(() => (answer && users ? [...new Map([...users, ...(users.some(isAsked) ? answer.users.filter(isAsked) : answer.users)].map((u) => [u.id, u])).values()] : users), [users, answer]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hits = useMemo(() => new Set((answer?.users || []).map((u) => u.id)), [answer]);
   useEffect(() => { if (everyone) onUsers?.(everyone); }, [everyone]); // eslint-disable-line react-hooks/exhaustive-deps
   const pool = exclude.length || inside || checking ? everyone?.filter((u) => !exclude.includes(u.id) && !inside?.(u) && !checking?.(u)) : everyone;
-  const already = inside ? sortPeople(filterPeople(everyone, q).filter((u) => inside(u)), user.id) : [];
+  const already = inside ? sortPeople(filterPeople(everyone, q, hits).filter((u) => inside(u)), user.id) : [];
   const [insideOpen, setInsideOpen] = useState(false);
-  const wait = !!users && ((!!checking && filterPeople(everyone, q).some((u) => checking(u))) || (asks && !answer));
+  const wait = !!users && ((!!checking && filterPeople(everyone, q, hits).some((u) => checking(u))) || (asks && !answer));
   const more = (!!source || !!inside) && !key && (users?.length || 0) >= (source ? SOURCE_MAX : PEOPLE_LIST_MAX);
-  const { favorites: favRows, others } = useMemo(() => splitFavorites(filterPeople(pool, q), favorites, user.id), [pool, q, favorites, user.id]);
+  const { favorites: favRows, others } = useMemo(() => splitFavorites(filterPeople(pool, q, hits), favorites, user.id), [pool, q, hits, favorites, user.id]);
   const rows = [...favRows, ...others];
   const ids = rows.map((r) => r.id);
   const picked = mode === 'single' ? (selected[0] ?? null) : active;

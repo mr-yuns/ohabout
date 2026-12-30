@@ -12,6 +12,7 @@ import { isLeaving } from './roomGone.js';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Message, { SettingsRun, justCame } from './Message.jsx';
 import { settingRuns } from '@app/lib/settingRuns.js';
+import { meIn } from '@app/lib/members.js';
 import Composer from './Composer.jsx';
 import { askBotPatch, botsIn, messageRequest, replyCancelPatch, replyMentionPatch, mayCall, roomDraft, sameDraft, sendRow, svcIn } from './roomDraft.js';
 import { useRoomBot } from '@app/lib/useRoomBot.js';
@@ -147,13 +148,14 @@ const QUICK_IDS = { '👍': 'thumbsUp', '✅': 'check', '👀': 'eyes', '🙏': 
 // 채널 봇 상태를 읽는 길(폰): 방 서버 요청과 서버 알림(@app/lib/useRoomBot.js)
 const roomBotWays = (room) => ({ api: (...a) => room.api(...a), listen: (fn) => { room.on('event', fn); return () => room.off('event', fn); } });
 
-export default function RoomScreen({ onShowRoom = null, backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, openStage = false, openInvite = false, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, onSvcBot = null, toast, botPlatform = '', onMemory = null, onBookmarks = null, onLeft = null, onSettings = null, onOpenRequest = null, offline = false, app = null, titleHint = '' }) {
+export default function RoomScreen({ onShowRoom = null, backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, openStage = false, openInvite = false, answering = false, active = true, me: account, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, onSvcBot = null, toast, botPlatform = '', onMemory = null, onBookmarks = null, onLeft = null, onSettings = null, onOpenRequest = null, offline = false, app = null, titleHint = '' }) {
   const { t, list } = useT();
   const quickName = (emoji) => (QUICK_IDS[emoji] ? t(`mobile.room.quickEmoji.${QUICK_IDS[emoji]}`) : t('chat.emoji.label', { emoji }));
   const tRef = useRef(t); // 볼 수 없게 된 때(clearAccess)에 그때의 언어로 글을 만들어요(언어가 바뀌어도 다시 불러오지 않게 deps 에는 넣지 않음)
   tRef.current = t;
   const openedAt = useRef(Date.now()); // 방을 연 시각: 이 뒤에 오간 글만 떠오르며 나타남(Message.jsx 의 fresh)
   const [snap, setSnap] = useState(null); // 방: { room, members, hasMore } · 스레드: { root }
+  const me = meIn(account, snap?.members); // 이 방에서 보이는 내 이름으로(회사 워크스페이스와 그 밖에서 이름이 다를 수 있어요)
   const [namesWait, setNamesWait] = useState(false); // 보내기를 누른 뒤 큰 방의 멘션 명단을 기다리는 중(보내기 단추가 '보내는 중' 모양, Mac Composer 와 같음)
   const [messages, setMessages] = useState([]);
   const [loaded, setLoaded] = useState(0); // 글을 통째로 새로 받은 횟수: 정보 화면이 끊기기 전에 받은 글인지 가려요
@@ -666,6 +668,9 @@ export default function RoomScreen({ onShowRoom = null, backBadge = 0, room, roo
         // 공지(고정된 글)가 바뀌면 머리 아래 공지 칩을 맞춰요(Mac 과 같은 알림, 내용은 코어가 풀어 줌)
         setSnap((s) => (s && !s.root ? { ...s, pins: d } : s));
       } else if (msg.event === 'member.changed' && d?.member?.userId) {
+        // 1:1 대화에서 이름이 바뀌면(이름을 고침, 또는 대화가 회사 워크스페이스와 그 밖 사이를 옮김) 글에 실린 이름도 달라져 다시 읽어요.
+        const was = dm && membersRef.current.find((m) => m.userId === d.member.userId);
+        if (was && was.name !== d.member.name) reload();
         // 구성원 줄이 바뀌면(AI 연결·게임 심판 허용 gameRefereeOff 등) 그 줄만 바꿔요. 게임 심판 고르기가 까닭을 바로 맞춰 보여요.
         setSnap(s => {
           if (!s?.members) return s;
@@ -1860,7 +1865,7 @@ export default function RoomScreen({ onShowRoom = null, backBadge = 0, room, roo
       </Sheet>
       <ConfirmSheet open={active && unpinAsk.id != null} onClose={endUnpin} title={t('chat.room.noticeUnpinAsk')} note={unpinAsk.line ? <span className="unpin-line">{unpinAsk.line}</span> : null} onConfirm={() => { const { id } = unpinAsk; endUnpin(); setNoticeSel(null); if (notices.length <= 1) setNoticeOpen(false); void pin({ id }, false); }} />
       {/* 진행 단계 화면(Mac 진행 단계와 같은 차례): 단계는 모두에게 함께 바뀌어 줄을 눌러서는 바뀌지 않아요 */}
-      {stageRoom ? <StageFlow open={stageOpen} active={active} onClose={() => setStageOpen(false)} snap={{ ...snap, members, messages: shown }} user={app?.user || me} stageRoom={stageRoom} stage={stageNow} room={room} canWrite={canWrite} toast={toast}
+      {stageRoom ? <StageFlow open={stageOpen} active={active} onClose={() => setStageOpen(false)} snap={{ ...snap, members, messages: shown }} user={meIn(app?.user, members) || me} stageRoom={stageRoom} stage={stageNow} room={room} canWrite={canWrite} toast={toast}
         onRoom={(updated) => setSnap((s) => (newerAssignment(s?.room, updated) ? { ...s, room: { ...s.room, ...updated } } : s))} onTasks={(list) => setSnap((s) => (s?.room?.id === roomId && !s.root ? { ...s, tasks: newerTasks(s.tasks, list) } : s))} onPasses={(passes) => patchHere({ passes })} onReload={refreshStage}
         onJump={(id) => { setStageOpen(false); setDetailsOpen(false); void jump(id, null, true); }} onChange={changeStage}
         onGuide={stageRoom.aiGuide || stageRoom.aiGuideLocked ? () => setGuideOpen(true) : null} onEdit={canWrite && onSettings ? () => onSettings('stages') : null} onWorkspace={canWrite && onAskAi ? () => onAskAi() : null} /> : null}

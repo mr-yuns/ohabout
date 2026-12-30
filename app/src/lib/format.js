@@ -65,8 +65,8 @@ export function dupNameSet(people) {
   return new Set([...ids].filter(([, set]) => set.size > 1).map(([name]) => name));
 }
 export const mailId = (email) => String(email || '').split('@')[0];
-// 이름이 겹칠 때만 메일 앞부분을 돌려줍니다. 겹치지 않으면 빈 글자.
-export const nameHint = (person, dups) => (person?.name && dups?.has(person.name) ? mailId(person.email) : '');
+// 이름이 겹칠 때만 메일 앞부분을 돌려줍니다. 겹치지 않으면 빈 글자. 이메일이 비공개인 사람은 직함으로 구분합니다(둘 다 비공개면 빈 글자).
+export const nameHint = (person, dups) => (person?.name && dups?.has(person.name) ? mailId(person.email) || person.title || '' : '');
 export const FILE_MAX = 20 * 1024 * 1024; // 첨부 파일 하나의 크기 한도(서버와 같은 값)
 export const FILES_PER_MESSAGE = 5;
 export const fileSize = (n) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)}GB` : n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : n >= 1024 ? `${Math.round(n / 1024)}KB` : `${n}B`);

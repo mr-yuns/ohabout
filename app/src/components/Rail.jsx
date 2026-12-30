@@ -6,6 +6,7 @@ import { AccentPicker, ACCENT_OPTIONS, THEME_MODE_OPTIONS, TINT_OPTIONS, useThem
 import { updateLine } from '../lib/updateProgress.js';
 import { createClickGate } from '../lib/people.js';
 import { openProfile } from '../lib/profileCard.js';
+import { ownName, ownTitle } from '../lib/profileEdit.js';
 import { approvalCount } from '../lib/org.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { useT } from '../lib/i18n.jsx';
@@ -55,16 +56,17 @@ function AccountButton({ user, offline = false, deviceAsks = 0, onSettings, onFe
   // 메인이 멈추는 일을 세고 묻는 동안(최대 1.5초) 메뉴는 닫혔으니 이 단추가 기다리는 중으로 보여요
   const [leaving, setLeaving] = useState(false);
   const logout = async () => { if (leaving) return; close(); setLeaving(true); try { await onLogout(); } finally { setLeaving(false); } };
+  const me = { ...user, name: ownName(user), title: ownTitle(user) }; // 내 계정 자리에는 남에게 보이는 임시 이름이 아니라 내가 적은 이름
   return (
     <>
-      <RailButton label={t('nav.rail.account', { name: user.name })} className="rail-me" active={!!anchor} badge={deviceAsks} countName={t('settings.newDevice.title')} dot={!!(whatsNewDot && onWhatsNew)} aria-haspopup="menu" aria-expanded={!!anchor} aria-busy={leaving || undefined} onClick={toggle}>
-        {leaving ? <i className="spin md" aria-hidden="true" /> : <span className="avatar-wrap"><Avatar id={user.id} name={user.name} size="sm" /><i className={`presence${offline ? ' off' : ''}`} /></span>}{/* 내 계정은 접속 중(시안 rb-me), 서버와 끊긴 동안만 꺼진 점(채널 목록 접속 점과 같은 규칙) */}
+      <RailButton label={t('nav.rail.account', { name: me.name })} className="rail-me" active={!!anchor} badge={deviceAsks} countName={t('settings.newDevice.title')} dot={!!(whatsNewDot && onWhatsNew)} aria-haspopup="menu" aria-expanded={!!anchor} aria-busy={leaving || undefined} onClick={toggle}>
+        {leaving ? <i className="spin md" aria-hidden="true" /> : <span className="avatar-wrap"><Avatar id={user.id} name={me.name} size="sm" /><i className={`presence${offline ? ' off' : ''}`} /></span>}{/* 내 계정은 접속 중(시안 rb-me), 서버와 끊긴 동안만 꺼진 점(채널 목록 접속 점과 같은 규칙) */}
       </RailButton>
       {/* 사용법(한 번·두 번 누르기)은 목록 위 글 대신 줄 말풍선으로 둬요(Slack 처럼 목록만, 최종 디자인 검토 취향 2) */}
       {anchor && (
         <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} label={t('nav.rail.accountMenu')} className="rpop">
-          <button type="button" role="menuitem" className="prow prow-btn" title={t('nav.rail.myProfile')} aria-label={`${user.name} · ${t('nav.rail.myProfile')}`} onClick={go(() => openProfile({ userId: user.id, person: user }))}>
-            <span className="avatar-wrap"><Avatar id={user.id} name={user.name} />{/* 내 계정은 접속 중(끊긴 동안만 꺼짐) */}<i className={`presence${offline ? ' off' : ''}`} /></span><span className="prow-text"><b>{user.name}</b><small>{user.statusText || user.title || user.email}</small></span><Icon.Right size={14} className="prow-go" />
+          <button type="button" role="menuitem" className="prow prow-btn" title={t('nav.rail.myProfile')} aria-label={`${me.name} · ${t('nav.rail.myProfile')}`} onClick={go(() => openProfile({ userId: user.id, person: me }))}>
+            <span className="avatar-wrap"><Avatar id={user.id} name={me.name} />{/* 내 계정은 접속 중(끊긴 동안만 꺼짐) */}<i className={`presence${offline ? ' off' : ''}`} /></span><span className="prow-text"><b>{me.name}</b><small>{user.statusText || me.title || user.email}</small></span><Icon.Right size={14} className="prow-go" />
           </button>
           <hr />
           <MenuItem icon={<Icon.Gear size={16} />} hint="⌘," onClick={go(onSettings)}>{t('nav.rail.settings')}{deviceAsks > 0 || (whatsNewDot && onWhatsNew) ? <Dot tone="accent" /> : null}</MenuItem>

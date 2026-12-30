@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as O from '../src/lib/outbox.js';
 import { applyDraftMoves, draftJoin, roomDraftKey } from '../src/lib/draftKey.js';
+import { meIn } from '../src/lib/members.js';
 import { createDraftMemo } from '../src/lib/roomCache.js';
 import { createHeldAway } from '../src/lib/heldAway.js';
 import { FILES_PER_MESSAGE } from '../src/lib/format.js';
@@ -35,7 +36,7 @@ function screen(api, more = {}) {
     composerMemo, FILES_PER_MESSAGE, tellFiles() {}, unreadableNotice: (names) => `못 읽음: ${names.join(', ')}`, reviveKept: { current: null },
     putKept: () => (key, files) => { assert.ok(files.every((f) => f.group === 'room' && f.roomId === 5 && f.keep)); composerMemo.restore(key, files); },
     ...O, api, outboxRef, useCallback: (f) => f, useRef: (v) => ({ current: v }), setTimeout: (fn) => { timers.push(fn); return fn; }, clearTimeout: (id) => { timers = timers.filter((x) => x !== id); }, sessionGen: { current: 0 }, switchingRef: { current: false }, connectedRef: { current: true }, retryTimers: { current: new Map() }, sendChains: { current: new Map() },
-    deliverRef: { current: null }, roomsRef: { current: [] }, snapRef: { current: null }, threadRef: { current: null }, setThread() {}, setSnap() {}, tNow: (k) => k,
+    deliverRef: { current: null }, roomsRef: { current: [] }, snapRef: { current: null }, roomCache: { current: { peek: () => null } }, meIn, threadRef: { current: null }, setThread() {}, setSnap() {}, tNow: (k) => k,
     toInputRef: { current: null }, applyDraftMoves, draftJoin, roomDraftKey, localStorage, config: { serverUrl: 'http://s' }, serverUrlRef: { current: 'http://s' }, userRef: { current: me }, window: { dispatchEvent() {} }, StorageEvent: class {},
     updateOutbox: (fn) => { outboxRef.current = fn(outboxRef.current); }, notify: (...a) => toasts.push(a), setOverlay: (o) => overlays.push(o), ...more,
   };

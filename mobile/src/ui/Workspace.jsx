@@ -122,7 +122,7 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
             return (
               <button key={candidate.id} type="button" role="checkbox" aria-checked={selected} className={`ws-person${selected ? ' on' : ''}`} onClick={() => setMemberIds((ids) => selected ? ids.filter((id) => id !== candidate.id) : [...ids, candidate.id])}>
                 <Avatar id={candidate.id} name={candidate.name} tone={candidate.tone} photoV={candidate.photoV} size="md" />
-                <span className="ws-item-tx"><span className="ws-item-name">{candidate.name}</span><small>{[candidate.title, candidate.email].filter(Boolean).join(' · ')}</small></span>
+                <span className="ws-item-tx"><span className="ws-item-name">{candidate.name}</span>{candidate.title || candidate.email ? <small>{[candidate.title, candidate.email].filter(Boolean).join(' · ')}</small> : null}</span>
                 <span className="ws-mark" aria-hidden="true">{selected ? <Icon.Check size={18} className="ws-check" /> : null}</span>
               </button>
             );

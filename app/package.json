@@ -70,6 +70,7 @@
       "src/lib/tTable.js",
       "src/lib/format.js",
       "src/lib/roomExit.js",
+      "src/lib/meUpdate.js",
       "src/lib/externalLink.js",
       "licenses/third-party.json",
       "package.json",

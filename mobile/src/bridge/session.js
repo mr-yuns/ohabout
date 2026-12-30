@@ -908,7 +908,7 @@ export class MobileRoom extends Emitter {
   /** 로그인을 열어요. resume: 새로 로그인한 것이 아니라 이어 가는 것 { storeKey, ours: session 이 이 사람의 것(이거나 비었음), parked: 세워 둔 줄에도 있는 이 로그인은 그대로 둠(다 열린 뒤에 부른 쪽이 뺌) } */
   async #start({ token, user, publicKey, privateKey, signPublicKey, signKey, carried }, resume = null) {
     this.#close();
-    const epoch = ++this.epoch, me = { serverUrl: this.serverUrl, userId: user.id, email: user.email || '', name: user.name || '', tone: user.tone ?? null, token };
+    const epoch = ++this.epoch, me = { serverUrl: this.serverUrl, userId: user.id, email: user.email || '', name: user.realName || user.name || '', tone: user.tone ?? null, token };
     const now = this.#open = { ...me, storeKey: resume?.storeKey || '', saved: !!resume?.ours, blind: !resume };
     await this.#clearPreview();
     await this.#clearing;
@@ -1171,7 +1171,7 @@ export class MobileRoom extends Emitter {
 
   /** 끝낼 로그인: 연 것, 없으면(켤 때 닿지 못함) 저장된 것 */
   async #current() {
-    if (this.#open) return this.user ? { ...this.#open, email: this.user.email, name: this.user.name, tone: this.user.tone } : this.#open; // 계정 목록에 남길 이름은 지금 것으로
+    if (this.#open) return this.user ? { ...this.#open, email: this.user.email, name: this.user.realName || this.user.name, tone: this.user.tone } : this.#open; // 계정 목록에 남길 이름은 지금 것으로
     const [saved] = await this.#live(SESSION_KEY).catch(() => []);
     return saved ? { ...saved, saved: true } : null;
   }
@@ -1303,7 +1303,7 @@ export class MobileRoom extends Emitter {
   async accounts() {
     const live = (await this.#parked()).filter((s) => s.serverUrl === this.serverUrl);
     const parked = [...live, ...(await this.#live(HELD_KEY).catch(() => [])).filter((x) => x.listed && x.serverUrl === this.serverUrl && !live.some((s) => sameOwner(s, x))).map((x) => ({ ...x, ended: true }))];
-    const now = this.user ? [{ key: accountKey(this.serverUrl, this.user.id), userId: this.user.id, name: this.user.name, email: this.user.email, tone: this.user.tone ?? null, current: true }] : [];
+    const now = this.user ? [{ key: accountKey(this.serverUrl, this.user.id), userId: this.user.id, name: this.user.realName || this.user.name, email: this.user.email, tone: this.user.tone ?? null, current: true }] : [];
     return [...now, ...parked.filter((s) => !this.user || s.userId !== this.user.id).map((s) => ({ key: accountKey(s.serverUrl, s.userId), userId: s.userId, name: s.name || '', email: s.email || '', tone: s.tone ?? null, current: false, ...(s.ended ? { ended: true } : {}) }))];
   }
 
@@ -1326,7 +1326,7 @@ export class MobileRoom extends Emitter {
   async park({ email = '' } = {}) {
     const [saved] = this.user && this.remembered ? await this.#live(SESSION_KEY).catch(() => []) : [];
     if (!saved || !sameOwner(saved, this.#open)) throw err('not_remembered', tNow('mobile.bridge.notRemembered'));
-    const entry = { ...saved, name: this.user.name, email: this.user.email, tone: this.user.tone ?? null };
+    const entry = { ...saved, name: this.user.realName || this.user.name, email: this.user.email, tone: this.user.tone ?? null };
     await this.#edit(PARKED_KEY, (list) => [...list.filter((s) => !sameOwner(s, saved)), entry]);
     await this.drafts?.flush(); // 쓰던 글을 지금 저장해요. 이 계정으로 돌아오면 다시 보여요
     await this.#stopNotifications();

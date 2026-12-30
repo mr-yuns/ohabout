@@ -51,6 +51,17 @@ export function onlineRows(people, me = null) {
   return [...(self ? [self] : []), ...on, ...off];
 }
 
+/**
+ * 접속 알림에 실린 이름 가운데 지금 보는 목록에 맞는 것(서버 GET /api/online 이 줄마다 고르는 이름과 같게).
+ * name 은 서버가 아는 관계로 정한 이름(같은 회사이거나 회사 워크스페이스를 함께 쓰면 진짜 이름)이라 회사 워크스페이스와 내 워크스페이스 모두(all=1)에 맞고,
+ * 회사 것이 아닌 팀에서는 회사 밖에서 보이는 이름(outName, 둘이 다를 때만 실림)이에요.
+ */
+export const presenceName = (space, ev) => (space && !space.isDefault && space.companyPlace !== true ? ev?.outName ?? ev?.name : ev?.name) || '';
+
+/** 접속 목록에 넣을 나(서버 목록에 내가 빠졌을 때만 씀): 같은 규칙으로 고른 이름·직함. */
+export const selfIn = (space, me) => (space?.companyPlace === true || (space?.isDefault && me.companyPlace === true)
+  ? { name: me.realName || me.name, title: me.realTitle ?? me.title } : { name: me.name, title: me.title });
+
 /** 접속 수·전체 수(목록 머리와 막대 배지가 같은 값을 씀). */
 export function onlineCounts(rows) {
   const list = rows || [];
@@ -279,8 +290,9 @@ export function createOnlineFeed({ api, onChange = () => {}, wait = ONLINE_WAIT_
         if (!row && on && !had) {
           // 아직 받지 않은 사람이 접속: 이미 아는 줄이면 그 줄로 끼우고, 모르면 이름으로 받은 범위 안일 때만 `ids=` 로 물어요(범위 밖이면 내려 받을 때 나와요).
           const known = rowsOf.get(userId);
-          if (known) pager.upsert({ ...known, ...(ev?.name ? { name: ev.name } : {}), online: true });
-          else if (known === undefined && (!ev?.name || pager.inRange({ id: userId, name: ev.name, online: true }))) askRow(userId);
+          const evName = presenceName(ctx.space, ev);
+          if (known) pager.upsert({ ...known, ...(evName ? { name: evName } : {}), online: true });
+          else if (known === undefined && (!evName || pager.inRange({ id: userId, name: evName, online: true }))) askRow(userId);
         }
         return;
       }
@@ -351,8 +363,8 @@ export function useSpaceOnline({ api, space = null, spaces = [], ready = false, 
   const spaceMembers = useCallback((ev) => feed.current?.spaceMembers(ev), []);
   const more = useCallback(() => feed.current?.more() ?? false, []);
   // 내 정보는 줄에 보이는 값만 봐요(내 계정 객체가 다른 일로 새로 만들어져도 줄을 다시 만들지 않게).
-  const self = useMemo(() => (me ? { id: me.id, name: me.name, title: me.title, email: me.email, statusText: me.statusText, tone: me.tone, photoV: me.photoV } : null),
-    [me?.id, me?.name, me?.title, me?.email, me?.statusText, me?.tone, me?.photoV]);
+  const self = useMemo(() => (me ? { id: me.id, ...selfIn(space, me), email: me.email, statusText: me.statusText, tone: me.tone, photoV: me.photoV } : null),
+    [me?.id, me?.name, me?.title, me?.realName, me?.realTitle, me?.companyPlace, space?.isDefault, space?.companyPlace, me?.email, me?.statusText, me?.tone, me?.photoV]);
   const rows = useMemo(() => onlineRows(got.people, self), [got.people, self]);
   // 쪽 모드: 서버가 센 수(나는 연결돼 있으면 늘 접속 중). 내가 이 범위 목록에 없으면(onlineRows 가 맨 위에 넣음) 전체 수에도 나를 더해요
   // (접속 수가 전체 수를 넘지 않게, 예전 한 번에 받는 목록과 같은 셈). 쪽을 모르는 서버: 받은 줄로 세요.

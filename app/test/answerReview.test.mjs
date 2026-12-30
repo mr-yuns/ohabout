@@ -76,6 +76,7 @@ test('검토할 때 원문이 달라지면 옛 답을 보내지 않고 재조사
     writes.push(body); return { messages: [{ kind: body.kind }] };
   } };
   await orch.resolveReview(1, entry.id, 'share');
+  await new Promise((r) => setImmediate(r)); // 그 방에서 보이는 내 이름을 물은 뒤에 안내를 올려요
   assert.equal(rows[0].status, 'stale');
   assert.equal(rows[0].currentQuestionText, '월요일');
   assert.deepEqual(writes.map(b => b.kind), ['ai_note']);

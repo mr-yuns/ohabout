@@ -14,7 +14,7 @@ const size = { users: arg('users', 100), rooms: arg('rooms', 300), messages: arg
 const dir = mkdtempSync(join(tmpdir(), 'ohabout-bench-'));
 try {
   const path = join(dir, 'rooms.db');
-  let db = openDb(path);
+  let db = openDb(path, { privateProfiles: false });
   let t0 = performance.now();
   fillRooms(db, { ...size, seed: 18, realistic: true });
   console.log(`자료: 사용자 ${size.users}명, 방 ${size.rooms}개, 글 ${size.messages}건 (넣는 데 ${Math.round(performance.now() - t0)}ms)`);
@@ -45,7 +45,7 @@ try {
   // 지금: 자료가 있는 DB 를 다시 열면 인덱스가 생깁니다(운영 DB 가 올라가는 길과 같음).
   db.close();
   t0 = performance.now();
-  db = openDb(path);
+  db = openDb(path, { privateProfiles: false });
   console.log(`자료가 있는 DB 를 다시 여는 데 ${Math.round(performance.now() - t0)}ms (인덱스 두 개를 만듦)`);
   measure('옛 SQL + 새 인덱스', OLD_ROOMS_SQL);
   // 설계 H4a: 방마다 적어 둔 마지막 글(rooms.latest_*)과 members_user 색인. 전·후를 번갈아 두 번씩 재요(부하 흔들림을 줄이게).

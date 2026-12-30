@@ -28,7 +28,7 @@ import { BotContext, heldNote, memorySection, pastRef, sharedWithBot, visibleTo 
 import { botTurn } from './botTurn.mjs';
 import { liveLines } from '../core/botMemoryMerge.mjs';
 import { nearDuplicate } from '../core/botChain.mjs';
-import { authorLabelOf, botNameOf, legacyBotAuthor, promptAuthorTag, svcNameOf } from '../core/botName.mjs';
+import { authorLabelOf, botNameOf, legacyBotAuthor, myNameIn, promptAuthorTag, svcNameOf } from '../core/botName.mjs';
 import { macroExtra, roomMacroQuestion, fence, oneLineName, ACTIVITY_RULE, NO_ACTIVITY_RULE, BOT_BLOCKS, BOT_HELD_RULE, BOT_PLAIN_RULE, BOT_RULES_OWNER, BOT_RULES_SAFE, BOT_CHAIN_RULE, BOT_HANDOFF_RULE, BOT_HANDOFF_SAFE, BOT_NO_WORKSPACE_NOTE, BOT_ASKED_WORKSPACE_NOTE, DELIVER_FOR, deliverRule, systemRules, CHAT_SYSTEM_RULES, WORKSPACE_OPEN_REQUEST, roomInfoParts, roomInfoChanges, channelPrompt, buildSummaryPrompt, questionContext, contextNote, withContextNote, summaryLine, CONTEXT_MESSAGES, CONTEXT_WINDOW_MS, attachmentNote, myFilesNote, quotesNote } from './prompts.mjs';
 import { collectAttachments, saveAttachments, removeAttachments, clearAttachmentRoot } from './attachments.mjs';
 import crypto from 'node:crypto';
@@ -1359,7 +1359,7 @@ export class Orchestrator extends EventEmitter {
     if (legacy) return { text: original, original, by: 'bot', needsReview: review };
     const myId = this.me?.id;
     const members = (s.members || []).filter((m) => m && m.userId !== myId && !m.disabled).map((m) => ({ name: m.name, role: m.role }));
-    const prompt = relayPrompt({ body: original, items, members, myName: this.me?.name || '' });
+    const prompt = relayPrompt({ body: original, items, members, myName: myNameIn(s.members, this.me) });
     const off = new AbortController(); // 보내기 동의를 거둠
     for (let attempt = 0; attempt < 2; attempt++) {
       if (signal?.aborted || off.signal.aborted) break;
@@ -4106,7 +4106,7 @@ export class Orchestrator extends EventEmitter {
         const noteKey = `${roomId}:${m.authorId}`;
         if (snap.me.ai !== 'none' && Date.now() - (this.limitNoted.get(noteKey) || 0) > 3600e3) {
           this.limitNoted.set(noteKey, Date.now());
-          this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'ai_note', asAi: true, ...(({ text, l10n }) => ({ body: text, l10n }))(limitNote(this.me.name, m.authorName)), meta: { error: true, replyTo: m.id } }).catch(() => this.limitNoted.delete(noteKey));
+          this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'ai_note', asAi: true, ...(({ text, l10n }) => ({ body: text, l10n }))(limitNote(myNameIn(snap?.members, this.me), m.authorName)), meta: { error: true, replyTo: m.id } }).catch(() => this.limitNoted.delete(noteKey));
         }
         // 내 화면의 알림은 같은 사유로 1시간에 한 번만 띄웁니다.
         if (allowed.notify) this.emit('notice', roomId, t('notes.local.orch.limitPaused', who), 'limits'); // 'limits': 알림에 [설정 열기](한도를 바꾸는 곳)
@@ -4238,8 +4238,8 @@ export class Orchestrator extends EventEmitter {
         }
         // 질문한 사람이 기다리지 않도록 방에 한 줄 남깁니다(질문마다 한 번만). 봇이 꺼진 방에는 봇 이름의 글을 올리지 않아요.
         if (this.me && !TAKEN.has(e.code) && first && this.roomAi.has(roomId)) {
-          const note = roomNote(stoppedBy(signal) ? 'notes.question.stopped' : 'notes.question.failed', { name: this.me.name });
-          this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'ai_note', asAi: true, body: note.text, l10n: note.l10n, meta: { error: true, replyTo: questionId } }).catch(() => {});
+          const key = stoppedBy(signal) ? 'notes.question.stopped' : 'notes.question.failed';
+          this.postAsMe(roomId, (name) => { const note = roomNote(key, { name }); return { kind: 'ai_note', asAi: true, body: note.text, l10n: note.l10n, meta: { error: true, replyTo: questionId } }; });
         }
         if (!TAKEN.has(e.code)) throw e;
       }
@@ -4810,7 +4810,7 @@ export class Orchestrator extends EventEmitter {
     const previous = slot && this.roomPromptState.get(roomId)?.[slot];
     if (!attachLive && !cmd && !special && mode !== 'summary') {
       const personal = !!slot && !work;
-      const info = roomInfoParts(snap, me, this.me.name, {
+      const info = roomInfoParts(snap, me, myNameIn(snap?.members, this.me), {
         includeTasks: personal,
         // 흐름 작업 차례에 다른 사람이 고칠 수 있는 지침이면 작업 기준이 아니라 차례 글의 참고 자료로(flowRunner 가 workPrompt guide 로 넣음, 3a-2)
         // 내 대화에서 다른 구성원이 올린 지침은 작업 기준이 아니라 남의 참고 자료로(보안 검토 3)
@@ -5351,7 +5351,7 @@ export class Orchestrator extends EventEmitter {
     ];
     const unread = [...(attach?.failed || [])];
     if (attach) {
-      const base = channelPrompt(roomInfoParts(sourceSnap, snap.me, this.me.name), null, [], promptParts.filter(Boolean).join('\n\n'), false);
+      const base = channelPrompt(roomInfoParts(sourceSnap, snap.me, myNameIn(sourceSnap?.members, this.me)), null, [], promptParts.filter(Boolean).join('\n\n'), false);
       let remaining = contextLimit - base.length - 1500;
       for (const file of attach.saved) {
         // 경로 기반 실행기도 짧은 Markdown은 바로 읽을 수 있도록 합니다. 긴 파일과 다른 형식은 기존 읽기 경로를 씁니다.
@@ -5388,7 +5388,7 @@ export class Orchestrator extends EventEmitter {
       // 첨부 폴더 하나만 읽기를 더 허용합니다. 이미지는 Codex 에는 이미지 입력으로도 넘깁니다.
       const readDirs = attach?.saved.length ? [attach.dir] : [];
       // 최근 대화 참고를 켠 방에서는 다른 사람의 글이 실리므로 Claude·Codex 에 세션 기록을 남기지 않습니다(다시 조사하면 처음부터).
-      const request = await referencePrompt(sourceSnap, prompt, {name:this.me.name, readDocument:this.readDocument, signal, contextLimit});
+      const request = await referencePrompt(sourceSnap, prompt, {name:myNameIn(sourceSnap?.members, this.me), readDocument:this.readDocument, signal, contextLimit});
       sourceDocuments = request.documents || [];
       if (!currentAccess() || signal?.aborted) throw friendly(t('notes.local.orch.requestStopped'));
       const r = await this.runAi(roomId, request.prompt, { streamId, mode: 'question', questionId, signal, readDirs, asker, snap:sourceSnap, noRecord: snap?.room?.questionContext === true, images: (attach?.saved || []).filter((f) => f.image).map((f) => f.path) });
@@ -5569,11 +5569,12 @@ export class Orchestrator extends EventEmitter {
     this.emit('review', roomId, entry);
     this.reportReview(roomId);
     // 여러 창이나 기기가 같은 판의 폐기를 알아도 채널에는 안내 한 건만 남깁니다.
-    this.conn.api('POST', `/api/rooms/${roomId}/messages`, {
-      kind: 'ai_note', asAi: true, clientId: `question-change-${draft.questionId}-${this.me.id}-${draft.questionRev ?? 'old'}`,
-      ...(({ text, l10n }) => ({ body: text, l10n }))(roomNote('notes.question.changed', { name: this.me.name })),
+    const clientId = `question-change-${draft.questionId}-${this.me.id}-${draft.questionRev ?? 'old'}`;
+    this.postAsMe(roomId, (name) => ({
+      kind: 'ai_note', asAi: true, clientId,
+      ...(({ text, l10n }) => ({ body: text, l10n }))(roomNote('notes.question.changed', { name })),
       meta: { replyTo: draft.questionId, questionChanged: true },
-    }).catch(() => {});
+    }));
   }
 
   async postDraft(roomId, d, { onlyIfUnanswered = false, stillAllowed = () => true } = {}) {
@@ -7271,6 +7272,18 @@ export class Orchestrator extends EventEmitter {
     return cur.list.length ? { steers: cur.list } : {};
   }
 
+  /**
+   * 내 이름이 들어가는 안내 글을 방에 올려요. 방을 읽어 두지 않은 자리라, 그 방에서 보이는 내 이름(core/botName.mjs myNameIn)을 먼저 물어요.
+   * 묻지 못하면(옛 서버·끊김) 내 계정의 이름으로 올려요. 그 사이 계정이 바뀌었으면 올리지 않아요. build(name) → 보낼 글
+   */
+  async postAsMe(roomId, build) {
+    const me = this.me;
+    if (!me) return;
+    const members = await this.conn.api('GET', `/api/rooms/${roomId}/members?ids=${me.id}`).then((r) => r?.members, () => null);
+    if (this.me?.id !== me.id) return;
+    await this.conn.api('POST', `/api/rooms/${roomId}/messages`, build(myNameIn(members, me))).catch(() => {});
+  }
+
   // 놓친 내용 요약: 안 읽은 구간의 글을 내 AI 에게 데이터로 넘겨 요약하게 하고, 결과는 "내 AI" 창(이 Mac 의 비공개 기록)에만 남깁니다.
   // 방에는 아무것도 올리지 않고, 진행 상황도 방에 알리지 않습니다.
   async summarize(roomId, afterId) {
@@ -7309,7 +7322,7 @@ export class Orchestrator extends EventEmitter {
       // 질문 상대의 이름과 인용 정보는 요약에 자동 첨부하지 않아요.
       messages.push(m.kind === 'question' ? { ...m, targetName: '', meta: { ...m.meta, targets: [], quotes: [] } } : m);
     }
-    const { prompt, used, skipped } = buildSummaryPrompt(messages, { myName: authors.has(source.authorId) ? this.me?.name : '', more });
+    const { prompt, used, skipped } = buildSummaryPrompt(messages, { myName: authors.has(source.authorId) ? myNameIn(snap?.members, this.me) : '', more });
     if (!used) throw localError(t(held ? 'notes.local.orch.summaryHeld' : 'notes.local.orch.nothingToSummarize'));
     const ask = t('notes.local.orch.summaryAsk', { n: used + skipped });
     this.enqueue(roomId, jobLabel('catchUp'), async (signal) => {

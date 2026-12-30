@@ -34,7 +34,7 @@ import { sentenceLines } from '../lib/lines.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { copyLabel, copyText, useCopy } from '../lib/copy.js';
 import { putPhoto, keepPeople, loadPhoto, cropPhoto } from '../lib/profiles.js';
-import { nameMissing, profileChanges, useFollowProfile } from '../lib/profileEdit.js';
+import { botOwnerName, nameMissing, ownName, profileBody, profileChanges, profileFields, useFollowProfile, useProfilePrivacy } from '../lib/profileEdit.js';
 import PhotoCrop from './PhotoCrop.jsx';
 import { SpaceTile } from '../components/SpaceSwitcher.jsx';
 import FeedbackAdmin from './FeedbackAdmin.jsx';
@@ -196,8 +196,8 @@ function Account({ serverUrl, user, onUser, onToast, focusProfile, onDirty, show
   // 위로 당겨(또는 F5·⌘R) 새로 고침: 로그인한 기기 목록을 다시 읽어요(입력 칸은 그대로).
   const pull = usePullRefresh(async () => { await devicesRef.current?.(); }, { disabled: !shown });
   const { t } = useT();
-  const [name, setName] = useState(user.name);
-  const [title, setTitle] = useState(user.title || '');
+  const [name, setName] = useState(() => profileFields(user).name);
+  const [title, setTitle] = useState(() => profileFields(user).title);
   const [statusText, setStatusText] = useState(user.statusText || '');
   const [tone, setTone] = useState(user.tone ?? null); // null: 계정 번호로 자동
   const [photo, setPhoto] = useState(undefined); // undefined: 그대로 · '': 지우기 · data URL: 새 사진
@@ -218,6 +218,11 @@ function Account({ serverUrl, user, onUser, onToast, focusProfile, onDirty, show
   const changes = profileChanges({ name, title, statusText, tone }, user);
   const dirty = Object.keys(changes).length > 0 || photo !== undefined;
   const noName = nameMissing(name, user);
+  const privacy = useProfilePrivacy(user, { patch: (body) => { setProfileError(''); return window.room.api('PATCH', '/api/me', body); }, onUser, onError: (e) => setProfileError(e.message), edit: { changes, take: followProfile } });
+  // 칸 이름 줄의 오른쪽: 글자 수와 공개 스위치(옛 서버에는 스위치가 없어요)
+  const openTo = (key, length = null) => (privacy
+    ? <span className="set-openline">{length}<span aria-hidden="true">{t(privacy.text.open)}</span><Toggle checked={privacy.shows[key]} disabled={privacy.busy || (key === 'name' && noName)} onChange={(on) => privacy.show(key, on)} label={t(privacy.text.openTo[key])} /></span>
+    : length);
   // 저장하지 않은 프로필·쓰던 비밀번호가 있으면 설정 창을 Esc·바깥 클릭으로 닫지 않게 알립니다.
   useEffect(() => { onDirty?.(dirty || !!cur || !!next); }, [dirty, cur, next]); // eslint-disable-line react-hooks/exhaustive-deps
   async function pickPhoto(file) {
@@ -230,7 +235,7 @@ function Account({ serverUrl, user, onUser, onToast, focusProfile, onDirty, show
     try {
       const sent = changes; // 바꾼 칸만: 그 사이 다른 기기에서 바꾼 나머지 칸을 옛 값으로 되돌리지 않게
       const sentPhoto = photo;
-      const r = await window.room.api('PATCH', '/api/me', { ...sent, ...(photo !== undefined ? { photo } : {}) });
+      const r = await window.room.api('PATCH', '/api/me', profileBody(user, sent, photo));
       if (photo) putPhoto(r.user.id, r.user.photoV, photo);
       setPhoto((p) => (p === sentPhoto ? undefined : p)); // 저장하는 사이 사진을 다시 바꿨으면 그 변경은 남깁니다
       followProfile(r.user, sent); // 서버가 정리해 저장한 값으로 칸을 맞춰야 저장한 뒤에도 '저장 안 함'으로 남지 않아요
@@ -258,7 +263,7 @@ function Account({ serverUrl, user, onUser, onToast, focusProfile, onDirty, show
   const [pwOpen, setPwOpen] = useState(false);
   const [again, setAgain] = useState('');
   const hasPhoto = photo ? true : photo === undefined && user.photoV > 0;
-  const revert = () => { setName(user.name); setTitle(user.title || ''); setStatusText(user.statusText || ''); setTone(user.tone ?? null); setPhoto(undefined); setProfileError(''); };
+  const revert = () => { setName(profileFields(user).name); setTitle(profileFields(user).title); setStatusText(user.statusText || ''); setTone(user.tone ?? null); setPhoto(undefined); setProfileError(''); };
   const [pwBusy, setPwBusy] = useState(false);
   const [pwBad, setPwBad] = useState(''); // 거절된 칸: 'current' · 'next' · ''
   const typePw = (set) => (e) => { set(e.target.value); setError(''); setPwBad(''); };
@@ -296,10 +301,11 @@ function Account({ serverUrl, user, onUser, onToast, focusProfile, onDirty, show
         </div>
         <div className="set-prof-f">
           <div className="field-row">
-            <Field label={t('account.profile.name')} aside={lengthOf(name, 30)} htmlFor="s-name"><input id="s-name" className="input" data-autofocus={focusProfile ? true : undefined} value={name} maxLength={30} aria-invalid={noName} onChange={(e) => setName(e.target.value)} />{noName && <small className="set-err">{t('account.profile.nameRequired')}</small>}</Field>
-            <Field label={t('account.profile.title')} aside={lengthOf(title, 30)} htmlFor="s-title"><input id="s-title" className="input" value={title} maxLength={30} placeholder={t('account.profile.titlePh')} onChange={(e) => setTitle(e.target.value)} /></Field>
+            <Field label={t('account.profile.name')} aside={openTo('name', lengthOf(name, 30))} htmlFor="s-name"><input id="s-name" className="input" data-autofocus={focusProfile ? true : undefined} value={name} maxLength={30} aria-invalid={noName} onChange={(e) => setName(e.target.value)} />{noName && <small className="set-err">{t('account.profile.nameRequired')}</small>}
+              {privacy && !privacy.shows.name && <small className="set-alias" role="status">{t(privacy.text.seenAs, { name: privacy.alias })}<button type="button" className="link-btn" disabled={privacy.busy} onClick={privacy.redraw}>{t('account.profile.redraw')}</button></small>}{privacy?.shows.name && <small className="set-advised">{t('account.profile.advised')}</small>}</Field>
+            <Field label={t('account.profile.title')} aside={openTo('title', lengthOf(title, 30))} htmlFor="s-title"><input id="s-title" className="input" value={title} maxLength={30} placeholder={t('account.profile.titlePh')} onChange={(e) => setTitle(e.target.value)} />{privacy?.shows.title && <small className="set-advised">{t('account.profile.advised')}</small>}</Field>
           </div>
-          <Field label={t('account.profile.email')}><div className="set-value plain">{user.email}</div></Field>
+          <Field label={t('account.profile.email')} aside={openTo('email')}><div className="set-value plain">{user.email}</div>{privacy?.shows.email && <small className="set-advised">{t('account.profile.advised')}</small>}</Field>
           <Field label={t('account.profile.status')} aside={lengthOf(statusText, 60)} htmlFor="s-status"><input id="s-status" className="input" value={statusText} maxLength={60} placeholder={t('account.profile.statusPh')} onChange={(e) => setStatusText(e.target.value)} /></Field>
           <Field label={t('account.profile.photoAndColor')}>
             {/* 라디오 묶음: Tab 은 고른 색에만 서고, 방향키·Home·End 로 고릅니다(ui.jsx 의 radioKeys). */}
@@ -856,7 +862,7 @@ function BotSettings({ user, onToast, onDirty }) {
   const dirty = aliasDirty || memDirty.length > 0 || styleDirty;
   useEffect(() => { onDirty?.(dirty); }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onDirty?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps
-  const defaultName = defaultBotName(user?.name, t);
+  const defaultName = defaultBotName(botOwnerName(user), t);
   const people = usage?.people || [];
   const rooms = usage?.rooms || [];
   // 방 기억이 있는 대화(서버의 목록, 내용 없이). 누르면 그 대화의 기억을 펼쳐 보고 고쳐요.
@@ -1490,7 +1496,7 @@ function Appearance({ prefs, onPrefs, user }) {
       </div>
       <aside className="set-look-pv" aria-label={t('settings.appearance.preview')}>
         <span className="set-cap"><Icon.Eye size={13} />{t('settings.appearance.preview')}</span>
-        <LookPreview compact={prefs.compactChat === true} link={prefs.linkPreview !== false} size={fontSize} name={user?.name || t('settings.appearance.me')} />
+        <LookPreview compact={prefs.compactChat === true} link={prefs.linkPreview !== false} size={fontSize} name={ownName(user) || t('settings.appearance.me')} />
       </aside>
       </div>
     </>
@@ -2191,7 +2197,7 @@ function OrgAdmins({ org, guard, meId, listed, onReset, onOrgRefresh, onToast })
               <Avatar id={u.id} name={u.name} />
               <span className="member-text">
                 <span className="member-name">{u.name}{u.id === meId && <span className="me-tag">{t('settings.users.me')}</span>}<span className="me-tag org">{u.role === 'main' ? t('settings.users.orgAdmin') : t('settings.users.subAdmin')}</span></span>
-                <span className="member-sub">{[u.title, u.email].filter(Boolean).join(' · ')}</span>
+                {(u.title || u.email) && <span className="member-sub">{[u.title, u.email].filter(Boolean).join(' · ')}</span>}
               </span>
               {canAppoint && u.role === 'sub' && <BusyButton className="btn text sm" onClick={() => setSub(u, false)}>{t('settings.org.remove')}</BusyButton>}
               {canAppoint && u.role === 'main' && heirs.length > 0 && <button className="btn text sm" aria-expanded={picking} onClick={() => { setAdding(false); setPicking((v) => !v); }}>{t('settings.org.handoff')}</button>}
@@ -2395,8 +2401,8 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
         <button type="button" className="set-back" onClick={() => guard(onClose)}><Icon.Left size={16} />{t('settings.back')}<kbd className="kbd">esc</kbd></button>
         {/* 프로필 카드: 누르면 계정 탭 */}
         <button type="button" className="set-profile" onClick={() => pickTab('account')}>
-          <Avatar id={user.id} name={user.name} />
-          <span className="set-profile-text"><b>{user.name}</b><span>{user.email}</span></span>
+          <Avatar id={user.id} name={ownName(user)} />
+          <span className="set-profile-text"><b>{ownName(user)}</b><span>{user.email}</span></span>
         </button>
         <label className="set-search">
           <Icon.Search size={14} />

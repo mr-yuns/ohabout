@@ -98,7 +98,8 @@ test('이 계정·역할·서버·폰에 없는 줄은 나오지 않는다', () 
 });
 
 test('표의 줄 이름은 그 화면이 실제로 쓰는 사전 이름이다(이름이 바뀌거나 줄이 없어지면 여기서 알아요)', () => {
-  const src = ['Me', 'AgentConnections', 'OrgAdmin', 'SetupMac'].map((f) => fs.readFileSync(new URL(`../src/ui/${f}.jsx`, import.meta.url), 'utf8')).join('\n');
+  const src = ['Me', 'ProfileOpen', 'AgentConnections', 'OrgAdmin', 'SetupMac'].map((f) => fs.readFileSync(new URL(`../src/ui/${f}.jsx`, import.meta.url), 'utf8')).join('\n')
+    + fs.readFileSync(new URL('../../app/src/lib/profileEdit.js', import.meta.url), 'utf8'); // 공개 스위치의 글(openText)
   for (const page of PAGES) {
     for (const key of [page.title, page.group, ...(page.rows || []).map(([at]) => at)]) {
       assert.notEqual(ko(key), key, key);

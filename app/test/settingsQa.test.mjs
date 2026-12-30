@@ -227,12 +227,12 @@ test('MA7-08 자료 보내기: 내부 번호 대신 이름으로 보이고, 바�
   await open(page, { initialTab: 'consent', rooms: [{ id: 8, title: '점심방', spaceId: 1, joined: true }, { id: 22, title: '박서준', dm: true, joined: true }] });
   assert.equal(page.text().match(/.{0,40}#\d.{0,20}/)?.[0], undefined);
   assert.match(page.text(), /나간 채널/);
-  await page.press(/^철회$/);
+  await page.press(/^철회 · /);
   assert.match(page.text(), /바꾸지 못했어요/);
   assert.match(page.text(), /나간 채널/, '하던 자리는 그대로');
   down = false;
   await page.run(() => new Promise((r) => setTimeout(r, 450))); // 도는 표시가 끝난 뒤
-  await page.press(/^철회$/);
+  await page.press(/^철회 · /);
   assert.doesNotMatch(page.text(), /나간 채널|바꾸지 못했어요/);
   assert.equal(net.calls.filter(([k]) => k === 'PUT /api/me/ai-consents').length, 2);
 });

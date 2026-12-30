@@ -272,7 +272,7 @@ export function createAskSession({ provider = null, spaceId = null, context = nu
       // 메일 주소 전체로 찾으면 서버가 "찾아본 사람"으로 기록해 보이는 범위가 넓어져요(앱 상태가 바뀜). 묻기에서는 이름으로만 찾아요.
       if (q.includes('@')) return refuse(ASK_TOOL_TEXT.email);
       if (!viewing || viewing.dm || (spaceId !== null && viewing.spaceId !== spaceId)) return ok({ people: [] });
-      const found = await d.people?.(q, spaceId);
+      const found = await d.people?.(q, spaceId ?? viewing.spaceId ?? null); // 보고 있는 채널의 자리에서 보이는 이름으로
       const allowed = await authors(viewing.id);
       const list = (Array.isArray(found) ? found : []).filter((p) => isObject(p) && allowed.has(p.id) && !blocked(p.id) && p.hidden !== true && p.selfHidden !== true).slice(0, PEOPLE_MAX).map((p) => ({ id: p.id, name: line(p.name, 80), title: line(p.title, 80) }));
       const { people } = fit('people', list);

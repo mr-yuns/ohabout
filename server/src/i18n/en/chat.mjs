@@ -447,6 +447,7 @@ export default {
     loading: 'Loading invite links',
     section: 'Email invite links',
     email: "Recipient's email",
+    privateEmail: 'Private email',
     role: 'Role in charge',
     hint: 'Only the email account you specify can join.',
     make: 'Create invite link',

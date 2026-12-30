@@ -39,6 +39,7 @@ const Rail = memoHandlers(RailView);
 const TopBar = memoHandlers(TopBarView);
 import ChatGroupDialog from './dialogs/ChatGroupDialog.jsx';
 import { ALL_GROUP, addGroup, newGroupId, pruneGroups, removeGroup, renameGroup, setGroupRooms, validSelection } from './lib/chatGroups.js';
+import { meIn } from './lib/members.js';
 import { toggleFavorite } from './lib/people.js';
 import { applyAccent, applyTint } from '../core/accent.mjs';
 import { backTo, infoTitle, josa, roomPlace, roomWord, thisRoom } from '../core/roomTerms.mjs';
@@ -69,6 +70,7 @@ import { chatDeskStorageKey } from './lib/chatDeskStorage.js';
 import { guideSettingsTab } from '../core/appGuideTabs.mjs';
 import { hasOrg } from './lib/org.js';
 import { mergeMe } from './lib/meUpdate.js';
+import { ownName } from './lib/profileEdit.js';
 import { applyCard, askContextOf, screenTarget, undoCard } from './lib/askCards.js';
 import { useWorkspace } from './lib/useWorkspace.js';
 import { workspaceStorageKey } from './lib/workspaceStorage.js';
@@ -3004,6 +3006,8 @@ export default function App() {
           if (roomFeed.current?.mode === 'paged' && !roomsRef.current.some((r) => r.id === roomId)) roomFeed.current.lookup([roomId]).catch(() => {});
           refreshRooms([roomId]);
           if (roomId === currentRef.current) {
+            // 1:1 대화가 회사 워크스페이스와 그 밖 사이를 옮기면 이름이 달라져, 열어 둔 스레드도 다시 읽어요.
+            if (roomsRef.current.find((r) => r.id === roomId)?.dm) reloadOpenThread();
             reloadHere(roomId).catch((e) => {
               // 다른 기기·창에서 이 방을 나갔으면 더 볼 수 없으니 닫습니다(구성원이 아니면 방 서버가 없는 방과 같은 no_room 을 줍니다. private_room 은 옛 서버).
               if (!['no_room', 'private_room'].includes(e.code) || currentRef.current !== roomId) return;
@@ -3815,7 +3819,8 @@ export default function App() {
   }
   // 입력칸에서 보낸 일반 글을 줄에 넣고 곧바로 돌아갑니다(입력칸은 바로 비고, 글은 방에 "보내는 중"으로 보임).
   function enqueue(toRoom, threadId, body, view, also = null) {
-    const it = withUploads(outItem({ roomId: toRoom, threadId, body, text: view.text, files: view.files, me: userRef.current, connected: connectedRef.current, also }), view.later);
+    const seen = snapRef.current?.room.id === toRoom ? snapRef.current : roomCache.current.peek(toRoom)?.snap;
+    const it = withUploads(outItem({ roomId: toRoom, threadId, body, text: view.text, files: view.files, me: meIn(userRef.current, seen?.members), connected: connectedRef.current, also }), view.later);
     for (const x of view.later || []) roomFiles(toRoom).fit(x.file, x.uploadId).then((small) => { x.small = small; }, () => {}); // 끊겨 줄을 서는 동안에도 하던 일을 이어서 해 둬요
     updateOutbox((list) => [...list, it]);
     // 옛 글을 보던 중이면 최신 쪽으로 돌아와 내 글을 보여 줍니다.
@@ -4130,7 +4135,7 @@ export default function App() {
       setAuthNotice('');
       setConfig((c) => ({ ...c, serverUrl, lastEmail: r.user.email }));
       setUser(r.user);
-      notify(tNow('nav.app.switched', { name: r.user.name }));
+      notify(tNow('nav.app.switched', { name: ownName(r.user) }));
       return;
     }
     setAddFrom(from && r.status === 'none' ? { id: from, add: !r.email } : null); // 이메일이 있으면 만료된 계정을 다시 여는 것
@@ -4796,7 +4801,7 @@ export default function App() {
       {openThreadNow && (layout.threadMode || !paneRule) && (
         <Leave key="thread" kind="float" className={`pane pane-thread${layout.threadMode === 'overlay' ? ' float' : ''}`} style={{ width: layout.threadWidth, '--float-w': `${layout.threadWidth}px` }}>
           {layout.threadAlone && split('right', layout.threadMode === 'dock', layout.threadWidth)}
-          <ErrorBoundary where="thread" resetKey={openThreadNow.rootId}><ThreadPanel thread={openThreadNow} snap={snap} user={user} connected={connected} agentAi={agentAiOf(local?.roomId === snap.room.id ? local : null, snap.me)} onOpenTask={taskId => showRight('stages', false, taskId)} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)}
+          <ErrorBoundary where="thread" resetKey={openThreadNow.rootId}><ThreadPanel thread={openThreadNow} snap={snap} user={meIn(user, snap.members)} connected={connected} agentAi={agentAiOf(local?.roomId === snap.room.id ? local : null, snap.me)} onOpenTask={taskId => showRight('stages', false, taskId)} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)}
             bookmarkRefs={bookmarkRefs} reminderRefs={reminderRefs} onRemind={snap.me ? remindFor(snap.room.id) : undefined} rewriteEnabled={!!snap.me && snap.me.ai !== 'none'}
             onBookmark={snap.me ? (m, on) => bookmarkMsg(snap.room.id, m, on) : undefined}
             pending={pendingFor(outbox, snap.room.id, openThreadNow.rootId, openThreadNow.replies || [])} onRetry={actions.retrySend} onDiscard={actions.discardSend}
@@ -5040,7 +5045,7 @@ export default function App() {
         start={startCard} /></ErrorBoundary>}
 
       {withChatDesk(snap && !homeShown && (config.windowRoomId || snap.room.id === currentId) ? (
-        <Room key={snap.room.id} onDm={openPerson} onConfirmIdentity={() => setIdentityOpen({ roomId: snap.room.id, title: snap.room.title })} topStrip={topStrip} views={roomCache.current} spaceName={space?.isDefault ? spaceTag(snap.room, spaces) : ''} onSpaceOpen={space?.isDefault && snap.room.spaceId ? () => switchSpace(snap.room.spaceId, { keepRoom: true }) : null} snap={snap} user={user} info={roomInfo} local={local} online={online} connected={connected} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)} prefScope={roomScope(config.serverUrl, user.id, snap.room.id)}
+        <Room key={snap.room.id} onDm={openPerson} onConfirmIdentity={() => setIdentityOpen({ roomId: snap.room.id, title: snap.room.title })} topStrip={topStrip} views={roomCache.current} spaceName={space?.isDefault ? spaceTag(snap.room, spaces) : ''} onSpaceOpen={space?.isDefault && snap.room.spaceId ? () => switchSpace(snap.room.spaceId, { keepRoom: true }) : null} snap={snap} user={meIn(user, snap.members)} info={roomInfo} local={local} online={online} connected={connected} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)} prefScope={roomScope(config.serverUrl, user.id, snap.room.id)}
           bookmarkRefs={bookmarkRefs} reminderRefs={reminderRefs} onRemind={snap.me ? remindFor(snap.room.id) : undefined} rewriteEnabled={!!snap.me && snap.me.ai !== 'none'}
           onBookmark={snap.me ? (m, on) => bookmarkMsg(snap.room.id, m, on) : undefined}
           onSearch={snap.me ? () => setOverlay({ type: 'search', roomScope: { roomId: snap.room.id, title: snap.room.title } }) : undefined}
@@ -5230,7 +5235,7 @@ export default function App() {
         const row = rooms.find((r) => r.id === overlay.roomId) || (archived || []).find((r) => r.id === overlay.roomId);
         return row ? <ServiceBotsRoom room={row} user={user} svc={svc} onToast={notify} onClose={close} onOpenScreen={() => { close(); openSvc(); }} /> : null;
       })()}
-      {overlay?.type === 'invite' && snap && <InviteDialog snap={snap} user={user} online={connected ? online : null} favorites={favoritePeople} owner={inviteOwner(config.serverUrl, user.id)} onClose={close} />}
+      {overlay?.type === 'invite' && snap && <InviteDialog snap={snap} user={meIn(user, snap.members)} online={connected ? online : null} favorites={favoritePeople} owner={inviteOwner(config.serverUrl, user.id)} onClose={close} />}
       {overlay?.type === 'newSpace' && (
         <NewSpaceDialog user={user} spaces={spaces} parentId={overlay.parentId} pickParent onClose={close} onCreated={async (sp, memberIds = []) => {
           const failures = [];
@@ -5451,7 +5456,7 @@ export default function App() {
       })}
       {/* 다이렉트 메시지 보내기·그룹 대화 만들기 같은 창 위에도 떠야 해서(같은 높이면 나중에 그린 창이 위) 다른 창보다 뒤에 둡니다. */}
       {/* 프로필 창: 메시지의 이름·아바타, 구성원 목록, 방 정보, 접속 중인 사람 목록에서 엽니다(lib/profileCard.js). */}
-      <ProfileHost snap={snap} user={user} online={online} connected={connected} favorites={favoritePeople} onToggleFavorite={(id) => savePrefs({ favoritePeople: toggleFavorite(favoritePeople, id) })} onDm={(id) => { close(); openDm(id); }} onEdit={() => setOverlay({ type: 'settings', tab: 'account', focusProfile: true })} onToast={notify} />
+      <ProfileHost snap={snap} user={user} online={online} connected={connected} spaceOf={(id) => { const r = roomsRef.current.find((x) => x.id === id); return r?.dm ? 0 : r?.spaceId; }} favorites={favoritePeople} onToggleFavorite={(id) => savePrefs({ favoritePeople: toggleFavorite(favoritePeople, id) })} onDm={(id) => { close(); openDm(id); }} onEdit={() => setOverlay({ type: 'settings', tab: 'account', focusProfile: true })} onToast={notify} />
       {/* 둘째 칸 접기·펼치기 단추(.list-toggle): 목록을 접어 두면 놓치면 안 되는 신호(승인 대기·내 차례·안 읽은 메시지)가 있으면 점을 찍습니다.
           맨 끝에 둡니다: 창 끌기 영역(.drag 머리글)은 문서 순서상 뒤에 오는 것이 이기므로, 앞에 두면 머리글의 끌기 영역에 덮여 눌리지 않습니다. */}
       {listToggle && <div className="list-toggle">{listToggle}</div>}

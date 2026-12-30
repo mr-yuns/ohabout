@@ -32,7 +32,7 @@ const cleanup = () => rmSync(dir, { recursive: true, force: true });
 process.on('exit', cleanup);
 execFileSync('xcrun', ['simctl', 'keychain', device, 'add-root-cert', join(dir, 'ca.pem')], { stdio: 'inherit' });
 
-const room = createRoomServer({ dbPath: join(dir, 'sim.sqlite'), allowedDomain: 'example.invalid' });
+const room = createRoomServer({ dbPath: join(dir, 'sim.sqlite'), allowedDomain: 'example.invalid', privateProfiles: false });
 await new Promise((resolve, reject) => { room.server.once('error', reject); room.server.listen(0, '127.0.0.1', resolve); });
 const upstream = room.server.address().port;
 
