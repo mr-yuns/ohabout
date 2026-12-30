@@ -38,6 +38,7 @@
   },
   "overrides": {
     "tar": "^8.2.3",
+    "node-gyp": "^13.2.0",
     "app-builder-lib": {
       "minimatch": "11.0.25"
     },
