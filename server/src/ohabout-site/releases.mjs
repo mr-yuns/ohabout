@@ -15,7 +15,7 @@ export const releases = [
             },
             {
               "name": "지금 하는 일 보기",
-              "text": "\"생각하는 중\" 같은 줄을 누르면 실행 중인 명령과 읽은 파일을 볼 수 있어요."
+              "text": "일하는 중에 보이는 상태 줄을 누르면 실행 중인 명령과 읽은 파일을 볼 수 있어요."
             }
           ]
         },
@@ -53,7 +53,7 @@ export const releases = [
             },
             {
               "name": "See what it is doing",
-              "text": "Press a line such as \"Thinking\" to see the commands it is running and the files it has read."
+              "text": "Press the status line while an agent works to see the commands it is running and the files it has read."
             }
           ]
         },

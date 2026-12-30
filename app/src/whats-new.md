@@ -38,8 +38,8 @@
 ### 주요 변경
 - **접히지 않는 답.** 에이전트가 쓴 글은 언제나 모두 보이고, 글 사이에 한 일만 한 줄로 접어요.
   - en **Answers stay open.** Everything an agent writes stays visible, and only the steps in between fold into one line.
-- **지금 하는 일 보기.** "생각하는 중" 같은 줄을 누르면 실행 중인 명령과 읽은 파일을 볼 수 있어요.
-  - en **See what it is doing.** Press a line such as "Thinking" to see the commands it is running and the files it has read.
+- **지금 하는 일 보기.** 일하는 중에 보이는 상태 줄을 누르면 실행 중인 명령과 읽은 파일을 볼 수 있어요.
+  - en **See what it is doing.** Press the status line while an agent works to see the commands it is running and the files it has read.
 
 ### 개선
 - (phone) 에이전트가 일하는 중간에 쓴 글도 줄이지 않고 Mac과 똑같이 보여요.
