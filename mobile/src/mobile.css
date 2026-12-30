@@ -241,7 +241,7 @@ button.fail-row:not(:disabled, .busy, .off):active { background: var(--active); 
 :root:has(.app > .app-notice):has(.layer.top .side-parts) { --note-drop: 64px; }
 :root:has(.app > .app-notice):has(.layer.top .activity-chips) { --note-drop: 56px; }
 :root:has(.app > .app-notice):has(.layer.top .tab-pane:not(.tab-pane-hidden) .settings-search) { --note-drop: -36px; } /* 설정 첫 화면은 제목 줄 오른쪽 빈자리에 */
-:root:has(.app > .app-notice):has(.layer.top .screen > .ap-strip + :is(.room-chips, .mac-banner)) { --note-drop: calc(2 * var(--tap) + 16px); }
+:root:has(.app > .app-notice):has(.layer.top .screen > :is(.ap-strip, .room-chips) + :is(.room-chips, .mac-banner)) { --note-drop: calc(2 * var(--tap) + 16px); }
 :is(.app, .m-auth) > .app-notice {
   position: fixed; z-index: 40; top: calc(var(--top) + var(--bar-row) + 4px + var(--note-drop)); left: var(--left); right: var(--right);
   width: fit-content; max-width: calc(100% - 2 * var(--gut) - var(--left) - var(--right)); min-height: 32px; margin: 0 auto; padding: 0 var(--sp-3);

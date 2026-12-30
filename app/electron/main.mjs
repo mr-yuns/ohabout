@@ -2124,6 +2124,7 @@ const remoteAi = new RemoteAi({
     // 폰의 변경 사항 보기(읽기만, remoteReview.mjs): 폴더는 Mac 화면(ai:review*·solo:review*)과 같은 판정(reviewRoomDirs·reviewSoloDirs)으로 정해요. 바꾸는 요청은 이어 두지 않음.
     reviewFolder: (key, agree) => { needUser(); return orchestrator.solo.confirmRemoteView(soloNo(key), agree); },
     review: (kind, scope, req, opts) => { needUser(); return runRemoteReview(kind, scope, req, remoteReviewHost, opts); },
+    roomSummarize: (roomId, afterId) => { needUser(); return orchestrator.summarize(roomNo(roomId), countNo(afterId)); },
     roomStop: (roomId) => { needUser(); return orchestrator.cancel(roomNo(roomId)); },
     // 폰의 백그라운드 작업 멈추기·한도 기다림 단추(설계 agent-visibility 4.7): Mac 화면의 ai:stopTask·ai:limitAction 과 같은 길
     // 범위는 Mac 화면과 같은 검사로 읽어요(홈 대화는 연결을 끈 에이전트면 거절: soloNo)

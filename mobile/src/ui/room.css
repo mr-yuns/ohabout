@@ -296,6 +296,14 @@
 .room-screen > .room-chips { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 calc(var(--gut) + var(--right)) 8px calc(var(--gut) + var(--left)); min-width: 0; }
 .room-chip { min-width: 0; max-width: 100%; gap: 4px; }
 .room-chip.notice-chip { flex: 1 1 auto; justify-content: flex-start; }
+/* 안 읽은 메시지 요약 띠(MissedChip.jsx): 위에 뜨는 승인 띠(.ap-strip)와 같은 높이·바탕·글. ✕ 는 띠 안에 */
+.room-screen > .missed-strip { gap: 0; min-height: var(--tap); padding: 0 2px 0 12px; border-radius: var(--r-band); background: var(--group); }
+.missed-chip { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 6px 4px 6px 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-md); font-weight: 600; text-align: left; }
+.missed-chip:active { opacity: .85; }
+.missed-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); }
+.missed-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.missed-go { flex: none; color: var(--accent-ink); }
+.missed-chip > .spin { flex: none; }
 .room-chip-text { flex: none; font-weight: 600; }
 .room-chip-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-weight: 400; }
 .room-chip > svg { flex: none; }

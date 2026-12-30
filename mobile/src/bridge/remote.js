@@ -44,7 +44,7 @@ const TIMEOUT_MS = 30e3;
 const SILENT_MS = 10e3; // 켜진 것으로 보이는 Mac 이 기기 번호를 물어도 이만큼 답이 없으면 죽은 연결로 봐요(#settled)
 // Mac 이 AI 를 실제로 돌려 답하는 요청은 더 기다려요(문장 다듬기: 30초를 넘기면 Mac 은 계속 도는데 폰만 'Mac이 조용해요'로 끝났어요).
 // 일하는 작업을 멈추고 정리하는 보관·삭제(멈추기·닫기에 각각 15초까지)와 세션을 복사하는 분기는 30초를 넘을 수 있어요
-const SLOW_OPS = { 'room.rewrite': 120e3, 'solo.manage': 60e3, 'solo.fork': 60e3 };
+const SLOW_OPS = { 'room.rewrite': 120e3, 'room.summarize': 60e3, 'solo.manage': 60e3, 'solo.fork': 60e3 };
 const SID = /^[0-9a-f]{24}$/;
 const AGENT_ID = /^[a-z0-9-]+$/;
 const DROPPED_AGENTS = new Set(['llm', 'internal']);
@@ -133,6 +133,8 @@ export class RemoteAi extends Emitter {
       ask: (roomId, text, o = {}) => this.#saying(roomScope(roomId), () => this.#sendTo(this, o.to, 'room.ask', { roomId, text, ...attachArgs(o), ...(o.askId ? { askId: o.askId } : {}), ...(o.now === true ? { now: true } : {}) })), // now·to: solo.send 와 같음
       // 문장 다듬기(Mac 입력창과 같은 길): style 'short'|'polite'|'question' → { text }. 옛 Mac 은 bad_op
       rewrite: (roomId, text, style) => this.request('room.rewrite', { roomId, text, style }),
+      // 놓친 내용 요약(Mac 의 [요약]): afterId 뒤의 글을 요약해 작업 공간에 남겨요 → { count, held }. 옛 Mac 은 bad_op
+      summarize: (roomId, afterId) => this.request('room.summarize', { roomId, afterId }),
       log: (roomId, cursor = null, to = '') => this.#sendTo(this, to, 'room.log', { roomId, cursor }),
       stop: (roomId) => this.#stopping(roomScope(roomId), () => this.request('room.stop', { roomId })),
       watch: (roomId) => this.request('room.watch', { roomId }),

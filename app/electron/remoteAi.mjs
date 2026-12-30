@@ -48,7 +48,7 @@ import { answerText, pickedLabels } from './ai/acpAsk.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
 const ENTRY_ID = /^[A-Za-z0-9._:/-]{1,200}$/;
-export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.file', 'solo.send', 'solo.stop', 'queue.steer', 'queue.send', 'queue.cancel', 'file.drop', 'solo.watch', 'room.file', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.flowUnqueue', 'ws.flowAuto', 'ws.flowLeave', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.taskChange', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'ai.commands', 'ai.mentions', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'ai.sent', 'svcBots.list', 'svcBots.open', 'svcBots.todo', 'svcBots.ask', 'svcBots.runNow', 'svcBots.cancel', 'svcBots.noSend', 'svcBots.extAct', 'svcBots.retry', 'svcBots.memoryOk', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'turn.undo', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.notice', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
+export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.file', 'solo.send', 'solo.stop', 'queue.steer', 'queue.send', 'queue.cancel', 'file.drop', 'solo.watch', 'room.file', 'room.ask', 'room.rewrite', 'room.summarize', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.flowUnqueue', 'ws.flowAuto', 'ws.flowLeave', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.taskChange', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'ai.commands', 'ai.mentions', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'ai.sent', 'svcBots.list', 'svcBots.open', 'svcBots.todo', 'svcBots.ask', 'svcBots.runNow', 'svcBots.cancel', 'svcBots.noSend', 'svcBots.extAct', 'svcBots.retry', 'svcBots.memoryOk', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'turn.undo', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.notice', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -752,6 +752,7 @@ export function slimEntry(entry, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET, 
     // 끼워 넣은 자리(그 차례·그때 마지막 진행 조각 번호): 폰이 일하는 중 진행 칸의 그 자리에 그려요(steerOrder.js). 옛 폰은 모르는 칸
     ...(e.type === 'me' && e.steered === true && typeof e.streamId === 'string' && e.streamId && typeof e.afterPart === 'string' ? { streamId: str(e.streamId, 80), afterPart: str(e.afterPart, 200) } : {}),
     ...(Number.isSafeInteger(e.questionId) ? { questionId: e.questionId } : {}),
+    ...(e.type === 'error' && Number.isSafeInteger(e.summaryAfter) ? { summaryAfter: e.summaryAfter } : {}), // 끝내지 못한 요약: 폰의 [다시 시도]가 같은 곳부터 다시 요약
     ...(e.retried === true ? { retried: true } : {}), // 다시 한 요약의 앞선 요청·실패 줄(화면에서 뺌). 옛 폰은 모르는 칸이라 그대로 보여요
     ...(asideEntry(e) || e.masked ? { aside: true } : {}), // 폰의 [다시 하기]가 이 줄 때문에 엉뚱한 요청을 다시 보내지 않게. 옛 폰은 모르는 칸
     ...(e.type === 'error' && typeof e.login === 'string' && e.login ? { login: str(e.login, 40) } : {}), // 로그인이 풀린 플랫폼: 폰은 터미널 명령 대신 자기 말로 알려요
@@ -1633,6 +1634,14 @@ export class RemoteAi {
         if (!['short', 'polite', 'question'].includes(a.style)) throw refuse('bad_request', t('main.remoteAi.rewriteStyleIsntValid'));
         const out = await d.roomRewrite(roomId, text, a.style);
         return { text: typeof out === 'string' ? out : '' };
+      }
+      // 놓친 내용 요약(폰 채널의 [요약]): Mac 화면의 ai:summarize 와 같은 길. 방에는 올리지 않고 내 작업 공간에만 남아요. 봇에 보내기를 허용했는지는 Mac 이 다시 봐요
+      case 'room.summarize': {
+        if (!d.roomSummarize) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        const roomId = roomArg(a.roomId);
+        if (!Number.isSafeInteger(a.afterId) || a.afterId < 0) throw refuse('bad_request', t('main.remoteAi.couldntProcessRequest'));
+        const out = await d.roomSummarize(roomId, a.afterId);
+        return { count: Number(out?.count) || 0, held: Number(out?.held) || 0 };
       }
       case 'room.log': {
         const roomId = roomArg(a.roomId);
