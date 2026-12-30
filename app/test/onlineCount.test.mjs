@@ -329,9 +329,9 @@ test('Mac·폰이 같은 함수: Mac 막대 숫자·목록과 폰 접속자 수�
   // 머리는 한 줄(긴 워크스페이스 이름은 말줄임): 두 줄이 되면 아래 44px 굴림 높이와 겹쳐요
   assert.match(rail, /className="menu-label rpop-head online-menu-head"/);
   assert.match(src('src/styles.css'), /\.online-menu-head \{ white-space: nowrap; min-width: 0; \}\n\.online-menu-head > span \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/);
-  assert.match(src('src/styles.css'), /\.online-list \{ max-height: min\(calc\(60vh - 44px\), 420px\); overflow-y: auto; \}/, 'Mac 창은 머리를 두고 목록만 굴림(창 60vh 안에서 겹친 스크롤 없음)');
+  assert.match(src('src/styles.css'), /\.online-list \{ max-height: min\(calc\(60vh - 44px - var\(--h-sm\) - 8px\), 420px\); overflow-y: auto; \}/, 'Mac 창은 머리와 찾기 칸을 두고 목록만 굴림(창 60vh 안에서 겹친 스크롤 없음)');
   const phone = src('../mobile/src/ui/OnlinePeople.jsx');
-  assert.match(phone, /import \{ useSpaceOnline \} from '@app\/lib\/onlineCount\.js';/);
+  assert.match(phone, /import \{ useOnlineFind, useSpaceOnline \} from '@app\/lib\/onlineCount\.js';/);
   assert.match(phone, /nav\.rail\.onlineHeadAll/);
   assert.match(phone, /u\.online \? <span className="presence"/);
   // 폰 안에서는 프로필과 같은 '접속 안 함', 머리 단추의 화면 읽기 이름에는 접속 수까지(끊기면 이름만)

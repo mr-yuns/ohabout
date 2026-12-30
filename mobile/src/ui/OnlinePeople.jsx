@@ -11,10 +11,11 @@
 //   실패하면 끝에 한 줄(누르면 그 쪽만 다시). 스크롤할 때만 받아요(끝 줄이 보인 채로 멈춰 있으면 더 받지 않음). 숫자는 서버가 센 수예요.
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
-import { useSpaceOnline } from '@app/lib/onlineCount.js';
+import { useOnlineFind, useSpaceOnline } from '@app/lib/onlineCount.js';
 import { Avatar, Busy, Icon, MoreRow, Sheet, Skeleton, errorText, haptic } from './parts.jsx';
 import { startDm } from './PeoplePick.jsx';
 import { OnlineIds } from './slimRow.jsx';
+import { SearchField } from './tabParts.jsx';
 import { spaceLabel } from './workspace.js';
 
 const OnlineContext = createContext(null);
@@ -73,13 +74,22 @@ export function OnlineKey() {
   );
 }
 
-function OnlineSheet({ c, open, onClose, offline, meId, feed, rows }) {
+function OnlineSheet({ c, open, onClose, offline, meId, feed, rows: all }) {
   const { t } = useT();
+  // 찾기 칸은 늘 제목 아래에 있어요(Mac 막대 창과 같음). 프로필에 다녀와도 찾던 그대로고, 시트를 닫으면 비워요.
+  const [query, setQuery] = useState('');
+  useEffect(() => { if (!open) setQuery(''); }, [open]);
+  const find = useOnlineFind({ rows: all, hasMore: feed.hasMore, onlineIds: feed.onlineIds, search: feed.search, query, scope: c.space?.id, ready: !offline, meId });
+  const { rows, text } = find;
   // 시트의 스크롤 칸(.sheet-items)에서 끝 가까이 내리면 다음 쪽(스크롤은 거품처럼 올라오지 않아 칸에 직접 붙여요).
   // 시트는 열린 뒤에 내용을 그리므로 목록이 실제로 붙을 때(ref 콜백) 칸을 찾아요.
   const [listEl, setListEl] = useState(null);
+  const [hold, setHold] = useState(0); // 찾는 동안 시트 높이를 찾기 전 그대로(칠 때마다 줄면 찾기 칸이 움직임). 사람이 많으면 한 장 가득이라 필요 없어요(.tall)
+  const tall = feed.total > 8;
+  const type = (value) => { if (!query) setHold(tall ? 0 : listEl?.offsetHeight || 0); setQuery(value); };
+  const keep = text && hold ? { minHeight: hold } : undefined;
   const page = useRef(null);
-  page.current = { hasMore: feed.hasMore, loading: feed.loadingMore, failed: feed.moreFailed, more: feed.more };
+  page.current = { hasMore: !text && feed.hasMore, loading: feed.loadingMore, failed: feed.moreFailed, more: feed.more };
   useEffect(() => {
     const box = listEl?.closest('.sheet-items');
     if (!box) return undefined;
@@ -90,6 +100,7 @@ function OnlineSheet({ c, open, onClose, offline, meId, feed, rows }) {
     box.addEventListener('scroll', onScroll, { passive: true });
     return () => box.removeEventListener('scroll', onScroll);
   }, [listEl]);
+  useEffect(() => { const box = listEl?.closest('.sheet-items'); if (box) box.scrollTop = 0; }, [text]); // eslint-disable-line react-hooks/exhaustive-deps -- 찾는 말이 바뀌면 맨 위부터
   // 옛 서버(members=1 모름)는 접속 중인 사람만 줘서 전체 수를 몰라요: 예전 머리 '접속 중 N명'
   const title = offline || !rows ? t('nav.rail.onlineMenu') : feed.legacy ? t('nav.rail.onlineHead', { n: feed.online }) : t('nav.rail.onlineHeadAll', { n: feed.online, total: feed.total });
   const where = c.space ? spaceLabel(c.space) : '';
@@ -97,13 +108,14 @@ function OnlineSheet({ c, open, onClose, offline, meId, feed, rows }) {
   const message = async (u) => { await startDm(c, u); onClose(); };
   const subOf = (u) => (u.id === meId ? [u.title, t('nav.rail.me')].filter(Boolean).join(' · ') : u.title || t(u.online ? 'room.presence.online' : 'mobile.profile.offline'));
   return (
-    <Sheet stay="profile" open={open} onClose={onClose} title={title}
-      head={<div className="online-head"><h2 tabIndex={-1} className="sheet-title">{title}</h2>{where ? <small>{where}</small> : null}</div>}>
+    <Sheet stay="profile" open={open} onClose={onClose} title={title} dirty={false}
+      head={<div className={`online-head${tall ? ' tall' : ''}`}><h2 tabIndex={-1} className="sheet-title">{title}</h2>{where ? <small>{where}</small> : null}{offline || !all ? null : <SearchField value={query} onChange={type} label={t('room.dlg.peoplePh')} />}</div>}>
       {offline ? <p className="sheet-note online-note" role="status">{t('common.loadWhenBack')}</p>
         : !rows ? <Skeleton rows={4} />
-          : !rows.length ? <p className="sheet-note online-note">{t('nav.rail.onlineNone')}</p>
+          : text && !rows.length && !find.loading && !find.failed ? <div style={keep}><p className="sheet-note online-note" role="status">{t('nav.people.noMatch', { q: text })}</p></div>
+          : !text && !rows.length ? <p className="sheet-note online-note">{t('nav.rail.onlineNone')}</p>
             : (
-              <ul ref={setListEl} className="rows sheet-people online-people">
+              <ul ref={setListEl} className="rows sheet-people online-people" style={keep}>
                 {rows.map((u) => (
                   <li key={u.id}>
                     <button type="button" className="sheet-person" aria-label={[u.name, u.online ? t('room.presence.online') : t('mobile.profile.offline'), u.id === meId ? t('nav.rail.me') : u.title].filter(Boolean).join(', ')} onClick={() => profile(u)}>
@@ -116,7 +128,8 @@ function OnlineSheet({ c, open, onClose, offline, meId, feed, rows }) {
                     {u.id !== meId ? <Busy className="btn sm online-msg" aria-label={t('nav.rail.messageTo', { name: u.name })} onClick={() => message(u)} onError={(e) => c.toast(errorText(e), 'bad')}>{t('nav.rail.message')}</Busy> : null}
                   </li>
                 ))}
-                <MoreRow as="li" loading={feed.loadingMore} failed={feed.moreFailed} text={t('nav.rail.onlineMoreFailed')} onMore={feed.more} />
+                {text ? <MoreRow as="li" loading={find.loading} failed={find.failed} text={t('nav.rail.onlineMoreFailed')} onMore={find.retry} />
+                  : <MoreRow as="li" loading={feed.loadingMore} failed={feed.moreFailed} text={t('nav.rail.onlineMoreFailed')} onMore={feed.more} />}
               </ul>
             )}
     </Sheet>

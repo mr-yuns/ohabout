@@ -238,6 +238,36 @@ test('접속자 시트에서 프로필을 열었다가 돌아오면 시트가 �
   await v.show({ space: { id: 2, name: '디자인' } }); assert.equal(people(), 0);
 });
 
+test('접속자 시트의 찾기: 아직 받지 않은 사람도 서버에서 찾고, 프로필에 다녀와도 그대로, 닫으면 비워요', async (t) => {
+  const space = { id: 1, name: '전체 워크스페이스', isDefault: true };
+  const all = [{ id: 7, name: '나', online: true }, { id: 101, name: '최유나', online: true }];
+  const asked = []; let fail = false;
+  const v = await world(t, { more: { space, spaces: [space] }, api: async (_method, path) => {
+    const q = new URL(path, 'http://x').searchParams.get('q');
+    if (q) { asked.push(q); if (fail) throw new Error('끊김'); return { members: true, users: q === '최' ? [all[1], { id: 140, name: '최은호', online: false }] : [] }; }
+    return path.startsWith('/api/online') ? { members: true, paged: true, users: all, onlineIds: [7, 101, 140], total: 40, next: 'c', hasMore: true } : { rooms: [], users: [], items: [] };
+  } });
+  const sheet = () => v.s.all('.sheet-back').filter((x) => !x.getAttribute('class').includes('closing'))[0];
+  const people = () => (sheet()?.querySelectorAll('.sheet-person') || []).map((x) => [x.querySelector('.sheet-person-name').textContent, x.querySelectorAll('.presence').length]);
+  const input = () => sheet().querySelectorAll('input')[0];
+  const until = async (ok) => { for (let i = 0; i < 200 && !ok(); i += 1) await v.s.run(() => new Promise((r) => { setTimeout(r, 10); })); };
+  await v.s.on('.online-key', 'onClick'); await until(() => people().length === 2);
+  await v.s.type(input(), '최');
+  assert.deepEqual(people(), [['최유나', 1]], '답이 오기 전에는 받은 줄 가운데서');
+  await until(() => people().length === 2);
+  assert.deepEqual([people(), asked], [[['최유나', 1], ['최은호', 1]], ['최']], '점은 지금 접속 목록으로');
+  await v.show({ over: 'profile' }); await v.show({ over: '' });
+  assert.deepEqual([people().length, input().value], [2, '최']);
+  await v.s.type(input(), '없는'); await until(() => sheet().querySelectorAll('.online-note').length);
+  assert.equal(sheet().querySelectorAll('.online-note')[0].textContent, ko('nav.people.noMatch', { q: '없는' }));
+  fail = true;
+  await v.s.type(input(), '최은'); await until(() => sheet().querySelectorAll('.fail-row').length);
+  assert.deepEqual([sheet().querySelectorAll('.fail-row').length, sheet().querySelectorAll('.online-note').length], [1, 0], '찾지 못한 것과 없는 것은 달라요');
+  await v.s.on(sheet().querySelectorAll('[data-close]')[0], 'onClick'); await v.settle(); await until(() => !sheet());
+  await v.s.on('.online-key', 'onClick'); await until(() => people().length === 2);
+  assert.equal(input().value, '');
+});
+
 test('처음 쓰는 사람의 시작 목록: [AI에게 맡기기]는 에이전트 탭으로 옮겨 새 작업 시트를 열어요', async (t) => {
   const v = await world(t, { rooms: [], prefs: { 'homeStartDone:7': '' } });
   assert.equal(v.s.all('.home-start-row').length, 4);

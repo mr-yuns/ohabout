@@ -242,11 +242,14 @@ test('옛 서버 호환: 첫 응답에 paged 가 없으면 예전처럼 한 번�
 
 test('화면: Mac 막대 창·폰 시트는 끝 가까이 스크롤할 때만 다음 쪽, 받는 중 불러오는 중, 실패하면 끝에 한 줄(누르면 그 쪽만 다시, MoreRow), 숫자는 서버 값', () => {
   const rail = src('src/components/Rail.jsx');
-  assert.match(rail, /<div className="online-list" onScroll=\{nearEnd\}>/);
-  assert.match(rail, /if \(hasMore && !loadingMore && !moreFailed && el\.scrollHeight - el\.scrollTop - el\.clientHeight <= el\.clientHeight\) onMore\?\.\(\);/);
-  assert.match(rail, /\{!offline && people && <MoreRow loading=\{loadingMore\} failed=\{moreFailed\} text=\{t\('nav\.rail\.onlineMoreFailed'\)\} onMore=\{onMore\} \/>\}/);
+  assert.match(rail, /<div ref=\{listEl\} className="online-list" style=\{find\.text \? hold : undefined\} onScroll=\{nearEnd\}>/);
+  assert.match(rail, /if \(!find\.text && hasMore && !loadingMore && !moreFailed && el\.scrollHeight - el\.scrollTop - el\.clientHeight <= el\.clientHeight\) onMore\?\.\(\);/);
+  assert.match(rail, /: <MoreRow loading=\{loadingMore\} failed=\{moreFailed\} text=\{t\('nav\.rail\.onlineMoreFailed'\)\} onMore=\{onMore\} \/>\)\}/);
   assert.doesNotMatch(rail, /common\.retry|useScreenFail/);
-  assert.match(rail, /t\('nav\.rail\.onlineHeadAll', \{ n: count \?\? 0, total: total \?\? list\.length \}\)/);
+  assert.match(rail, /t\('nav\.rail\.onlineHeadAll', \{ n: count \?\? 0, total: total \?\? people\.length \}\)/);
+  // 찾기 칸은 사람 수와 상관없이 늘(소유자 결정 2026-12-31), Mac·폰 같은 훅
+  assert.match(rail, /\{!offline && people && <label className="menu-search">/);
+  assert.match(rail, /useOnlineFind\(/);
   const app = src('src/App.jsx');
   assert.match(app, /onlineTotal=\{spaceOnline\.total\}/);
   assert.match(app, /onlineHasMore=\{spaceOnline\.hasMore\} onlineLoadingMore=\{spaceOnline\.loadingMore\} onlineMoreFailed=\{spaceOnline\.moreFailed\} onOnlineMore=\{spaceOnline\.more\}/);
@@ -255,7 +258,7 @@ test('화면: Mac 막대 창·폰 시트는 끝 가까이 스크롤할 때만 �
   assert.match(app, /onlineFeed\.current\?\.spaceMembers\(msg\);/);
   const phone = src('../mobile/src/ui/OnlinePeople.jsx');
   assert.match(phone, /const box = listEl\?\.closest\('\.sheet-items'\);/);
-  assert.match(phone, /<ul ref=\{setListEl\} className="rows sheet-people online-people">/, '시트가 내용을 늦게 그려도 목록이 붙을 때 칸을 찾음');
+  assert.match(phone, /<ul ref=\{setListEl\} className="rows sheet-people online-people" style=\{keep\}>/, '시트가 내용을 늦게 그려도 목록이 붙을 때 칸을 찾음');
   assert.match(phone, /box\.addEventListener\('scroll', onScroll, \{ passive: true \}\);/);
   assert.match(phone, /if \(p\.hasMore && !p\.loading && !p\.failed && box\.scrollHeight - box\.scrollTop - box\.clientHeight <= box\.clientHeight\) p\.more\(\);/);
   assert.match(phone, /<MoreRow as="li" loading=\{feed\.loadingMore\} failed=\{feed\.moreFailed\} text=\{t\('nav\.rail\.onlineMoreFailed'\)\} onMore=\{feed\.more\} \/>/);
@@ -702,5 +705,21 @@ test('다시 받기를 사이에 두고 늦게 온 빈 ids= 결과는 새 차례
   again[1].resolve({ members: true, paged: true, users: [u(9, '나비', true)] });
   await tick();
   assert.deepEqual(names(last()), ['나', '나비', '가']);
+  feed.stop();
+});
+
+test('찾기(search): q= 로 물어 받은 줄을 이름·직함·이메일로 걸러요. q 를 모르는 옛 서버가 전체를 줘도 같아요', async () => {
+  const { feed, calls } = startFeed();
+  feed.set({ space: TEAM, spaces: [TEAM], ready: true });
+  await tick();
+  calls.shift().resolve(first([u(1, '나', true)]));
+  await tick();
+  const asked = feed.search('김 하');
+  assert.equal(calls.at(-1).path, `${onlinePath(TEAM)}&q=${encodeURIComponent('김 하')}`);
+  calls.at(-1).resolve({ members: true, users: [u(3, '김 하늘', true), u(4, '박서준'), { ...u(5, '최유나'), title: '김 하늘 비서' }, { ...u(6, '이도윤'), email: '김 하@example.com' }] });
+  assert.deepEqual((await asked).map((x) => [x.id, x.online]), [[3, true], [5, false], [6, false]]);
+  const failed = feed.search('박');
+  calls.at(-1).reject(new Error('끊김'));
+  await assert.rejects(failed);
   feed.stop();
 });

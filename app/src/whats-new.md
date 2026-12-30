@@ -62,8 +62,10 @@
   - en Allow or withdraw what you send to agents on every platform at once.
 - (mac) 멈춘 Codex 목표를 목표 줄의 이어 하기로 바로 다시 시작할 수 있어요.
   - en Pick up a paused Codex goal again with Resume in the goal bar.
-- (phone) 채널과 다이렉트 메시지 목록 오른쪽 위에서 지금 접속한 사람 수를 보고 눌러서 누가 있는지 볼 수 있고, 다이렉트 메시지 목록의 얼굴에도 접속 표시가 붙어요.
-  - en (phone) See how many people are online at the top right of Channels and Direct messages and tap to see who they are. Faces in Direct messages also show who is online.
+- (phone) 채널과 다이렉트 메시지 목록 오른쪽 위에서 지금 접속한 사람 수를 보고 눌러서 누가 있는지 보거나 찾을 수 있고, 다이렉트 메시지 목록의 얼굴에도 접속 표시가 붙어요.
+  - en See how many people are online above Channels and Direct messages, tap to browse or search them, and spot who is online by their faces.
+- (mac) 접속자 목록에서 이름, 직함, 이메일로 사람을 찾을 수 있어요.
+  - en Search the online list by name, title, or email.
 - (phone) 안 읽은 메시지가 많은 채널을 열면 놓친 내용을 요약해 볼 수 있어요.
   - en Catch up on channels with many unread messages with a summary.
 - (phone) 에이전트 입력창에서 @를 치면 작업 폴더의 파일을 골라 넣을 수 있어요.

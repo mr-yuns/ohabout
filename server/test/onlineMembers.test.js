@@ -86,6 +86,11 @@ test('members=1: 구성원 모두를 접속 여부와 함께, 숨긴 계정은 �
   }
   assert.equal((await mails(T.staff))['대표'], 'boss@example.invalid', '같은 회사는 그대로');
   assert.equal((await mails(root))['다른 회사 대표'], 'boss@partner.invalid', '앱 관리자는 그대로');
+  // 찾기도 가려진 이메일로는 찾아지지 않고, 숨긴 계정은 이름으로도 없음
+  const find = async (text, token) => names(await raw('GET', `/api/online?all=1&members=1&q=${encodeURIComponent(text)}`, undefined, token));
+  assert.deepEqual(await find('staff@', partner), []);
+  assert.deepEqual(await find('staff@', T.staff), ['직원']);
+  assert.deepEqual(await find('직원', partner), ['직원']);
   assert.equal((await raw('GET', '/api/users?q=staff@example.invalid', undefined, partner)).status, 200); // 메일 주소 전체로 찾음 → 이후 보임
   seen = await mails(partner);
   assert.equal(seen['직원'], 'staff@example.invalid');

@@ -7155,6 +7155,15 @@ export function createRoomServer({
     if (!after) out.onlineIds = [...(meOnline ? [user.id] : []), ...groups[1].map((u) => u.id)];
     return Object.assign(out, { next, hasMore: !!next });
   }
+  // 접속자 목록에서 찾기(q=): 범위 안의 목록에 보이는 사람과 나 가운데 보는 사람에게 보이는 이름·직함·이메일이 맞는 사람만, 목록과 같은 순서로 최대 100명.
+  // 가려진 이메일은 줄에 실리지 않으므로 그것으로는 찾아지지 않아요. q 를 모르는 옛 서버는 전체 목록을 주고 앱이 같은 규칙으로 걸러요.
+  function onlineSearch(user, { inside, seen, company, related }, text) {
+    const key = text.toLowerCase();
+    const others = rosterFor(inside, company, related).list.filter((u) => u.id !== user.id);
+    const ids = [...(inside.has(user.id) ? [user.id] : []), ...others.filter((u) => isShownOnline(u.id)).map((u) => u.id), ...others.filter((u) => !isShownOnline(u.id)).map((u) => u.id)];
+    const users = onlineRowsOf(user, inside, seen, ids).filter((u) => [u.name, u.title, u.email].some((v) => typeof v === 'string' && v.toLowerCase().includes(key)));
+    return { members: true, users: users.slice(0, ONLINE_PAGE_MAX) };
+  }
   // 받은 범위 밖 사람의 줄(방금 접속한 사람 등): ids=1,2,3(최대 100). 범위 안의 목록에 보이는 사람과 나만, 받은 번호 순서로 줘요.
   function onlineByIds(user, { inside, seen }, raw) {
     const parts = String(raw).split(',');
@@ -9491,11 +9500,17 @@ export function createRoomServer({
       const sp = url.searchParams;
       // 공간 하나면 그 자리의 이름으로, 내 공간 모두면 보는 사람과 회사로 이어진 사람만 진짜 이름이에요.
       const company = !all && companySpace(space.id), related = all ? relatedTo(user) : null, seen = related || (() => company);
-      if (sp.get('members') === '1' && (sp.has('ids') || sp.has('limit') || sp.has('cursor'))) {
+      const text = clean(sp.get('q'), 120);
+      if (sp.get('members') === '1' && (text || sp.has('ids') || sp.has('limit') || sp.has('cursor'))) {
         // 쪽 모드(onlinePage·onlineByIds): 새 매개변수(ids·limit·cursor)가 있을 때만. 없으면 아래 예전 응답 그대로예요(옛 앱).
         // 범위는 예전과 같아요. 내 공간 모두는 합집합을 만들지 않고 메모리의 공간 구성원에 묻기만 해요.
         const sets = all ? userSpaces(user.id).map(spaceIds) : [spaceIds(space.id)];
         const inside = sets.length === 1 ? sets[0] : { has: (id) => sets.some((set) => set.has(id)) };
+        if (text) {
+          if (sp.has('ids') || sp.has('limit') || sp.has('cursor')) throw badPeople();
+          hit(`online:${user.id}`, LIM.usersPerMinute, 'errors.too_fast_5');
+          return onlineSearch(user, { inside, seen, company, related }, text);
+        }
         if (sp.has('ids')) {
           if (sp.has('limit') || sp.has('cursor')) throw badPeople();
           return onlineByIds(user, { inside, seen }, sp.get('ids'));

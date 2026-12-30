@@ -127,9 +127,8 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
               </button>
             );
           })}</div> : <p className="sheet-note">{memberQuery.trim() ? t('nav.people.noMatch', { q: memberQuery.trim() }) : t('nav.people.none')}</p>}
-          {error ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {error}</p> : null}
         </div>
-        <SheetFooter><Busy className="btn primary lg wide" onClick={create}>{t('space.dlg.create')}</Busy></SheetFooter>
+        <SheetFooter>{error ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {error}</p> : null}<Busy className="btn primary lg wide" onClick={create}>{t('space.dlg.create')}</Busy></SheetFooter>
       </Sheet>
     </>
   );
