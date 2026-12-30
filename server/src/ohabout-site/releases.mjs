@@ -44,6 +44,10 @@ export const releases = [
               "text": "에이전트에 보내는 자료를 모든 플랫폼에서 한 번에 허용하거나 철회할 수 있어요."
             },
             {
+              "app": "Mac",
+              "text": "멈춘 Codex 목표를 목표 줄의 이어 하기로 바로 다시 시작할 수 있어요."
+            },
+            {
               "text": "에이전트 작업의 보기 방식을 간단히와 자세히 둘로 정리했어요."
             },
             {
@@ -106,6 +110,10 @@ export const releases = [
             },
             {
               "text": "Allow or withdraw what you send to agents on every platform at once."
+            },
+            {
+              "app": "Mac",
+              "text": "Pick up a paused Codex goal again with Resume in the goal bar."
             },
             {
               "text": "The agent task view now has two choices, Compact and Verbose."

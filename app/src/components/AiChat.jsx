@@ -311,6 +311,7 @@ const WAITING = /기다리는 중/; // hangul-ok: phase 3 (matches the main proc
 const shellPlaceholder = () => coreT('ai.chat.shellPlaceholder');
 // Codex 목표의 상태(ThreadGoalStatus)
 const GOAL_STATE = tTable('ai.chat.goalState', ['active', 'paused', 'blocked', 'usageLimited', 'budgetLimited', 'complete']);
+const GOAL_RESTS = new Set(['paused', 'blocked', 'usageLimited']); // 스스로 이어 가지 않는 목표: [이어 하기]를 둬요
 
 // 기록 한 줄. 줄마다 계산할 값(last·unanswered·마지막 말·마지막 답)은 목록에서 한 번만 계산해 넘기고,
 // 같은 줄은 다시 그리지 않습니다(memo). 답 글이 쓰이는 동안 지난 기록 400줄을 다시 그리지 않게 하려는 것입니다.
@@ -2482,7 +2483,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
   const shownNote = steerNote && dock[dockAt] && steerNote.has(dock[dockAt].id) ? t('ai.chat.steerAfterAnswer') : '';
   const AskBox = channel?.ShareBox;
 
-  // 목표 줄(#11, Codex /goal): 대화 위에 한 줄. [바꾸기]는 "/goal 목표"를 입력칸에 채우고, [지우기]는 thread/goal/clear.
+  // 목표 줄(#11, Codex /goal): 대화 위에 한 줄. 쉬는 목표의 [이어 하기]는 같은 목표를 "/goal 목표"로 다시 보내고, [바꾸기]는 입력칸에 채우고, [지우기]는 thread/goal/clear.
   const goal = ai === 'codex' ? live.extra?.goal || null : null;
   async function clearGoal() {
     try { await api.goal?.('clear'); } catch (e) { onToast(e.message, null, 'error'); }
@@ -2523,6 +2524,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
           <Icon.Pin size={13} /><span className="ai-goal-label">{t('ai.chat.goal')}</span>
           <span className="ai-goal-text" title={goal.objective}>{goal.objective}</span>
           {GOAL_STATE[goal.status] && <span className="ai-goal-state">{GOAL_STATE[goal.status]}</span>}
+          {GOAL_RESTS.has(goal.status) && <BusyButton className="link-btn" disabled={!ready || working} onClick={() => runApp({ name: 'goal', op: 'goal' }, goal.objective)}>{t('ai.chat.goalResume')}</BusyButton>}
           <button type="button" className="link-btn" disabled={!ready} onClick={() => { const v = `/goal ${goal.objective}`; bringIn.current(v, { whole: true }); focusEnd(v); }}>{t('common.edit')}</button>
           <BusyButton className="link-btn" disabled={!ready || working} onClick={clearGoal}>{t('ai.chat.clear')}</BusyButton>
         </div>

@@ -54,6 +54,8 @@
   - en What an agent writes along the way now shows in full, just like on your Mac.
 - 에이전트에 보내는 자료를 모든 플랫폼에서 한 번에 허용하거나 철회할 수 있어요.
   - en Allow or withdraw what you send to agents on every platform at once.
+- (mac) 멈춘 Codex 목표를 목표 줄의 이어 하기로 바로 다시 시작할 수 있어요.
+  - en Pick up a paused Codex goal again with Resume in the goal bar.
 - 에이전트 작업의 보기 방식을 간단히와 자세히 둘로 정리했어요.
   - en The agent task view now has two choices, Compact and Verbose.
 - (phone) 처음 쓰는 폴더의 작업에 보내면 iPhone에서 바로 물어보고, 승인하면 보내던 메시지가 이어서 가요.

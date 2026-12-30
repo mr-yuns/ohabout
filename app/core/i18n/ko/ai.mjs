@@ -716,6 +716,7 @@ export default {
     streamEnd: '답을 다 썼어요.',
     streamStopped: '작업을 멈췄어요.',
     streamFailed: '작업을 끝내지 못했어요.',
+    goalResume: '이어 하기',
     goalNow: '지금 목표: {goal}',
     goalNone: '아직 정한 목표가 없어요.',
     exported: '작업을 파일로 저장했어요.',
