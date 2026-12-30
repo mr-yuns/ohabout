@@ -246,9 +246,10 @@ function OnlineButton({ count = null, total = null, people = null, spaceName = '
           <div className="menu-label rpop-head online-menu-head">{offline || !people ? t('nav.rail.onlineMenu') : legacy ? t('nav.rail.onlineHead', { n: count ?? 0 }) : t('nav.rail.onlineHeadAll', { n: count ?? 0, total: total ?? people.length })}{spaceName && <span title={spaceName}>{spaceName}</span>}</div>
           {offline && <div className="menu-empty" role="status">{t('common.loadWhenBack')}</div>}
           {!offline && !people && <div className="menu-empty" role="status"><LoadingText /></div>}
-          {!offline && <label className="menu-search"><Icon.Search size={14} /><input value={query} placeholder={t('room.dlg.peoplePh')} aria-label={t('room.dlg.peoplePh')} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && find.text && list.length === 1 && !find.loading && !find.failed) gate.current.click(list[0].id); }} /></label>}
+          {/* 받는 중·끊긴 동안에도 칸은 그대로(초점을 잃지 않게), 목록이 있을 때만 칠 수 있어요 */}
+          <label className="menu-search"><Icon.Search size={14} /><input value={query} readOnly={offline || !people} placeholder={t('room.dlg.peoplePh')} aria-label={t('room.dlg.peoplePh')} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && find.text && list.length === 1 && !find.loading && !find.failed) gate.current.click(list[0].id); }} /></label>
           {!offline && people && people.length === 0 && <div className="menu-empty">{t('nav.rail.onlineNone')}</div>}
-          <div ref={listEl} className="online-list" style={find.text ? hold : undefined} onScroll={nearEnd}>
+          <div ref={listEl} className="online-list" style={!offline && find.text ? hold : undefined} onScroll={nearEnd}>
             {!offline && people && find.text && !list.length && !find.loading && !find.failed && <div className="menu-empty" role="status">{t('nav.people.noMatch', { q: find.text })}</div>}
             {list.map((u) => (
               <div key={u.id} className="menu-row online-row">

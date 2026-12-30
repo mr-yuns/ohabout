@@ -273,6 +273,9 @@ test('접속자 시트의 찾기: 아직 받지 않은 사람도 서버에서 �
   await until(() => people().length === 2);
   await v.s.run(() => on.event({ type: 'spaces.changed' })); await until(() => asked.length === 2);
   assert.deepEqual([asked, people().length], [['최', '최'], 2]);
+  fail = true;
+  await v.s.run(() => on.event({ type: 'spaces.changed' })); await until(() => sheet().querySelectorAll('.fail-row').length);
+  assert.equal(people().length, 2, '다시 묻지 못해도 찾은 줄은 남아요');
 });
 
 test('처음 쓰는 사람의 시작 목록: [AI에게 맡기기]는 에이전트 탭으로 옮겨 새 작업 시트를 열어요', async (t) => {

@@ -407,7 +407,7 @@ export function useOnlineFind({ rows, hasMore = false, onlineIds, search, query 
     try {
       const users = await search(text);
       if (mine === turn.current) setGot({ key, users, failed: false });
-    } catch { if (mine === turn.current) setGot({ key, users: [], failed: true }); }
+    } catch { if (mine === turn.current) setGot((last) => ({ key, users: last.key === key ? last.users : [], failed: true })); }
   }, [search, text, key]);
   useEffect(() => {
     if (!ask || !ready) return undefined;

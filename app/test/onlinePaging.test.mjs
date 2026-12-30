@@ -242,13 +242,13 @@ test('옛 서버 호환: 첫 응답에 paged 가 없으면 예전처럼 한 번�
 
 test('화면: Mac 막대 창·폰 시트는 끝 가까이 스크롤할 때만 다음 쪽, 받는 중 불러오는 중, 실패하면 끝에 한 줄(누르면 그 쪽만 다시, MoreRow), 숫자는 서버 값', () => {
   const rail = src('src/components/Rail.jsx');
-  assert.match(rail, /<div ref=\{listEl\} className="online-list" style=\{find\.text \? hold : undefined\} onScroll=\{nearEnd\}>/);
+  assert.match(rail, /<div ref=\{listEl\} className="online-list" style=\{!offline && find\.text \? hold : undefined\} onScroll=\{nearEnd\}>/);
   assert.match(rail, /if \(!find\.text && hasMore && !loadingMore && !moreFailed && el\.scrollHeight - el\.scrollTop - el\.clientHeight <= el\.clientHeight\) onMore\?\.\(\);/);
   assert.match(rail, /: <MoreRow loading=\{loadingMore\} failed=\{moreFailed\} text=\{t\('nav\.rail\.onlineMoreFailed'\)\} onMore=\{onMore\} \/>\)\}/);
   assert.doesNotMatch(rail, /common\.retry|useScreenFail/);
   assert.match(rail, /t\('nav\.rail\.onlineHeadAll', \{ n: count \?\? 0, total: total \?\? people\.length \}\)/);
   // 찾기 칸은 사람 수와 상관없이 늘(소유자 결정 2026-12-31), Mac·폰 같은 훅
-  assert.match(rail, /\{!offline && <label className="menu-search">/);
+  assert.match(rail, /^ +<label className="menu-search">.*readOnly=\{offline \|\| !people\}/m);
   assert.match(rail, /useOnlineFind\(/);
   const app = src('src/App.jsx');
   assert.match(app, /onlineTotal=\{spaceOnline\.total\}/);
