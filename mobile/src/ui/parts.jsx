@@ -9,8 +9,8 @@ import { clearProfiles, useProfile } from '@app/lib/profiles.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { t as tCore } from '@core/i18n/index.mjs';
 import { haptic } from './haptics.js';
-import { prefersInstantSheet, prefersReducedMotion } from './motion.js';
-import { KEYBOARD_EVENT, keyboardLeaves, keyboardPx } from './keyboard.js';
+import { prefersInstantSheet, prefersReducedMotion, voiceOverOn } from './motion.js';
+import { KEYBOARD_EASE, KEYBOARD_EVENT, KEYBOARD_MS, keyboardLeaves, keyboardPx } from './keyboard.js';
 import { ROOM_EVENT, fieldRoom } from './kbRoom.js';
 import { isTextField } from './focusZoom.js';
 import { softFocus } from './softFocus.js';
@@ -843,9 +843,30 @@ function recentSpeed(samples, windowMs = 100) {
   return last.t > first.t ? (last.v - first.v) / (last.t - first.t) : 0;
 }
 // 작게 여는 시트(peek): 내용 가운데 [data-peek-rest] 묶음은 화면 아래로 내려 두고 앞부분만 보여요. 위로 올리면 손가락을 따라 커져요(iOS 의 두 높이 시트와 같음).
+/** 키보드가 떠 있어 낮아진 시트를 절반 자리까지 내리는 거리(px). 키보드가 없어도 줄일 것이 없는 짧은 목록이면 0 */
+function typingDrop(el, back) {
+  // 키보드가 없을 때의 높이를 그리기 전에 잠깐 재요
+  const list = el.querySelector('.sheet-items');
+  const { bottom, transition } = back.style;
+  const top = list?.scrollTop;
+  back.style.transition = 'none';
+  back.style.bottom = '0px';
+  const drop = peekDrop(el, true);
+  back.style.bottom = bottom;
+  const h = el.offsetHeight;
+  back.style.transition = transition;
+  if (list) list.scrollTop = top;
+  return drop ? Math.max(0, Math.round(Math.min(globalThis.innerHeight - halfHeight() - el.getBoundingClientRect().top + seen(el).y, h - 64))) : 0;
+}
 const peekRest = (el) => el?.querySelector('[data-peek-rest]') || null;
-/** 작게 볼 때 화면 아래로 내려 두는 높이(px). 나머지가 없거나 줄일 것이 거의 없으면 0(처음부터 전체). */
-export function peekDrop(el) {
+const HALF_MIN = 380; // 절반이 이보다 낮은 화면(가로로 든 폰)에서는 제목과 줄 두엇이 보이게
+const halfHeight = () => Math.max(HALF_MIN, globalThis.innerHeight / 2);
+/** 작게 볼 때 화면 아래로 내려 두는 높이(px). 나머지가 없거나 줄일 것이 거의 없으면 0(처음부터 전체). half: 긴 목록이라 화면의 절반까지만 */
+export function peekDrop(el, half = false) {
+  if (half) {
+    const over = Math.round(el.offsetHeight - halfHeight());
+    return over > 96 ? over : 0; // 한두 줄만 더 있으면 처음부터 모두
+  }
   const more = peekRest(el);
   if (!more) return 0;
   // 배치된 자리로 재요: 보이는 자리는 나타나는 움직임과 스크롤에 밀려 있어요
@@ -903,6 +924,7 @@ function watchPress() {
 /** dirty: 이 시트가 직접 "쓰던 내용 있음"을 알려요(글 칸 말고 고른 것도 쓴 내용일 때). 주면 그 값만 보고, 없으면 글 칸이 바뀌었는지 봐요(Mac 의 Modal 과 같음).
  *  which: 제목만으로는 어느 것인지 모를 때 화면 읽기에만 이어 읽어 주는 글(보이는 글은 그대로)
  * peek: 처음에는 작게 열려 [data-peek-rest] 앞까지만 보이고, 위로 올리거나 손잡이를 누르면 전체가 보여요. 작을 때는 시트 어디를 끌어도 되고, 전체일 때 머리를 내리면 다시 작아져요.
+ *  peek="half": 사람 목록처럼 긴 목록은 묶음 없이 화면의 절반까지만 열어요. 글 칸을 누르면 키보드에 가리지 않게 전체로 커져요.
  * stay: 시트에서 연 화면의 종류('profile'). 그 화면이 덮는 동안은 닫지 않고, 돌아오면 보던 자리 그대로예요(다른 화면이 덮거나 탭을 떠나면 닫아요). 화면 층 안에 그려 그 층과 함께 밀려요.
  *  층이 생긴 뒤에 열리는 시트에만 써요(층을 처음 그릴 때부터 열려 있으면 그 요소가 아직 없어 body 에 그렸다 옮겨요).
  * locked: 보내는 동안 어떤 길로도(바깥·끌기·Esc·×·Android 뒤로) 닫히지 않아요.
@@ -920,9 +942,12 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
   const settling = useSettling(); // 승인 시트: 요청이 막 바뀌어 누름을 받지 않는 동안(시트는 감싼 칸 밖에 그려져요)
   // onPull: 시트 내용을 아래로 당기면 다시 읽기(목록 화면과 같은 돌이 표시, 다 읽을 때까지 돌아요)
   const [tall, setTall] = useState(false); // peek: 전체로 커졌는지
+  const [whole, setWhole] = useState(false); // peek: 줄일 것이 없어 늘 전체(손잡이를 눌러도 바뀌지 않음)
   const [wasOpen, setWasOpen] = useState(open);
-  if (wasOpen !== open) { setWasOpen(open); if (open) setTall(false); } // 다시 열면 또 작게(닫히는 중에 다시 열어도)
-  const small = peek && !tall;
+  if (wasOpen !== open) { setWasOpen(open); if (open) { setTall(false); setWhole(false); } } // 다시 열면 또 작게(닫히는 중에 다시 열어도)
+  if (peek === 'half' && voiceOverOn()) peek = false; // 화면 읽기로는 화면 아래 줄까지 읽으니 처음부터 전체
+  const half = peek === 'half';
+  const small = !!peek && !tall;
   const pull = usePull(small ? undefined : onPull); // 작을 때는 끌면 시트가 움직여요
   const [shown, setShown] = useState(open);
   const [foot, setFoot] = useState(null);
@@ -973,17 +998,41 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
   const settle = useRef(null); // (low) => 작은 높이나 전체로 옮겨요
   // 작은 높이는 내용에 맞춰요: 값이 새로 오거나 글자 크기·방향이 바뀌면 다시 재요. 줄일 것이 없으면 처음부터 전체예요.
   const fitSmall = useRef(null);
+  const aim = useRef(null); // half: 지금 가 있거나 가는 작은 높이(닫혀 있으면 null)
+  const high = useRef(0); // half: 앞서 잰 시트 높이
+  if (!open) aim.current = null;
   fitSmall.current = () => {
     const el = panel.current;
     if (!small || !open || !el || dragging.current) return;
-    const y = peekDrop(el);
+    if (half && keyboardPx()) return; // 키보드가 내려가 높이가 바뀌면 다시 재요
+    const y = peekDrop(el, half);
+    const was = high.current;
+    const h = el.offsetHeight;
+    high.current = h;
+    if (half && y && aim.current !== null) {
+      if (y === aim.current && h === was) return;
+      // 열어 둔 동안 목록이 와서 높아짐: 윗변이 보이던 자리에서 절반까지 이어 가요
+      const at = seen(el).y * (aim.current ? 1 : was / h); // 전체로 올라오던 중이면 높이의 몇 % 로 움직이고 있어 앞 높이로 되돌려 봐요
+      aim.current = y;
+      slideTo(el, at + h - was, y, { ms: motionToken('--dur-slow'), ease: motionToken('--ease-out') });
+      return;
+    }
     restSheet(el, y);
-    if (!y) setTall(true);
+    if (!y) { setTall(true); setWhole(true); }
   };
+  // 높이가 바뀐 시트를 보이던 자리(from)에서 y 까지
+  const slideTo = (el, from, y, how) => {
+    run.current?.stop();
+    letGo(el);
+    if (!prefersInstantSheet()) run.current = glide([{ el, from: { y: from }, to: { y } }], how);
+    restSheet(el, y);
+    if (scrim.current) scrim.current.style.opacity = '';
+  };
+  useLayoutEffect(() => { if (open && shown && !small && panel.current) high.current = panel.current.offsetHeight; }, [open, shown, small, peek]);
   useLayoutEffect(() => { fitSmall.current(); });
   const peeked = useRef(peek);
   useLayoutEffect(() => { // 열어 둔 동안 작게 볼 것이 없어지면(플랫폼이 하나로 줄어듦) 내려 둔 만큼 되돌려요
-    if (peeked.current && !peek && open && panel.current) restSheet(panel.current, 0);
+    if (peeked.current && !peek && open && panel.current) { restSheet(panel.current, 0); aim.current = aim.current === null ? null : 0; }
     peeked.current = peek;
   }, [peek, open]);
   useEffect(() => {
@@ -997,10 +1046,12 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
     const el = panel.current;
     if (instant) letGo(el, scrim.current);
     if (!shown || !el || instant) return undefined;
-    const low = open && small ? peekDrop(el) : 0;
+    const low = open && small ? peekDrop(el, half) : 0;
+    aim.current = open ? low : null;
+    high.current = el.offsetHeight;
     if (open) {
       run.current = glide([
-        { el, from: { y: '100%' }, to: { y: low } },
+        { el, from: { y: half ? el.offsetHeight : '100%' }, to: { y: low } },
         { el: scrim.current, from: { opacity: 0 }, to: { opacity: 1 }, ms: motionToken('--dur'), ease: motionToken('--ease-soft') },
       ], { ms: motionToken('--dur-slow'), ease: motionToken('--ease-out') });
     } else {
@@ -1073,24 +1124,44 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
   // 끌어 닫기: 손잡이·제목 줄 어디서든, 목록은 맨 위에서 아래로 당길 때만. 끄는 동안은 상태를 바꾸지 않고 시트(transform)와 배경 판(opacity)만 직접 옮겨요(Nav 뒤로 끌기와 같은 방식).
   // touchmove 는 막을 수 있어야 해서(목록이 함께 스크롤되지 않게) React 대신 요소에 직접 달아요.
   const ctl = useRef(null);
-  ctl.current = { open, asking, locked, tryClose, pullable: !!onPull, peek, small };
+  ctl.current = { open, asking, locked, tryClose, pullable: !!onPull, peek, half, small };
   useEffect(() => {
     const el = panel.current;
     if (!shown || !el) return undefined;
     let d = null;
+    let held = null; // 손가락이 닿은 줄: 끄는 동안 목록에서 빠지면 떼는 신호가 시트까지 올라오지 않아 그 줄에서도 들어요
+    const hold = (to) => {
+      for (const type of ['touchend', 'touchcancel']) { held?.removeEventListener?.(type, end); to?.addEventListener?.(type, end, { passive: true }); }
+      held = to;
+    };
     const finger = (e) => Array.from(e.touches).find((p) => p.identifier === d.id); // 끌기를 시작한 손가락
     const snapBack = (low = ctl.current.small) => {
       // 제자리로: 시트가 올라올 때와 같은 곡선(--ease-out). 움직임 줄이기에서는 바로
       const more = peekRest(el);
-      const y = low ? peekDrop(el) : 0;
-      const box = y ? more.closest('.sheet-items') : null;
+      if (low && ctl.current.half && keyboardPx() && isTextField(document.activeElement) && el.contains(document.activeElement)) {
+        // 절반으로 줄이면 키보드도 접어요: 시트는 바로 키보드가 없는 높이가 되니, 놓은 자리에서 키보드와 같은 시간·곡선으로 절반까지 이어 가요
+        const top = el.getBoundingClientRect().top;
+        document.activeElement.blur();
+        keyboardLeaves(back.current);
+        const to = peekDrop(el, true);
+        aim.current = to;
+        high.current = el.offsetHeight;
+        slideTo(el, seen(el).y + top - el.getBoundingClientRect().top, to, { ms: KEYBOARD_MS, ease: KEYBOARD_EASE });
+        el.querySelector('.sheet-items')?.scrollTo({ top: 0 });
+        haptic('tap');
+        setTall(!to);
+        return;
+      }
+      const y = low ? peekDrop(el, ctl.current.half) : 0;
+      const box = y ? more?.closest('.sheet-items') || el.querySelector('.sheet-items') : null;
+      if (ctl.current.half) { aim.current = y; high.current = el.offsetHeight; }
       run.current?.stop();
       if (prefersInstantSheet()) letGo(el, scrim.current, more);
-      else run.current = glide([{ el, to: { y } }, { el: scrim.current, to: { opacity: 1 } }, { el: more, to: { opacity: y ? 0 : 1 } }], { ms: motionToken(more ? '--dur-slow' : '--dur'), ease: motionToken('--ease-out'), done: () => { if (box) box.scrollTop = 0; } }); // 작아지며 스크롤이 잠겨 덜 올라간 채 멈추지 않게
+      else run.current = glide([{ el, to: { y } }, { el: scrim.current, to: { opacity: 1 } }, { el: more, to: { opacity: y ? 0 : 1 } }], { ms: motionToken(ctl.current.peek ? '--dur-slow' : '--dur'), ease: motionToken('--ease-out'), done: () => { if (box) box.scrollTop = 0; } }); // 작아지며 스크롤이 잠겨 덜 올라간 채 멈추지 않게
       restSheet(el, y);
       if (scrim.current) scrim.current.style.opacity = '';
       box?.scrollTo?.({ top: 0, behavior: prefersInstantSheet() ? 'auto' : 'smooth' });
-      if (more && ctl.current.small !== y > 0) { haptic('tap'); setTall(!y); }
+      if (ctl.current.small !== y > 0) { haptic('tap'); setTall(!y); if (y) setWhole(false); }
     };
     settle.current = snapBack;
     const start = (e) => {
@@ -1100,7 +1171,7 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
       const c = ctl.current;
       if (!c.open || c.asking || c.locked || e.touches.length !== 1) return;
       const zone = c.small ? 'head' : sheetDragZone(e.target, el, c.pullable); // 작을 때는 어디를 잡아도 시트가 움직여요
-      if (zone) d = { zone, id: e.touches[0].identifier, x: e.touches[0].clientX, y: e.touches[0].clientY, on: false, off: 0, h: el.offsetHeight || 1, samples: [] };
+      if (zone) d = { zone, id: e.touches[0].identifier, x: e.touches[0].clientX, y: e.touches[0].clientY, on: false, off: 0, h: el.offsetHeight || 1, samples: [], row: e.target === el ? null : e.target };
     };
     const move = (e) => {
       if (!d) return;
@@ -1114,8 +1185,10 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
         d.on = true;
         // 올라오거나 제자리로 돌아가던 중이면 손가락이 그 자리에서 이어받아요
         dragging.current = true;
+        hold(d.row); // 누름에 끼어들지 않게 끌기로 정해진 뒤에만 달아요
         d.more = ctl.current.peek ? peekRest(el) : null;
-        d.drop = d.more ? peekDrop(el) : 0;
+        d.drop = d.more || ctl.current.half ? peekDrop(el, ctl.current.half) : 0;
+        if (ctl.current.half && keyboardPx()) d.drop = typingDrop(el, back.current); // 키보드만큼 낮아진 시트도 절반 자리까지는 줄어들고, 더 내려야 닫혀요
         d.from = seen(el).y;
         d.dim = seen(scrim.current).opacity;
         d.y = p.clientY - d.from;
@@ -1127,13 +1200,14 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
       d.samples.push({ t: e.timeStamp || performance.now(), v: d.off });
       if (d.samples.length > 8) d.samples.shift();
       el.style.transform = `translateY(${d.off}px)`;
-      if (d.drop) d.more.style.opacity = String(Math.max(0, 1 - d.off / d.drop)); // 커지는 만큼 나머지가 또렷해져요
+      if (d.drop && d.more) d.more.style.opacity = String(Math.max(0, 1 - d.off / d.drop)); // 커지는 만큼 나머지가 또렷해져요
       if (scrim.current) scrim.current.style.opacity = String(d.dim * Math.max(0, 1 - Math.max(0, d.off - Math.max(d.from, d.drop)) / (d.h - d.drop)));
     };
     const end = (e) => {
       if (d?.on && e.type === 'touchend' && finger(e)) return; // 둘째 손가락만 뗌
       const s = d;
       d = null;
+      hold(null);
       dragging.current = false;
       if (!s?.on || !ctl.current.open) return;
       const speed = recentSpeed(s.samples);
@@ -1153,6 +1227,8 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
     el.addEventListener('touchend', end, { passive: true });
     el.addEventListener('touchcancel', end, { passive: true });
     return () => {
+      hold(null);
+      settle.current = null; // 다 닫힌 시트를 다시 열 때 없어진 요소를 옮기지 않게
       el.removeEventListener('touchstart', start);
       el.removeEventListener('touchmove', move);
       el.removeEventListener('touchend', end);
@@ -1160,6 +1236,11 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
     };
   }, [shown]);
   if (!shown || (!open && instant)) return null;
+  // half: 이 줄의 아래 끝이 작은 높이 밖인지. 올라오는 중에도 맞게 시트 안 자리로 재고, 열릴 때 초점을 받는 시트 자체는 빼요
+  const hiddenLow = (at) => {
+    const el = panel.current;
+    return at !== el && at.getBoundingClientRect().bottom - el.getBoundingClientRect().top > el.offsetHeight - peekDrop(el, true);
+  };
   const onKeyDown = (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -1192,8 +1273,8 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
       {/* 어두운 배경 판: 시트를 끄는 만큼 옅어져요(누르기는 뒤 .sheet-back 이 받음). */}
       <i ref={scrim} className="sheet-scrim" aria-hidden="true" />
       <div ref={panel} tabIndex={-1} inert={!open} className={`sheet${look.full ? ' full' : ''}${small ? ' small' : ''}`} data-settling={(open && settling) || undefined} role="dialog" aria-modal="true" aria-label={name} onKeyDown={onKeyDown} onClick={(e) => e.stopPropagation()}
-        onPointerDownCapture={noteAll} onKeyDownCapture={noteAll} onFocus={(e) => { watch.current?.note(e.target); if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) askFrom.current = e.target; }}>
-        {peek ? <button type="button" className="sheet-grip" aria-label={t('mobile.aiHome.showAll')} aria-expanded={tall} onClick={() => settle.current?.(tall)}><span /></button>
+        onPointerDownCapture={noteAll} onKeyDownCapture={noteAll} onFocus={(e) => { watch.current?.note(e.target); if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) askFrom.current = e.target; if (small && half && (isTextField(e.target) || e.target !== resume.current && hiddenLow(e.target))) settle.current?.(false); }}>
+        {peek && !(half && whole) ? <button type="button" className="sheet-grip" aria-label={t('mobile.aiHome.showAll')} aria-expanded={tall} onClick={() => settle.current?.(tall)}><span /></button>
           : <div className="sheet-grip" aria-hidden="true"><span /></div>}
         <div key={`head${turn.current}`} className="sheet-heading">
           {look.head || <h2 ref={heading} tabIndex={-1} aria-label={look.which ? name : undefined} className={`sheet-title${look.titleLead ? ' has-lead' : ''}`}>{look.titleLead}{look.title || t('mobile.parts.menu')}</h2>}

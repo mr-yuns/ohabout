@@ -6,6 +6,7 @@
 // - 4.5초 넘게 끊기면(연결 띠가 보일 때) 숫자·목록 대신 Mac 과 같은 끊김 안내예요.
 // - 줄을 누르면 프로필, 내가 아닌 줄의 [메시지]는 그 사람과의 다이렉트 메시지(사람 고르기와 같은 startDm).
 // - 접속 안 한 사람은 폰 프로필과 같은 '접속 안 함'(mobile.profile.offline). Mac 막대 창은 기존 '오프라인'.
+// - 시트는 사용 한도처럼 처음에는 화면의 절반만 열리고, 위로 올리거나 손잡이·찾기 칸을 누르면 전체로 커져요(Sheet 의 peek="half"). 사람이 몇 안 되면 처음부터 모두 보여요.
 // - 목록을 당겨 새로 고치면 이 목록도 다시 받아요(pullRef 로 다시 받기를 넘김).
 // - 쪽으로 받는 서버면 30명씩 와요(Mac 과 같은 규칙): 시트를 끝에서 한 화면 앞까지 스크롤하면 다음 쪽 하나, 받는 중이면 끝에 불러오는 중,
 //   실패하면 끝에 한 줄(누르면 그 쪽만 다시). 스크롤할 때만 받아요(끝 줄이 보인 채로 멈춰 있으면 더 받지 않음). 숫자는 서버가 센 수예요.
@@ -108,7 +109,7 @@ function OnlineSheet({ c, open, onClose, offline, meId, feed, rows: all }) {
   const message = async (u) => { await startDm(c, u); onClose(); };
   const subOf = (u) => (u.id === meId ? [u.title, t('nav.rail.me')].filter(Boolean).join(' · ') : u.title || t(u.online ? 'room.presence.online' : 'mobile.profile.offline'));
   return (
-    <Sheet stay="profile" open={open} onClose={onClose} title={title} dirty={false}
+    <Sheet stay="profile" peek={!offline && all?.length ? 'half' : false} open={open} onClose={onClose} title={title} dirty={false}
       head={<div className={`online-head${tall ? ' tall' : ''}`}><h2 tabIndex={-1} className="sheet-title">{title}</h2>{where ? <small>{where}</small> : null}{offline || !all ? null : <SearchField value={query} onChange={type} label={t('room.dlg.peoplePh')} />}</div>}>
       {offline ? <p className="sheet-note online-note" role="status">{t('common.loadWhenBack')}</p>
         : !rows ? <Skeleton rows={4} />

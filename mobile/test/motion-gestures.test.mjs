@@ -128,7 +128,7 @@ test('시트 끌기: 세로로 움직일 때만 시작(본문은 아래로만), 
   assert.match(css, /\.sheet-scrim \{ position: absolute; inset: 0; z-index: -1; background: var\(--scrim\); pointer-events: none; \}/);
   assert.doesNotMatch(/\.sheet-back \{[^}]*\}/.exec(css)[0], /background/, '배경색은 판으로 옮김');
   // 제자리로 돌아갈 때는 올라올 때와 같은 곡선(어디서 이어 가는지는 glide.test.mjs)
-  assert.match(parts, /ms: motionToken\(more \? '--dur-slow' : '--dur'\), ease: motionToken\('--ease-out'\), done: [^\n]*\n\s*restSheet\(el, y\);/);
+  assert.match(parts, /ms: motionToken\(ctl\.current\.peek \? '--dur-slow' : '--dur'\), ease: motionToken\('--ease-out'\), done: [^\n]*\n\s*restSheet\(el, y\);/);
   // 시트 목록은 튕기지 않고(끌기와 겹치지 않게), 당겨서 새로 고침이 있는 시트만 튕김
   assert.match(css, /\.sheet-items \{ [^}]*overscroll-behavior: none;/);
   assert.match(css, /\.sheet-items:has\(> \.pull\) \{ overscroll-behavior-y: contain; \}/);
