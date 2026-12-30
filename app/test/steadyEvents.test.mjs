@@ -77,12 +77,6 @@ const PLACES = {
   'Mac 내 차례': (hit) => run(cut(app, '  // "내 차례" 창을 열 때는', '  // 기다리는 시간이 지나야'),
     { ...hooks, timers: { current: {} }, sessionGen: { current: 1 }, turnListRead: () => { hit(); return none; }, tNow: String }, 'refreshTurn'),
   'Mac 읽음 표시': (hit) => run(cut(app, '  // 방이 보이고 창이 앞에 있을 때만', '  // 스레드 열기: 원글과'), { ...hooks, timers: { current: {} }, refreshRooms() {}, snapRef: { get current() { hit(); return null; } } }, 'markRead'),
-  'Mac 홈의 에이전트 줄': (hit) => {
-    let tell; let first = true;
-    run(cut(read('src/components/HomeBoard.jsx'), 'function useAgentRows() {', '/** 홈을 당겨'), { ...hooks, listFailed, listLoading,
-      window: { addEventListener() {}, room: { onSoloList: (f) => { tell = f; }, soloList: async () => { if (first) first = false; else hit(); return { rows: [] }; } } } }, 'useAgentRows()');
-    return tell;
-  },
   'Mac 에이전트 목록': (hit) => {
     let tell;
     run(cut(read('src/components/Home.jsx'), '    const timer = setInterval(() => { if (document.hasFocus())', '    return () => { active = false;'),

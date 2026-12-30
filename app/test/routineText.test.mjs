@@ -1,9 +1,9 @@
-// 되풀이 회차의 결과 판정 하나(routineLast)를 목록·홈·작업 정보가 같이 쓰는지와, 한 줄 글(routineText.js).
+// 되풀이 회차의 결과 판정 하나(routineLast)를 목록·끝난 작업·작업 정보가 같이 쓰는지와, 한 줄 글(routineText.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { routineCut, routineFailed, routineLast, routineOver, routineView, runResult } from '../electron/soloRoutine.mjs';
 import { sessionRows } from '../electron/soloSessions.mjs';
-import { boardAgents, doneRows } from '../src/lib/homeBoard.js';
+import { doneRows } from '../src/lib/homeBoard.js';
 import { listTail, rowFailed } from '../src/lib/soloList.js';
 import { routineEnd, routineLine } from '../src/lib/routineText.js';
 import { getLocale, loadLocale, setLocale } from '../core/i18n/index.mjs';
@@ -13,13 +13,13 @@ const withLocale = (lang, fn) => { const was = getLocale(); setLocale(lang); try
 
 const T = Date.now() - 60e3;
 const routine = (last, extra = {}) => ({ repeat: 'daily', time: '09:00', text: 'x', on: true, last, ...extra });
-/** 같은 저장 정보가 목록·홈·작업 정보에 어떻게 보이는지 */
+/** 같은 저장 정보가 목록·끝난 작업·작업 정보에 어떻게 보이는지 */
 const seen = (meta) => {
   const row = sessionRows({ claude: [{ ai: 'claude', id: 'a', name: 's', at: 1 }], metas: [['solo:claude:a', { ai: 'claude', sessionId: 'a', ...meta }]] })[0];
-  return { list: listTail({ failed: rowFailed(row) })?.kind || '', home: boardAgents([row])[0].need, done: doneRows({ rows: [{ ...row, at: Date.now() }] }).length, info: routineEnd(routineView(meta))?.bad === true };
+  return { list: listTail({ failed: rowFailed(row) })?.kind || '', done: doneRows({ rows: [{ ...row, at: Date.now() }] }).length, info: routineEnd(routineView(meta))?.bad === true };
 };
-const BAD = { list: 'failed', home: 'failed', done: 0, info: true };
-const FINE = { list: '', home: '', done: 1, info: false };
+const BAD = { list: 'failed', done: 0, info: true };
+const FINE = { list: '', done: 1, info: false };
 
 test('되풀이의 결과: 내가 멈춘 것은 멈춤, 한도에 걸린 것은 기다림, 앱을 끄느라 멈춘 것과 오류만 실패', () => {
   const me = { id: 'm' };
@@ -31,7 +31,7 @@ test('되풀이의 결과: 내가 멈춘 것은 멈춤, 한도에 걸린 것은 
   assert.deepEqual(runResult(me, { stopped: false, text: '연결이 끊겼어요.' }), ['failed', '연결이 끊겼어요.']);
 });
 
-test('목록·홈·작업 정보가 같은 판정: 실패·도는 중 앱이 꺼짐은 셋 다 실패, 멈춤·기다림·다시 시켜 끝남은 셋 다 아님', () => {
+test('목록·끝난 작업·작업 정보가 같은 판정: 실패·도는 중 앱이 꺼짐은 셋 다 실패, 멈춤·기다림·다시 시켜 끝남은 셋 다 아님', () => {
   assert.deepEqual(seen({ at: T, routine: routine({ slot: 1, at: T, result: 'failed', why: '연결 끊김' }) }), BAD);
   assert.deepEqual(seen({ at: T, routine: routine({ slot: 1, at: T, result: 'running' }) }), BAD, '도는 중 앱이 꺼짐');
   assert.deepEqual(seen({ at: T + 5, routine: routine({ slot: 1, at: T, result: 'running' }) }), BAD, '그 회차 안에서 바뀐 시각이 뒤여도');
@@ -53,11 +53,6 @@ test('앱을 다시 켜면 끊긴 회차를 실패로 굳혀, 그 뒤에 다시 
   for (const result of ['ok', 'failed', 'stopped']) assert.equal(routineCut(routine({ at: T, result })), null);
   assert.equal(routineOver(routine({ at: T, result: 'running' })), null, '지금 도는 회차는 건드리지 않음');
   assert.equal(routineLast({ routine: routine({ at: T, result: 'running' }) }, true).result, 'running');
-});
-
-test('앱을 다시 켠 뒤에도 끝나지 못한 작업은 홈에서 "실패"이고, 다시 도는 중이면 아님', () => {
-  assert.deepEqual(boardAgents([{ key: 'a', at: 1, failed: true }, { key: 'b', at: 2 }]).map((x) => [x.row.key, x.need]), [['a', 'failed'], ['b', '']]);
-  assert.equal(boardAgents([{ key: 'a', at: 1, routine: 'failed', busy: true }])[0].need, '');
 });
 
 test('되풀이 줄: 때와 다음 실행을 한 줄로, 실패하면 언제 왜인지 글로(ko·en)', () => {

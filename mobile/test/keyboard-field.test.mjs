@@ -101,3 +101,19 @@ test('굴리지 않았으면 높아진 키보드 위로 다시 보여요', async
 test('손으로 굴린 뒤 다른 칸을 누르면 그 칸은 다시 보여요', async (t) => {
   assert.ok((await onLink(t, async (x) => { x.go(x.title); x.show(336); await wait(400); x.on.touchmove?.(); x.go(x.link); x.show(380); await wait(450); })).seen);
 });
+
+test('보이는 자리보다 긴 메모는 칸의 가운데가 아니라 커서가 있는 줄을 키보드 위로 보여요', async () => {
+  const { showCaret } = await load('ui/keyboard.js');
+  const list = { scrollTop: 0, getBoundingClientRect: () => ({ top: 92, bottom: 470 }) };
+  const memo = (top, bottom, tagName = 'TEXTAREA') => ({ tagName, closest: (q) => (q === '.scroll' ? list : null), getBoundingClientRect: () => ({ top, bottom }) });
+  const at = (top) => () => ({ top, bottom: top + 26 });
+  assert.equal(showCaret(memo(120, 1700), 468, at(172)), true);
+  assert.equal(list.scrollTop, 0, '이미 보이는 줄은 그대로');
+  showCaret(memo(120, 1700), 468, at(600));
+  assert.equal(list.scrollTop, 166, '가린 줄은 키보드 위로');
+  list.scrollTop = 500;
+  showCaret(memo(-380, 1200), 468, at(40));
+  assert.equal(list.scrollTop, 440, '머리 뒤의 줄은 아래로');
+  assert.equal(showCaret(memo(300, 600), 468, at(580)), false, '다 들어가는 칸은 예전처럼');
+  assert.equal(showCaret(memo(120, 1700, 'INPUT'), 468, at(600)), false);
+});

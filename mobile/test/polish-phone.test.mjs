@@ -75,7 +75,7 @@ test('PX-012 작은 누르는 칸은 44pt(보이는 크기는 두고 ::after 로
   }
   assert.match(all, /width: max\(100%, 44px\); height: max\(100%, 44px\)/);
   assert.match(all, /\.seg button, \.ai-todo-head, \.mac-row \{ min-height: var\(--tap\); \}/);
-  for (const [f, re] of [['home', /memo-save \{[^}]*min-height: 36px/], ['room', /bot-line \.btn\.sm \{[^}]*min-height: 32px/], ['room', /handoff-actions \.btn\.sm \{ min-height: 34px/], ['tasks', /task-mac \.mac-chip \{ min-height: 36px/], ['review', /rv-line \{[^}]*1\.8rem/], ['reportsBlocks', /rep-open \{[^}]*30px/], ['ladder', /min-height: 32px/], ['games', /game-person \{ min-height: 36px/]]) {
+  for (const [f, re] of [['room', /bot-line \.btn\.sm \{[^}]*min-height: 32px/], ['room', /handoff-actions \.btn\.sm \{ min-height: 34px/], ['tasks', /task-mac \.mac-chip \{ min-height: 36px/], ['review', /rv-line \{[^}]*1\.8rem/], ['reportsBlocks', /rep-open \{[^}]*30px/], ['ladder', /min-height: 32px/], ['games', /game-person \{ min-height: 36px/]]) {
     assert.doesNotMatch(read(`src/ui/${f}.css`), re, f);
   }
 });

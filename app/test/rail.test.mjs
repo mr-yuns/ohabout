@@ -23,12 +23,12 @@ test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 
   assert.doesNotMatch(rail, /SpaceSwitcher|rail-sep|label="검색"|rail-space"|rail-top/); // 워크스페이스·검색은 위 막대(TopBar)로
   // 알림(종) 단추는 막대에 없음(위 막대 맨 오른쪽 AlertsBell, test/topBar.test.mjs)
   assert.doesNotMatch(rail, /list: 'alerts'|Icon\.Bell|countDot|turnCount/);
-  assert.match(rail, /countName=\{k === 'svcbot' \? '확인 필요' : ''\} dot=\{k === 'home' \? \(homeTurn \? 'red' : false\) : k === 'svcbot' && !!svcBots\?\.running\}/);
+  assert.match(rail, /countName=\{k === 'svcbot' \? '확인 필요' : ''\} dot=\{k === 'svcbot' && !!svcBots\?\.running\}/);
   assert.match(rail, /const named = badge > 0 && !counted \? \(countName \? `\$\{label\} · \$\{countName\} \$\{count\}` : `\$\{label\} \$\{count\}`\) : label;/);
   assert.match(rail, /<Tip text=\{label\}/);
   // 에이전트 단추에는 내 차례인 세션 수를 주황 배지로 더했습니다(세션 상태 네 가지 통일, docs/design/screens/agents-home.md "세션 상태").
-  // 채널·다이렉트 메시지 = 그 종류의 안 읽은 수(lib/navLists.js railCounts). 홈은 숫자 없이 내 차례일 때만 빨간 점(DM-59, myTurnCount)
-  assert.match(rail, /const badgeOf = \(k\) => \(k === 'agent' \? agentTurns : k === 'svcbot' \? svcBots\?\.asks \|\| 0 : k === 'home' \? 0 : counts\[k\] \|\| 0\);/);
+  // 채널·다이렉트 메시지 = 그 종류의 안 읽은 수(lib/navLists.js railCounts). 홈은 배지 없음: 나를 기다리는 일은 위 막대의 종이 알려요
+  assert.match(rail, /const badgeOf = \(k\) => \(k === 'agent' \? agentTurns : k === 'svcbot' \? svcBots\?\.asks \|\| 0 : counts\[k\] \|\| 0\);/);
   // 2026-12 글라스 개편 배지 두 종류: 에이전트·서비스 봇은 빨간 숫자(나를 부름·내 답 대기), 채널·다이렉트 메시지는 새 글 회색 점(수는 화면 읽기 이름에만)
   assert.match(rail, /active=\{list === k\} badge=\{badgeOf\(k\)\} quiet=\{k === 'channel' \|\| k === 'dm'\}/);
   assert.match(rail, /\{badge > 0 && quiet && <NewDot corner \/>\}/);
@@ -65,7 +65,8 @@ test('작업(홈)과 대화 보기를 따로 기억: 대화 단추는 목록과(
   assert.doesNotMatch(showList, /openRoom|goHome/);
   // 포커스는 보이는 책상이 비어 있을 때 그 구역의 빈 책상으로만 옮겨요(MX-001, lib/workspace.js focusForList 를 쓰는 railPress)
   assert.deepEqual(showList.match(/[^\n]*setMainView[^\n]*/g), ['    if (focus !== mainView) setMainView(focus);']);
-  assert.match(app, /onList=\{showList\}/);
+  assert.match(app, /onList=\{railList\}/);
+  assert.match(app, /const railList = \(next\) => \{[\s\S]{0,900}showList\(next, false\);/);
   assert.match(app, /if \(cmd === 'home'\) showAgentListRef\.current\?\.\(\);/);
   // 대화 보기인데 열린 대화가 없으면: 목록(사이드바)은 그대로, 오른쪽에 왼쪽 목록에 맞는 안내와 단추 하나(U-018, lib/emptyPane.js)
   assert.match(app, /\) : \(!homeShown && !currentId && !config\.windowRoomId \? \(/);
@@ -84,7 +85,7 @@ test('작업(홈)과 대화 보기를 따로 기억: 대화 단추는 목록과(
   // 늘 그려 두고 채팅 목록을 보는 동안은 숨김(목록을 오가도 에이전트 목록의 스크롤·선택이 남음)
   assert.match(app, /\{!config\.windowRoomId && <div className="sidebar list-slot" hidden=\{list !== 'agent' \|\| undefined\} data-list=\{list === 'agent' && \(!sideClosed \|\| floating\) \? 'open' : 'closed'\} data-float=\{\(floating && list === 'agent'\) \|\| undefined\} ref=\{setListSlot\} \/>\}/);
   // 막대의 고른 표시 = 지금 보이는 목록. 숫자는 쪽으로 받는 중(설계 H4c)이면 서버 수(live), 아니면 목록으로 셈
-  assert.match(app, /<Rail [^\n]*\n\s+list=\{list\} counts=\{liveCounts \? \{ home: liveCounts\.home, channel: liveCounts\.channel, dm: liveCounts\.dm \} : railCounts\(rooms\)\}/);
+  assert.match(app, /<Rail [^\n]*\n\s+list=\{list\} counts=\{liveCounts \? \{ channel: liveCounts\.channel, dm: liveCounts\.dm \} : railCounts\(rooms\)\}/);
   assert.match(app, /\{!config\.windowRoomId && <ErrorBoundary where="rail"/); // 별도 창에는 막대가 없음
   const rooms = [{ id: 4, joined: false }, { id: 5, joined: true, archived: true }, { id: 6, joined: true }, { id: 7, joined: true }];
   assert.equal(fallbackRoomId(rooms, ['7', '6']), 7);

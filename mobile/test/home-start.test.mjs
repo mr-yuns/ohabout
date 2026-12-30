@@ -66,13 +66,6 @@ test('PA2-16: 새 워크스페이스의 사람 찾기는 찾는 중·실패(다�
   assert.match(ws, /t\('nav\.people\.noMatch', \{ q: memberQuery\.trim\(\) \}\) : t\('nav\.people\.none'\)/);
 });
 
-test('DP-23: 메모 줄은 누르면 바로 고치고, 링크 자리는 링크를 열고, 길게 누르면 시트', () => {
-  const memo = src('ui/HomeMemo.jsx');
-  assert.match(memo, /useLongPress\(\(\) => onMenu\(m\), \{ onTap: \(e\) => \{/);
-  assert.match(memo, /if \(href\) window\.room\.openExternal\?\.\(href\);\n\s+else if \(m\.locked\) onMenu\(m\);\n\s+else onEdit\(m\);/);
-  assert.match(memo, /<MemoRow key=\{m\.id\} m=\{m\} onEdit=\{startEdit\} onMenu=\{setSheet\} \/>/);
-});
-
 test('PA2-08·13: 다른 기기에서 지운 메모 안내는 글 한 줄, 그 아래 단추(글 끝에 단추가 끼지 않아요)', () => {
   const conflict = readFileSync(new URL('../../app/src/components/MemoConflict.jsx', import.meta.url), 'utf8');
   const gone = conflict.slice(conflict.indexOf('export function DeletedMemoDraft'));

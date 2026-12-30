@@ -96,7 +96,7 @@ export function localize(value, lang) {
 }
 
 // 견본 자료(사람 이름·채널 이름·메시지 글)가 담기는 곳: 한글이 있어도 번역 대상이 아니라서 한글 검사에서 뺌
-export const SEED_SELECTORS = ['.msg-body', '.msg-text', '.bubble', '.memo-text', '[data-seed]'];
+export const SEED_SELECTORS = ['.msg-body', '.msg-text', '.bubble', '.leaf', '.memos-row', '.cal-memo', '[data-seed]'];
 
 /** 견본 자료에 쓰인 한글 낱말(shotWorld 등 견본을 만드는 파일들에서 뽑음). 글의 한글 낱말이 모두 여기 있으면 견본 내용으로 봐 "seed" 표시를 달아요 */
 export function seedWords() {

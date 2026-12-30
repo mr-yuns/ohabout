@@ -159,7 +159,7 @@ test('systemText(옛 API)는 systemRef 와 한국어 사전에서 나와요(who 
 test('room.systemLine 은 없어요(사전과 화면 어디에도)', () => {
   assert.equal(ko.room.systemLine, undefined);
   assert.equal(en.room.systemLine, undefined);
-  for (const f of ['src/components/Message.jsx', 'src/lib/roomItems.js', 'src/lib/homeBoard.js', '../mobile/src/ui/Message.jsx', '../mobile/src/ui/Rooms.jsx']) {
+  for (const f of ['src/components/Message.jsx', 'src/lib/roomItems.js', '../mobile/src/ui/Message.jsx', '../mobile/src/ui/Rooms.jsx']) {
     const text = fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
     assert.doesNotMatch(text, /room\.systemLine/, f);
     assert.match(text, /system(Line|Ref)\(/, f);

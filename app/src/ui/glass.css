@@ -115,7 +115,6 @@
 }
 .count-badge.tick { animation: g-pop var(--dur-slow, 320ms) var(--ease-out) both; }
 .new-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 2px var(--rim-solid); }
-.new-dot.red { background: var(--badge); } /* 숫자 없이 '내 차례 있음'만 알리는 점(막대의 홈, iPhone 홈 탭과 같음) */
 /* Mac 의 상태 점(ui.jsx Dot) tone 'new' 도 같은 회색 점 */
 .dot.new { background: var(--dot); }
 .count-badge.corner { position: absolute; top: -4px; right: -4px; }

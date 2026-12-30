@@ -853,7 +853,6 @@ span.composer-ask-who { line-height: 2.25rem; } /* 한 명뿐이라 단추가 �
 .sheet-footer { flex: none; display: flex; flex-direction: column; gap: 8px; padding-top: 8px; background: var(--surface); }
 .sheet-footer:empty { display: none; }
 .sheet-footer > .sheet-note, .sheet-footer > .inline-error { margin: 0; }
-.sheet-footer .memo-edit-foot { padding: 0 0 12px; }
 /* 쓰던 글이 있는 시트를 닫으려 할 때 묻는 줄(parts.jsx 의 Sheet). 묻는 동안 시트 내용은 숨겨 두고(지우지 않음) 물음만 보입니다. */
 .sheet-items[hidden], .sheet-footer[hidden] { display: none !important; } /* 아래 단추 줄도 같이(DP-91: 물음 아래 [취소]·[올리기]가 남아 단추가 넷이었어요) */
 .sheet-ask { display: flex; flex-direction: column; gap: 4px; padding: 4px 0; text-align: start; } /* 시트 제목·확인 시트와 같은 왼쪽 선 */
@@ -1391,8 +1390,8 @@ html.kb-fit .ai-screen > :is(.ap-strip, .mac-banner):has(+ .msg-area) { margin-b
 .composer textarea:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 큰 글씨에서는 짧은 안내 글도 칸을 넘어요. 한 줄 칸은 모두 줄임표로 끝내요(글자 가운데가 잘리던 것). 여러 줄 칸(textarea)은 iOS 가 안내 글 자신의 값만 봐서 ::placeholder 에도 적어요 */
 .large-text input:placeholder-shown { text-overflow: ellipsis; }
-.large-text :is(.composer-input, .memo-new .memo-input, .work-say > textarea, .pm-own textarea):placeholder-shown,
-.large-text :is(.composer-input, .memo-new .memo-input, .work-say > textarea, .pm-own textarea)::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.large-text :is(.composer-input, .work-say > textarea, .pm-own textarea):placeholder-shown,
+.large-text :is(.composer-input, .work-say > textarea, .pm-own textarea)::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 큰 글씨(iOS 손쉬운 사용)에서는 입력칸 글씨도 함께 커져, 칸 높이(rem)와 글씨가 어긋나 안내 글이 위에 붙지 않게 합니다. */
 .large-text .msg { grid-template-columns: 2rem minmax(0, 1fr); }
 .large-text .msg .avatar.md { width: 2rem; height: 2rem; }
@@ -1846,7 +1845,7 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .archive-block .inline-error { margin: 0 calc(var(--gut) + var(--right)) 16px calc(var(--gut) + var(--left)); }
 /* 어두운 화면: 시트·설정 묶음(--surface #2c2c29) 위의 입력칸은 --field(#2f2f2c)와 거의 같아 경계가 안 보여요. 한 단계 밝은 --chip 으로 */
 /* 다만 칩·검색칸·입력창 안에 든 투명한 입력(폴더 칩 select, 새 작업 칸 등)은 빼요. 칩 안에 어긋난 회색 상자가 겹치고 새 작업 글이 칸 끝에 붙어 보였어요(r5) */
-:root[data-theme="dark"] :is(.sheet, .section-body, .ap-card) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select):not(:is(.task-compose, .chat-chip, .task-pick, .rv-select, .search, .ms-field, .pm-own, .gs-step, .composer, .memo-field, .accent-pick) *, .task-compose) { background-color: var(--chip); }
+:root[data-theme="dark"] :is(.sheet, .section-body, .ap-card) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select):not(:is(.task-compose, .chat-chip, .task-pick, .rv-select, .search, .ms-field, .pm-own, .gs-step, .composer, .accent-pick) *, .task-compose) { background-color: var(--chip); }
 
 /* 작업 공간 화면의 모양은 ui/workspaceScreen.css, 답하기·부탁하기 시트는 ui/workspaceDecision.css */
 /* 폴더 고르기 시트(FolderSheet.jsx, 3b 검토 F9): [취소]·[연결하고 계속]을 한 줄에, 주 단추는 오른쪽 */

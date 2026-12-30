@@ -153,7 +153,7 @@
 .svc-line-text.as-btn { border: 0; background: transparent; padding: 0; cursor: default; color: inherit; font: inherit; }
 .svc-run { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 12px; min-width: 0; }
 .svc-run + .svc-run { border-top: 1px solid var(--line-soft); } /* 어디서·언제는 줄 오른쪽 끝에(걸린 시간 칸이 비어도 가운데 떠 있지 않게) */
-.svc-run.as-btn { width: 100%; border: 0; background: transparent; text-align: left; color: inherit; font: inherit; cursor: default; } /* 줄 모양 단추는 홈 카드 줄(.board-row)·목록 줄처럼 화살표 */
+.svc-run.as-btn { width: 100%; border: 0; background: transparent; text-align: left; color: inherit; font: inherit; cursor: default; } /* 줄 모양 단추는 홈의 메모 줄·목록 줄처럼 화살표 */
 .svc-run.as-btn:hover { background: var(--hover); }
 .svc-run-detail { padding: 4px 14px 12px 84px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-size: var(--fs-ui); color: var(--ink-2); }
 .svc-card > .svc-run-detail { padding-left: 14px; }

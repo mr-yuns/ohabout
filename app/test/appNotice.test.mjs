@@ -227,8 +227,8 @@ test('화면 하나에 실패를 알리는 곳 하나: 목록·칸은 그 자리
     assert.match(src, /<LoadFail\b/);
     assert.doesNotMatch(src, /ErrorLine|common\.retry|role="alert"/);
   }
-  for (const src of [app('components/HomeBoard.jsx'), app('components/AlertsList.jsx'), app('components/ServiceBots.jsx'), mobile('ui/Chats.jsx')]) assert.match(src, /<FailRow\b/);
-  assert.doesNotMatch(app('components/HomeBoard.jsx') + app('components/ServiceBots.jsx'), /ErrorLine|common\.retry/);
+  for (const src of [app('components/HomeBook.jsx'), app('components/AlertsList.jsx'), app('components/ServiceBots.jsx'), mobile('ui/Chats.jsx')]) assert.match(src, /<FailRow\b/);
+  assert.doesNotMatch(app('components/HomeBook.jsx') + app('components/ServiceBots.jsx'), /ErrorLine|common\.retry/);
   const parts = mobile('ui/parts.jsx');
   assert.match(parts, /export function ErrorState\(\{ error = null, onRetry \}\) \{[\s\S]{0,400}return <LoadFail className="whole" /);
   assert.doesNotMatch(parts, /LoadFailed|useScreenFail/, '같은 실패를 띠와 화면에서 두 번 알리지 않음');

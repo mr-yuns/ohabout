@@ -1,0 +1,113 @@
+/* 달력과 메모장(DayBook.jsx). 색·둥글기는 앱의 값만 써요. 폰은 mobile/src/ui/dayBook.css 가 크기만 바꿔요. */
+.book { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; padding: 12px 8px 12px 12px; }
+.book-side { min-height: 0; display: flex; flex-direction: column; gap: 16px; }
+:is(.cal, .memos, .pad) { min-width: 0; border-radius: var(--r-panel); border: 1px solid var(--rim); background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass); }
+
+.cal { flex: none; padding: 16px 16px 12px; }
+.cal-h { display: flex; align-items: center; gap: 2px; padding: 0 0 12px 8px; }
+.cal-h h2 { flex: 1; min-width: 0; height: 32px; margin: 0; display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-display); line-height: 32px; letter-spacing: -.03em; font-weight: 600; }
+.cal-h h2 > b { min-width: 0; font-weight: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-h h2 > span { font-size: var(--fs-body); font-weight: 400; letter-spacing: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cal-h h2 > span { white-space: nowrap; }
+/* [오늘]이 함께 있으면 긴 달 이름(September)이 들어가지 않아 짧은 이름으로 보여요 */
+.cal:not(.big) .cal-h.away h2 > b { font-size: 0; }
+.cal:not(.big) .cal-h.away h2 > b::after { content: attr(data-short) / ''; font-size: var(--cal-h, var(--fs-display)); }
+.cal-today { flex: none; white-space: nowrap; height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-chrome); background: none; color: var(--accent-ink); font: inherit; font-size: var(--fs-ui); font-weight: 500; }
+@media (hover: hover) { .cal-today:hover { background: var(--hover); } }
+.cal-week, .cal-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-week { padding-bottom: 4px; }
+.cal-week > span { text-align: center; font-size: var(--fs-caption); line-height: 20px; color: var(--muted); }
+.cal-row > div { display: grid; place-items: center; height: 40px; }
+.cal-day { position: relative; width: 34px; height: 34px; padding: 0; border: 0; display: grid; place-items: center; text-align: center; border-radius: 50%; background: none; color: var(--ink); font: inherit; font-size: var(--fs-body); font-variant-numeric: tabular-nums; transition: background var(--dur-fast), color var(--dur-fast); }
+@media (hover: hover) { .cal-day:hover { background: var(--hover); } }
+.cal-day.sun, .cal-week .sun { color: var(--danger-ink); }
+.cal-day.out { color: var(--muted); opacity: .55; }
+.cal-day.has::after { content: ''; position: absolute; left: 50%; bottom: 3px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent); }
+.cal-day.today { color: var(--accent-ink); font-weight: 600; }
+.cal-day.on { background: var(--ink); color: var(--bg); font-weight: 600; }
+.cal-day.on.today { background: var(--accent); color: var(--on-accent); }
+.cal-day.on.has::after { background: currentColor; }
+.cal-day:focus-visible { outline: none; box-shadow: var(--ring); }
+@media (prefers-reduced-motion: no-preference) {
+  .cal-grid[data-dir="1"] { animation: cal-next var(--dur) var(--ease-out) both; }
+  .cal-grid[data-dir="-1"] { animation: cal-prev var(--dur) var(--ease-out) both; }
+}
+@keyframes cal-next { from { opacity: 0; transform: translateX(16px); } }
+@keyframes cal-prev { from { opacity: 0; transform: translateX(-16px); } }
+
+.memos { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.memos-h { flex: none; display: flex; align-items: center; padding: 10px 12px 2px 20px; }
+.memos-h h2 { flex: 1; margin: 0; font-size: var(--fs-body); line-height: 28px; font-weight: 600; }
+.memos-list { min-height: 0; overflow: hidden auto; padding: 0 8px 8px; }
+.memos-list::-webkit-scrollbar { width: 6px; }
+.memos-list::-webkit-scrollbar-track { margin-bottom: var(--r-panel); }
+.memos-list::-webkit-scrollbar-thumb { border: 1px solid transparent; border-radius: var(--r-chip); background: var(--line-strong); background-clip: content-box; }
+.memos-none { margin: 0; padding: 4px 12px 8px; color: var(--sub); font-size: var(--fs-ui); }
+.memos-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; width: 100%; padding: 8px 12px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--ink); font: inherit; text-align: left; }
+.memos-list > .memos-row { content-visibility: auto; contain-intrinsic-size: auto 50px; } /* 메모가 많아도 보이는 줄만 그려요 */
+@media (hover: hover) { .memos-row:hover { background: var(--hover); } }
+.memos-locked b, .memos-locked svg { color: var(--sub); font-weight: 400; }
+.memos-row.on { background: var(--accent-soft); }
+.memos-row:focus-visible { outline: none; box-shadow: var(--ring); }
+.memos-row b { grid-column: 1; font-size: var(--fs-ui); line-height: 18px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memos-row svg { grid-column: 2; color: var(--accent-ink); }
+.memos-sub { grid-column: 1 / -1; font-size: var(--fs-meta); line-height: 16px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memos-sub time { margin-right: 8px; font-variant-numeric: tabular-nums; }
+
+.pad { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.pad-h { flex: none; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 20px 20px 8px 32px; }
+.pad-h h1 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-page); line-height: 28px; font-weight: 600; letter-spacing: -.02em; }
+.pad-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 20px 32px 32px; cursor: text; }
+.leaf { position: relative; padding: 8px 72px 8px 0; }
+.leaf + .leaf { margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
+.leaf > :is(textarea, .leaf-text) { display: block; width: 100%; min-height: 26px; margin: 0; padding: 0; border: 0; outline: 0; background: none; box-shadow: none; color: var(--ink); font: inherit; font-size: 15px; line-height: 26px; letter-spacing: inherit; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; resize: none; overflow: hidden; }
+.leaf > textarea::placeholder { color: var(--muted); }
+.leaf-text a { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.leaf > :is(.memo-conflict, .fail-row-box) { margin-top: 12px; cursor: default; }
+.leaf > .memo-conflict { padding: 12px; border-radius: var(--r-ctl); background: var(--chip); }
+.leaf.locked { color: var(--sub); font-size: var(--fs-ui); }
+.leaf-acts { position: absolute; top: 6px; right: 0; display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur-fast); }
+.leaf + .leaf .leaf-acts { top: 14px; }
+.leaf:focus-within .leaf-acts { opacity: 1; }
+@media (hover: hover) { .leaf:hover .leaf-acts { opacity: 1; } }
+.leaf-acts [aria-pressed="true"] { color: var(--accent-ink); }
+@media (prefers-reduced-motion: no-preference) { .leaf.lit > :is(textarea, .leaf-text) { animation: leaf-lit var(--found-ms, 1.6s) var(--ease-soft) both; } }
+@keyframes leaf-lit { from { background: var(--accent-soft); } }
+
+/* 불러오는 중·메모가 없는 서버 */
+.pad-note { margin: 0; padding: 28px 32px; font-size: var(--fs-ui); color: var(--sub); }
+
+/* 크게 보기: 달력이 메모장 자리까지 채우고, 날짜 칸에 메모 제목이 보여요 */
+.book.big { grid-template-columns: minmax(0, 1fr); }
+.cal.big { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 16px 16px 12px; }
+.cal.big .cal-week > span { text-align: left; padding-left: 14px; }
+.cal.big .cal-grid { --day-h: 37px; --memo-h: 22px; flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(6, minmax(0, 1fr)); }
+.cal.big .cal-row { border-top: 1px solid var(--line-soft); }
+.cal.big .cal-row > div { position: relative; display: block; place-items: normal; height: auto; min-width: 0; padding: 34px 4px 4px; overflow: hidden; }
+.cal.big .cal-day { position: absolute; inset: 2px; width: auto; height: auto; border-radius: var(--r-ctl); place-items: start; padding: 2px; }
+.cal.big .cal-day > span { display: grid; place-items: center; min-width: 28px; height: 28px; border-radius: 50%; }
+.cal.big .cal-day.has::after { content: none; }
+.cal.big .cal-day.on { background: none; color: var(--ink); }
+.cal.big .cal-day.on > span { background: var(--ink); color: var(--bg); }
+.cal.big .cal-day.today { color: var(--accent-ink); }
+.cal.big .cal-day.today > span { background: var(--accent); color: var(--on-accent); }
+@media (hover: hover) { .cal.big .cal-day:hover { background: var(--hover); } }
+.cal-memos { grid-template-columns: minmax(0, 1fr); position: relative; pointer-events: none; display: grid; gap: 2px; }
+.cal-memo { pointer-events: auto; min-width: 0; height: 20px; padding: 0 8px; border: 0; border-radius: var(--r-chip); background: var(--accent-soft); color: var(--accent-ink); font: inherit; font-size: var(--fs-meta); line-height: 20px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .cal-memo:hover { background: color-mix(in srgb, var(--accent) 20%, var(--accent-soft)); } }
+.cal-more { height: 20px; padding-left: 8px; font-size: var(--fs-meta); line-height: 20px; color: var(--sub); }
+
+/* 좁은 창에서도 달력과 메모장을 나란히: 달력을 먼저 줄이고, 아주 좁을 때만 위아래로 */
+@container board (max-width: 820px) {
+  .book { grid-template-columns: 256px minmax(0, 1fr); gap: 12px; }
+  .book-side { gap: 12px; }
+  .cal { padding: 12px 10px 8px; } .cal-h { padding-bottom: 8px; } .cal-h h2 { --cal-h: var(--fs-page); font-size: var(--cal-h); gap: 6px; }
+  .cal:not(.big) .cal-row > div { height: 34px; } .cal:not(.big) .cal-day { width: 31px; height: 31px; font-size: var(--fs-ui); }
+  .pad-h { padding: 16px 12px 4px 20px; } .pad-body { padding: 4px 12px 24px 20px; }
+}
+@container board (max-width: 560px) {
+  .book { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; overflow-y: auto; }
+  .book-side { display: contents; }
+  .pad { order: 1; min-height: 320px; } .memos { order: 2; }
+  .book.big { overflow: hidden; grid-auto-rows: minmax(0, 1fr); }
+}

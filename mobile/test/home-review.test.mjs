@@ -1,4 +1,4 @@
-// 폰의 메모·의견 보내기·봇 기억·내 역할·찾기 검토(2026-12-23)에서 나온 것. 화면 부품을 작은 문서 흉내 위에 실제로 띄워 봐요.
+// 폰의 의견 보내기·봇 기억·내 역할·찾기 검토(2026-12-23)에서 나온 것. 화면 부품을 작은 문서 흉내 위에 실제로 띄워 봐요.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -42,46 +42,6 @@ Object.assign(globalThis, {
 });
 globalThis.localStorage ??= { getItem: (k) => keep.get(k) ?? null, setItem: (k, v) => keep.set(k, v), removeItem: (k) => keep.delete(k) };
 const roomWith = (own = {}) => ({ epoch: 1, on() {}, off() {}, user: { id: 1 }, drafts: null, memoList: async () => [], api: async () => ({}), ...own });
-
-test('보통 4: 새 메모에 쓰던 글은 화면을 떠났다 와도 남고, 저장하면 지워져요', async (t) => {
-  const { default: MemoScreen } = await load('/src/ui/HomeMemo.jsx');
-  const { memoDraft } = await load('/src/ui/memoDraft.js');
-  const added = [];
-  const room = roomWith({ memoAdd: async (text) => { added.push(text); return {}; } });
-  const c = { room, toast() {}, back() {} };
-  const m = await mount(t, h(MemoScreen, { c }));
-  await m.type(m.all('textarea')[0], '회의 전에 확인할 것');
-  await m.render(h('div'));
-  await m.render(h(MemoScreen, { c }));
-  assert.equal(props(m.all('textarea')[0]).value, '회의 전에 확인할 것');
-  await m.press(m.all('button').find((b) => String(b.attrs.class).includes('memo-save')));
-  assert.deepEqual(added, ['회의 전에 확인할 것']);
-  assert.equal(props(m.all('textarea')[0]).value, '');
-  assert.equal(memoDraft(room).text, '');
-});
-
-test('보통 4: 쓰던 메모는 이 폰의 잠긴 보관에 계정별로 남고(껐다 켜도), 로그인이 바뀌면 다른 사람 것이 보이지 않아요', async () => {
-  const { memoDraft } = await load('/src/ui/memoDraft.js');
-  const { DraftStore } = await load('/src/bridge/draftStore.js');
-  const disk = new Map();
-  const backend = { entries: async () => [...disk], set: async (k, v) => { disk.set(k, v); }, delete: async (k) => { disk.delete(k); } };
-  const key = new Uint8Array(32).fill(7);
-  const first = new DraftStore({ backend, key, userId: 1 });
-  await first.open();
-  const room = { epoch: 1, drafts: first };
-  memoDraft(room).set('쓰던 메모');
-  await first.flush();
-  assert.equal([...disk.keys()].join(), 'draft:memo:new');
-  assert.doesNotMatch(Buffer.from([...disk.values()][0]).toString('utf8'), /쓰던 메모/, '평문으로 두지 않아요');
-  const again = new DraftStore({ backend, key, userId: 1 });
-  await again.open();
-  assert.equal(memoDraft({ epoch: 1, drafts: again }).text, '쓰던 메모');
-  Object.assign(room, { epoch: 2, drafts: null }); // 로그아웃
-  assert.equal(memoDraft(room).text, '');
-  memoDraft({ epoch: 1, drafts: again }).set('');
-  await again.flush();
-  assert.equal(disk.size, 0);
-});
 
 test('보통 4: 의견 보내기에 글을 적고 떠나면 묻고, 보낸 뒤에는 묻지 않아요', async (t) => {
   const { FeedbackPage } = await load('/src/ui/SettingsApp.jsx');
@@ -684,17 +644,6 @@ test('D-24: 연결하지 못했을 때 몇 번째인지나 점검 이야기 대�
   t.after(() => Object.defineProperty(globalThis, 'navigator', was));
   await m.render(h(Offline, { tries: 6, onRetry() {}, onLogout() {} }));
   assert.equal(m.doc.body.textContent, '인터넷에 연결되지 않았어요지금 다시 시도로그아웃');
-});
-
-test('시안 34: 열 수 없는 메모는 끝에 한 줄로 모으고, 누르면 펼쳐요', async (t) => {
-  const { default: MemoScreen } = await load('/src/ui/HomeMemo.jsx');
-  const lock = (id) => ({ id, text: '', locked: true, pinned: false, rev: 1, createdAt: '2026-12-01T00:00:00Z' });
-  const m = await mount(t, h(MemoScreen, { c: { room: roomWith({ memoList: async () => [lock(1), { ...lock(2), locked: false, text: '회의 준비' }, lock(3)] }), toast() {}, back() {} } }));
-  await later(5);
-  assert.equal(m.all('.memo-row').length, 1);
-  assert.equal(m.all('.memo-lockline')[0].textContent, '열 수 없는 메모 2개');
-  await m.press(m.all('.memo-lockline')[0]);
-  assert.equal(m.all('.memo-row').length, 3);
 });
 
 test('서버의 구성원 목록이 이 폰의 것과 다르면 Mac 과 같은 말로 묻고, 답하기 전에는 이어 가지 않아요', async (t) => {

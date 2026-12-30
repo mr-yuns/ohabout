@@ -298,7 +298,7 @@
 .room-chip.notice-chip { flex: 1 1 auto; justify-content: flex-start; }
 /* 안 읽은 메시지 요약 띠(MissedChip.jsx): 위에 뜨는 승인 띠(.ap-strip)와 같은 높이·바탕·글. ✕ 는 띠 안에 */
 .room-screen > .missed-strip { gap: 0; min-height: var(--tap); padding: 0 2px 0 12px; border-radius: var(--r-band); background: var(--group); }
-.missed-chip { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 6px 4px 6px 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-md); font-weight: 600; text-align: left; }
+.missed-chip { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 8px 0 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-md); font-weight: 600; text-align: left; }
 .missed-chip:active { opacity: .85; }
 .missed-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); }
 .missed-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }

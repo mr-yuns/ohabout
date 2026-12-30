@@ -66,8 +66,9 @@ test('↑ 고치기: 투표·사다리 글은 건너뛰고 그 앞의 내 글을
   assert.equal(upEditTarget([plain, poll, ladder], 7, NOW), plain);
 });
 
-test('고치기를 열면 커서가 글 끝에 있고, 칸보다 긴 글이면 그 끝줄이 보임(메시지·홈 메모). 되살린 글은 누른 자리 그대로', () => {
+test('고치기를 열면 커서가 글 끝에 있고, 칸보다 긴 글이면 그 끝줄이 보임(메시지·메모장). 되살린 글은 누른 자리 그대로', () => {
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   assert.match(read('../src/components/Message.jsx'), /placed\.current = true; e\.target\.setSelectionRange\(e\.target\.value\.length, e\.target\.value\.length\); if \(!reopened\) e\.target\.scrollTop = e\.target\.scrollHeight; \}/);
-  assert.match(read('../src/components/HomeMemo.jsx'), /setSelectionRange\(n, n\); if \(ref\.current\) ref\.current\.scrollTop = ref\.current\.scrollHeight; \}/);
+  // 메모장은 칸이 글 길이만큼 자라 안에서 구르지 않아요: 누른 자리(없으면 글 끝)에 커서
+  assert.match(read('../src/components/DayBook.jsx'), /const n = at\.current \?\? box\.current\.value\.length;[\s\S]{0,80}setSelectionRange\(n, n\);/);
 });

@@ -1,4 +1,4 @@
-// 채널 안내 줄: Mac 화면(Message.jsx)과 목록 미리보기(roomItems·homeBoard)를 en 과 ko 로 그려요. 글 규칙은 i18nSystemText.test.mjs.
+// 채널 안내 줄: Mac 화면(Message.jsx)과 목록 미리보기(roomItems)를 en 과 ko 로 그려요. 글 규칙은 i18nSystemText.test.mjs.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -15,7 +15,6 @@ fs.writeFileSync(entry, [
   `export { I18nProvider } from ${JSON.stringify(src('lib/i18n.jsx'))};`,
   `export { default as Message } from ${JSON.stringify(src('components/Message.jsx'))};`,
   `export { lastPreview } from ${JSON.stringify(src('lib/roomItems.js'))};`,
-  `export { roomPreview } from ${JSON.stringify(src('lib/homeBoard.js'))};`,
   `export { setLocale } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
 ].join('\n'));
 const out = path.join(dir, 'bundle.mjs');
@@ -51,16 +50,14 @@ test('Mac 안내 줄(Message.jsx): en 은 한글 없이 이름이 들어간 영�
   assert.match(text(draw('ko', { m: stop, ctx: ctxOf('Mina') })), /Dana 님이 봇끼리 대화를 멈췄어요\./);
 });
 
-test('목록 미리보기(roomItems·homeBoard): en 은 영어 문장, ko 는 원래 글', () => {
+test('목록 미리보기(roomItems): en 은 영어 문장, ko 는 원래 글', () => {
   const last = { kind: 'system', authorName: 'Dana', body: '채널에서 나갔어요.', meta: { event: 'member_leave' }, createdAt: new Date().toISOString() };
   const nameless = { ...last, authorName: undefined };
-  for (const [fn, wrap] of [[m.lastPreview, (l) => l], [m.roomPreview, (l) => ({ last: l, dm: null })]]) {
-    m.setLocale('en');
-    try {
-      assert.equal(fn(wrap(last)), 'Dana left the channel.');
-      assert.equal(fn(wrap(nameless)), 'Left the channel.');
-    } finally { m.setLocale('ko'); }
-    assert.equal(fn(wrap(last)), 'Dana 님이 채널에서 나갔어요.');
-    assert.equal(fn(wrap(nameless)), '채널에서 나갔어요.');
-  }
+  m.setLocale('en');
+  try {
+    assert.equal(m.lastPreview(last), 'Dana left the channel.');
+    assert.equal(m.lastPreview(nameless), 'Left the channel.');
+  } finally { m.setLocale('ko'); }
+  assert.equal(m.lastPreview(last), 'Dana 님이 채널에서 나갔어요.');
+  assert.equal(m.lastPreview(nameless), '채널에서 나갔어요.');
 });

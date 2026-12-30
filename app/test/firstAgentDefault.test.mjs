@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs';
 import { firstDefaultPick } from '../electron/localAgentConnections.mjs';
 import { cleanPrefs, defaultAiOf } from '../electron/ipcGuard.mjs';
 import { CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
-import { needsAgentConnect } from '../src/lib/homeBoard.js';
 import { readKoSource } from './koSource.mjs';
 
 const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -46,21 +45,10 @@ test("처음 설정의 '나중에 선택하기'는 '사용 안 함'이 아니라
   assert.match(read('electron/main.mjs'), /defaultAi: !preferredAi \|\| localAgentAllowed\(preferredAi\) \? preferredAi : 'none'/, '화면에도 정하지 않은 것과 사용 안 함을 나눠 알려요(새 채널을 "정했음"으로 적지 않게)');
 });
 
-test('홈 첫 안내: 확인이 끝났고 연결한 에이전트가 없을 때만', () => {
-  assert.equal(needsAgentConnect(null), false);
-  assert.equal(needsAgentConnect({}), true);
-  assert.equal(needsAgentConnect({ claude: { connected: false }, codex: { connected: false } }), true);
-  assert.equal(needsAgentConnect({ claude: { connected: true }, codex: { connected: false } }), false);
-});
-
 test('연결 처리기는 비어 있을 때만 서버 봇 플랫폼과 기본 AI 를 정하고 알림을 보냄', () => {
   const main = read('electron/main.mjs');
   assert.match(main, /const \{ bot \} = await secureConn\.api\('GET', '\/api\/me\/bot'\);\n  const picked = firstDefaultPick\(\{ found, existing, defaultAi, botPlatform: bot\?\.platform \|\| '' \}\);/);
   assert.match(main, /await secureConn\.api\('PUT', '\/api\/me\/bot', \{ platform: picked \}\);/);
   assert.match(main, /send\('ai:defaultSet', \{ ai: picked, label: platformName\(picked\) \}\);/);
   assert.match(read('src/App.jsx'), /기본 플랫폼을 \{with\} 정했어요\./);
-  // 연결 권유는 홈 에이전트 칸 안 한 곳(맨 위 띠 없음)
-  const board = read('src/components/HomeBoard.jsx');
-  assert.match(board, /onConnectAgents && needsAgentConnect\(check\)\s*\? <div className="board-empty">연결된 에이전트가 없어요\. <button type="button" className="link-btn" onClick=\{onConnectAgents\}>에이전트 연결<\/button><\/div>/);
-  assert.doesNotMatch(board, /board-connect/);
 });

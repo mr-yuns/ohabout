@@ -178,7 +178,7 @@ summary:has(> .chev:first-child)::-webkit-details-marker { display: none; }
 @keyframes m-msg { from { opacity: 0; transform: translateY(6px); } }
 
 /* 펼쳐지는 내용: 위에서 살짝 내려오며 나타납니다. */
-.ai-tools-body, .memo-body, .fold-body, .side-group-body { animation: m-drop var(--dur) var(--ease-out) both; }
+.ai-tools-body, .fold-body, .side-group-body { animation: m-drop var(--dur) var(--ease-out) both; }
 @keyframes m-drop { from { opacity: 0; transform: translateY(-4px); } }
 
 @media (prefers-reduced-motion: reduce) {

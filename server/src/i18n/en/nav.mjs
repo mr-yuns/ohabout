@@ -36,7 +36,6 @@ export default {
   rail: {
     main: 'Main menu',
     working: '{label}, working',
-    turnDot: '{label}, your turn',
     needsReview: 'Needs review',
     account: "{name}'s account",
     accountMenu: 'Account menu',

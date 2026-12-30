@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { loadMac, mac } from './support/macScreen.mjs';
 
-const mods = await loadMac({ HelpTip: 'src/ui.jsx#HelpTip', Seg: 'src/ui.jsx#Seg', Menu: 'src/ui.jsx#Menu', ScheduleDialog: 'src/dialogs/ScheduleDialog.jsx', HomeBoard: 'src/components/HomeBoard.jsx', Sidebar: 'src/components/Sidebar.jsx', SearchPalette: 'src/dialogs/SearchPalette.jsx' });
+const mods = await loadMac({ HelpTip: 'src/ui.jsx#HelpTip', Seg: 'src/ui.jsx#Seg', Menu: 'src/ui.jsx#Menu', ScheduleDialog: 'src/dialogs/ScheduleDialog.jsx', Sidebar: 'src/components/Sidebar.jsx', SearchPalette: 'src/dialogs/SearchPalette.jsx' });
 const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
 const noop = () => {};
 const me = { id: 1, name: '나' };
@@ -41,46 +41,6 @@ test('두 줄로 놓이는 고르기는 앱의 다른 네 가지 고르기와 �
   assert.equal(page.all('.seg').length, 0, '한 줄용 둥근 바깥 선이 없음');
   await page.open(mods.Seg, { cols: 2, value: 1, options: options.slice(0, 2), onChange: noop, 'aria-label': '모양' });
   assert.equal(page.all('.seg-cards').length, 0, '한 줄이면 그대로 알약');
-});
-
-async function board(t, rooms) {
-  const page = await mac(t, mods);
-  const opened = [];
-  await page.open(mods.HomeBoard, { user: me, rooms, online: new Set(), onOpenRoom: (id) => opened.push(id), onOpenAgent: noop, onOpenTerm: noop, onNewAgent: noop, onList: noop, onConnectAgents: noop, onStat: noop });
-  return { page, opened, press: () => page.on(page.all('.board-stat').find((b) => b.getAttribute('data-board-stat') === 'unread'), 'onClick') };
-}
-test('홈의 에이전트 칸: 작업 목록을 읽지 못했으면 "최근 작업이 없음"과 0 이 아니라 실패로 보이고, ↻ 로 다시 읽어요', async (t) => {
-  let list = { rows: [], errors: { claude: '', codex: '늦음' }, waiting: [] };
-  const page = await mac(t, mods, { room: { soloList: async () => list } });
-  await page.open(mods.HomeBoard, { user: me, rooms: [], online: new Set(), onOpenRoom: noop, onOpenAgent: noop, onOpenTerm: noop, onNewAgent: noop, onList: noop, onStat: noop });
-  const n = () => page.all('.board-stat').find((b) => b.getAttribute('data-board-stat') === 'done').querySelectorAll('.board-stat-n')[0].textContent;
-  assert.match(page.text(), /불러오지 못했어요/);
-  assert.equal(n(), '—');
-  list = { rows: [], errors: {}, waiting: [] };
-  await page.on('.fail-row', 'onClick');
-  assert.doesNotMatch(page.text(), /불러오지 못했어요/);
-  assert.notEqual(n(), '—');
-});
-test('홈 [안 읽은 메시지] 카드: 안 읽은 방이 하나면 그 방으로 바로 가요(RM-09)', async (t) => {
-  const { opened, press } = await board(t, [room(1, '배포', { unread: 2 }), room(2, '디자인')]);
-  await press();
-  assert.deepEqual(opened, [1]);
-});
-test('홈 [안 읽은 메시지] 카드: 여럿이면 목록으로 가서 잠깐 밝혀요(RM-09), 펼친 목록의 [접기]에는 › 가 없어요(RM-08)', async (t) => {
-  const { page, opened, press } = await board(t, [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => room(n, `채널 ${n}`, { unread: 1 })));
-  const card = () => page.all('.board-sec').find((s) => s.getAttribute('data-board') === 'unread') || page.doc.querySelectorAll('[data-board="unread"]')[0];
-  const link = () => page.all('.board-link').find((b) => /모두 보기|접기/.test(b.textContent));
-  assert.match(link().textContent, /모두 보기/);
-  assert.equal(link().querySelectorAll('svg').length, 1);
-  card().dataset ||= {};
-  let went = 0;
-  card().scrollIntoView = () => { went += 1; };
-  await press();
-  assert.deepEqual(opened, []);
-  assert.equal(went, 1);
-  assert.equal(card().dataset.lit, '', '밝혀 줌');
-  assert.match(link().textContent, /접기/);
-  assert.equal(link().querySelectorAll('svg').length, 0);
 });
 
 test('왼쪽 빈 목록: 오른쪽 큰 화면이 같은 말을 하고 있으면 왼쪽은 단추만 있어요(RM-15)', async (t) => {

@@ -1557,10 +1557,10 @@ export class MobileRoom extends Emitter {
   // 되돌리기 막기(memoRevGuard): 계정마다 본 가장 큰 판을 이 폰(prefs)에 남겨, 서버가 예전 판을 주면 그 메모는 풀지 않아요(Mac 과 같은 규칙).
   #memoGuard() {
     const key = `memorevs:${this.serverUrl}#${this.vault.me?.userId || 0}`;
-    return memoRevGuard({ read: () => JSON.parse(this.prefs.get(key) || 'null'), write: (v) => this.prefs.set(key, JSON.stringify(v)) });
+    return memoRevGuard({ who: this.vault.me, read: () => JSON.parse(this.prefs.get(key) || 'null'), write: (v) => this.prefs.set(key, JSON.stringify(v)) });
   }
   async memoList() { const me = this.#memoMe(); const r = await this.api('GET', '/api/me/memos'); return sortMemos(this.#memoGuard().openAll(me, r?.memos || [])); }
-  async memoAdd(text, pinned = false) { const me = this.#memoMe(); return this.#memoGuard().open(me, (await this.api('POST', '/api/me/memos', memoAddBody(me, text, { pinned: pinned === true }))).memo); }
+  async memoAdd(text, pinned = false, day = '', id = '') { const me = this.#memoMe(); return this.#memoGuard().open(me, (await this.api('POST', '/api/me/memos', memoAddBody(me, text, { pinned: pinned === true, day, ...(id ? { id } : {}) }))).memo); }
   async memoEdit(memo, text) { const me = this.#memoMe(); return this.#memoGuard().open(me, (await this.api('PATCH', `/api/me/memos/${memo.id}`, memoEditBody(me, memo, text))).memo); }
   async memoPin(id, on) { const me = this.#memoMe(); return this.#memoGuard().open(me, (await this.api('PATCH', `/api/me/memos/${id}`, { pinned: on === true })).memo); }
   async memoRemove(id) { await this.api('DELETE', `/api/me/memos/${id}`); return true; }

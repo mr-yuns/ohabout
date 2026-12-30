@@ -86,7 +86,7 @@ const SEED = `(async () => {
     const shift = ${NOW} - Date.now();
     const RealDate = Date;
     window.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + shift); } static now() { return RealDate.now() + shift; } };
-    for (const m of ${JSON.stringify(fixture?.memos || MEMOS)}) { try { await seed.memoAdd(m.text, m.pinned === true); } catch (e) { out.memoError = String(e.message || e); } }
+    for (const m of ${JSON.stringify(fixture?.memos || MEMOS)}) { try { const d = new Date(); if (m.day != null) d.setDate(d.getDate() + m.day); await seed.memoAdd(m.text, m.pinned === true, m.day == null ? '' : [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-')); } catch (e) { out.memoError = String(e.message || e); } }
     return out;
   } catch (e) { out.error = String(e.message || e); return out; }
 })()`;

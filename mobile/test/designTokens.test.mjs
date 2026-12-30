@@ -35,7 +35,7 @@ const EXCEPT = [
   [/^\.room-shelf \.chat-chip$/, 'padding-inline', '모아보기의 종류 칩 넷: 영어에서도 한 줄에 다 보이게 확정 시안이 정한 10(다른 칩은 12)'],
 ];
 // 여러 줄 글 상자의 최소 높이는 내용·자리마다 다름(SPEC 3장 '내용 높이로 늘어나는 글 상자')
-const multiLine = (sel) => /(^|[\s>])textarea\b|\.memo-input\b|\.ak-handoff\b/.test(sel);
+const multiLine = (sel) => /(^|[\s>])textarea\b|\.ak-handoff\b/.test(sel);
 
 const splitTop = (s) => { const out = []; let d = 0, cur = ''; for (const ch of s) { if (ch === '(') d++; if (ch === ')') d--; if (ch === ',' && !d) { out.push(cur.trim()); cur = ''; } else cur += ch; } if (cur.trim()) out.push(cur.trim()); return out; };
 const lastCompound = (sel) => { let d = 0, at = 0; for (let i = 0; i < sel.length; i++) { const ch = sel[i]; if (ch === '(' || ch === '[') d++; else if (ch === ')' || ch === ']') d--; else if (!d && /[\s>+~]/.test(ch)) at = i + 1; } return sel.slice(at); };

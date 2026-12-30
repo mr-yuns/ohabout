@@ -71,12 +71,7 @@ export default {
     question: '질문',
   },
   memo: {
-    placeholder: '메모를 적어 보세요.',
     loading: '메모를 불러오는 중',
-    title: '메모',
-    openLink: '링크 열기',
-    editAction: '수정',
-    editTitle: '메모 수정',
     removeNote: '삭제하면 되돌릴 수 없어요.',
   },
   workspace: {

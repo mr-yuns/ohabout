@@ -35,7 +35,7 @@ async function world(seed) {
   const home = mkdtempSync(join(tmpdir(), 'ohabout-race-')), store = new SoloStore(join(home, 'meta'));
   store.setScope('http://test.local', 1);
 
-  // 화면: 알림을 모았다가 읽고, 읽는 사이 온 것은 한 번 더(HomeBoard 의 load 와 같음)
+  // 화면: 알림을 모았다가 읽고, 읽는 사이 온 것은 한 번 더(Home.jsx 의 load 와 같음)
   let shown = null, busy = null, next = null, timer = null, soft = true;
   const load = (cached) => {
     if (busy) { next = next === null ? cached : next && cached; return busy; }

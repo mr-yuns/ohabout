@@ -10,14 +10,10 @@ test('작업 탭: 플랫폼을 고른 새 작업 탭은 + 대신 그 플랫폼 �
   assert.match(desk, /tab\.kind === 'new' \|\| \(startTab\(tab\) && !tabAgent\(tab\)\) \? <Icon\.Plus size=\{16\} \/> : tabAgent\(tab\)\n\s*\? <AgentIcon icon=\{agentIconOf\(tabAgent\(tab\)\)\}/);
 });
 
-test('홈 내 메모: 카드 너비를 채우는 입력 틀(다른 입력칸과 같은 선·둥글기·포커스 고리), 크기 손잡이 없음, 키 안내는 말풍선', () => {
-  const css = read('src/homeBoard.css');
-  assert.match(css, /\.memo-field \{ display: flex;[^}]*border: 1px solid var\(--field-line\); border-radius: var\(--r-ctl\);/);
-  assert.match(css, /\.memo-field:focus-within \{ border-color: var\(--focus-line\); box-shadow: var\(--ring\); \}/);
-  assert.match(css, /\.memo-input \{ display: block; flex: 1;[^}]*resize: none;/);
-  const memo = read('src/components/HomeMemo.jsx');
-  assert.match(memo, /<Tip text=\{offline \? t\('misc\.conn\.needed'\) : t\('home\.memo\.saveTip'\)\}/);
-  assert.doesNotMatch(memo, /<small>\{t\('home\.memo\.hint'\)\}<\/small>/);
+test('메모장: 글이 자라는 만큼 칸이 커지고 크기 손잡이 없음, 입력 틀 없이 쓰는 자리 전체가 메모장', () => {
+  const css = read('src/components/DayBook.css');
+  assert.match(css, /\.leaf > :is\(textarea, \.leaf-text\) \{[^}]*border: 0;[^}]*resize: none;/);
+  assert.match(read('src/components/DayBook.jsx'), /el\.style\.height = `\$\{el\.scrollHeight\}px`;/);
 });
 
 test('진행 단계 카드: 단추는 한 줄(다 들어가지 않을 때만 다음 줄로), 드문 동작은 ⋯ 메뉴, [다음 단계로 넘기기]는 줄 끝', () => {
