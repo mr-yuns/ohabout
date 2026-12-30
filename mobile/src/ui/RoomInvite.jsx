@@ -1,7 +1,7 @@
 // 초대하기 시트(Mac 의 "사람 초대" 창과 같은 말): 맨 위 두 칸 [사람 | 초대 링크](B6). 사람 검색으로 고른 사람을 바로 초대하거나, 이메일을 정해 초대 링크를 만들어요.
 // 링크를 만들면 공유 창(카카오톡·메일 등)이 바로 열리고, 목록의 링크는 언제든 다시 공유해요(@app/lib/inviteLinks.js). 공유 창이 없는 곳(웹 화면)에서는 복사해요. 만든 링크 목록과 [사용 중지]는 서버 기록으로 봐요.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { canCopyInvite, inviteLine, inviteOwner, inviteRows, inviteStatusAt as statusAt, inviteUrl, invitesOff as unavailable, makeFailText, makeInvite, revokeInvites } from '@app/lib/inviteLinks.js';
+import { canCopyInvite, inviteLine, inviteOwner, inviteRows, inviteStatusAt as statusAt, inviteTo, inviteUrl, invitesOff as unavailable, makeFailText, makeInvite, revokeInvites } from '@app/lib/inviteLinks.js';
 import { roleLabel, STAGE_ROLE_MAX } from '@app/lib/stages.js';
 import { PEOPLE_LIST_MAX } from '@app/lib/people.js';
 import { inviteHistoryNote } from '@app/lib/historyText.js';
@@ -9,6 +9,7 @@ import { addEach, whyText } from '@app/lib/addEach.js';
 import { copyText } from '@app/lib/copy.js';
 import { dateText } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
+import { myNameIn } from '@core/botName.mjs';
 import { canShareText, shareText } from '../bridge/shareFile.js';
 import { Busy, ConfirmSheet, FailRow, IconButton, LoadingLine, Sheet, SlideGroup, errorText, haptic } from './parts.jsx';
 import { PickList, usePeople } from './PeoplePick.jsx';
@@ -16,7 +17,7 @@ import { PickList, usePeople } from './PeoplePick.jsx';
 const STATUS_KEY = { expired: 'chat.invite.status.expired', revoked: 'chat.invite.status.revoked', accepted: 'chat.invite.status.accepted' };
 
 /** 초대 링크 만들기·목록(이메일 하나에 링크 하나, 그 이메일 계정만 참여) */
-function LinkPane({ room, roomId, userId, title, toast }) {
+function LinkPane({ room, roomId, userId, members, title, toast }) {
   const { t } = useT();
   const path = `/api/rooms/${roomId}/invite-links`;
   const owner = inviteOwner(room.serverUrl, userId);
@@ -51,7 +52,7 @@ function LinkPane({ room, roomId, userId, title, toast }) {
   const now = Date.now();
   // 공유 창을 닫기만 해도 링크는 목록에 남아요. 공유 창을 열 수 없으면 복사해요
   const give = async (url) => {
-    const line = inviteLine(t, { name: room.user?.name, title });
+    const line = inviteLine(t, { name: myNameIn(members, room.user), title });
     if (canShare && await shareText({ title: line, text: `${line}\n${url}` })) return;
     const ok = await copyText(url);
     toast(t(ok ? 'chat.invite.copied' : 'chat.invite.copyFail'), ok ? '' : 'bad');
@@ -95,12 +96,12 @@ function LinkPane({ room, roomId, userId, title, toast }) {
           return (
             <li key={invite.id} className="invite-link">
               <span className="invite-link-text">
-                <span className="invite-link-mail">{invite.email}</span>
+                <span className="invite-link-mail">{inviteTo(t, invite)}</span>
                 <small>{[STATUS_KEY[status] ? t(STATUS_KEY[status]) : '', roleLabel(invite.role, t), at ? (status === 'active' ? t('chat.invite.until', { date: dateText(at) }) : dateText(at)) : ''].filter(Boolean).join(' · ')}</small>
               </span>
               {/* 공유(할 수 없으면 복사)·사용 중지는 아이콘 단추(B6, 이름은 화면 읽기에: 누구의 링크인지 함께) */}
-              {status === 'active' && canCopyInvite(path, invite, owner) ? <IconButton icon={canShare ? 'Share' : 'Copy'} label={t(canShare ? 'chat.invite.shareAria' : 'chat.invite.copyAria', { email: invite.email })} onClick={() => share(invite)} size={20} busy={working === invite.id} /> : null}
-              {status === 'active' ? <IconButton icon="Trash" label={t('chat.invite.revokeAria', { email: invite.email })} onClick={() => setConfirm(invite)} size={20} disabled={working === invite.id} /> : null}
+              {status === 'active' && canCopyInvite(path, invite, owner) ? <IconButton icon={canShare ? 'Share' : 'Copy'} label={t(canShare ? 'chat.invite.shareAria' : 'chat.invite.copyAria', { email: inviteTo(t, invite) })} onClick={() => share(invite)} size={20} busy={working === invite.id} /> : null}
+              {status === 'active' ? <IconButton icon="Trash" label={t('chat.invite.revokeAria', { email: inviteTo(t, invite) })} onClick={() => setConfirm(invite)} size={20} disabled={working === invite.id} /> : null}
             </li>
           );
         })}
@@ -187,7 +188,7 @@ export default function RoomInvite({ room, roomId, info, members = [], lite = fa
             <Busy className="btn primary lg wide" disabled={!picked.length} onClick={invite}>{picked.length ? t('room.dlg.inviteN', { n: picked.length }) : t('room.dlg.inviteBtn')}</Busy>
           </div>}
         </>
-      ) : <LinkPane room={room} roomId={roomId} userId={user?.id} title={info?.title} toast={toast} />}
+      ) : <LinkPane room={room} roomId={roomId} userId={user?.id} members={members} title={info?.title} toast={toast} />}
     </Sheet>
   );
 }

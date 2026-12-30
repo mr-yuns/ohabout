@@ -8,6 +8,7 @@ import { PermissionChip, PlatformModelChip, useSaveBotSettings } from './Service
 import { MoveHere } from './ServiceBots.jsx';
 import { saveBotPatch, saveFailText } from '../lib/svcSave.js';
 import { hostMac } from '../lib/svcText.js';
+import { namesAcross } from '../lib/members.js';
 import { useReread } from '../lib/useReread.js';
 import { useT } from '../lib/i18n.jsx';
 import { agoText } from '../lib/format.js';
@@ -20,10 +21,9 @@ import { useLeaveSave, worthTelling } from '../lib/leaveSave.js';
 
 const placesOf = (bot) => (bot.places || []).slice(0, 10).map((p) => p.roomId);
 // members: null 은 못 읽은 채널이에요(0명이라고 말하지 않게)
-const readPeople = (bot) => Promise.all(placesOf(bot).map((roomId) => window.room.api('GET', `/api/rooms/${roomId}?limit=1`).then(keepPeople).then((r) => ({ roomId, members: (r?.members || []).filter((m) => m.userId !== bot.ownerId && !m.bot) }), () => ({ roomId, members: null }))));
-const namesOf = (people) => new Map((people || []).flatMap((p) => (p.members || []).map((m) => [m.userId, m.name])));
+const readPeople = (bot) => Promise.all(placesOf(bot).map((roomId) => window.room.api('GET', `/api/rooms/${roomId}?limit=1`).then(keepPeople).then((r) => ({ roomId, company: r?.room?.companyPlace === true, members: (r?.members || []).filter((m) => m.userId !== bot.ownerId && !m.bot) }), () => ({ roomId, members: null }))));
 /** 봇이 있는 채널의 사람 수(두 채널에 함께 있는 사람은 한 번만). 다 읽지 못했거나 채널이 없으면 null: 모르는 수는 말하지 않아요 */
-const reachOf = (bot, people) => (people?.length && people.length === bot.places.length && people.every((p) => p.members) ? namesOf(people).size : null);
+const reachOf = (bot, people) => (people?.length && people.length === bot.places.length && people.every((p) => p.members) ? namesAcross(people).size : null);
 
 function Row({ title, sub, saved = false, error = '', onMine = null, children }) {
   const { t } = useT();
@@ -256,7 +256,7 @@ export default function ServiceBotSettings({ bot, svc, roomTitle, onToast, onOpe
   };
   const dropPhoto = () => run('photo', async () => { try { await window.room.api('PUT', `/api/svc-bots/${bot.id}/photo`, { photo: '' }); await svc.reloadBot(bot.id); } catch (e) { onToast(e.message, null, 'error'); } });
   const pick = async (set) => { try { const p = await window.room.pickFolder(); if (p) set(p); } catch (e) { onToast(e.message, null, 'error'); } };
-  const everyone = namesOf(people);
+  const everyone = namesAcross(people);
   const list = bot.whoCanAsk === 'list' ? (bot.askList || []) : [];
   const whoSelected = choosingPeople ? 'list' : bot.whoCanAsk;
   const whoDisabled = (w) => !!busy || (w.id === 'list' && !everyone.size);

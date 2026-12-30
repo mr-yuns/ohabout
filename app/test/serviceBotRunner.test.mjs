@@ -109,6 +109,27 @@ const webhookItem = (n, value, extra = {}) => {
   return { ...it, sealedPayload: sealInbox(value, me, { botId: 3, inboxId: it.id }) };
 };
 
+test('봇에게 알려 주는 주인 이름: 결과를 채널에 올리는 일이면 그 채널에서 보이는 이름, 채널이 없거나 묻지 못하면 내 계정의 이름', async () => {
+  const systemOf = async (extra, members) => {
+    const { srv, plat, runner } = setup({ runnerOpts: { ownerName: () => '졸린 수달' } });
+    const api = srv.api;
+    const asked = [];
+    runner.api = async (m, p, b) => { if (!/\/members\?ids=/.test(p)) return api(m, p, b); asked.push(p); if (!members) throw new Error('404'); return { members }; };
+    srv.queue.push(webhookItem(1, { source: 'generic', event: 'generic', action: 'ai', body: { text: 'CI 실패' } }, extra));
+    runner.setUser({ id: OWNER, features: { serviceBots: true } });
+    await wait(() => srv.acks.length === 1, 'ack');
+    return { said: JSON.stringify(plat.calls[0]), asked };
+  };
+  const here = await systemOf({}, [{ userId: OWNER, name: '나주인' }]);
+  assert.match(here.said, /나주인님의 Mac/);
+  assert.doesNotMatch(here.said, /졸린 수달/);
+  assert.deepEqual(here.asked, [`/api/rooms/${ROOM}/members?ids=${OWNER}`]);
+  assert.match((await systemOf({}, null)).said, /졸린 수달님의 Mac/);
+  const nowhere = await systemOf({ roomId: null }, [{ userId: OWNER, name: '나주인' }]);
+  assert.match(nowhere.said, /졸린 수달님의 Mac/);
+  assert.deepEqual(nowhere.asked, []);
+});
+
 test('외부 이벤트 규칙(누가 부르지 않음)의 PC 작업 확인: 앞말이 "GitHub 이벤트(CI 실패)로 시작한", 어디서는 이벤트 출처(채널 없음)', async () => {
   const { srv, asked, runner } = setup({ answers: ['원인 후보를 찾았어요.\n<ohabout-pc-work why="고쳐 보려면 저장소를 바꿔야 해요">테스트 고치기</ohabout-pc-work>'] });
   const it = item(9, { kind: 'ext', source: 'github', roomId: null, ext: { label: 'acme/api#12', thread: 'github:acme/api#12' }, extAsker: { id: '5', login: 'kim' } });

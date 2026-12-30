@@ -322,7 +322,7 @@ export default function InfoPanel({ snap, muted = false, onRoomAction = null, ro
                       </span>
                       <span className="member-text">
                         <span className="member-name">{m.name}{m.userId === user.id && <span className="me-tag">{t('room.info.me')}</span>}{m.disabled && <span className="me-tag">{t('room.people.disabled')}</span>}</span>
-                        <span className="member-sub">{[...new Set([roleLabel(m.role, t), roleLabel(m.title, t), nameHint(m, dupNames), m.statusText].filter(Boolean))].join(' · ') || t('room.info.noRole')}</span>
+                        <span className="member-sub">{[...new Set([roleLabel(m.role, t), roleLabel(m.title, t), nameHint({ ...m, title: roleLabel(m.title, t) }, dupNames), m.statusText].filter(Boolean))].join(' · ') || t('room.info.noRole')}</span>
                       </span>
                     </button>
                     {/* 다른 구성원과 바로 1:1 대화를 엽니다(1:1 대화 안에서는 이미 그 대화라 숨김). */}

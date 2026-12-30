@@ -7,6 +7,7 @@ import { RoomRow } from './Rooms.jsx';
 import { useMacs } from './AiParts.jsx';
 import { bestFirst, contentQuery, matchesQuery, nameNeedle } from '../../../app/electron/choseong.mjs';
 import { shortWhen } from '@app/lib/format.js';
+import { namesAcross } from '@app/lib/members.js';
 import { authorLabelOf } from '@core/botName.mjs';
 import { plainPreview } from '@core/notificationPreview.mjs';
 import { useT } from '@app/lib/i18n.jsx';
@@ -218,15 +219,29 @@ export default function Search({ c, onClose }) {
   const [period, setPeriod] = useState('');
   const [kind, setKind] = useState('');
   const filtered = !!(authorId || period || kind);
-  const [senderNames, setSenderNames] = useState(() => new Map());
+  const [seen, setSeen] = useState([]); // 받은 결과의 글쓴이: [{ company, members: [{ userId, name }] }]
+  // 회사 채널과 그 밖의 글이 섞이면 회사 밖에서 보이는 이름으로(lib/members.js namesAcross)
+  const senderNames = useMemo(() => namesAcross(seen), [seen]);
   // 기간은 칩을 고른 때를 기준으로(다시 그릴 때마다 시각이 바뀌어 찾기를 되풀이하지 않게)
   const filter = useMemo(() => filterPayload({ person: authorId ? { id: authorId, name: senderNames.get(authorId) || '' } : null, period, kind }) || null, [authorId, period, kind]); // eslint-disable-line react-hooks/exhaustive-deps
   const { hits: found, more, state, status, spaceId, phase, retry } = useMessageHits(c, query, filter);
   const hits = filtered ? filterHomeHits(found, { authorId, period, kind }) : found;
   // 보낸 사람 고르기: 받은 결과의 글쓴이(고른 사람은 결과가 바뀌어도 남겨 둠)
   useEffect(() => {
-    const add = (found || []).filter((h) => h.authorId && h.authorName && !senderNames.has(h.authorId));
-    if (add.length) setSenderNames((m) => { const next = new Map(m); for (const h of add) next.set(h.authorId, h.authorName); return next; });
+    const rows = (found || []).filter((h) => h.authorId && h.authorName);
+    if (!rows.length) return;
+    const company = new Set((c.spaces || []).filter((s) => s.companyPlace === true).map((s) => s.id));
+    const place = new Map((c.rooms || []).map((r) => [r.id, r.dm ? r.companyPlace === true : company.has(r.spaceId)]));
+    setSeen((list) => {
+      const known = new Set(list.map((g) => `${g.company}:${g.members[0].userId}`));
+      const add = [];
+      for (const h of rows) {
+        const at = place.get(h.roomId) === true;
+        const key = `${at}:${h.authorId}`;
+        if (!known.has(key)) { known.add(key); add.push({ company: at, members: [{ userId: h.authorId, name: h.authorName }] }); }
+      }
+      return add.length ? [...list, ...add] : list;
+    });
   }, [found]); // eslint-disable-line react-hooks/exhaustive-deps
   const senders = [...senderNames].filter(([id]) => id === authorId || (found || []).some((h) => sentBy(h, id, kind)));
   // 거르기 칩은 글을 친 뒤에(B9). 이미 고른 칩이 있으면 지울 수 있게 그대로 둬요

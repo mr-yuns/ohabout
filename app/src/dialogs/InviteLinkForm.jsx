@@ -3,7 +3,7 @@ import { BusyButton, Confirm, ErrorLine, Field, Icon, IconButton, LoadFail, Load
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PullRefresh from '../components/PullRefresh.jsx';
 import { roleLabel, STAGE_ROLE_MAX } from '../lib/stages.js';
-import { canCopyInvite, inviteLine, inviteRows, inviteStatusAt as statusAt, inviteUrl, invitesOff as unavailable, makeFailText, makeInvite, revokeInvites } from '../lib/inviteLinks.js';
+import { canCopyInvite, inviteLine, inviteRows, inviteStatusAt as statusAt, inviteTo, inviteUrl, invitesOff as unavailable, makeFailText, makeInvite, revokeInvites } from '../lib/inviteLinks.js';
 import { useT } from '../lib/i18n.jsx';
 import { dateText } from '../lib/format.js';
 import { copyText } from '../lib/copy.js';
@@ -18,7 +18,8 @@ export function InviteLinkList({ invites, onCopy, onShare, onRevoke, canCopy = (
   return (
     <ul className="user-list" aria-label={t('chat.invite.issued')} aria-busy={loading}>
       {inviteRows(invites, now).map((invite) => {
-        const { id, email, role, expiresAt, revokedAt, acceptedAt } = invite;
+        const { id, role, expiresAt, revokedAt, acceptedAt } = invite;
+        const email = inviteTo(t, invite);
         const status = statusAt(invite, now);
         const showDate = status === 'accepted' ? acceptedAt : status === 'revoked' ? revokedAt : expiresAt;
         const words = [status === 'active' ? '' : t(INVITE_STATUSES.includes(status) ? `chat.invite.status.${status}` : 'chat.invite.status.unknown'), role ? roleLabel(role, t) : ''].filter(Boolean).join(' · ');
@@ -41,8 +42,8 @@ export function InviteLinkList({ invites, onCopy, onShare, onRevoke, canCopy = (
         );
       })}
       {menu && <Menu anchor={menu.anchor} align="right" onClose={() => setMenu(null)}>
-        {onShare && canCopy(menu.invite) && <MenuItem aria-label={t('chat.invite.shareAria', { email: menu.invite.email })} icon={<Icon.Share size={16} />} onClick={() => { const { invite, anchor } = menu; setMenu(null); onShare(invite, anchor); }}>{t('chat.invite.share')}</MenuItem>}
-        <MenuItem danger aria-label={t('chat.invite.revokeAria', { email: menu.invite.email })} icon={<Icon.Link size={16} />} onClick={() => { const { invite } = menu; setMenu(null); onRevoke(invite); }}>{t('chat.invite.revokeLink')}</MenuItem>
+        {onShare && canCopy(menu.invite) && <MenuItem aria-label={t('chat.invite.shareAria', { email: inviteTo(t, menu.invite) })} icon={<Icon.Share size={16} />} onClick={() => { const { invite, anchor } = menu; setMenu(null); onShare(invite, anchor); }}>{t('chat.invite.share')}</MenuItem>}
+        <MenuItem danger aria-label={t('chat.invite.revokeAria', { email: inviteTo(t, menu.invite) })} icon={<Icon.Link size={16} />} onClick={() => { const { invite } = menu; setMenu(null); onRevoke(invite); }}>{t('chat.invite.revokeLink')}</MenuItem>
       </Menu>}
     </ul>
   );

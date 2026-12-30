@@ -34,7 +34,9 @@ export async function lookupEmailPeople(room, spaceId, query) {
   const email = exactEmail(query);
   if (!email) return [];
   const result = keepPeople(await room.api('GET', `/api/users?q=${encodeURIComponent(email)}&limit=20${spaceId ? `&spaceId=${spaceId}` : ''}`));
-  return (result.users || []).filter(user => user.email?.toLowerCase() === email);
+  const users = result.users || [];
+  const exact = users.filter(user => user.email?.toLowerCase() === email);
+  return exact.length ? exact : users.filter(user => !user.email && ![user.name, user.title].some(v => String(v || '').toLowerCase().includes(email))); // 이메일이 비공개인 사람은 주소 전체로 찾아도 이메일 없이 와요
 }
 
 // 받은 목록이 상한(PEOPLE_LIST_MAX)까지 찼을 때: 검색어로 서버에서 다시 찾아요(받지 못한 사람까지).
@@ -103,8 +105,10 @@ export function usePeople(room, spaceId, query = '') {
     return () => room.off('event', onEvent);
   }, [room]);
   const matched = matchingLookup?.matches;
+  const found = useMemo(() => new Set((matched || []).map(u => u.id)), [matched]); // 서버가 찾은 사람: 이메일이 비공개면 받은 정보로 다시 거르지 못해요
   return {
     users: matched?.length ? mergePeople(users || [], matched) : users,
+    found,
     online, problem, load, reload,
     lookupPending: !!email && !matchingLookup,
     lookupProblem: email ? matchingLookup?.problem : undefined,
@@ -128,7 +132,7 @@ const PickRow = memo(function PickRow({ u, isOnline, checked = null, onPick, onP
         aria-label={[u.name, isOnline ? t('room.presence.online') : '', subOf(u, isOnline)].filter(Boolean).join(', ')} onClick={() => { haptic('select'); onPick(u); }}>
         <span className="person-main" aria-hidden="true">
           <span className="person-name">{u.name}</span>
-          <span className="person-sub">{subOf(u, isOnline)}</span>
+          {subOf(u, isOnline) ? <span className="person-sub">{subOf(u, isOnline)}</span> : null}
         </span>
         {checked === null ? null : <span className={`check${checked ? ' on' : ''}`} aria-hidden="true">{checked ? <Icon.Check size={14} sw={2.6} /> : null}</span>}
       </button>
@@ -140,8 +144,8 @@ const PickRow = memo(function PickRow({ u, isOnline, checked = null, onPick, onP
 // offOf(u): 잠시 고를 수 없는 줄(초대: 이미 채널에 있는지 묻는 중)
 export function PickList({ people, query, onQuery, favorites, user, mode, picked = [], onPick, onProfile, boxed = false, subOf = peopleSub, offOf = null }) {
   const { t } = useT();
-  const { users, online, problem, retryUsers, lookupPending, lookupProblem, retryLookup } = people;
-  const { favorites: favRows, others } = useMemo(() => splitFavorites(filterPeople(users, query), favorites, user.id), [users, query, favorites, user.id]);
+  const { users, found, online, problem, retryUsers, lookupPending, lookupProblem, retryLookup } = people;
+  const { favorites: favRows, others } = useMemo(() => splitFavorites(filterPeople(users, query, found), favorites, user.id), [users, query, found, favorites, user.id]);
   const has = new Set(picked.map((p) => p.id));
   const single = mode === 'single'; // 다이렉트 메시지 보내기: 한 사람을 누르면 바로 열리는 목록은 카드 한 장으로 묶어요
   const row = (u) => <PickRow key={u.id} u={u} isOnline={online.has(u.id)} checked={mode === 'multi' ? has.has(u.id) : null} onPick={onPick} onProfile={onProfile} subOf={subOf} off={!!offOf?.(u)} />;

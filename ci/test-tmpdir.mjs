@@ -15,6 +15,10 @@ import './no-real-ai.mjs'; // 시험이 진짜 AI 프로그램을 띄우지 못�
 const own = mkdtempSync(join(tmpdir(), 'oht-'));
 process.env.TMPDIR = own;
 
+// 시험의 새 계정은 이름·직함·이메일을 공개한 채로 시작합니다(가입한 이름을 다른 사람이 본다고 보는 시험이 많음). 운영에서는 쓰지 않는 값이고,
+// 기본값(비공개)을 보는 시험은 createRoomServer({ privateProfiles: true }) 로 띄웁니다(server/src/db.js privateProfilesByDefault).
+process.env.OHABOUT_TEST_PUBLIC_PROFILES ??= '1';
+
 // 시험이 띄운 서버는 쉬는 연결을 먼저 닫지 않습니다(Node 기본은 5초 뒤에 닫음). 시험과 서버가 한 프로세스에 있어, 컴퓨터가 바빠 5초 넘게 멈칫하면
 // 깨어난 서버가 닫은 연결로 다음 요청이 나가 'fetch failed'(ECONNRESET)로 떨어졌습니다. 서버를 닫으면 쉬는 연결도 함께 닫히고, 따로 정한 값은 그대로 둡니다.
 const { listen } = Server.prototype;

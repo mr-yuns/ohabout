@@ -40,6 +40,8 @@
   - en **Answers stay open.** Everything an agent writes stays visible, and only the steps in between fold into one line.
 - **지금 하는 일 보기.** 일하는 중에 보이는 상태 줄을 누르면 실행 중인 명령과 읽은 파일을 볼 수 있어요.
   - en **See what it is doing.** Press the status line while an agent works to see the commands it is running and the files it has read.
+- **내 정보 공개 정하기.** 이름과 직함, 이메일은 회사 워크스페이스에서는 모두에게 보이고, 그 밖에서는 설정에서 공개해야 보이며 이름을 공개하지 않으면 졸린 수달 같은 임시 이름으로 보여요.
+  - en **Choose what others see.** Your name, job title and email are visible to everyone in a company workspace, and anywhere else they stay private until you make them public in Settings, with a stand-in like Sleepy Otter shown for a private name.
 
 ### 개선
 - 회사 관리자가 아니어도 누구나 워크스페이스를 만들어 사람을 초대할 수 있어요.

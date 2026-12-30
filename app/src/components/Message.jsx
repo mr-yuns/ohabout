@@ -19,7 +19,7 @@ const GameCard = lazyScreen(() => import('./Game.jsx'), { pick: (m) => m.GameCar
 import { Markdown } from '../lib/markdown.jsx';
 import { SvcAvatar } from './ServiceBotParts.jsx';
 import { PlatformIcon } from './AgentIcon.jsx';
-import { num, aiLabelOf, DECISION_KIND, deletedLine, outcomeTone, clock, dateText, linksOf, outcomeLabel, shortWhen, mailId, whenText } from '../lib/format.js';
+import { num, aiLabelOf, DECISION_KIND, deletedLine, outcomeTone, clock, dateText, linksOf, outcomeLabel, shortWhen, nameHint, whenText } from '../lib/format.js';
 import { MessageFiles } from './Attach.jsx';
 import { useDue } from '../lib/useDue.js';
 import { linkKind } from '../lib/linkKind.js';
@@ -1689,8 +1689,8 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
             {m.authorId
               ? <button type="button" className="msg-name who-btn name" title={t('chat.msg.profileOf', { name: m.authorName })} onClick={() => showProfile(m, ctx)}>{authorLabel(m, members)}</button>
               : <span className="msg-name">{authorLabel(m, members)}</span>}
-            {/* 이 방에 같은 이름이 또 있으면 메일 앞부분으로 누구인지 알려 줍니다. */}
-            {ctx.dupNames?.has(m.authorName) && member?.email && <span className="msg-mail" title={member.email}>{mailId(member.email)}</span>}
+            {/* 이 방에 같은 이름이 또 있으면 메일 앞부분(비공개면 직함)으로 누구인지 알려 줍니다. */}
+            {member && nameHint(member, ctx.dupNames) && <span className="msg-mail" title={member.email || undefined}>{nameHint(member, ctx.dupNames)}</span>}
             {/* 없앤 옛 서비스 봇(예전 토큰 봇)이 쓴 옛 글: 서버가 authorBot 으로 알려 줘요(서비스 봇 v2 설계안 8.1) */}
             {legacyBotAuthor(m) && <span className="me-tag">{t('bots.core.legacyServiceBot')}</span>}
             {/* 봇 글은 그 글을 쓴 플랫폼(서버가 남긴 meta.botPlatform)을 플랫폼 아이콘 + 이름 칩으로 보여요(시안 chat.room: 이름 · 플랫폼 · 요청자 · 시각). 플랫폼을 바꿔도 지난 글은 그대로예요. 옛 글(기록 없음)은 비워 둬요. */}

@@ -34,11 +34,11 @@ export function sortPeople(users, meId) {
   return [...(users || [])].sort((a, b) => (a.id === meId ? -1 : b.id === meId ? 1 : compareNames(a.name || '', b.name || '')));
 }
 
-/** 이름·직함·메일에 검색어(대소문자 무시)가 들어 있는 사람만. 검색어가 비면 모두. */
-export function filterPeople(users, query = '') {
+/** 이름·직함·메일에 검색어(대소문자 무시)가 들어 있는 사람만. 검색어가 비면 모두. found: 그 검색어로 서버가 찾은 사람 번호(이메일이 비공개인 사람은 주소를 쳐도 받은 정보로는 가릴 수 없어요). */
+export function filterPeople(users, query = '', found = null) {
   const key = String(query).trim().toLowerCase();
   if (!key) return users || [];
-  return (users || []).filter((u) => [u.name, u.title, u.email].some((v) => typeof v === 'string' && v.toLowerCase().includes(key)));
+  return (users || []).filter((u) => found?.has(u.id) || [u.name, u.title, u.email].some((v) => typeof v === 'string' && v.toLowerCase().includes(key)));
 }
 
 /** 사람 고르는 창의 순서: 즐겨찾기(가나다) 먼저, 나머지(가나다). 나(meId)는 뺍니다. */

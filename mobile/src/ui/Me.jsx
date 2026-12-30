@@ -6,9 +6,10 @@ import { LeaveAsk } from './leaveAsk.jsx';
 import { leaveSaved } from './leaveThen.js';
 import { Avatar, AvatarColors, Busy, Choice, ConfirmSheet, ErrorLine, ErrorState, FailRow, Field, Header, HelpFold, Icon, KvRow, NavRow, NewDot, NotLoadedRow, Section, Sheet, SheetAction, Skeleton, SlideGroup, Spinner, Switch, errorText, haptic, putPhoto, usePull, toView } from './parts.jsx';
 import { usePhotoPicker } from './AccountPhoto.jsx';
+import ProfileOpen from './ProfileOpen.jsx';
 import { Ico, Match, Meter } from '@app/components/authParts.jsx';
 import { shortWhen, whenText } from '@app/lib/format.js';
-import { nameMissing, profileChanges, useFollowProfile } from '@app/lib/profileEdit.js';
+import { botOwnerName, nameMissing, ownName, profileBody, profileChanges, profileFields, useFollowProfile, useProfilePrivacy } from '@app/lib/profileEdit.js';
 import { useReread } from '@app/lib/useReread.js';
 import { keepDevices, lastDevices } from '@app/lib/lastDevices.js';
 import { BigHead, BigTitle, SearchField } from './tabParts.jsx';
@@ -132,7 +133,7 @@ export function BotPage({ room, user, toast, onBack, onMemory, onAlias, active =
   }, [room, supported]);
   // 별칭 화면에서 돌아올 때(이 화면이 다시 앞에 올 때)도 새로 읽어요
   useEffect(() => { if (active) void load(); }, [load, active]);
-  const defaultName = defaultBotName(user?.name, t);
+  const defaultName = defaultBotName(botOwnerName(user), t);
   const memory = user?.features?.sealed === true && !!onMemory;
   const isoOrder = useRef([]); // 줄 차례는 처음 보인 그대로(Mac 이 확인하는 동안 상태가 바뀌어도 줄이 오르내리지 않게, Mac 의 표와 같음)
   if (!isoOrder.current.length && isolation?.platforms?.length) isoOrder.current = isolationRows(isolation.platforms).map((r) => r.id);
@@ -274,7 +275,7 @@ export function BotAliasPage({ room, user, toast, onBack }) {
   const [loadError, setLoadError] = useState(''); // 별칭을 읽지 못함: 막힌 칸 대신 다시 읽기(PA7-09)
   const load = useCallback(() => room.api('GET', '/api/me/bot').then((b) => { setLoadError(''); setBot(b.bot); setAlias(b.bot.alias || ''); }, (e) => setLoadError(errorText(e))), [room]);
   useEffect(() => { void load(); }, [load]);
-  const defaultName = defaultBotName(user?.name, t);
+  const defaultName = defaultBotName(botOwnerName(user), t);
   const save = async () => {
     const next = cleanAlias(alias);
     const problem = aliasProblem(next, t);
@@ -521,10 +522,10 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
         : <p className="settings-none" role="status">{t('mobile.me.findNone')}</p>) : <>
       {/* 프로필은 큰 유리 카드 하나(글라스 시안 PhoneSettings) */}
       <Section className="profile-section">
-        <button type="button" className="profile-card" onClick={() => { haptic('tap'); onGo('settings.account'); }} aria-label={t('mobile.me.accountOpen', { name: user.name, email: user.email })}>
-          <Avatar id={user.id} name={user.name} tone={user.tone} photoV={user.photoV} size="xl" />
+        <button type="button" className="profile-card" onClick={() => { haptic('tap'); onGo('settings.account'); }} aria-label={t('mobile.me.accountOpen', { name: ownName(user), email: user.email })}>
+          <Avatar id={user.id} name={ownName(user)} tone={user.tone} photoV={user.photoV} size="xl" />
           <span className="profile-text">
-            <span className="profile-name">{user.name}</span>
+            <span className="profile-name">{ownName(user)}</span>
             <span className="profile-sub">{user.email}</span>
           </span>
           <Icon.Right size={16} className="nav-chev" />
@@ -667,8 +668,8 @@ function AccountSwitch({ room, user, toast }) {
   return (
     <>
       <div className="nav-row static" aria-current="true">
-        <Avatar id={user.id} name={user.name} tone={user.tone} photoV={user.photoV} size="sm" />
-        <span className="nav-text"><span className="nav-title">{user.name}</span><span className="nav-sub">{user.email}</span></span>
+        <Avatar id={user.id} name={ownName(user)} tone={user.tone} photoV={user.photoV} size="sm" />
+        <span className="nav-text"><span className="nav-title">{ownName(user)}</span><span className="nav-sub">{user.email}</span></span>
         <Icon.Check size={18} className="nav-check" />
       </div>
       {list.map((a) => (
@@ -691,9 +692,9 @@ function AccountSwitch({ room, user, toast }) {
 
 export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
   const { t } = useT();
-  const [name, setName] = useState(user.name || '');
+  const [name, setName] = useState(() => profileFields(user).name);
   const [tone, setTone] = useState(user.tone ?? null);
-  const [title, setTitle] = useState(user.title || '');
+  const [title, setTitle] = useState(() => profileFields(user).title);
   const [statusText, setStatusText] = useState(user.statusText || '');
   // 프로필 사진(Mac 설정 › 계정과 같은 값): undefined 그대로 · '' 지우기 · data URL 새 사진. 저장할 때 함께 보내요.
   const [photo, setPhoto] = useState(undefined);
@@ -712,6 +713,7 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
   const dirty = Object.keys(changes).length > 0 || photo !== undefined;
   const noName = nameMissing(name, user);
   const changed = !noName && dirty;
+  const privacy = useProfilePrivacy(user, { patch: (body) => room.api('PATCH', '/api/me', body), onUser, onError: (e) => toast(errorText(e), 'bad'), edit: { changes, take: followProfile } });
   // 구성원 목록에서 나 숨기기(서버가 features.selfHide 를 알릴 때만). 관리자가 숨긴 것은 여기서 알 수 없고 풀 수도 없어요.
   const [selfHidden, setSelfHidden] = useState(!!user.selfHidden);
   const [hideBusy, setHideBusy] = useState(false);
@@ -732,7 +734,7 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
   };
   const save = async () => {
     const sentPhoto = photo;
-    const out = await room.api('PATCH', '/api/me', { ...changes, ...(photo !== undefined ? { photo } : {}) });
+    const out = await room.api('PATCH', '/api/me', profileBody(user, changes, photo));
     if (sentPhoto) putPhoto(out.user.id, out.user.photoV, sentPhoto);
     setPhoto((p) => (p === sentPhoto ? undefined : p));
     followProfile(out.user, changes); // 바꾼 칸만 보내고, 서버가 정리해 저장한 값으로 칸을 맞춰야 저장한 뒤에도 '저장 안 함'으로 남지 않아요
@@ -745,7 +747,7 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
       {/* 얼굴을 누르면 사진·색 시트(사진 선택 · 사진 지우기 · 색 여섯 개), 저장은 머리 오른쪽 [저장] */}
       <div className="profile-hero">
         <button type="button" className="profile-pic" onClick={() => { haptic('tap'); setLook(true); }} aria-label={t('account.profile.photoAndColor')}>
-          <Avatar id={user.id} name={name || user.name} tone={tone} photoV={user.photoV} photo={photo} preview size="xl" />
+          <Avatar id={user.id} name={name || ownName(user)} tone={tone} photoV={user.photoV} photo={photo} preview size="xl" />
           <span className="profile-pic-edit" aria-hidden="true"><Icon.Camera size={16} /></span>
         </button>
         {photoError ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {photoError}</p> : null}
@@ -760,8 +762,11 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
         <div className="form-card">
           <Field label={t('account.profile.name')} hint={`${name.length}/30`}><input value={name} maxLength={30} aria-invalid={noName} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>
           {noName ? <p className="field-error" role="alert">{t('account.profile.nameRequired')}</p> : null}
+          <ProfileOpen privacy={privacy} field="name" disabled={noName} />
           <Field label={t('account.profile.title')} hint={`${title.length}/30`}><input value={title} maxLength={30} placeholder={t('account.profile.titlePh')} onChange={(e) => setTitle(e.target.value)} autoComplete="organization-title" /></Field>
+          <ProfileOpen privacy={privacy} field="title" />
           <dl className="account-email"><dt className="field-label">{t('account.profile.email')}</dt><dd>{user.email}</dd></dl>
+          <ProfileOpen privacy={privacy} field="email" />
           <Field label={t('account.profile.status')} hint={`${statusText.length}/60`}><input value={statusText} maxLength={60} placeholder={t('account.profile.statusPh')} onChange={(e) => setStatusText(e.target.value)} /></Field>
         </div>
       </Section>

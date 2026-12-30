@@ -49,6 +49,7 @@ import { readUndoRecord } from './undo.mjs';
 import { copyUndoFiles } from './undoCopy.mjs';
 import { channelTraces, claudeHistory, codexHistory, withCuts, withStops } from './soloSessions.mjs';
 import { stopsLine } from '../src/lib/roomExit.js';
+import { mergeMe } from '../src/lib/meUpdate.js';
 import { wipeRetiredLlmData } from './retiredLlm.mjs';
 import { sessionBusy, sessionSlot } from './aiSession.mjs';
 import { planAnswer, planChoicesOf, refreshPlans } from './planChoices.mjs';
@@ -2661,7 +2662,15 @@ conn.on('limited', (_reason, wait = 60e3) => {
   limitedNoticeAt = Date.now();
   send('ai:notice', { roomId: null, text: t('main.app.couldntConnectBecauseToo') });
 });
+// 서버가 준 내 정보를 메인도 바로 써요. 화면이 없어도(창을 닫아 둠) 봇이 채널에 쓰는 내 이름은 지금 보이는 이름이어야 해요.
+function adoptMe(user) {
+  const next = mergeMe(orchestrator.me, user);
+  if (next && next !== orchestrator.me) orchestrator.setUser(next);
+}
+const readMe = () => conn.api('GET', '/api/me').then((r) => adoptMe(r?.user)).catch(() => {});
 conn.on('message', (raw) => {
+  if (raw?.type === 'hello') adoptMe(raw.user); // 끊긴 사이 바뀐 내 이름(비공개로 바꿈 등): 봇이 채널에 쓰는 이름이 옛것으로 남지 않게
+  if (raw?.type === 'org_changed') void readMe();
   if (['hello', 'consents.changed'].includes(raw?.type)) sendConsent.refresh();
   if (['hello', 'consents.changed', 'svc.changed'].includes(raw?.type) || (raw?.type === 'event' && raw.event === 'svc.placed')) autoConsent.poke();
   if (raw?.type === 'devices.changed') void refreshMacLabel(); // 내 기기 이름이 바뀜(이 Mac 이나 폰에서). 화면에도 그대로 가요
@@ -2924,7 +2933,7 @@ async function startSession(token, user, keys, { remember = true, keep } = {}) {
     dropAccount(a.id);
   }
   const before = held.list();
-  putAccount({ id, base, serverUrl, userId: user.id, email: user.email || '', name: user.name || '', title: user.title || '', tone: user.tone ?? null, token, keep: sessionKeep });
+  putAccount({ id, base, serverUrl, userId: user.id, email: user.email || '', name: user.realName || user.name || '', title: user.title || '', tone: user.tone ?? null, token, keep: sessionKeep });
   held.signedIn({ id, serverUrl, userId: user.id });
   if (!store.lostAccounts()) dropUnsentExcept([...accountList(), ...held.list()]); // 목록에 없던 다른 계정이 남겨 둔 파일과 지시: 화면이 그 계정의 글을 지우는 때(App.jsx dropStrayDrafts)와 같게
   before.filter((x) => x.id !== id && !held.find(x.id)).forEach(cleared.note); // 위와 화면이 지운 것을 서버에 알려요
@@ -3724,7 +3733,7 @@ async function parkSession() {
   const id = accountIdOf(sessionBase, me.id);
   const saved = await accountKeys(id).save({ serverUrl: sessionBase, userId: me.id, publicKey: vault.me.publicKey, privateKey: vault.me.privateKey, signPublicKey: vault.me.signPublicKey, signKey: vault.me.signKey });
   if (!saved) throw localError(t('main.app.cantSwitchAccountsBecause'));
-  putAccount({ id, base: sessionBase, serverUrl: store.get('serverUrl'), userId: me.id, email: me.email || '', name: me.name || '', title: me.title || '', tone: me.tone ?? null, token, keep: sessionKeep });
+  putAccount({ id, base: sessionBase, serverUrl: store.get('serverUrl'), userId: me.id, email: me.email || '', name: me.realName || me.name || '', title: me.title || '', tone: me.tone ?? null, token, keep: sessionKeep });
   await endSession({ park: true });
 }
 // 세워 둔 계정의 로그인을 서버에서 끝냅니다(지금 연결과 다른 토큰이라 직접 보냄). 닿지 못해도 이 Mac 에서는 지웁니다.

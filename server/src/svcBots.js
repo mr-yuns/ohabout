@@ -84,7 +84,7 @@ const nameKeyOf = (name) => String(name || '').normalize('NFKC').replace(/\s+/g,
 export function createSvcBots(d) {
   const {
     db, clock, now, HttpError, auth, enabled, visibleRoom, requireMember, requireWritable, q, memberIds, canSeeRoom, stillIn, dmContactBlocked,
-    broadcastRoom, broadcastMessage, messageOut, sendTo, notifyUser, queuePush = () => {}, macOnline = () => false, canSee, hit, PHOTO_MAX, PHOTO_RE,
+    broadcastRoom, broadcastMessage, messageOut, sendTo, notifyUser, queuePush = () => {}, macOnline = () => false, canSee, hit, PHOTO_MAX, PHOTO_RE, shownNameOf,
   } = d;
   const s$ = {
     bot: db.prepare('SELECT * FROM svc_bots WHERE id = ? AND deleted_at IS NULL'),
@@ -356,8 +356,9 @@ export function createSvcBots(d) {
   }
   // 이 방에서 봇 이름이 사람·사람의 봇(별칭·"○○님의 봇")·다른 서비스 봇 이름과 겹치는지(@이름 멘션이 둘을 함께 부르지 않게)
   function nameFree(roomId, nameKey, botId) {
-    const clash = q.members.all(roomId).some((m) => m.user_status !== 'deleted' && (nameKeyOf(m.name) === nameKey
-      || (m.bot_alias && nameKeyOf(m.bot_alias) === nameKey) || nameKeyOf(`${m.name}님의 봇`) === nameKey)) // hangul-ok: 저장하는 기본 봇 이름 검사(데이터)
+    // 이 방에 보이는 이름(회사 워크스페이스면 진짜 이름)과 회사 밖에서 보이는 이름을 함께 봐요
+    const clash = q.members.all(roomId).some((m) => m.user_status !== 'deleted' && ((m.bot_alias && nameKeyOf(m.bot_alias) === nameKey)
+      || [m.name, shownNameOf(m.user_id, roomId)].some((name) => nameKeyOf(name) === nameKey || nameKeyOf(`${name}님의 봇`) === nameKey))) // hangul-ok: 저장하는 기본 봇 이름 검사(데이터)
       || s$.placesOfRoom.all(roomId).some((p) => p.bot_id !== botId && p.name_key === nameKey);
     if (clash) throw new HttpError(409, 'svc_bot_name_taken', 'errors.svc_bot_name_taken');
   }
@@ -555,7 +556,7 @@ export function createSvcBots(d) {
       const bot = s$.bot.get(id);
       if (!bot || !s$.place.get(id, roomId)) throw new HttpError(400, 'svc_bot_not_placed', 'errors.svc_bot_not_placed');
       if (!canAsk(bot, user.id, roomId)) {
-        const owner = q.userById.get(bot.owner_id)?.name || '';
+        const owner = shownNameOf(bot.owner_id, roomId);
         throw new HttpError(403, 'svc_bot_not_allowed', 'errors.svc_bot_not_allowed', { botId: bot.id }, { name: bot.name, owner });
       }
       if (resting(bot)) throw new HttpError(409, 'ai_mention_unavailable', 'errors.ai_mention_unavailable');
@@ -814,7 +815,7 @@ export function createSvcBots(d) {
         visibleRoom(roomId, user.id);
         const inRoom = canSeeRoom(roomId, user.id);
         const bots = s$.placesOfRoom.all(roomId).map((p) => ({ ...p, can: canAsk(p, user.id, roomId) })).map((p) => ({
-          id: p.bot_id, name: p.name, handle: p.handle, ownerId: p.owner_id, ownerName: p.owner_name, photoV: p.photo_v, state: p.state,
+          id: p.bot_id, name: p.name, handle: p.handle, ownerId: p.owner_id, ownerName: shownNameOf(p.owner_id, roomId), photoV: p.photo_v, state: p.state,
           whoCanAsk: p.who_can_ask, canAsk: p.can, ...(p.can && inRoom ? { platform: p.platform } : {}), // 내 글이 어디로 가는지. 부를 수 없는 사람과 채널 밖 사람에게는 알리지 않아요
           placedAt: iso(p.placed_at), mine: p.owner_id === user.id, triggers: trig ? trig.summaryOf(p.bot_id) : [],
         }));
@@ -855,7 +856,7 @@ export function createSvcBots(d) {
         changed(bot);
         placedChanged(roomId);
         // 남이 빼면 주인에게 알려요(주인은 그 방 구성원이라 방 알림 규칙을 그대로 따름)
-        if (!byOwner) notifyUser(bot.owner_id, 'svc_bot_removed', { roomId, roomTitle: room.title, from: user.name, botId: bot.id, botName: bot.name });
+        if (!byOwner) notifyUser(bot.owner_id, 'svc_bot_removed', { roomId, roomTitle: room.title, from: shownNameOf(user.id, roomId), botId: bot.id, botName: bot.name });
         return { removed: true };
       })),
 

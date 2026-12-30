@@ -8,9 +8,10 @@ import { PHONE_FLOWS } from '@core/onboarding.mjs';
 import { seenName } from '@core/nameRule.mjs';
 import { MBrand, MSpin } from './brand.jsx';
 import { useT } from '@app/lib/i18n.jsx';
-import { nameMissing, profileChanges, useFollowProfile } from '@app/lib/profileEdit.js';
+import { nameMissing, ownName, ownTitle, profileBody, profileChanges, useFollowProfile, useProfilePrivacy } from '@app/lib/profileEdit.js';
 import { Avatar, AvatarColors, LoadFail, SlideGroup, errorText, putPhoto } from './parts.jsx';
 import AiConsentSettings from './AiConsentSettings.jsx';
+import ProfileOpen from './ProfileOpen.jsx';
 import { usePhotoPicker } from './AccountPhoto.jsx';
 import { haptic } from './haptics.js';
 import { useNoMacYet } from './macWhy.js';
@@ -33,13 +34,15 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
   // 보고 있는 단계는 그사이 Mac 이 로그아웃해도 치우지 않아요.
   const full = PHONE_FLOWS[flow] || PHONE_FLOWS.full;
   const noMac = useNoMacYet(room.remote);
-  const [state, setState] = useState(() => ({ i: Math.max(0, full.indexOf(step) - (noMac && step === 'consent' ? 1 : 0)), name: user?.name || '', title: user?.title || '', tone: Number.isInteger(user?.tone) ? user.tone : null, busy: '', error: '', prefs: null }));
+  const [state, setState] = useState(() => ({ i: Math.max(0, full.indexOf(step) - (noMac && step === 'consent' ? 1 : 0)), name: ownName(user), title: ownTitle(user), tone: Number.isInteger(user?.tone) ? user.tone : null, busy: '', error: '', prefs: null }));
   const list = noMac && full[state.i] !== 'consent' ? full.filter((s) => s !== 'consent') : full;
   const now = useRef(state); // 지금 값: 저장을 기다리는 사이 이어 쓴 글도 볼 수 있게(state 는 누른 순간의 값)
   const patch = (p) => { now.current = { ...now.current, ...(typeof p === 'function' ? p(now.current) : p) }; setState(now.current); };
   // 열어 둔 사이 다른 기기에서 이름·직무·색을 바꾸면 손대지 않은 칸은 새 값으로(그대로 두면 [다음]이 옛 값으로 되돌려요, Mac 처음 설정과 같음)
   const setField = (k) => (f) => patch((c) => ({ [k]: f(c[k]) }));
   const followProfile = useFollowProfile(user, { name: setField('name'), title: setField('title'), tone: setField('tone') });
+  const typedProfile = profileChanges({ name: seenName(state.name) || ownName(user), title: state.title, tone: state.tone }, user);
+  const privacy = useProfilePrivacy(user, { patch: (body) => { patch({ error: '' }); return room.api('PATCH', '/api/me', body); }, onUser: (u) => onUser?.(u), onError: (e) => patch({ error: errorText(e) }), edit: { changes: typedProfile, take: followProfile } });
   // 프로필 사진(Mac 처음 설정·설정 › 계정과 같은 값): 고르면 둥근 틀에서 맞추고, [다음]을 누를 때 이름·직함·색과 함께 저장해요.
   const [pickPhoto, photoNode] = usePhotoPicker({ onPick: (photo) => patch({ photo, error: '' }), onError: (error) => patch({ error }) });
   const [perm, setPerm] = useState(push?.permission || '');
@@ -55,7 +58,7 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
   const k = list.indexOf(key); // push 는 0, 프로필 1, 화면 2, 알림 3, 동의 4
   const theme = cleanTheme(shared?.theme);
   const toneNow = state.tone ?? accountTone(user?.id);
-  const name = seenName(state.name) || user?.name || t('settings.users.me');
+  const name = seenName(state.name) || ownName(user) || t('settings.users.me');
   // 저장을 기다리는 사이 [건너뛰기]·[뒤로]로 떠났는지: 떠났으면 누른 순간의 것까지만 저장해요(Mac 처음 설정과 같음)
   const visit = useRef(0);
   useEffect(() => () => { visit.current += 1; }, []);
@@ -79,11 +82,11 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
     const here = () => visit.current === at;
     for (let saved = user; ;) {
       const { name: typed, title, tone, photo } = now.current;
-      const changes = profileChanges({ name: seenName(typed) || saved?.name || '', title, tone }, saved); // 바꾼 칸만(다른 기기에서 고친 값을 되돌리지 않게)
-      if (!Object.keys(changes).length && photo === undefined) { patch({ busy: '', ...(seenName(typed) ? {} : { name: saved?.name || '' }) }); return next('profile'); }
+      const changes = profileChanges({ name: seenName(typed) || ownName(saved), title, tone }, saved); // 바꾼 칸만(다른 기기에서 고친 값을 되돌리지 않게)
+      if (!Object.keys(changes).length && photo === undefined) { patch({ busy: '', ...(seenName(typed) ? {} : { name: ownName(saved) }) }); return next('profile'); }
       patch({ busy: 'profile', error: '' });
       try {
-        saved = (await room.api('PATCH', '/api/me', { ...changes, ...(photo !== undefined ? { photo } : {}) })).user;
+        saved = (await room.api('PATCH', '/api/me', profileBody(saved, changes, photo))).user;
       } catch (e) {
         if (!here()) toast?.(errorText(e), 'bad');
         return patch({ busy: '', ...(here() ? { error: errorText(e) } : {}) });
@@ -164,7 +167,9 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
         {photoNode}
         <div className="flds">
           <label className="m-fld"><span>{t('account.profile.name')}</span><input className="m-in" value={state.name} maxLength={30} autoComplete="name" onChange={(e) => patch({ name: e.target.value })} /></label>
+          <ProfileOpen privacy={privacy} field="name" />
           <label className="m-fld"><span>{t('auth.login.jobTitle')} <small className="m-opt">{t('ui.optional')}</small></span><input className="m-in" value={state.title} maxLength={30} placeholder={t('mobile.setup.titlePh')} autoComplete="organization-title" onChange={(e) => patch({ title: e.target.value })} /></label>
+          <ProfileOpen privacy={privacy} field="title" />
         </div>
         {state.error && <p className="m-err" role="alert"><Ico n="info" s={16} />{state.error}</p>}
       </>}

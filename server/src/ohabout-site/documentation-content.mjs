@@ -90,14 +90,14 @@ export const documentation = {
           '새 워크스페이스는 누구나 만들 수 있고, 만든 사람이 관리자가 돼요. 회사 워크스페이스만 쓰는 계정은 관리하는 워크스페이스 아래에만 만들 수 있어요. 관리하는 워크스페이스 아래에 두려면 만드는 창의 ‘어디 아래에 만들까요’에서 선택해요.',
         ], [
           '왼쪽 위 워크스페이스 메뉴에서 새 워크스페이스를 눌러요.',
-          '이름을 입력하고, 필요하면 설명도 입력해요. 이미 가입한 사람은 초기 구성원에서 이름이나 이메일로 검색해 추가해요.',
+          '이름을 입력하고, 필요하면 설명도 입력해요. 이미 가입한 사람은 초기 구성원에서 이름으로 검색해 추가해요. 이름이나 이메일을 공개하지 않은 사람은 이메일 주소 전체를 입력하면 찾을 수 있어요.',
           '만들기를 눌러요. 워크스페이스 목록에서 새 이름을 선택해 채널과 구성원을 확인해요.',
         ]],
         ['members', '구성원과 관리자 관리하기', [
           '워크스페이스 관리자는 이미 가입한 사람을 추가할 수 있어요. 관리자가 한 명 이상 남아 있어야 하므로 마지막 관리자를 변경하려면 다른 구성원을 먼저 관리자로 지정해요.',
         ], [
           '워크스페이스 메뉴에서 워크스페이스 설정·구성원 관리를 열어요. 구성원 보기만 표시되면 목록을 읽을 수 있어요.',
-          '가입한 사람 검색해서 추가를 누르고 이름이나 이메일을 찾은 뒤 추가를 선택해요.',
+          '가입한 사람 검색해서 추가를 누르고 이름이나 이메일 주소 전체로 찾은 뒤 추가를 선택해요.',
           '다른 구성원에게 관리 권한을 주려면 목록에서 관리자로 지정을 선택해요. 같은 곳에서 관리자 해제나 내보내기로 권한과 참여를 관리해요.',
         ]],
         ['invite', '초대와 접근 범위', [
@@ -148,7 +148,7 @@ export const documentation = {
         ['start', '다이렉트 메시지 보내기', [
           '전에 메시지를 주고받은 사람은 다이렉트 메시지 목록에서 다시 선택할 수 있어요.',
         ], [
-          '왼쪽의 다이렉트 메시지에서 ‘새 다이렉트 메시지’를 선택하고 상대 이름을 검색해요. 상대의 프로필에서 메시지 보내기를 눌러 시작할 수도 있어요.',
+          '왼쪽의 다이렉트 메시지에서 ‘새 다이렉트 메시지’를 선택하고 상대 이름이나 이메일 주소 전체를 검색해요. 상대의 프로필에서 메시지 보내기를 눌러 시작할 수도 있어요.',
           '받는 사람을 확인하고 메시지를 입력하거나 파일을 첨부해요.',
           '전송한 뒤 상대와 주고받은 메시지와 첨부가 표시되는지 확인해요.',
         ]],
@@ -427,6 +427,12 @@ export const documentation = {
           '채널과 다이렉트 메시지의 메시지 본문과 첨부는 참여 기기 간에 종단간 암호화돼요. 계정 정보와 서비스 운영 기록, 게임 진행에 필요한 상태는 개인정보처리방침에서 확인할 수 있어요.',
           '비밀번호를 잊어 이메일로 새로 정하면 참여하던 채널과 다이렉트 메시지를 다시 볼 수 있어요. 다른 사람이 내 이메일로 메시지를 보지 못하도록 이메일 계정에 2단계 인증을 켜 두세요.',
         ]],
+        ['profile', '다른 사람에게 보이는 내 정보', [
+          '회사 워크스페이스의 채널과 구성원 목록에서는 모든 사람의 이름, 직함, 이메일이 보여요. 회사 동료끼리는 다이렉트 메시지와 사람 찾기, 접속 목록에서도 보여요. 공개를 끄고 켜도 달라지지 않아요.',
+          '그 밖의 곳에서는 이름, 직함, 이메일이 처음에 공개되지 않아요. Mac은 설정 › 계정, iPhone은 설정의 내 프로필에서 항목마다 공개를 켜고 꺼요.',
+          '이름을 공개하지 않으면 그곳에서는 졸린 수달 같은 임시 이름으로 보여요. 다시 뽑기를 누르면 다른 임시 이름으로 바뀌어요.',
+          '내 이메일 주소를 이미 아는 사람은 주소 전체를 입력해 나를 찾을 수 있어요. 앱 관리자와 내 회사의 관리자는 사용자 관리에서 내가 적은 이름, 직함, 이메일을 볼 수 있어요.',
+        ]],
         ['agents', '에이전트나 봇에 보내는 정보', [
           '개인 봇은 연결된 Mac에서 요청을 처리해요. 작업 파일과 질문 등은 선택한 플랫폼의 정책에 따라 처리될 수 있어요.',
           'Mac은 설정 › 에이전트에 보내는 자료, iPhone은 설정 › 에이전트 › 에이전트에 보내는 자료를 열어요.',
@@ -585,14 +591,14 @@ export const documentation = {
           'Anyone can create a workspace, and whoever creates it becomes its administrator. Accounts limited to company workspaces can only create one under a workspace they manage. To place one under a workspace you manage, choose it in Create under.',
         ], [
           'Open the workspace menu at the top left and choose New workspace.',
-          'Enter a name and add a description if you need one. Search by name or email to add people who already have accounts as initial members.',
+          'Enter a name and add a description if you need one. Search by name to add people who already have accounts as initial members. If someone keeps their name or email private, enter their full email address to find them.',
           'Create it, then select it from the workspace list to see its channels and members.',
         ]],
         ['members', 'Manage members and administrators', [
           'Workspace administrators can add people who already have accounts. A workspace needs at least one active administrator, so assign a replacement before changing the last administrator’s role.',
         ], [
           'Open workspace settings and member management from the workspace menu. If you see the view-only member option, you can read the member list.',
-          'Open the member search, look up someone by name or email, and add them.',
+          'Open the member search, look up someone by name or full email address, and add them.',
           'To give someone administrator access, find them in the list and make them an administrator. Manage roles or remove a member from the same list.',
         ]],
         ['invite', 'Invitations and access', [
@@ -643,7 +649,7 @@ export const documentation = {
         ['start', 'Send a DM', [
           'If you have talked with someone before, reopen their conversation in the Direct messages list.',
         ], [
-          'Open Direct messages and look up a person in the new conversation option, or choose the message action from their profile.',
+          'Open Direct messages and look up a person by name or full email address in the new conversation option, or choose the message action from their profile.',
           'Check their name in the open conversation, then write a message or choose an attachment.',
           'Send it and check that the message and any attachments appear in the conversation.',
         ]],
@@ -921,6 +927,12 @@ export const documentation = {
         ['messages', 'Messages and attachments', [
           'Message text and attachments in channels and DMs are end-to-end encrypted between participating devices. The privacy policy covers account information, service records, and the data needed to run games.',
           'If you forget your password and set a new one by email, you can see the channels and direct messages you were in again. To keep someone else from reading them with your email, turn on two-step verification for your email account.',
+        ]],
+        ['profile', 'What others see about you', [
+          'In the channels and member lists of a company workspace, everyone\'s name, job title and email are visible. Coworkers also see them in direct messages, people search and the online list. The switches do not change that.',
+          'Everywhere else, your name, job title and email start out private. Turn each one on or off in Settings › Account on Mac, or in your profile in Settings on iPhone.',
+          'While your name is private, people there see a stand-in name such as Sleepy Otter. Select Pick another to get a different one.',
+          'Someone who already knows your email address can find you by entering the full address. App administrators and your company administrators can see the name, job title and email you entered in user management.',
         ]],
         ['agents', 'Information shared with agents and bots', [
           'A personal bot runs on the connected Mac. The selected provider may process questions and work files under its own policies.',

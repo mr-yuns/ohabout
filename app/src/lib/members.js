@@ -2,7 +2,7 @@ import { aiMentionStatus, aiMentionStatusLabel } from '../../electron/aiMentionT
 // 구성원 목록과 프로필 창에 보일 것을 정합니다(순수 함수, 시험: test/members.test.mjs). 화면(components/Members.jsx, dialogs/ProfileDialog.jsx)은 그리기만 합니다.
 // 구성원 자료는 방 서버가 주는 줄(userId, name, email, title, statusText, role, ai, aiStatus, disabled)이고, 방 구성원이 아닌 사람은 가진 필드만 씁니다.
 import { aiLabelOf, nameHint } from './format.js';
-import { botNameOf } from '../../core/botName.mjs';
+import { botNameOf, myNameIn } from '../../core/botName.mjs';
 import { thisRoom } from '../../core/roomTerms.mjs';
 import { t } from '../../core/i18n/index.mjs';
 import { roleLabel } from './stages.js';
@@ -19,7 +19,7 @@ export function sortMembers(members, online = null) {
 }
 
 /** 이름 아래의 한 줄: 역할 · 직무(같은 이름이 또 있으면 메일 앞부분도). 없으면 빈 글자. 기본 역할은 보는 사람의 언어로. */
-export const memberSub = (m, dups = null) => [...new Set([roleLabel(m?.role, t), roleLabel(m?.title, t), nameHint(m, dups)].map((x) => String(x || '').trim()).filter(Boolean))].join(' · ');
+export const memberSub = (m, dups = null) => [...new Set([roleLabel(m?.role, t), roleLabel(m?.title, t), nameHint({ ...m, title: roleLabel(m?.title, t) }, dups)].map((x) => String(x || '').trim()).filter(Boolean))].join(' · ');
 
 /** 구성원 목록의 줄들 [{ userId, name, me, online, disabled, sub }]. online: Set(모르면 null, 접속 점을 그리지 않음) */
 export function memberRows(members, { online = null, meId = null, dups = null } = {}) {
@@ -27,6 +27,34 @@ export function memberRows(members, { online = null, meId = null, dups = null } 
     userId: m.userId, name: m.name || '', me: m.userId === meId, online: !!online?.has?.(m.userId), disabled: !!m.disabled, sub: memberSub(m, dups),
   }));
 }
+
+/**
+ * 여러 채널의 사람을 한곳에 모을 때의 이름: 사람 번호 → 이름. groups: [{ company, members: [{ userId, name }] }] (company: 그 채널이 회사 워크스페이스의 것인지)
+ * 같은 사람이 회사 워크스페이스와 그 밖에서 이름이 다를 수 있어요. 둘 다 있으면 회사 밖에서 보이는 이름을 써요(진짜 이름이 회사 밖 자리에 섞이지 않게).
+ */
+export function namesAcross(groups) {
+  const out = new Map();
+  for (const { company = false, members } of groups || []) for (const m of members || []) {
+    const had = out.get(m.userId);
+    if (!had || (had.company && !company)) out.set(m.userId, { name: m.name, company: !!company });
+  }
+  return new Map([...out].map(([id, x]) => [id, x.name]));
+}
+
+/**
+ * 이 방에서 보이는 나: 이름을 그 방의 구성원 줄에서 가져와요(core/botName.mjs myNameIn). 이름이 같거나 줄이 없으면 받은 me 를 그대로 돌려줘요.
+ * 방 화면에 내려 주는 내 정보는 모두 이걸 거쳐요(보내는 중인 글·게임·투표·강조·초대 글이 그 방의 이름으로 나오게).
+ */
+export function meIn(me, members) {
+  const name = me ? myNameIn(members, me) : '';
+  if (!me || name === (me.name || '')) return me;
+  // 그릴 때마다 불러도 같은 이름이면 같은 객체예요(memo 가 깨지지 않게)
+  if (!placed.has(me)) placed.set(me, new Map());
+  const byName = placed.get(me);
+  if (!byName.has(name)) byName.set(name, { ...me, name });
+  return byName.get(name);
+}
+const placed = new WeakMap();
 
 /** 접속 중인 구성원 수(접속 정보를 모르면 null). */
 export const onlineCount = (members, online) => (online?.has ? (members || []).filter((m) => online.has(m.userId)).length : null);

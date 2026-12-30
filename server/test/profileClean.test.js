@@ -93,7 +93,7 @@ test('보이지 않는 글자만인 이름은 빈 이름과 같게 거절해요:
 test('이미 있는 계정의 보이지 않는 이름은 그대로 두고, 다른 칸은 저장돼요', async () => {
   const id = (await call('GET', '/api/me', null, token)).user.id;
   const was = srv.db.prepare('SELECT name FROM users WHERE id = ?').get(id).name;
-  srv.db.prepare('UPDATE users SET name = ? WHERE id = ?').run('\u1160', id);
+  srv.db.prepare('UPDATE users SET name = ?1, real_name = ?1 WHERE id = ?2').run('\u1160', id);
   for (const body of [{ title: '팀장' }, { name: '\u1160', title: '팀장' }, { name: null, statusText: '집중' }]) {
     const r = await call('PATCH', '/api/me', body, token);
     assert.deepEqual([r.status, r.user?.name, r.user?.title], [200, '\u1160', '팀장'], JSON.stringify(body));

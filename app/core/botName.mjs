@@ -45,6 +45,16 @@ export const defaultBotName = (name, t = koT) => { const n = String(name || '').
 /** 사람의 봇 이름(구성원 줄 { name, botAlias }): 별칭이 있으면 별칭, 없으면 "○○님의 봇" */
 export const botNameOf = (member, t = koT) => (typeof member?.botAlias === 'string' && member.botAlias.trim() ? member.botAlias.trim() : defaultBotName(member?.name, t));
 
+/**
+ * 이 방에서 보이는 내 이름. 같은 사람도 회사 워크스페이스와 그 밖에서 이름이 다를 수 있어, 방에 쓰거나 봇에게 주는 내 이름은 그 방의 구성원 줄에서 가져와요.
+ * 줄이 없으면 내 계정의 이름(회사 밖에서 보이는 값)이라, 모르는 자리에서 진짜 이름이 나가지 않아요. me 는 { id 또는 userId, name }.
+ */
+export function myNameIn(members, me) {
+  const id = me?.id ?? me?.userId;
+  const row = id && Array.isArray(members) ? members.find((m) => m?.userId === id) : null;
+  return String(row?.name || me?.name || '');
+}
+
 /** 남이 부른 봇 답의 머리 표시: "○○님의 요청" */
 export const requestByLabel = (caller, t = koT) => t('mobile.svc.requestBy', { name: String(caller || '').trim() || t('mobile.svc.otherMember') });
 

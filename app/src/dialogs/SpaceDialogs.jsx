@@ -334,7 +334,8 @@ export function SpaceSettingsDialog({ space, user, online, fresh, initialAsk = n
   const unsaved = adds.length > 0 || (!saving && (conflicts.length > 0 || ((dirty || stagesDirty) && !canSave))); // 닫을 때 저장되지 않는 것이 남음
   const desc = space.isDefault || manage ? undefined : space.description || undefined;
   // 회사 기본 워크스페이스는 그 회사 사람이 나갈 수 없어요(서버도 막음). 다른 회사에서 초대받은 사람은 나갈 수 있어요.
-  const homeMate = (m) => !!space.orgHome && !!space.org && String(m?.email || '').toLowerCase().endsWith(`@${space.org}`);
+  // 이메일이 비공개인 사람은 서버가 관리하는 사람에게 알려 준 표시(homeMate)로 봐요.
+  const homeMate = (m) => m?.homeMate === true || !!space.orgHome && !!space.org && String(m?.email || '').toLowerCase().endsWith(`@${space.org}`);
   const homeLocked = homeMate(user);
   const rowOf = row && members?.find((m) => m.id === row.id);
   // 내보낼 수 없는 까닭(없으면 ''): 확인 창까지 누른 뒤에야 알려 주지 않게 메뉴에서 먼저 말해요(MA2-11)
@@ -420,7 +421,7 @@ export function SpaceSettingsDialog({ space, user, online, fresh, initialAsk = n
               <span className="avatar-wrap"><Avatar id={m.id} name={m.name} />{online?.has(m.id) && <i className="presence" />}</span>
               <span className="member-text">
                 <span className="member-name">{m.name}{m.id === user.id && <span className="me-tag">{t('room.info.me')}</span>}{m.spaceAdmin && <span className="me-tag">{t('space.dlg.spaceAdmin')}</span>}{m.disabled && <span className="me-tag" title={t('space.dlg.disabledTip')}>{t('room.people.disabled')}</span>}{m.hidden && <span className="me-tag" title={t('space.dlg.hiddenTip')}>{t('space.dlg.hidden')}</span>}{m.selfHidden && <span className="me-tag" title={t('space.dlg.selfHiddenTip')}>{t('space.dlg.selfHidden')}</span>}</span>
-                <span className="member-sub">{[m.title, m.email].filter(Boolean).join(' · ')}</span>
+                {(m.title || m.email) && <span className="member-sub">{[m.title, m.email].filter(Boolean).join(' · ')}</span>}
               </span>
               {manage && (m.id !== user.id || m.spaceAdmin || !m.disabled) && (
                 <button type="button" className="icon-btn" aria-label={t('space.dlg.memberMenu', { name: m.name })} title={t('nav.row.more')} aria-haspopup="menu" aria-expanded={row?.id === m.id}

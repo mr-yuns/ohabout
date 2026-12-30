@@ -26,7 +26,7 @@ assert.ok(['folder', 'attachment'].includes(material), '자료 위치는 folder 
 const tls = process.env.ROOM_TLS_CERT && process.env.ROOM_TLS_KEY
   ? { cert: process.env.ROOM_TLS_CERT, key: process.env.ROOM_TLS_KEY } : undefined;
 const root = mkdtempSync(join(tmpdir(), 'ohabout-collaboration-'));
-const server = createRoomServer({ allowedDomain: 'example.com', tls, filesDir:join(root, 'files') });
+const server = createRoomServer({ allowedDomain: 'example.com', privateProfiles: false, tls, filesDir:join(root, 'files') });
 const apps = [];
 const sockets = [];
 const source = 'https://github.com/github/markup/blob/master/README.md#markups';

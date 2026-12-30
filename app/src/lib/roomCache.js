@@ -274,6 +274,7 @@ export function freshQuery(snap, view = null, stale = false) {
  */
 export function mergeFresh(cur, fresh, { stale = false, atBottom = true, before = cur } = {}) {
   if (!cur || !fresh || cur.room?.id !== fresh.room?.id) return fresh;
+  if (cur.room.companyPlace !== fresh.room.companyPlace) return fresh; // 1:1 대화가 회사 워크스페이스와 그 밖 사이를 옮겨 사람들의 이름이 달라짐: 옛 이름이 실린 글을 섞지 않아요
   const fm = fresh.messages || [];
   const cm = cur.messages || [];
   if (cur.hasNewer) {

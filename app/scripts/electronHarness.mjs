@@ -191,7 +191,7 @@ export const limits = {
   };
 
   h.startServer = async (port = 0) => {
-    h.server = createRoomServer({ dbPath: join(root, 'test.sqlite'), allowedDomain, ...serverOptions });
+    h.server = createRoomServer({ dbPath: join(root, 'test.sqlite'), allowedDomain, privateProfiles: false, ...serverOptions });
     await new Promise((resolve, reject) => {
       h.server.server.once('error', reject);
       h.server.server.listen(port, '127.0.0.1', resolve);

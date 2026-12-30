@@ -29,7 +29,7 @@ export function applyAccountDeletionRecovery(dbPath, { fileRoot = join(dirname(d
   if (state(dbPath) !== 'required' || !existsSync(dbPath)) throw new Error('복원할 DB와 최신 계정 삭제 기록 파일이 필요해요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   const proofKey = signupProofKey(dbPath, { create: false });
   if (!proofKey) throw new Error('계정 삭제 기록을 확인할 원래 서버 키가 필요해요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
-  const db = openDb(dbPath);
+  const db = openDb(dbPath, { privateProfiles: true });
   let journal;
   try {
     const serverId = db.prepare("SELECT value FROM meta WHERE key = 'server_id'").get()?.value;

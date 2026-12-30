@@ -36,7 +36,7 @@ function say(who, text) {
 }
 
 const root = mkdtempSync(join(tmpdir(), 'ohabout-feature-flow-'));
-const server = createRoomServer({ allowedDomain: 'example.com', filesDir: join(root, 'files') });
+const server = createRoomServer({ allowedDomain: 'example.com', privateProfiles: false, filesDir: join(root, 'files') });
 const apps = [];
 const sockets = [];
 const cutoff = AbortSignal.timeout(LIMIT_MS);

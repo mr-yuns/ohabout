@@ -29,7 +29,7 @@ test('2.32 계정·2.7 처음 설정: Mac 처럼 프로필 사진 고르기·자
   assert.match(photo, /onApply\(cropPhoto\(img, cropArea\(pos\)\)\)/);
   assert.match(photo, /accept="image\/png,image\/jpeg,image\/webp"/);
   const me = read('src/ui/Me.jsx');
-  assert.match(me, /\.\.\.\(photo !== undefined \? \{ photo \} : \{\}\)/);
+  assert.match(me, /profileBody\(user, changes, photo\)/);
   assert.match(me, /if \(sentPhoto\) putPhoto\(out\.user\.id, out\.user\.photoV, sentPhoto\);/);
   // 사진 고르기·지우기와 색은 얼굴을 누르면 나오는 시트에서
   assert.match(me, /onClick=\{\(\) => \{ setLook\(false\); setPhoto\(''\); \}\}>\{t\('account\.profile\.removePhoto'\)\}/);
@@ -39,7 +39,7 @@ test('2.32 계정·2.7 처음 설정: Mac 처럼 프로필 사진 고르기·자
   const parts = read('src/ui/parts.jsx');
   assert.match(parts, /const src = photo === undefined \? stored : PHOTO\.test\(photo\) \? photo : '';/);
   const setup = read('src/ui/Setup.jsx');
-  assert.match(setup, /\.\.\.\(photo !== undefined \? \{ photo \} : \{\}\)/);
+  assert.match(setup, /profileBody\(saved, changes, photo\)/);
   assert.match(read('src/ui/setupm.css'), /body:has\(\.m-setup\) \.sheet-back \{ z-index: 80; \}/);
 });
 
