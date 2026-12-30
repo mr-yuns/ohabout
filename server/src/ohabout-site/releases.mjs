@@ -23,6 +23,9 @@ export const releases = [
           "title": "개선",
           "items": [
             {
+              "text": "회사 관리자가 아니어도 누구나 워크스페이스를 만들어 사람을 초대할 수 있어요."
+            },
+            {
               "text": "큰 사진과 동영상, 20MB가 넘는 파일을 앱이 알아서 줄여 보내고, 사진·동영상 화질은 설정에서 원본으로 바꿀 수 있어요."
             },
             {
@@ -66,6 +69,9 @@ export const releases = [
         {
           "title": "Improvements",
           "items": [
+            {
+              "text": "Anyone can now create a workspace and invite people, not just company admins."
+            },
             {
               "text": "Large photos and videos and files over 20 MB are made smaller before they are sent, and you can switch photo and video quality to Original in Settings."
             },

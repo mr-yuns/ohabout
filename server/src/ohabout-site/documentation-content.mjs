@@ -87,7 +87,7 @@ export const documentation = {
           '왼쪽 위 워크스페이스 아이콘을 누르면 내 워크스페이스 목록이 열려요. 이름을 선택해 이동하세요. 예상한 채널이 없다면 선택한 워크스페이스부터 확인해요.',
         ]],
         ['create', '워크스페이스 만들기', [
-          '새 워크스페이스는 회사 관리자가 만들 수 있어요. 관리하는 워크스페이스 아래에 두려면 만드는 창의 ‘어디 아래에 만들까요’에서 선택해요.',
+          '새 워크스페이스는 누구나 만들 수 있고, 만든 사람이 관리자가 돼요. 회사 워크스페이스만 쓰는 계정은 관리하는 워크스페이스 아래에만 만들 수 있어요. 관리하는 워크스페이스 아래에 두려면 만드는 창의 ‘어디 아래에 만들까요’에서 선택해요.',
         ], [
           '왼쪽 위 워크스페이스 메뉴에서 새 워크스페이스를 눌러요.',
           '이름을 입력하고, 필요하면 설명도 입력해요. 이미 가입한 사람은 초기 구성원에서 이름이나 이메일로 검색해 추가해요.',
@@ -582,7 +582,7 @@ export const documentation = {
           'Select the workspace icon at the top left to see the ones you can access. Choose the workspace you want. If a channel is missing, check which workspace you have open.',
         ]],
         ['create', 'Create a workspace', [
-          'Company administrators can create workspaces. To place one under a workspace you manage, choose it in Create under.',
+          'Anyone can create a workspace, and whoever creates it becomes its administrator. Accounts limited to company workspaces can only create one under a workspace they manage. To place one under a workspace you manage, choose it in Create under.',
         ], [
           'Open the workspace menu at the top left and choose New workspace.',
           'Enter a name and add a description if you need one. Search by name or email to add people who already have accounts as initial members.',

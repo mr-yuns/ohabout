@@ -12,7 +12,7 @@ import { HeadMenu, TabUsage } from './TabUsage.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import { svcOn } from './SvcBots.jsx';
 import { svcAsks, taskAsks, taskPlace, waitingTotal } from './aiState.js';
-import { showSwitcher } from './workspace.js';
+import { mayCreateSpace, showSwitcher } from './workspace.js';
 import { Icon, IconButton, SlideGroup, haptic } from './parts.jsx';
 import { SlimContext } from './slimRow.jsx';
 import { TabBar } from './Tabs.jsx';
@@ -81,7 +81,7 @@ export default function ListRoot({ c, active = true }) {
   const make = { channel: [t('nav.newChannel'), () => c.go('groupPick')], dm: [t('mobile.side.newDm'), () => c.go('dmPick')], ai: [t('solo.newTask'), () => setNewAsk((n) => n + 1)] }[part]; // 서비스 봇은 Mac 에서 만들어요
   const pane = (id, node) => (opened.current.has(id) ? <div key={id} className={`tab-pane${part === id ? '' : ' tab-pane-hidden'}`} aria-hidden={part !== id}>{node}</div> : null);
   const threads = (c.alertThreads || []).filter((x) => x.unread > 0).length;
-  const spaced = (showSwitcher(c.spaces) || !!c.org?.me?.orgAdmin) && !!(c.space || c.spaceNote);
+  const spaced = (showSwitcher(c.spaces) || mayCreateSpace(c)) && !!(c.space || c.spaceNote);
   const asked = (c.turn?.list?.decisions?.length || 0) + (c.turn?.list?.questions?.length || 0);
   // 처음 쓰는 사람: 대화가 거의 없고 시작 목록에 남은 일이 있을 때만 채널 목록 위에
   const startDone = useStartDone(c, (c.alertTasks || []).some((r) => !r.fresh));

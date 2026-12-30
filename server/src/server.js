@@ -669,8 +669,9 @@ function selfUserBase(u) {
     // botChain: 봇끼리 부르기(meta.botHop·[이어 하기]·[멈추기]·대화 설정 botChain)
     // workspaces: 작업 공간 있음·상태(GET/PUT/DELETE /api/rooms/:id/workspace, workspace.changed 알림)
     // selfHide: 나를 구성원 목록에서 숨기기(PUT /api/me/directory-hidden)
+    // createSpaces: 회사 관리자가 아니어도 워크스페이스를 만들 수 있는 서버(POST /api/spaces). 회사 전용 계정은 관리하는 워크스페이스 아래에만 만들어서, 앱이 companyOnly 와 함께 봐요
     // agentFlag: 작업 공간 에이전트 규칙(구성원 줄의 agent 칸, 봇이 꺼진 사람의 흐름 참여, 봇 없는 결과·질문을 내 이름으로 asAi:false, 봇 글의 접은 원문 relay)
-    features: { personalBot: true, sealed: true, memos: true, botPlatform: true, botChain: true, workspaces: true, flowStart: true, botHandoff: true, botAgain: true, botStop: true, selfHide: true, agentFlag: true, decisionReply: true, decisionReplyOutcome: true, stageAssignment: true },
+    features: { personalBot: true, sealed: true, memos: true, botPlatform: true, botChain: true, workspaces: true, flowStart: true, botHandoff: true, botAgain: true, botStop: true, selfHide: true, createSpaces: true, agentFlag: true, decisionReply: true, decisionReplyOutcome: true, stageAssignment: true },
   };
 }
 
@@ -1047,6 +1048,8 @@ export function createRoomServer({
     socketsPerUser: 10, // 한 사람이 동시에 여는 소켓 수
     requestsPerMinute: 600, // 한 사람의 API 요청 수
     roomsPerMinute: 10,
+    spacesPerMinute: 10, // 한 사람이 1분에 만드는 워크스페이스 수
+    ownSpacesMax: 50, // 회사 관리자가 아닌 사람이 만들어 살아 있는 회사 밖 워크스페이스 수(회사 워크스페이스는 세지 않음)
     ipRequestsPerMinute: 6000, // 한 접속 주소(IPv6 는 /64 묶음)의 요청 수(토큰 통: 1분에 이만큼 차오름). 회사 하나가 한 주소로 나가도 넉넉하게
     ipRequestsBurst: 3000, // 한 접속 주소가 한꺼번에 보낼 수 있는 요청 수(토큰 통 크기). 웹훅 받기(/hooks/)는 따로 셈
     exportsPerMinute: 10, // 한 사람이 1분에 결정 기록을 내보내는 횟수
@@ -1776,8 +1779,15 @@ export function createRoomServer({
     space: db.prepare('SELECT * FROM spaces WHERE id = ?'),
     liveSiblingByName: db.prepare(`SELECT id FROM spaces WHERE deleted_at IS NULL AND is_default = 0
       AND org = ? AND parent_id IS ? AND name = ? COLLATE NOCASE`),
+    // 회사 것이 아닌 맨 위 워크스페이스: 내가 구성원인 곳끼리만 견줘요
+    myLiveSiblingByName: db.prepare(`SELECT s.id FROM spaces s JOIN space_members sm ON sm.space_id = s.id AND sm.user_id = ?
+      WHERE s.deleted_at IS NULL AND s.is_default = 0 AND s.org = '' AND s.parent_id IS ? AND s.name = ? COLLATE NOCASE`),
+    ownSpaceCount: db.prepare("SELECT COUNT(*) AS n FROM spaces WHERE created_by = ? AND org = '' AND is_default = 0 AND deleted_at IS NULL"),
     insertSpace: db.prepare('INSERT INTO spaces (name, description, is_default, created_by, created_at, org, parent_id) VALUES (?, ?, 0, ?, ?, ?, ?)'),
     updateSpace: db.prepare('UPDATE spaces SET name = ?, description = ?, default_stages = ? WHERE id = ?'),
+    // 회사 전용이 되며 넘겨받을 사람이 없어 닫아 둔 워크스페이스(deleted_by 가 빈 값. 사람이 지운 것에는 지운 사람이 있어요)
+    closedSpacesOf: db.prepare(`SELECT s.* FROM spaces s JOIN space_members sm ON sm.space_id = s.id AND sm.user_id = ? AND sm.is_admin = 1
+      WHERE s.deleted_at IS NOT NULL AND s.deleted_by IS NULL AND s.org = '' AND s.is_default = 0 ORDER BY s.id`),
     setSpaceDeleted: db.prepare('UPDATE spaces SET deleted_at = ?, deleted_by = ? WHERE id = ?'),
     mySpaces: db.prepare(`SELECT s.*, sm.is_admin AS my_admin FROM spaces s JOIN space_members sm ON sm.space_id = s.id AND sm.user_id = ?
       WHERE s.deleted_at IS NULL ORDER BY s.is_default DESC, s.name`),
@@ -1792,6 +1802,7 @@ export function createRoomServer({
     spaceMemberRow: db.prepare('SELECT * FROM space_members WHERE space_id = ? AND user_id = ?'),
     spaceMemberIds: db.prepare(`SELECT sm.user_id FROM space_members sm JOIN spaces s ON s.id = sm.space_id JOIN users u ON u.id = sm.user_id
       WHERE sm.space_id = ? AND s.deleted_at IS NULL AND u.status = 'active'`),
+    spaceMemberRows: db.prepare('SELECT user_id FROM space_members WHERE space_id = ?'), // 사용 중지·대기 중까지 모두
     spaceMembers: db.prepare(`SELECT u.*, sm.is_admin AS space_admin, sm.joined_at FROM space_members sm JOIN users u ON u.id = sm.user_id
       WHERE sm.space_id = ? AND u.status = 'active' ORDER BY sm.is_admin DESC, u.name`),
     spaceAdminCount: db.prepare(`SELECT COUNT(*) AS n FROM space_members sm JOIN users u ON u.id = sm.user_id WHERE sm.space_id = ? AND sm.is_admin = 1 AND u.status = 'active'`),
@@ -4070,10 +4081,12 @@ export function createRoomServer({
     for (const s of q.mySpaces.all(target.id)) {
       if (s.is_default || inOrgTree(s, orgOf(target))) continue;
       // 그 공간의 마지막 관리자였으면 가장 먼저 들어온 다른 구성원에게 관리자를 넘겨요(관리자 없는 공간이 남지 않게).
+      // 넘겨받을 사람이 없으면 빼지 않고 닫아 둬요: 아무도 볼 수 없고, 전체 워크스페이스를 다시 열어 주면 그대로 돌아와요(setCompanyOnlyNow).
       const row = q.spaceMemberRow.get(s.id, target.id);
-      if (row?.is_admin && target.status === 'active' && q.spaceAdminCount.get(s.id).n <= 1) {
+      if (row?.is_admin && q.spaceAdminCount.get(s.id).n <= (target.status === 'active' ? 1 : 0)) { // 쓸 수 있는 관리자만 세요
         const heir = q.spaceHeir.get(s.id, target.id);
-        if (heir) q.setSpaceAdmin.run(1, s.id, heir.user_id);
+        if (!heir) { closeSpace(s, null); continue; }
+        q.setSpaceAdmin.run(1, s.id, heir.user_id);
       }
       dropFromSpace(s, target, { keepDms: true });
     }
@@ -4146,6 +4159,7 @@ export function createRoomServer({
         if (after.status === 'active') keysChanged([after.id], 'space', def);
         spaceChanged(def);
       }
+      for (const s of q.closedSpacesOf.all(after.id)) reopenSpace(s);
     }
     audit(actor, on ? 'org.scope_close' : 'org.scope_open', { target: after, detail: orgOf(after) });
     sendTo(after.id, { type: 'spaces.changed' });
@@ -4416,6 +4430,17 @@ export function createRoomServer({
   function usersChanged() {
     for (const a of db.prepare("SELECT id FROM users WHERE is_admin = 1 AND status = 'active'").all()) sendTo(a.id, { type: 'users.changed' });
   }
+  // 회사 것이 아닌 워크스페이스의 하나뿐인 관리자가 쓸 수 없게 되면, 가장 먼저 들어온 다른 구성원도 관리자로(관리할 사람이 없는 공간이 남지 않게).
+  // 그 사람의 관리자 표시는 그대로 둬요: 다시 쓰게 되면 함께 관리해요. 회사 워크스페이스는 회사 관리자가 관리해요.
+  function handOverSpaces(target) {
+    for (const s of q.mySpaces.all(target.id)) {
+      if (s.is_default || !s.my_admin || (s.org && !isPublicDomain(s.org)) || q.spaceAdminCount.get(s.id).n) continue;
+      const heir = q.spaceHeir.get(s.id, target.id);
+      if (!heir) continue;
+      q.setSpaceAdmin.run(1, s.id, heir.user_id);
+      sendTo(heir.user_id, { type: 'spaces.changed', spaceId: s.id });
+    }
+  }
   function changeStatus(actor, target, status, spaceKeys, action) {
     const assigned = status === 'active' ? [] : q.assignmentRooms.all(target.id);
     q.setUserStatus.run(status, target.id);
@@ -4435,6 +4460,7 @@ export function createRoomServer({
       const homeId = q.defaultSpace.get().id;
       if (status === 'active' && spaceKeys.length && q.spaceMemberRow.get(homeId, target.id)) storeUserKeys('space', homeId, target, spaceKeys, actor);
       if (status !== target.status) audit(actor, action, { target });
+      if (status !== 'active') handOverSpaces(target);
     } finally {
       spaceIdCache.clear(q.mySpaces.all(target.id).map((s) => s.id)); // 쓸 수 있는 계정만 공간 구성원으로 칩니다(space.members 는 그 사람의 공간만 견줘요).
     }
@@ -6729,8 +6755,15 @@ export function createRoomServer({
   }
   // 공간 관리: 그 공간의 관리자, 그 공간을 가진 회사의 관리자(회사 관리자·서브 관리자), 서버 관리자. 전체 공간은 모두가 자동으로 들어가 있어서 관리할 것이 없습니다.
   const canManageSpace = (s, user) => !s.is_default && !s.deleted_at && (orgAdminOf(user, s.org) || !!q.spaceMember.get(s.id, user.id)?.is_admin);
-  // 공간 지우기·되살리기: 서버 관리자와 그 공간을 가진 회사의 관리자
-  const canDeleteSpace = (s, user) => !s.is_default && (orgAdminOf(user, s.org) || (!s.org && !!q.spaceMember.get(s.id, user.id)?.is_admin));
+  // 공간 지우기·되살리기: 그 공간을 가진 회사의 관리자, 회사 것이 아니면 그 공간의 관리자(지운 공간도 봐야 해서 spaceMemberRow)
+  const canDeleteSpace = (s, user) => !s.is_default && (orgAdminOf(user, s.org) || (!s.org && !!q.spaceMemberRow.get(s.id, user.id)?.is_admin));
+  // 같은 자리의 같은 이름. 회사 것이 아닌 맨 위 워크스페이스는 서로 모르는 사람들의 것이라 내가 아는 것끼리만 견줘요(남의 이름 때문에 막히거나 그 이름이 있다고 드러나지 않게).
+  const sameNameSpace = (org, parentId, name, user) => (org || (parentId && !q.space.get(parentId)?.is_default)
+    ? q.liveSiblingByName.get(org, parentId, name) : q.myLiveSiblingByName.get(user.id, parentId, name));
+  // 회사 관리자가 아닌 사람이 회사 밖 워크스페이스를 끝없이 만들지 못하게
+  function requireSpaceRoom(user) {
+    if (q.ownSpaceCount.get(user.id).n >= LIM.ownSpacesMax) throw new HttpError(429, 'too_many_spaces', 'errors.too_many_spaces', undefined, { max: LIM.ownSpacesMax });
+  }
   // 새 방의 기본 진행 단계를 고칠 수 있는 사람: 그 공간의 관리자, 그 회사의 관리자, 서버 관리자(전체 공간은 서버 관리자만)
   const canSetSpaceStages = (s, user) => !s.deleted_at && (s.is_default ? !!user?.is_admin : (orgAdminOf(user, s.org) || !!q.spaceMember.get(s.id, user.id)?.is_admin));
   function manageSpace(spaceId, user) {
@@ -7264,6 +7297,34 @@ export function createRoomServer({
     }
     if (out.rooms || out.failed) logLine('info', 'empty_rooms_purged', out);
     return out;
+  }
+  // 공간에 "지움" 표시: 방·글·구성원 기록은 두고 아무도 보지 못하게 해요. byId: 지운 사람(빈 값이면 회사 전용이 되며 닫힌 것)
+  function closeSpace(s, byId) {
+    const members = [...spaceIds(s.id)];
+    q.setSpaceDeleted.run(now(), byId, s.id);
+    spaceIdCache.delete(s.id); // 쓰기 바로 뒤
+    rescueDms(s.id); // 지운 표시 뒤에(옮길 곳에서 이 워크스페이스가 빠지게)
+    q.offlineSpaceRooms.run(s.id);
+    const roomIds = new Set(q.spaceRoomIds.all(s.id).map((r) => r.id)); // 옮긴 1:1 대화는 빼고
+    for (const set of sockets.values()) for (const ws of set) {
+      if (roomIds.has(ws.viewing)) ws.viewing = null;
+      for (const rid of roomIds) { ws.views?.delete(rid); ws.ai.delete(rid); ws.aiMention.delete(rid); ws.progress.delete(rid); }
+    }
+    for (const uid of new Set([...members, ...spaceOrgAdminIds(s)])) {
+      sendTo(uid, { type: 'spaces.changed', spaceId: s.id, removed: true });
+      sendTo(uid, { type: 'rooms.changed' });
+    }
+  }
+  // 되살리기. 지운 사이 회사 전용이 된 구성원은 이제 들어올 수 없는 곳이라 빼고 돌아와요.
+  function reopenSpace(s) {
+    q.setSpaceDeleted.run(null, null, s.id);
+    spaceIdCache.delete(s.id);
+    const open = q.space.get(s.id);
+    for (const { user_id: id } of q.spaceMemberRows.all(s.id)) if (!spaceOpenTo(open, q.userById.get(id))) dropFromSpace(open, q.userById.get(id));
+    for (const uid of new Set([...spaceIds(s.id), ...spaceOrgAdminIds(s)])) {
+      sendTo(uid, { type: 'spaces.changed', spaceId: s.id });
+      sendTo(uid, { type: 'rooms.changed' });
+    }
   }
   // 공간에서 빼기: 그 공간의 방에서도 함께 나갑니다. 글·결정·첨부는 방에 그대로 남습니다.
   // 1:1 대화에서는 나가지 않아요: 다시 함께하면 그 대화가 돌아와요(settleDms). keepDms: 회사 전용으로 바꿀 때. 옮기는 일은 leaveOutsideSpaces 가 해요.
@@ -9472,12 +9533,14 @@ export function createRoomServer({
       const hidden = url.searchParams.get('members') === '0' ? null : managedHiddenIds(user);
       return { spaces: q.mySpaces.all(user.id).map((s) => spaceOut(s, user, hidden)) };
     }),
-    // 회사 관리자와 서브 관리자가 워크스페이스를 만들고 첫 공간 관리자가 됩니다.
+    // 승인된 계정이면 누구나 만들고, 만든 사람이 첫 공간 관리자가 됩니다.
+    // org(어느 회사 것인지): 회사 관리자·서브 관리자가 만들면 그 회사, 일반 사용자는 위 공간의 것을 물려받고 맨 위(전체 워크스페이스 아래 포함)면 빈 값이에요.
     R('POST', '/api/spaces', (req, b) => {
       const user = auth(req);
-      if (!(user.org_admin && orgOf(user))) throw new HttpError(403, 'not_admin', 'errors.not_admin_2');
+      const orgAdmin = !!user.org_admin && !!orgOf(user);
       const name = clean(b.name, 30);
       if (!name) throw new HttpError(400, 'bad_name', 'errors.bad_name_4');
+      hit(`space:${user.id}`, LIM.spacesPerMinute, 'errors.too_fast_21', undefined, { spacesPerMinute: LIM.spacesPerMinute });
       const parentId = b.parentId === undefined || b.parentId === null ? null : Number(b.parentId);
       if (parentId !== null && (!Number.isSafeInteger(parentId) || parentId <= 0)) throw new HttpError(400, 'bad_parent', 'errors.bad_parent_2');
       const parent = parentId === null ? null : q.space.get(parentId);
@@ -9485,11 +9548,14 @@ export function createRoomServer({
       const project = b.project === true;
       if (project && parentId === null) throw new HttpError(400, 'project_parent_required', 'errors.project_parent_required');
       // 회사 전용 계정은 회사 트리 밖에 워크스페이스를 만들지 못해요(여러 회사 프로젝트는 회사 트리 안의 위 공간 아래에만).
-      const outsideTree = parent && !parent.is_default ? !spaceOpenTo(parent, user) : project;
+      const outsideTree = parent && !parent.is_default ? !spaceOpenTo(parent, user) : project || !orgAdmin;
       if (user.org_only && outsideTree) throw new HttpError(403, 'org_only_space', 'errors.org_only_space');
       if (parent && !parent.is_default && parent.org && parent.org !== orgOf(user) && !project) throw new HttpError(403, 'parent_org_mismatch', 'errors.parent_org_mismatch');
-      const org = project ? '' : orgOf(user);
-      if (q.liveSiblingByName.get(org, parentId, name)) throw new HttpError(409, 'space_exists', 'errors.space_exists');
+      // 회사 워크스페이스 아래의 여러 회사 프로젝트는 회사 관리자만 만들어요
+      if (project && parent.org && !orgAdmin) throw new HttpError(403, 'not_admin', 'errors.not_admin_2');
+      const org = project ? '' : orgAdmin ? orgOf(user) : parent?.org || '';
+      if (!org && !orgAdmin) requireSpaceRoom(user);
+      if (sameNameSpace(org, parentId, name, user)) throw new HttpError(409, 'space_exists', 'errors.space_exists');
       const t = now();
       const id = Number(q.insertSpace.run(name, clean(b.description, 200), user.id, t, org, parentId).lastInsertRowid);
       q.addSpaceMember.run(id, user.id, 1, t);
@@ -9531,7 +9597,7 @@ export function createRoomServer({
         }
       }
       if (changed.name) {
-        const same = q.liveSiblingByName.get(s.org, s.parent_id, name);
+        const same = sameNameSpace(s.org, s.parent_id, name, user);
         if (same && same.id !== s.id) throw new HttpError(409, 'space_exists', 'errors.space_exists');
       }
       if (!Object.values(changed).some(Boolean)) return {space: current};
@@ -9539,7 +9605,7 @@ export function createRoomServer({
       spaceChanged(s.id);
       return { space: spaceOut(q.space.get(s.id), user) };
     })),
-    // 공간 지우기(서버 관리자, 그 공간을 가진 회사의 관리자): 방·글·첨부·구성원 기록은 DB 에 그대로 두고, 공간에 "지움" 표시만 합니다.
+    // 공간 지우기(canDeleteSpace): 방·글·첨부·구성원 기록은 DB 에 그대로 두고, 공간에 "지움" 표시만 합니다.
     // 지운 공간의 방은 누구도 볼 수 없고(목록·글·첨부·찾기·이벤트 모두 막힘), 되살리면 그대로 돌아옵니다.
     R('POST', '/api/spaces/(\\d+)/delete', (req, b, [id]) => {
       const user = auth(req);
@@ -9551,23 +9617,7 @@ export function createRoomServer({
       const rooms = q.spaceRoomCount.get(s.id).n;
       // rooms: 확인 창이 말한 채널 수. 그사이 채널이 늘었으면 확인했어도 새 수로 한 번 더 묻게 해요
       if (rooms && (b.confirm !== true || (Number.isSafeInteger(b.rooms) && rooms > b.rooms))) throw new HttpError(409, 'has_rooms', 'errors.has_rooms', undefined, { rooms });
-      const members = [...spaceIds(s.id)];
-      tx(() => {
-        q.setSpaceDeleted.run(now(), user.id, s.id);
-        spaceIdCache.delete(s.id); // 쓰기 바로 뒤
-        rescueDms(s.id); // 지운 표시 뒤에(옮길 곳에서 이 워크스페이스가 빠지게)
-        audit(user, 'space.delete', { space: s });
-        q.offlineSpaceRooms.run(s.id);
-      });
-      const roomIds = new Set(q.spaceRoomIds.all(s.id).map((r) => r.id)); // 옮긴 1:1 대화는 빼고
-      for (const set of sockets.values()) for (const ws of set) {
-        if (roomIds.has(ws.viewing)) ws.viewing = null;
-        for (const rid of roomIds) { ws.views?.delete(rid); ws.ai.delete(rid); ws.aiMention.delete(rid); ws.progress.delete(rid); }
-      }
-      for (const uid of new Set([...members, ...spaceOrgAdminIds(s)])) {
-        sendTo(uid, { type: 'spaces.changed', spaceId: s.id, removed: true });
-        sendTo(uid, { type: 'rooms.changed' });
-      }
+      tx(() => { closeSpace(s, user.id); audit(user, 'space.delete', { space: s }); });
       return { ok: true, rooms };
     }),
     R('POST', '/api/spaces/(\\d+)/restore', (req, b, [id]) => {
@@ -9575,14 +9625,12 @@ export function createRoomServer({
       const s = q.space.get(Number(id));
       if (!s || !s.deleted_at) throw new HttpError(404, 'no_space', 'errors.no_space_2');
       if (!canDeleteSpace(s, admin)) throw new HttpError(403, 'not_admin', 'errors.not_admin_4');
-      if (q.liveSiblingByName.get(s.org, s.parent_id, s.name)) throw new HttpError(409, 'space_exists', 'errors.space_exists_2');
-      q.setSpaceDeleted.run(null, null, s.id);
-      spaceIdCache.delete(s.id);
-      audit(admin, 'space.restore', { space: s });
-      for (const uid of new Set([...spaceIds(s.id), ...spaceOrgAdminIds(s)])) {
-        sendTo(uid, { type: 'spaces.changed', spaceId: s.id });
-        sendTo(uid, { type: 'rooms.changed' });
-      }
+      if (!spaceOpenTo(s, admin)) throw new HttpError(403, 'org_only_space', 'errors.org_only_space');
+      if (sameNameSpace(s.org, s.parent_id, s.name, admin)) throw new HttpError(409, 'space_exists', 'errors.space_exists_2');
+      // 지웠다 되살려 한도를 넘지 못하게: 누가 되살리든 만든 사람의 수로 봐요
+      const maker = s.org ? null : q.userById.get(s.created_by);
+      if (maker && !maker.org_admin) requireSpaceRoom(maker);
+      tx(() => { reopenSpace(s); audit(admin, 'space.restore', { space: s }); });
       return { ok: true };
     }),
     // 이전 클라이언트의 앱 관리자 화면에는 전체 워크스페이스만 제공합니다.
@@ -10314,13 +10362,13 @@ export function createRoomServer({
       return roomSnapshot(roomId, user.id);
     })),
     // 구성원이 없는 방: 혼자 있던 사람이 공간에서 빠지면 방이 보관된 채 남습니다.
-    // 방을 만든 사람(공간에 다시 들어온 경우)과 서버 관리자가, 그 공간의 구성원일 때만 목록을 보고 다시 열 수 있습니다.
+    // 방을 만든 사람(공간에 다시 들어온 경우)과 서버 관리자, 회사 것이 아닌 공간의 관리자가, 그 공간의 구성원일 때만 목록을 보고 다시 열 수 있습니다.
     R('GET', '/api/spaces/(\\d+)/orphan-rooms', (req, b, [id]) => {
       const user = auth(req);
       const s = q.space.get(Number(id));
       if (!s || s.deleted_at || (!inSpace(s.id, user.id) && !orgAdminOf(user, s.org))) throw new HttpError(404, 'no_space', 'errors.no_space');
       return {
-        rooms: q.orphanRooms.all(s.id).filter((r) => r.created_by === user.id || (s.is_default && user.is_admin) || (!s.is_default && orgAdminOf(user, s.org)))
+        rooms: q.orphanRooms.all(s.id).filter((r) => r.created_by === user.id || (s.is_default && user.is_admin) || (!s.is_default && (orgAdminOf(user, s.org) || (!s.org && !!q.spaceMember.get(s.id, user.id)?.is_admin))))
           .map((r) => ({ id: r.id, title: r.title, createdBy: r.created_by, createdByName: r.creator_name, archived: !!r.archived, updatedAt: r.updated_at })),
       };
     }),

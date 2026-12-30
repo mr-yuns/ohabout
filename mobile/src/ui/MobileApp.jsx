@@ -71,7 +71,7 @@ import { loadLocale, localeLoadFailed, onLocaleLoadError, t as tNow } from '@cor
 import { shownRooms } from '@core/displayNames.mjs';
 import { ALL_GROUP } from '@app/lib/chatGroups.js';
 import { applyLocale, lastLocale, resolvePhoneLocale } from './locale.js';
-import { readSpaceSel, resolveSpace, showSwitcher, writeSpaceSel } from './workspace.js';
+import { mayCreateSpace, readSpaceSel, resolveSpace, showSwitcher, writeSpaceSel } from './workspace.js';
 import { LAST_SPACE_NAME, noteSpace, readSpaceNote } from '@app/lib/lastSpace.js';
 import { dmSpaceOf, visibleInSpace } from '@app/lib/spaceGroups.js';
 import { knowsMember, membersTouchMe, roomsAfterMembers, spacesAfterMembers } from '@app/lib/spaces.js';
@@ -207,7 +207,8 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const spaceWho = user ? `${room.serverUrl}|${user.id}` : '';
   useEffect(() => forgetAllAsks, [spaceWho]); // 로그아웃·계정 바꿈: 질문에 쓰던 답을 남기지 않아요
   const spaceNote = useMemo(() => (space ? null : readSpaceNote(room.prefs?.get?.(LAST_SPACE_NAME), spaceWho)), [room, space, spaceWho]);
-  useEffect(() => { if (spaceWho && space) room.prefs?.set?.(LAST_SPACE_NAME, showSwitcher(spaces) || org?.me?.orgAdmin ? noteSpace(spaceWho, space) : ''); }, [room, spaceWho, space, spaces, org?.me?.orgAdmin]);
+  const switches = showSwitcher(spaces) || mayCreateSpace({ user, org, spaces });
+  useEffect(() => { if (spaceWho && space) room.prefs?.set?.(LAST_SPACE_NAME, switches ? noteSpace(spaceWho, space) : ''); }, [room, spaceWho, space, switches]);
   // 알림·딥링크로 방을 열 때 최신 목록과 선택을 읽으려고 둡니다.
   const roomsRef = useRef(rooms);
   roomsRef.current = rooms;
