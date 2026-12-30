@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createRoomServer } from '../src/server.js';
 import { OHABOUT_SITE_ORIGIN } from '../src/ohabout-site/site-origin.mjs';
 import { documentationRoutes } from '../src/ohabout-site/routes.mjs';
+import { escapeHtml } from '../src/ohabout-site/standalone.mjs';
 import { releaseHistory, releaseWords } from '../../app/src/lib/whatsNew.js';
 
 async function listen(t) {
@@ -154,7 +155,7 @@ test('변경 내역은 앱의 릴리스 노트(app/src/whats-new.md)와 같은 �
     for (const note of notes) {
       const { intro, groups } = releaseWords(note, language);
       for (const words of [intro, ...groups.flatMap(({ title: group, items }) => [group, ...items.flatMap(item => [item.name, item.text])])].filter(Boolean)) {
-        assert.ok(text.includes(words), `${path}: ${words} (whats-new.md 를 고쳤으면 node app/scripts/release-notes.mjs --site)`);
+        assert.ok(text.includes(escapeHtml(words)), `${path}: ${words} (whats-new.md 를 고쳤으면 node app/scripts/release-notes.mjs --site)`);
       }
     }
     assert.doesNotMatch(html, /1\.0\.(?:4[1-9]|[5-9]\d)\b/, '번호를 새로 시작하기 전의 버전은 싣지 않음');
