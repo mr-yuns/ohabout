@@ -836,7 +836,7 @@ span.composer-ask-who { line-height: 2.25rem; } /* 한 명뿐이라 단추가 �
 .sheet-back.covered { visibility: hidden; }
 /* 덮여도 남는 시트(Sheet stay): 그 화면 층 안에 있어 위 화면이 밀려 나가면 그대로 드러나요 */
 .layer > .sheet-back.covered.stay { visibility: inherit; }
-.sheet { width: 100%; max-width: 34rem; max-height: 92%; overflow: hidden; display: flex; flex-direction: column; padding: 0 calc(var(--gut) + var(--right)) calc(12px + var(--bottom)) calc(var(--gut) + var(--left)); border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--surface); box-shadow: 0 -8px 30px rgba(0, 0, 0, .12); outline: none; } /* 시트(3-12): 위 둥글기 20·손잡이 36×5·제목 20/600·닫기 28 회색 원(누름 자리 44) */
+.sheet { --sheet-end: calc(12px + var(--bottom)); width: 100%; max-width: 34rem; max-height: 92%; overflow: hidden; display: flex; flex-direction: column; padding: 0 calc(var(--gut) + var(--right)) var(--sheet-end) calc(var(--gut) + var(--left)); border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--surface); box-shadow: 0 -8px 30px rgba(0, 0, 0, .12); outline: none; } /* 시트(3-12): 위 둥글기 20·손잡이 36×5·제목 20/600·닫기 28 회색 원(누름 자리 44) */
 .sheet-grip { flex: none; display: flex; justify-content: center; padding: 8px 0 8px; touch-action: none; }
 .sheet-grip span { width: 36px; height: 5px; border-radius: var(--r-pill); background: var(--line-strong); }
 button.sheet-grip { position: relative; width: 100%; min-height: 0; border: 0; background: none; } /* 작게 여는 시트(peek): 손잡이를 눌러도 커지고 작아져요 */
@@ -852,6 +852,11 @@ button.sheet-grip::after { content: ''; position: absolute; inset: 0 0 -23px; } 
 /* 시트를 열 때 화면 읽기용으로 제목에 포커스를 주지만, 제목은 누르는 칸이 아니라 테두리를 그리지 않습니다(점검: 제목에 검은·흰 네모). 페이지 제목과, 제목 대신 초점을 받는 시트(승인 등)도 같습니다. */
 .sheet:focus, .sheet-title:focus, [tabindex="-1"]:is(h1, h2, h3):focus { outline: none; }
 .sheet-items { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: none; margin-inline: calc(-1 * var(--sp-2)); padding: 0 var(--sp-2); } /* 목록 끝선은 시트 머리와 같게. 초점 고리는 안쪽으로(스크롤 칸에 잘리지 않게) */
+.sheet-items:has(+ .sheet-footer:empty) { margin-bottom: calc(-1 * var(--sheet-end)); padding-bottom: var(--sheet-end); scroll-padding-bottom: var(--sheet-end); } /* 아래 단추가 없으면 목록이 화면 끝까지 이어져요(끝에서 뚝 잘리지 않게). 마지막 줄 아래 여백은 그대로 */
+/* 줄 목록은 제목 아래로 흐려지며 올라가요: 제목과 첫 줄 사이 12px 를 목록 쪽에 두고 그 위에 옅어지는 판 */
+.sheet-heading:has(+ .sheet-items > .rows:first-child) { position: relative; z-index: 1; margin-bottom: 0; }
+.sheet-heading:has(+ .sheet-items > .rows:first-child)::after { content: ''; position: absolute; inset: 100% calc(-1 * var(--sp-2)) auto; height: 12px; background: linear-gradient(var(--surface), transparent); pointer-events: none; }
+.sheet-items:has(> .rows:first-child) { padding-top: 12px; scroll-padding-top: 12px; }
 .sheet-items :focus-visible { outline-offset: -2px; }
 /* 시트 목록은 튕기지 않아요(맨 위에서 아래로 당기면 시트가 따라 내려옴, parts.jsx). 당겨서 새로 고침이 있는 시트만 그 당김이 튕김 위에서 돌아요. */
 .sheet-items:has(> .pull) { overscroll-behavior-y: contain; }
@@ -1364,7 +1369,7 @@ html.kb-fit .ai-screen > :is(.ap-strip, .mac-banner):has(+ .msg-area) { margin-b
 .large-text .room-screen > .bar .room-details-trigger { min-height: var(--tap); padding: 0 8px; } /* 스레드·에이전트 머리와 같은 높이 */
 @media (orientation: landscape) and (max-height: 500px) {
   .large-text.kb .room-screen > .bar :is(.bar-title p, .room-details-trigger-sub) { display: none; }
-  .large-text .sheet { --tap: 44px; padding-bottom: calc(8px + var(--bottom)); }
+  .large-text .sheet { --tap: 44px; --sheet-end: calc(8px + var(--bottom)); }
   .large-text .sheet-grip { padding: 8px 0; }
   .large-text .sheet-heading { gap: 12px; margin-bottom: 8px; }
 }
@@ -1406,7 +1411,7 @@ html.kb-fit .ai-screen > :is(.ap-strip, .mac-banner):has(+ .msg-area) { margin-b
   transition: opacity var(--dur) var(--ease-out), visibility var(--dur) var(--ease-out);
 }
 /* 탭이 없는 화면·키보드·화면을 덮는 창: 옅어지며 숨어요 */
-.tabbar.away, .kb .tabbar, .side-shell:has(.layer.top :is(.screen.pushed:not([inert]), [aria-modal="true"]:not([inert]))) > .tabbar { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-out), visibility var(--dur-fast) var(--ease-out); }
+.tabbar.away, .kb .tabbar, .side-shell:has(.layer.top :is(.screen.pushed:not([inert]), [aria-modal="true"]:not([inert]), .sheet-back)) > .tabbar { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-out), visibility var(--dur-fast) var(--ease-out); }
 /* 고른 탭 뒤 옅은 알약: 칸 폭만큼 미끄러져요 */
 .tab-pill {
   position: absolute; z-index: -1; inset: 3px auto 3px 0; width: calc(100% / var(--tab-n, 4));

@@ -9,6 +9,7 @@ import { ko } from './support/dict.mjs';
 import { tabCounts } from '../src/ui/navLists.js';
 
 const { default: ListRoot } = await load('ui/ListRoot.jsx');
+const { LayerOver, LayerShown } = await load('ui/parts.jsx');
 const { ApprovalContext } = await load('ui/Approvals.jsx');
 const { TabBar, TABS, tabMark } = await load('ui/Tabs.jsx');
 const { waitingTotal } = await load('ui/aiState.js');
@@ -50,7 +51,8 @@ async function world(t, { rooms = ROOMS, macs = [Object.assign(mac('a', { device
     tab: 'channel', reselect: 0, openSide: () => went.push(['openSide']), showTab: (id) => went.push(['showTab', id]), newTask: () => { went.push(['newTask']); c.tab = 'ai'; c.taskAsk = (c.taskAsk || 0) + 1; }, openAt: (...x) => went.push(['openAt', ...x]),
     go: (...x) => went.push(x), toast: (text) => said.push(text), openRoom: (...x) => went.push(['room', ...x]), pullAll: async () => {}, refreshAll: async () => {}, loadTurn: async () => {}, ...more,
   };
-  const Root = (props) => React.createElement(ApprovalContext.Provider, { value: { list: asks, open() {} } }, React.createElement(ListRoot, props));
+  // c.over: 이 목록을 덮은 화면의 종류(실제로는 Nav 가 층마다 줌)
+  const Root = (props) => React.createElement(LayerOver.Provider, { value: props.c.over || '' }, React.createElement(LayerShown.Provider, { value: !props.c.over }, React.createElement(ApprovalContext.Provider, { value: { list: asks, open() {} } }, React.createElement(ListRoot, props))));
   const settle = async () => { for (let i = 0; i < 8; i += 1) await s.settle(); };
   const show = async (over = {}) => { Object.assign(c, over); await s.open(Root, { c: { ...c } }); await settle(); };
   await show();
@@ -228,10 +230,10 @@ test('접속자 시트에서 프로필을 열었다가 돌아오면 시트가 �
   assert.equal(await open(), 2);
   await v.s.run(() => v.s.propsOf(v.s.all('.sheet-person')[1]).onClick()); await v.settle();
   assert.deepEqual([v.went.at(-1).slice(0, 2).map((x) => x.userId ?? x), people()], [['profile', 101], 2]);
-  await v.show({ above: 'profile' }); assert.equal(people(), 2);
-  await v.show({ above: undefined }); assert.equal(people(), 2, '프로필에서 돌아옴');
-  await v.show({ above: 'room' }); assert.equal(people(), 0, '프로필에서 대화로 감');
-  await v.show({ above: undefined }); assert.equal(people(), 0);
+  await v.show({ over: 'profile' }); assert.equal(people(), 2);
+  await v.show({ over: '' }); assert.equal(people(), 2, '프로필에서 돌아옴');
+  await v.show({ over: 'profile' }); await v.show({ over: 'room' }); assert.equal(people(), 0, '프로필에서 대화로 감');
+  await v.show({ over: '' }); assert.equal(people(), 0);
   assert.equal(await open(), 2);
   await v.show({ space: { id: 2, name: '디자인' } }); assert.equal(people(), 0);
 });

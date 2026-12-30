@@ -19,7 +19,7 @@ export function isOccupied(doc = document) {
   if (el?.closest?.(RAW)) return true;
   const field = /^(TEXTAREA|INPUT)$/.test(el?.tagName || '') && !NOT_TEXT.includes(el.type);
   if (field ? el.value.trim() : el?.isContentEditable && el.textContent.trim()) return true;
-  return !!doc.querySelector('.overlay, .sheet, [role="alertdialog"], [role="menu"]'); // Mac 의 창 · 폰의 시트 · 메뉴
+  return [...doc.querySelectorAll('.overlay, .sheet, [role="alertdialog"], [role="menu"]')].some((el) => !el.closest('[inert]')); // Mac 의 창 · 폰의 시트 · 메뉴(다른 화면에 가려진 채 남은 시트는 빼고)
 }
 
 /** 글쇠가 조용해지면 open, 쓰는 중이면 held. 돌려주는 것을 부르면 그만둬요 */

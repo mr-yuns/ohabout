@@ -68,6 +68,8 @@ export const RoomContext = createContext(null);
 export const LayerShown = createContext(true);
 /** 이 화면 층의 요소(ref). 덮여도 남는 시트(Sheet stay)는 body 가 아니라 여기에 그려, 화면을 밀 때 그 층과 함께 움직여요 */
 export const LayerBox = createContext(null);
+/** 이 화면 층 바로 위를 덮은 화면의 종류(render 의 kind). 맨 위면 '', 다른 탭에 둔 층이면 'away' */
+export const LayerOver = createContext('');
 /** 화면이 가려지면(알림을 눌러 다른 화면이 열림) 닫아요: 화면 위를 덮는 사진 보기·게임 판 */
 export function useCloseUnseen(onClose) {
   const here = useContext(LayerShown);
@@ -901,16 +903,18 @@ function watchPress() {
 /** dirty: 이 시트가 직접 "쓰던 내용 있음"을 알려요(글 칸 말고 고른 것도 쓴 내용일 때). 주면 그 값만 보고, 없으면 글 칸이 바뀌었는지 봐요(Mac 의 Modal 과 같음).
  *  which: 제목만으로는 어느 것인지 모를 때 화면 읽기에만 이어 읽어 주는 글(보이는 글은 그대로)
  * peek: 처음에는 작게 열려 [data-peek-rest] 앞까지만 보이고, 위로 올리거나 손잡이를 누르면 전체가 보여요. 작을 때는 시트 어디를 끌어도 되고, 전체일 때 머리를 내리면 다시 작아져요.
- * stay: 시트에서 연 화면(프로필)이 덮어도 닫지 않고, 돌아오면 보던 자리 그대로예요. 화면 층 안에 그려 그 층과 함께 밀려요.
+ * stay: 시트에서 연 화면의 종류('profile'). 그 화면이 덮는 동안은 닫지 않고, 돌아오면 보던 자리 그대로예요(다른 화면이 덮거나 탭을 떠나면 닫아요). 화면 층 안에 그려 그 층과 함께 밀려요.
+ *  층이 생긴 뒤에 열리는 시트에만 써요(층을 처음 그릴 때부터 열려 있으면 그 요소가 아직 없어 body 에 그렸다 옮겨요).
  * locked: 보내는 동안 어떤 길로도(바깥·끌기·Esc·×·Android 뒤로) 닫히지 않아요.
  * 닫히는 동안에는 마지막으로 열려 있던 모습(제목·내용·단추)을 그대로 두고 내려가요. 부른 쪽은 닫으면서 내용을 바로 비워도 되고(open={!!menu}), 시트째 없애도 돼요. */
-export function Sheet({ open: want, onClose, title, which = '', titleLead = null, titleEnd = null, children, head, onPull = null, replace = false, full = false, held = false, peek = false, stay = false, dirty, locked = false }) {
+export function Sheet({ open: want, onClose, title, which = '', titleLead = null, titleEnd = null, children, head, onPull = null, replace = false, full = false, held = false, peek = false, stay = '', dirty, locked = false }) {
   const { t } = useT();
   const leaving = useContext(SheetLeaving);
   const open = want && !leaving; // 닫히는 시트의 내용은 그대로 남아 있으니, 그 안에서 연 시트도 함께 닫아요
   // replace: 이 시트가 열린 동안 아래 시트들을 숨김(ConfirmSheet 의 replaceSheet). covered: 위에 그런 시트가 열려 이 시트를 못 누르는 상태(full 이 아니면 숨음)
   const here = useContext(LayerShown);
   const layer = useContext(LayerBox);
+  const above = useContext(LayerOver);
   const [over, onTop] = useSheetLayer(open && here, replace);
   const covered = over || !here;
   const settling = useSettling(); // 승인 시트: 요청이 막 바뀌어 누름을 받지 않는 동안(시트는 감싼 칸 밖에 그려져요)
@@ -945,7 +949,7 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
     if (dirty ?? watch.current?.changed()) { haptic('press'); setAsking(true); } else onClose();
   };
   // 연 화면이 가려지면 닫아요. 쓰던 글이 있거나 지금 닫을 수 없는 시트는 숨겨 두었다가 그 화면으로 돌아오면 그대로 보여요
-  useEffect(() => { if (!here && open && !stay && !held && !asking && !locked && !(dirty ?? watch.current?.changed())) onClose(); }, [here]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!here && open && !(stay && above === stay) && !held && !asking && !locked && !(dirty ?? watch.current?.changed())) onClose(); }, [here, above]); // eslint-disable-line react-hooks/exhaustive-deps
   // [계속 작성]: 묻기 전에 쓰던 칸으로 포커스를 돌려줍니다(배경을 누르면 포커스가 칸을 떠나므로, 시트 안에서 마지막으로 포커스가 간 칸을 적어 둡니다).
   const keepWriting = () => {
     setAsking(false);
@@ -1044,17 +1048,22 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
     };
   }, [open, shown]);
   // 위 확인 시트가 닫혀 다시 보이면 포커스를 이 시트로 돌려요(숨은 동안 포커스가 갈 곳이 없었음).
+  const resume = useRef(null); // stay: 가려질 때 누른 줄. 돌아오면 그 줄로(화면 읽기가 목록 처음부터 다시 훑지 않게)
   const wasCovered = useRef(false); // 가려졌다가 아직 포커스를 돌려받지 못함. 위에 다른 시트(승인 등)가 떠 있으면 그것이 닫혀 맨 위가 될 때 받아요
   // '움직임 줄이기'에서는 모든 요소에 1ms 전환이 붙어(motion.css) 숨김(visibility)이 몇 장면 늦게 풀려요. 그동안은 포커스를 받지 못하니, 다른 곳이 가져가지 않은 동안만 이어서 해 봐요.
   useEffect(() => {
-    if (!open || covered) { wasCovered.current = open; return undefined; }
+    if (!open || covered) {
+      if (stay && open && !wasCovered.current) resume.current = panel.current?.contains(pressed) ? pressed : null;
+      wasCovered.current = open;
+      return undefined;
+    }
     if (!wasCovered.current || !onTop) return undefined;
     wasCovered.current = false;
     if (panel.current?.contains(document.activeElement)) return undefined;
     let frame = 0;
     let left = 10;
     const land = () => {
-      (heading.current || panel.current)?.focus({ preventScroll: true });
+      if (resume.current?.isConnected) softFocus(resume.current); else (heading.current || panel.current)?.focus({ preventScroll: true });
       if (!panel.current?.contains(document.activeElement) && left > 0) { left -= 1; frame = requestAnimationFrame(again); }
     };
     const again = () => { const at = document.activeElement; if (!at || at === document.body || at.closest?.('[inert]')) land(); };

@@ -1823,7 +1823,7 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
       <ConfirmSheet open={active && !!plainAsk} onClose={() => setPlainAsk(null)} title={t('chat.msg.askSendPlain')} onConfirm={() => { const cid = plainAsk; setPlainAsk(null); sendAgain(cid); }} />
       <DeleteMessageSheet open={active} message={deleteAsk} onClose={() => setDeleteAsk(null)} onDelete={deleteOwnMessage} onFail={(e) => { setDeleteAsk(null); toast(errorText(e), 'bad'); }} />
       {/* 반응한 사람(반응 칩 길게 누르기, U-104) */}
-      <Sheet stay open={!!reactors} onClose={() => setReactors(null)} title={reactors ? t('mobile.room.reactorsTitle', { emoji: reactors.emoji }) : ''}>
+      <Sheet stay="profile" open={!!reactors} onClose={() => setReactors(null)} title={reactors ? t('mobile.room.reactorsTitle', { emoji: reactors.emoji }) : ''}>
         {reactors ? (
           <ul className="rows sheet-people">
             {reactors.users.map((u) => {

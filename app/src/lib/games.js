@@ -544,7 +544,8 @@ export function handsBusy(doc = globalThis.document, { focus = false } = {}) {
   const typing = (el) => /^(TEXTAREA|INPUT)$/.test(el?.tagName || '') && !['checkbox', 'radio', 'button'].includes(el.type);
   if (focus && typing(doc.activeElement)) return true;
   if (typing(doc.activeElement) && String(doc.activeElement.value || '').trim()) return true;
-  return !!doc.querySelector('[role="dialog"], [role="alertdialog"]') || [...doc.querySelectorAll('textarea')].some((el) => !el.readOnly && String(el.value || '').trim());
+  return [...doc.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some((el) => !el.closest('[inert]')) || // 가려진 채 남은 시트는 빼고
+    [...doc.querySelectorAll('textarea')].some((el) => !el.readOnly && String(el.value || '').trim());
 }
 export function gamePreviewLine(draft) {
   const c = draft?.config || {};

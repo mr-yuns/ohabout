@@ -75,6 +75,8 @@ export function useToastPlace(ref) {
       ro.disconnect();
       mo.disconnect();
       mo.observe(document.body, { childList: true }); // 시트는 body 바로 아래에 그려요
+      const layer = document.querySelector('.layer.top');
+      if (layer) mo.observe(layer, { childList: true }); // 덮여도 남는 시트(Sheet stay)는 화면 층 안에
       if (now?.matches('.sheet-back')) mo.observe(now, { attributes: true, attributeFilter: ['class'] }); // 닫히기 시작함(.closing)
       const body = now?.querySelector('.sheet, .msg-area, .scroll');
       if (body) ro.observe(body);

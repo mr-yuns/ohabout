@@ -8,7 +8,7 @@ import { keyboardFollows } from './keyboard.js';
 import { prefersReducedMotion } from './motion.js';
 import { glide, gliding, letGo, motionToken, pin, seen } from './glide.js';
 import { TABBED, isSwap } from './tabStacks.js';
-import { LayerBox, LayerShown } from './parts.jsx';
+import { LayerBox, LayerOver, LayerShown } from './parts.jsx';
 
 const EDGE = 24; // 끌기를 시작할 수 있는 왼쪽 가장자리 폭(px)
 const UNDER = '-28%'; // 아래 화면이 물러나 있는 자리(mobile.css .layer.under)
@@ -81,12 +81,12 @@ function releaseCover(s, cancelled) {
   }
 }
 
-/** 화면 층 하나. shown: 그 안의 시트가 보여도 되는지, off: 누를 수 없음 */
-function Layer({ className, shown, off, children }) {
+/** 화면 층 하나. shown: 그 안의 시트가 보여도 되는지, over: 바로 위를 덮은 화면의 종류, off: 누를 수 없음 */
+function Layer({ className, shown, over = '', off, children }) {
   const box = useRef(null);
   return (
     <section ref={box} className={className} inert={off || undefined} aria-hidden={off ? 'true' : undefined}>
-      <LayerBox.Provider value={box}><LayerShown.Provider value={shown}>{children}</LayerShown.Provider></LayerBox.Provider>
+      <LayerBox.Provider value={box}><LayerOver.Provider value={over}><LayerShown.Provider value={shown}>{children}</LayerShown.Provider></LayerOver.Provider></LayerBox.Provider>
       {/* 아래 화면을 살짝 어둡게 덮는 판(예전 .layer.under::after). 뒤로 끌 때 이 판의 투명도만 바꿔요. */}
       <i className="layer-dim" aria-hidden="true" />
     </section>
@@ -299,7 +299,7 @@ export default function Nav({ stack, parked = [], render, onBack, covered = fals
 
   const n = stack.length;
   // 층은 처음 생긴 차례 그대로 그려요: 탭을 바꿀 때 순서가 바뀌면 브라우저가 층을 옮겨 심으면서 보던 스크롤 자리를 잃어요. 위아래는 class 가 정해요
-  const layersNow = [...stack.map((e, i) => ({ e, depth: n - 1 - i })), ...parked.map((e) => ({ e, depth: n + 1 })), ...(leaving && !stack.some((x) => x.key === leaving.key) ? [{ e: leaving, leave: true }] : [])];
+  const layersNow = [...stack.map((e, i) => ({ e, depth: n - 1 - i, over: stack[i + 1]?.kind })), ...parked.map((e) => ({ e, depth: n + 1, over: 'away' })), ...(leaving && !stack.some((x) => x.key === leaving.key) ? [{ e: leaving, leave: true }] : [])];
   const turns = born.current;
   for (const { e } of layersNow) if (!turns.has(e.key)) turns.set(e.key, turns.size ? Math.max(...turns.values()) + 1 : 0);
   for (const key of turns.keys()) if (!layersNow.some((x) => x.e.key === key)) turns.delete(key);
@@ -307,7 +307,7 @@ export default function Nav({ stack, parked = [], render, onBack, covered = fals
   return (
     <div className="nav" ref={root} inert={covered || undefined} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}>
       {/* 빠지는 화면도 같은 목록 안에 같은 key 로 두어야 React 가 그 화면을 그대로 이어 써요(다시 만들거나 다시 불러오지 않음). */}
-      {layersNow.map(({ e, depth, leave }) => {
+      {layersNow.map(({ e, depth, over, leave }) => {
         if (leave) {
           return (
             <Layer key={e.key} className={`layer leave${TABBED.has(e.kind) ? ' tabbed' : ''}`} shown off>{render(e, false)}</Layer>
@@ -316,7 +316,7 @@ export default function Nav({ stack, parked = [], render, onBack, covered = fals
         const state = depth === 0 ? 'top' : depth === 1 ? 'under' : 'buried';
         const cls = `layer ${state}${TABBED.has(e.kind) ? ' tabbed' : ''}${depth === 0 && entering === e.key ? ' enter' : ''}${depth === 0 && leaving ? ' reveal' : ''}`;
         return (
-          <Layer key={e.key} className={cls} shown={depth === 0} off={depth !== 0}>{render(e, depth === 0)}</Layer>
+          <Layer key={e.key} className={cls} shown={depth === 0} over={over} off={depth !== 0}>{render(e, depth === 0)}</Layer>
         );
       })}
     </div>

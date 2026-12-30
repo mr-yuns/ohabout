@@ -47,9 +47,8 @@ export function OnlineProvider({ c, part, active, pullRef = null, children }) {
     pullRef.current = refresh;
     return () => { if (pullRef.current === refresh) pullRef.current = null; };
   }, [pullRef, refresh]);
-  // 시트에서 연 프로필이 덮는 동안은 그대로 두고(돌아오면 보던 자리), 탭·워크스페이스·계정을 바꾸거나 대화 같은 다른 화면이 열리면 닫아요.
-  const left = !!c.above && c.above !== 'profile';
-  useEffect(() => { setOpen(false); }, [part, left, meId, c.space?.id]);
+  // 탭·워크스페이스·계정을 바꾸면 닫아요(시트에서 연 프로필이 덮는 동안 남는 것은 Sheet 의 stay).
+  useEffect(() => { setOpen(false); }, [part, meId, c.space?.id]);
   // 워크스페이스를 막 바꿨으면 받을 때까지 불러오는 중(지난 워크스페이스의 줄을 보이지 않음)
   const rows = offline || !feed.fresh ? null : feed.rows;
   const n = offline ? null : feed.online;
@@ -98,7 +97,7 @@ function OnlineSheet({ c, open, onClose, offline, meId, feed, rows }) {
   const message = async (u) => { await startDm(c, u); onClose(); };
   const subOf = (u) => (u.id === meId ? [u.title, t('nav.rail.me')].filter(Boolean).join(' · ') : u.title || t(u.online ? 'room.presence.online' : 'mobile.profile.offline'));
   return (
-    <Sheet stay open={open} onClose={onClose} title={title}
+    <Sheet stay="profile" open={open} onClose={onClose} title={title}
       head={<div className="online-head"><h2 tabIndex={-1} className="sheet-title">{title}</h2>{where ? <small>{where}</small> : null}</div>}>
       {offline ? <p className="sheet-note online-note" role="status">{t('common.loadWhenBack')}</p>
         : !rows ? <Skeleton rows={4} />
