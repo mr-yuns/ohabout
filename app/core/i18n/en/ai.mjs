@@ -714,6 +714,7 @@ export default {
     streamEnd: 'Finished writing the answer.',
     streamStopped: 'Stopped the task.',
     streamFailed: 'Couldn\'t finish the task.',
+    goalResume: 'Resume',
     goalNow: 'Current goal: {goal}',
     goalNone: 'No goal set yet.',
     exported: 'Saved the task as a file.',
