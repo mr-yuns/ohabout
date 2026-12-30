@@ -184,8 +184,8 @@ test('기록 속 보조 AI 줄: 차례가 끝나도 작업판이 돌고 있다�
   assert.match(h2, /Stopped at the limit/);
   assert.doesNotMatch(h2, /part-live-dot/);
   // 끝난 차례의 접은 줄에는 꼬리를 두지 않아요(도는지는 입력칸 위 상태 줄 하나가 알림, 설계 agent-activity P2)
-  const fold = draw('ko', React.createElement(m.PartsView.Provider, { value: 'compact' }, React.createElement(m.TaskBoardCtx.Provider, { value: board }, React.createElement(m.TurnParts, { parts: [part, { id: 'x', kind: 'text', text: '답' }], sid: 's2', took: 40e3, answer: true }))));
-  assert.match(fold, /40초 동안 작업함/);
+  const fold = draw('ko', React.createElement(m.PartsView.Provider, { value: 'compact' }, React.createElement(m.TaskBoardCtx.Provider, { value: board }, React.createElement(m.TurnParts, { parts: [part, { id: 'x', kind: 'text', text: '답' }], sid: 's2' }))));
+  assert.match(fold, /class="turn-fold-label" title="기준 측정 비교"/);
   assert.doesNotMatch(fold, /보조 에이전트 1개 일하는 중/);
 });
 

@@ -2,10 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PAGE_BYTES, STEP_IN_BYTES, STEP_OUT_BYTES, TURN_PARTS_MAX, capParts, clipStepText, liveView, slimEntry, slimPage, slimPart, slimTurnParts } from '../electron/remoteAi.mjs';
+import { PAGE_BYTES, PARTS_TEXT_MAX, STEP_IN_BYTES, STEP_OUT_BYTES, TURN_PARTS_MAX, capParts, clipStepText, liveView, slimEntry, slimPage, slimPart, slimTurnParts } from '../electron/remoteAi.mjs';
 import { updateTranslator } from '../electron/ai/acp.mjs';
 import { finalParts, liveFeed } from '../electron/ai/feed.mjs';
-import { turnFold } from '../src/lib/aiParts.js';
+import { flowTurn } from '../src/lib/turnProgress.js';
 
 const tool = (i, extra = {}) => ({ id: `t${i}`, kind: 'tool', tool: 'Bash', group: 'command', label: '명령 실행', target: `npm test -- case-${i}`, status: 'done', input: 'x'.repeat(5000), output: 'SECRET-OUT'.repeat(500), ms: 1200 + i, exit: 0, ...extra });
 
@@ -72,18 +72,57 @@ test('한 차례에 60개까지(뒤쪽을 남기고 앞은 개수만), 크기는
   assert.ok(Buffer.byteLength(JSON.stringify(worst)) < 24_000 + 48 * 1024);
 });
 
-test('답이 따로 없는 줄은 끝에 이어진 본 글만 길게(2000자), 나머지 중간 글은 160자·잘렸다고 표시. 멈춘 줄은 글을 said 로만 보냄', () => {
+// 쓴 글 조각의 JSON 바이트 합(첫머리로 줄인 것까지)
+const saidBytes = (parts) => parts.filter((p) => p.kind === 'text').reduce((n, p) => n + Buffer.byteLength(JSON.stringify(p.text)), 0);
+
+test('중간 글도 Mac 처럼 온전히 보냄. 멈춘 줄은 쓴 글과 한 일을 그 자리에, said 도 함께', () => {
   const long = '가'.repeat(900);
-  const noAnswer = slimTurnParts({ id: 'a', type: 'ai', text: '', parts: [{ id: 'x0', kind: 'text', text: long }, tool(1), { id: 'x', kind: 'text', text: long }] });
-  assert.equal(noAnswer.parts[0].text.length, 160, '앞의 중간 글은 첫머리만');
-  assert.equal(noAnswer.parts[0].cut, true);
-  assert.equal(noAnswer.parts[2].text.length, 900, '끝의 본 글은 길게');
-  assert.equal(noAnswer.parts[2].cut, undefined);
-  const withAnswer = slimTurnParts({ id: 'a', type: 'ai', text: '최종 답', parts: [{ id: 'x', kind: 'text', text: long }, tool(1)] });
-  assert.equal(withAnswer.parts[0].text.length, 160);
+  for (const text of ['', '최종 답']) {
+    const { parts } = slimTurnParts({ id: 'a', type: 'ai', text, parts: [{ id: 'x0', kind: 'text', text: long }, tool(1), { id: 'x', kind: 'text', text: long }] });
+    assert.deepEqual([parts[0].text, parts[2].text], [long, long]);
+    assert.deepEqual([parts[0].cut, parts[2].cut], [undefined, undefined]);
+  }
   const stopped = slimEntry({ id: 's', type: 'error', stopped: true, text: '멈췄어요', parts: [tool(1), { id: 'x', kind: 'text', text: '쓰던 답' }] });
-  assert.deepEqual(stopped.parts.map((p) => p.kind), ['tool']);
+  assert.deepEqual(stopped.parts.map((p) => p.kind), ['tool', 'text']);
   assert.equal(stopped.said, '쓰던 답');
+});
+
+test('글 하나는 상한까지, 다 합친 자리가 모자라면 새 글부터 온전히 두고 오래된 글은 첫머리만(cut)', () => {
+  const [one] = slimTurnParts({ type: 'ai', text: '끝', parts: [{ id: 'x', kind: 'text', text: 'a'.repeat(PARTS_TEXT_MAX + 5000) }] }).parts;
+  assert.deepEqual([one.text.length, one.cut], [PARTS_TEXT_MAX, true]);
+  const full = '가'.repeat(10000); // 글 하나 30KB, 한 차례의 자리는 60KB
+  const { parts } = slimTurnParts({ type: 'ai', text: '끝', parts: Array.from({ length: 5 }, (_, i) => ({ id: `x${i}`, kind: 'text', text: full })) });
+  assert.deepEqual(parts.slice(3).map((p) => [p.text.length, p.cut]), [[10000, undefined], [10000, undefined]], '새 글 둘은 온전히');
+  assert.ok(parts[2].text.length > 160 && parts[2].text.length < 10000 && parts[2].cut, '그 앞 글은 들어가는 데까지');
+  assert.deepEqual(parts.slice(0, 2).map((p) => [p.text.length, p.cut]), [[160, true], [160, true]]);
+  assert.ok(saidBytes(parts) <= 60 * 1024 + 5 * 500);
+});
+
+test('단계가 많아도 쓴 글은 빠지지 않음: 글과 단계를 따로 60개까지', () => {
+  const list = [{ id: 'say', kind: 'text', text: '먼저 볼게요' }, ...Array.from({ length: 100 }, (_, i) => ({ id: `k${i}`, kind: 'tool', status: 'done' }))];
+  const { parts, dropped } = capParts(list);
+  assert.equal(parts[0].id, 'say');
+  assert.deepEqual([parts.length, dropped.length], [61, 40]);
+  const many = capParts(Array.from({ length: 200 }, (_, i) => ({ id: `x${i}`, kind: 'text', text: 'a' })));
+  assert.deepEqual([many.parts.length, many.parts.at(-1).id], [60, 'x199']);
+});
+
+test('기록 한 쪽의 최악(아주 긴 답과 중간 글이 줄마다): 보낼 수 있는 크기를 넘지 않고, 새 줄의 답부터 온전히', () => {
+  const at = (s) => new Date(Date.UTC(2026, 11, 8, 3, 0, s)).toISOString();
+  const huge = '가'.repeat(20000);
+  const entries = [];
+  for (let i = 0; i < 30; i++) {
+    entries.push({ id: `m${i}`, type: 'me', text: huge, at: at(i * 100) });
+    entries.push({ id: `a${i}`, type: i % 7 ? 'ai' : 'error', ...(i % 7 ? {} : { stopped: true }), text: huge, at: at(i * 100 + 40), parts: [...Array.from({ length: 5 }, (_, k) => ({ id: `x${k}`, kind: 'text', text: huge })), tool(1), tool(2)] });
+  }
+  const page = slimPage(entries);
+  assert.ok(Buffer.byteLength(JSON.stringify(page)) <= PAGE_BYTES, `${Buffer.byteLength(JSON.stringify(page))} / ${PAGE_BYTES}`);
+  assert.equal(page.length, 60);
+  assert.equal(page.at(-1).text.length, 20000, '가장 새 답은 온전히');
+  assert.ok(page[0].text.length < 1000 && page[0].text.length >= 300, `오래된 줄은 짧게(${page[0].text.length}자)`);
+  // 줄이 많아도 긴 답이 새것이면 줄 수로 똑같이 나눠 자르지 않아요
+  const short = Array.from({ length: 29 }, (_, i) => ({ id: `s${i}`, type: 'ai', at: at(i), text: '네' }));
+  assert.equal(slimPage([...short, { id: 'last', type: 'ai', at: at(99), text: '가'.repeat(12000) }]).at(-1).text.length, 12000);
 });
 
 test('60개 줄이기: 마지막 할 일·기다리는 승인·돌고 있는 조각·부모는 늘 남기고, 도구·sub 표시는 기록에도 남음', () => {
@@ -115,7 +154,7 @@ test('기록 한 쪽: 안 들어가는 큰 줄 하나가 더 오래된 줄의 �
   assert.ok(by.a1.note);
 });
 
-test('차례의 일이 폰에서도 Mac 과 같이 접힘(turnFold 에 줄인 조각을 그대로 넣음), ACP 차례 포함', () => {
+test('차례의 흐름이 폰에서도 Mac 과 같음(flowTurn 에 줄인 조각을 그대로 넣음), ACP 차례 포함', () => {
   const feed = liveFeed();
   const tr = updateTranslator(feed, { cwd: '/WORK' });
   tr({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '파일을 먼저 본다' } });
@@ -123,9 +162,7 @@ test('차례의 일이 폰에서도 Mac 과 같이 접힘(turnFold 에 줄인 �
   for (const u of JSON.parse(readFileSync(new URL('./fixtures/acp-kiro-tools.json', import.meta.url), 'utf8'))) tr(u);
   tr({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '다 고쳤어요.' } });
   const e = slimEntry({ id: 'acp1', type: 'ai', text: '다 고쳤어요.', parts: finalParts(feed.parts(), '다 고쳤어요.'), took: 75_000 });
-  const { work, after } = turnFold(e.parts, { mode: 'compact', answer: true });
-  assert.deepEqual(work.map((p) => p.kind), ['thinking', 'text', 'tool', 'diff', 'tool']);
-  assert.deepEqual(after, []);
+  assert.deepEqual(flowTurn(e.parts).map((b) => [b.kind, b.parts.map((p) => p.kind)]), [['show', ['text']], ['steps', ['tool', 'diff', 'tool']]]);
   assert.equal(e.took, 75_000);
 });
 
@@ -169,4 +206,29 @@ test('지금 진행(watch 의 live): 명령 단계의 출력은 새 단계부터
   assert.equal(withOut.at(-1).id, 't9', '가장 새 단계는 출력이 있음');
   assert.equal(v.parts[0].output, undefined);
   assert.ok(Buffer.byteLength(JSON.stringify(v.parts)) - Buffer.byteLength(JSON.stringify(noIO(v.parts))) <= 24 * 1024);
+});
+
+test('지금 도는 긴 차례도 보낼 수 있는 크기: 새 글부터 온전히, 지금 쓰는 글은 자르지 않음(폰이 길이로 이어 붙임)', () => {
+  const list = Array.from({ length: 70 }, (_, i) => [{ id: `x${i}`, kind: 'text', text: '가'.repeat(1200) }, tool(i, { group: 'command', input: '명'.repeat(900), output: '출'.repeat(4000), target: '긴'.repeat(300) })]).flat();
+  const live = liveView({ streamId: 's', kind: 'chat', startedAt: 1, parts: list });
+  assert.ok(Buffer.byteLength(JSON.stringify(live)) < PAGE_BYTES * 0.75, `${Buffer.byteLength(JSON.stringify(live))}`);
+  const texts = live.parts.filter((p) => p.kind === 'text');
+  assert.deepEqual([texts.length, texts.at(-1).text.length, texts.at(-1).cut, texts[0].cut], [60, 1200, undefined, true]);
+  const writing = liveView({ streamId: 's', parts: [...list, { id: 'now', kind: 'text', text: '나'.repeat(25000) }] });
+  assert.deepEqual([writing.parts.at(-1).text.length, writing.parts.at(-1).cut], [25000, undefined]);
+  // 보조 에이전트의 긴 글이 많아도 안에 들고, 뺀 번호를 모두 알려요
+  const kids = liveView({ streamId: 's', parts: [tool(999, { status: 'running', id: 'ag' }), ...Array.from({ length: 50 }, (_, i) => ({ id: `k${i}`, kind: 'text', text: '가'.repeat(3000), sub: true, parent: 'ag' }))] });
+  assert.ok(Buffer.byteLength(JSON.stringify(kids)) < PAGE_BYTES * 0.75);
+  assert.equal(kids.partsDropped, kids.droppedIds.length);
+  assert.equal(kids.parts.length + kids.partsDropped, 51);
+});
+
+test('글을 줄일 때 자리를 다 쓰고, 이모지를 반으로 자르지 않음', () => {
+  const mixed = `${'a'.repeat(9000)}${'가'.repeat(18000)}`; // 앞뒤의 글자당 바이트가 다름
+  const { parts } = slimTurnParts({ type: 'ai', text: '끝', parts: [{ id: 'a', kind: 'text', text: mixed.slice(0, 20000) }, { id: 'b', kind: 'text', text: '나'.repeat(12000) }] });
+  assert.ok(parts[0].cut && parts[0].text.length > 5000, `${parts[0].text.length}`);
+  assert.ok(60 * 1024 - saidBytes(parts) < 600, `남긴 자리 ${60 * 1024 - saidBytes(parts)}`);
+  const emoji = slimTurnParts({ type: 'ai', text: '끝', parts: [{ id: 'a', kind: 'text', text: `x${'😀'.repeat(9000)}` }, ...Array.from({ length: 2 }, (_, i) => ({ id: `b${i}`, kind: 'text', text: '가'.repeat(10200) }))] }, { text: 61300 }).parts[0];
+  assert.ok(emoji.cut);
+  assert.equal(emoji.text, emoji.text.toWellFormed());
 });

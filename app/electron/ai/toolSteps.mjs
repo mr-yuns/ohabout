@@ -19,11 +19,14 @@ export function toolStep(name, input = {}) {
   if (['Task', 'Agent'].includes(name)) return [t('agents.look.subAgent'), input.description || input.subagent_type, 'agent'];
   return [name, '', 'other'];
 }
+/** 화면에 보일 서버 이름: 플러그인이 넣은 서버(plugin_플러그인_서버)와 claude.ai 커넥터(claude_ai_이름)는 앞에 붙은 안쪽 이름을 떼요 */
+export const serverName = (server) => String(server || '').replace(/^plugin_[^_]+_(?=.)/, '').replace(/^claude_ai_(.+)$/, (_, name) => name.replaceAll('_', ' '));
+
 /** MCP 서버의 도구 한 줄(Claude 의 mcp__서버__도구 와 Codex 의 server·tool 이 함께 씀). 브라우저 도구 이름(browser_click)은 하는 일로, 그 밖은 받은 이름 그대로 */
 export function mcpStep(server, name, input = {}) {
   if (isControlServer(server)) return [t('agents.look.control'), '', 'control'];
   const act = namedBrowserAct(name);
-  return [t('agents.look.mcpTool', { server }), act ? actName(act, { host: act === 'open' ? openHost(input?.url) : '' }) : name, 'mcp'];
+  return [t('agents.look.mcpTool', { server: serverName(server) }), act ? actName(act, { host: act === 'open' ? openHost(input?.url) : '' }) : name, 'mcp'];
 }
 
 const LOOKS = ['read', 'edit', 'delete', 'move', 'search', 'execute', 'fetch', 'think', 'switchMode', 'other', 'hook', 'findCode', 'web', 'subAgent', 'waitSubAgent', 'listFiles', 'viewImage', 'makeImage', 'plan', 'findTool', 'repeatOn', 'repeatOff', 'repeatList', 'browser', 'control'];
@@ -48,7 +51,7 @@ export function stepLabel({ label = '', tool = '' } = {}) {
   if (key) return t(`agents.look.${key}`);
   if (tool && label === tool) return toolStep(tool)[0]; // 이름표가 없던 때의 기록
   if (tool !== 'mcp' && !tool.startsWith('mcp__')) return label;
-  for (const [head, tail] of mcp) if (label.length > head.length + tail.length && label.startsWith(head) && label.endsWith(tail)) return t('agents.look.mcpTool', { server: label.slice(head.length, tail ? -tail.length : undefined) });
+  for (const [head, tail] of mcp) if (label.length > head.length + tail.length && label.startsWith(head) && label.endsWith(tail)) return t('agents.look.mcpTool', { server: serverName(label.slice(head.length, tail ? -tail.length : undefined)) });
   return label;
 }
 /**

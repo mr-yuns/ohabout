@@ -15,7 +15,7 @@ await build({
   stdin: { contents: `
     export { renderToStaticMarkup } from 'react-dom/server';
     export { createElement } from 'react';
-    export { StepList, QuietTurn } from './src/components/TurnProgress.jsx';
+    export { StepList, TurnFlow } from './src/components/TurnProgress.jsx';
     export { default as AgentPane } from './src/components/AgentPane.jsx';
     export { AgentOpen, FileOpener, FindQuery, PartList, TaskBoardCtx, TurnParts, PartsView } from './src/components/AiParts.jsx';
     export { default as FilePane } from './src/components/FilePane.jsx';
@@ -39,20 +39,20 @@ const site = { tool: 'mcp__claude-in-chrome__computer', summary: '클릭 · loca
 // 찾는 말이 든 줄은 펼쳐진 채 그려져요(누르지 않고 펼친 모양을 봄)
 const found = (q, el) => html(h(M.FindQuery.Provider, { value: q }, el));
 
-test('보통·자세히 보기: 승인한 도구는 한 줄이고 "승인함"이 줄에 없음. 거절도 한 줄, 옛 기록은 제 줄', () => {
-  const s = html(h(M.PartList, { parts: [run, ask(1, 't1', 'once'), click, ask(2, 't2', 'once', site)], sid: 's', runs: false }));
+test('자세히 보기: 승인한 도구는 한 줄이고 "승인함"이 줄에 없음. 거절도 한 줄, 옛 기록은 제 줄', () => {
+  const s = html(h(M.PartList, { parts: [run, ask(1, 't1', 'once'), click, ask(2, 't2', 'once', site)], sid: 's' }));
   assert.equal(count(s, 'part-head'), 2, plain(s));
   assert.doesNotMatch(plain(s), /승인/);
   assert.match(plain(s), /클릭 · localhost:7970/);
-  const no = html(h(M.PartList, { parts: [{ ...run, status: 'denied' }, ask(1, 't1', 'deny')], sid: 's', runs: false }));
+  const no = html(h(M.PartList, { parts: [{ ...run, status: 'denied' }, ask(1, 't1', 'deny')], sid: 's' }));
   assert.deepEqual([count(no, 'part-head'), count(plain(no), '거절함')], [1, 1], plain(no));
-  assert.match(plain(html(h(M.PartList, { parts: [run, ask(1, '', 'once')], sid: 's', runs: false }))), /승인함/);
+  assert.match(plain(html(h(M.PartList, { parts: [run, ask(1, '', 'once')], sid: 's' }))), /승인함/);
 });
 
 test('펼치면 어떻게 승인했는지: 이번만, 계속(범위), 고친 파일도', () => {
-  assert.match(plain(found('PASS', h(M.PartList, { parts: [run, ask(1, 't1', 'once')], sid: 's', runs: false }))), /이번만 승인했어요/);
-  assert.match(plain(found('PASS', h(M.PartList, { parts: [run, ask(1, 't1', 'rule', { ruleLabel: 'npm test 명령' })], sid: 's', runs: false }))), /npm test 명령/);
-  assert.match(plain(found('a.js', h(M.PartList, { parts: [edit, ask(1, 't3', 'once')], sid: 's', runs: false }))), /이번만 승인했어요/);
+  assert.match(plain(found('PASS', h(M.PartList, { parts: [run, ask(1, 't1', 'once')], sid: 's' }))), /이번만 승인했어요/);
+  assert.match(plain(found('PASS', h(M.PartList, { parts: [run, ask(1, 't1', 'rule', { ruleLabel: 'npm test 명령' })], sid: 's' }))), /npm test 명령/);
+  assert.match(plain(found('a.js', h(M.PartList, { parts: [edit, ask(1, 't3', 'once')], sid: 's' }))), /이번만 승인했어요/);
 });
 
 const BOTH = [run, ask(1, 't1', 'once'), click, ask(2, 't2', 'once', site)];
@@ -95,22 +95,17 @@ const NAMED = { command: [cmds, /명령 2개/], browser: [[click, ask(1, 't2', '
 for (const [kind, [parts, name]] of Object.entries(NAMED)) {
   test(`묶음을 누르면 단계가 바로 보이고 요약을 다시 보이지 않아요: ${kind}`, async (t) => {
     const v = await openScreen(t, { React, act });
-    await v.draw(h(M.I18nProvider, { locale: 'ko' }, h(M.StepList, { parts, sid: `flat-${kind}` })));
+    await v.draw(h(M.I18nProvider, { locale: 'ko' }, h(M.TurnFlow, { parts, sid: `flat-${kind}` })));
     await v.press(name);
     assert.equal(v.text().match(new RegExp(name, 'g')).length, 1, v.text());
-    assert.deepEqual(['.part-group', '.part-run', '.part-tool'].map((x) => v.all(x).length), [0, 0, 2]);
+    assert.deepEqual(['.part-group', '.part-run'].map((x) => v.all(x).length), [0, 0]);
+    assert.equal(v.all('.turn-step').length, parts.filter((p) => p.kind === 'tool').length);
   });
 }
-test('보통 보기에서 이어진 일을 펼쳐도 단계가 바로 보여요', () => {
-  const s = found('PASS', h(M.PartList, { parts: [...cmds, edit], sid: 'normal' }));
-  assert.equal(count(s, 'part-run'), 1);
-  assert.equal(count(s, 'part-group'), 0, plain(s));
-  assert.equal(count(s, 'class="part part-tool'), 3);
-});
 test('거절한 일: "거절함 · 묶음 지우기" 한 줄이고, 펼치면 무엇을 왜 거절했는지 남아 있어요', () => {
   const s = plain(html(h(M.StepList, { parts: cmds, sid: 's' })));
   assert.equal(count(s, '묶음 지우기'), 1, s);
-  assert.match(s, /명령 2개 실행 .*거절함 · 묶음 지우기/);
+  assert.match(s, /npm test .*글 검사 .*거절함 · 묶음 지우기/);
   assert.match(plain(found('rm -rf dist', h(M.StepList, { parts: cmds, sid: 's' }))), /rm -rf dist .*거절했어요/);
 });
 
@@ -189,16 +184,6 @@ test('펼쳐도 보일 것이 없는 일은 빈 칸 대신 끝남 한 줄', asyn
   const v = await opened(t, [{ id: 'x1', kind: 'tool', tool: 'mcp__a__b', group: 'other', label: '도구 찾기', target: '', status: 'done' }], 'bare', /도구 찾기/);
   assert.match(v.text(), /끝남/);
 });
-test('이름이 AI 의 말인 줄: 그 일의 줄을 남기고, 하나뿐이면 내용까지 펼친 채로. 둘이면 접힌 채', async (t) => {
-  const said = { id: 'm1', kind: 'text', text: '먼저 시험을 돌려 볼게요.' };
-  const v = await opened(t, [said, run], 'said-1', /시험을 돌려/);
-  assert.equal(v.all('.part-head').length, 1);
-  assert.match(v.text(), /PASS/);
-  await v.draw(list([said, run, { ...run, id: 't8', target: '글 검사', output: 'LINT' }], 'said-2'));
-  await v.press(/시험을 돌려/);
-  assert.equal(v.all('.part-head').length, 2);
-  assert.doesNotMatch(v.text(), /PASS|LINT/);
-});
 for (const [locale, word] of [['ko', /거절함 · 묶음 지우기/], ['en', /Declined · 묶음 지우기/]]) {
   test(`거절한 명령을 펼치면 명령만. AI 에게 하는 말은 없어요: ${locale}`, async (t) => {
     M.setLocale(locale);
@@ -209,7 +194,7 @@ for (const [locale, word] of [['ko', /거절함 · 묶음 지우기/], ['en', /D
   });
 }
 test('거절한 고침의 "거절한 까닭"에도 AI 에게 하는 말은 없고, 사람이 적은 까닭은 남아요', () => {
-  const show = (output) => plain(found('a.js', h(M.PartList, { parts: [{ ...edit, status: 'denied', output }], sid: 's', runs: false })));
+  const show = (output) => plain(found('a.js', h(M.PartList, { parts: [{ ...edit, status: 'denied', output }], sid: 's' })));
   assert.doesNotMatch(show(DENY), /담당자|거절한 까닭/);
   assert.match(show("The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the user said:\n다른 파일이에요"), /거절한 까닭 다른 파일이에요$/);
 });
@@ -232,7 +217,6 @@ for (const [name, log, token] of [['대화의 조각으로 그린 칸', null, 'k
     const parts = [agent, kid, ask(1, 'k1', 'rule', { ruleLabel: '모든 시험', undo: token })];
     await v.draw(pane(parts, log));
     await v.settle();
-    await v.press(/명령 1개 실행/);
     await v.press(/npm test/);
     assert.match(v.text(), /모든 시험/);
     assert.equal(v.all('button').filter((b) => b.textContent === '되돌리기').length, 1);
@@ -268,20 +252,20 @@ for (const [locale, row, why] of [['ko', /^막힘 · \.env/, '앱의 보호 규�
     const v = await opened(t, [secret], `block-${locale}`, row, locale);
     assert.equal(v.text().split(why).length, 2, v.text());
     assert.doesNotMatch(v.text(), /거절|Declined|비밀값|결과|Result/);
-    // 보통 보기: 접힌 줄에도 색이 아닌 낱말로
-    await v.draw(screen(h(M.PartList, { key: 'n', parts: [secret], sid: `block-n-${locale}`, runs: false }), locale));
+    // 자세히 보기: 접힌 줄에도 색이 아닌 낱말로
+    await v.draw(screen(h(M.PartList, { key: 'n', parts: [secret], sid: `block-n-${locale}` }), locale));
     assert.match(v.text(), locale === 'ko' ? /막힘/ : /Blocked/);
   });
 }
 test('훅이 막은 고침: 무엇이 막았는지와 훅이 적은 까닭이 함께. "거절한 까닭"이라고 하지 않아요', () => {
-  const s = plain(found('a.js', h(M.PartList, { parts: [{ ...edit, status: 'denied', output: 'PreToolUse:Edit hook error: [./guard.sh]: 이 폴더에서는 쓰지 않아요' }], sid: 's', runs: false })));
+  const s = plain(found('a.js', h(M.PartList, { parts: [{ ...edit, status: 'denied', output: 'PreToolUse:Edit hook error: [./guard.sh]: 이 폴더에서는 쓰지 않아요' }], sid: 's' })));
   assert.match(s, /막힘 .*훅이 막았어요.*이 폴더에서는 쓰지 않아요$/);
   assert.doesNotMatch(s, /거절/);
 });
 test('안쪽 명령을 거절해도 바깥 명령이 돌고 실패했으면 "실패"와 종료 코드. 거절한 요청은 제 줄로 남아요', async (t) => {
   const deploy = { ...run, target: './deploy.sh', input: './deploy.sh', status: 'error', exit: 126, ms: 90000, output: 'uploaded 12 files' };
   const v = await opened(t, [deploy, ask(1, 't1', 'once'), ask(2, 't1', 'deny', { summary: 'rm -rf /srv' })], 'inner', /deploy/);
-  assert.match(v.text(), /^\.\/deploy\.sh실패.*이번만 승인했어요.*종료 126.*uploaded 12 files/);
+  assert.match(v.text(), /^\.\/deploy\.sh명령실패.*이번만 승인했어요.*종료 126.*uploaded 12 files/);
   assert.equal(count(v.text(), '거절함'), 1, v.text());
 });
 test('승인과 거절이 섞인 명령에는 "이번만 승인했어요"를 적지 않아요', async (t) => {
@@ -296,8 +280,8 @@ test('한 승인에 [되돌리기]는 하나: 한 번의 호출이 같은 파일
   const v = await openScreen(t, { React, act });
   await undoRoom(v, 'two');
   const seen = [], twice = ['e1#0', 'e1#1'].map((id) => ({ ...edit, id }));
-  await v.draw(screen(h(M.FileOpener.Provider, { value: { folder: '/w', open: (...a) => seen.push(a[3]) } }, h(M.StepList, { parts: [{ id: 's', kind: 'text', text: '두 군데를 고쳐요.' }, ...twice, ask(1, 'e1', 'room', { undo: 'two' })], sid: 'two' }))));
-  await v.press(/두 군데/);
+  await v.draw(screen(h(M.FileOpener.Provider, { value: { folder: '/w', open: (...a) => seen.push(a[3]) } }, h(M.StepList, { parts: [...twice, ask(1, 'e1', 'room', { undo: 'two' })], sid: 'two' }))));
+  await v.press(/a\.js/);
   M.openFilePane('k', { file: { id: '/w/a.js', name: 'a.js', path: '/w/a.js' }, source: { key: 'x', preview: async () => ({ kind: 'text', text: 'a' }) }, diff: '+a', asked: seen[0].asked });
   await v.draw(screen(h(M.FilePane, { key: 'two', request: M.filePaneOpen('k'), onClose() {} })));
   await v.settle();
@@ -321,11 +305,10 @@ test('하나뿐인 줄: 백그라운드 명령은 지금 상태를, 웹 페이�
 
 const cmd = (id, x = {}) => ({ ...run, id, target: `npm ${id}`, input: `npm ${id}`, output: `OUT-${id}`, ...x });
 const said = { id: 'm1', kind: 'text', text: '먼저 시험을 돌려 볼게요.' };
-const quiet = (parts, sid) => screen(h(M.QuietTurn, { parts, sid }));
+const quiet = (parts, sid) => screen(h(M.TurnFlow, { live: true, parts, sid }));
 test('도는 중에 펼쳐 읽던 결과는 다음 명령이 시작되고 끝나도 펼친 채예요. 새 명령은 접힌 채', async (t) => {
   const v = await openScreen(t, { React, act });
   await v.draw(quiet([cmd('q1')], 'live'));
-  await v.press(/명령 1개/);
   await v.press(/npm q1/);
   assert.match(v.text(), /OUT-q1/);
   for (const next of [cmd('q2', { status: 'running', output: '' }), cmd('q2')]) { await v.draw(quiet([cmd('q1'), next], 'live')); assert.match(v.text(), /OUT-q1/, v.text()); }
@@ -335,23 +318,11 @@ test('도는 중에 펼쳐 읽던 결과는 다음 명령이 시작되고 끝나
   await v.draw(quiet([cmd('q1'), cmd('q2'), cmd('q3')], 'live'));
   assert.doesNotMatch(v.text(), /OUT-/);
 });
-test('말에 딸린 줄도: 둘째 일이 붙어도 읽던 결과가 접히지 않아요', async (t) => {
-  const v = await openScreen(t, { React, act });
-  const list2 = (parts) => screen(h(M.StepList, { parts, sid: 'said-live' }));
-  await v.draw(list2([said, cmd('s1')]));
-  await v.press(/시험을 돌려/);
-  assert.match(v.text(), /OUT-s1/);
-  await v.draw(list2([said, cmd('s1'), cmd('s2', { status: 'running', output: '' })]));
-  assert.match(v.text(), /OUT-s1/);
-  await v.draw(list2([said, cmd('s1'), cmd('s2')]));
-  assert.match(v.text(), /OUT-s1/);
-  assert.doesNotMatch(v.text(), /OUT-s2/);
-});
 test('도는 하나뿐인 일은 펼쳐도 그 줄만. 끝나면 결과가 보여요', async (t) => {
   const v = await openScreen(t, { React, act });
-  const at = (x) => screen(h(M.StepList, { parts: [said, cmd('d1', x)], sid: 'doing' }));
+  const at = (x) => screen(h(M.StepList, { parts: [cmd('d1', x)], sid: 'doing' }));
   await v.draw(at({ status: 'running', output: 'OUT-half' }));
-  await v.press(/시험을 돌려/);
+  await v.press(/npm d1/);
   assert.doesNotMatch(v.text(), /OUT-half/, '도는 중의 출력이 저절로 쏟아지지 않아요');
   await v.draw(at({}));
   assert.match(v.text(), /OUT-d1/);

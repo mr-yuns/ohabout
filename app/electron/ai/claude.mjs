@@ -38,7 +38,7 @@ import { loginRefresh, prepareIsolation } from './isolation.mjs';
 import { askSite, browserFail, browserTool, siteOfRules, siteRuleOf, staysOnSite, whyText } from '../../core/browserUse.mjs';
 import { t } from '../../core/i18n/index.mjs';
 import { ownError } from './ownError.mjs';
-import { toolStep } from './toolSteps.mjs';
+import { serverName, toolStep } from './toolSteps.mjs';
 import { DENY_MESSAGE, PLAN_EDIT_MESSAGE, PLAN_KEEP_MESSAGE, RULE_MESSAGES, TIMEOUT_MESSAGE, isDenial, loopLimitMessage } from './denyText.mjs'; // 막힌 도구에 돌려주는 글은 화면에서 가리는 곳과 한 파일에
 export { PLAN_EDIT_MESSAGE, PLAN_KEEP_MESSAGE, TIMEOUT_MESSAGE };
 import { isPlanFile } from '../planFiles.mjs';
@@ -2186,7 +2186,7 @@ export function toolKey(name) {
   if (name === 'Bash') return ['agents.progress.runCommand', {}];
   if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(name)) return ['agents.progress.editFiles', {}];
   if (browserTool(name)) return ['agents.progress.browser', {}];
-  if (name.startsWith('mcp__')) return ['agents.progress.mcpTool', { server: name.split('__')[1] }];
+  if (name.startsWith('mcp__')) return ['agents.progress.mcpTool', { server: serverName(name.split('__')[1]) }];
   if (['WebSearch', 'WebFetch'].includes(name)) return ['agents.progress.webSearch', {}];
   return ['agents.progress.usingTool', { name }];
 }

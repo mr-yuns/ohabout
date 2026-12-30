@@ -1,4 +1,4 @@
-// 간단히 보기의 진행 화면 그리기(design/agent-progress 셋째 판): 접은 한 줄·마지막 말·할 일 카드·펼친 목록
+// 간단히 보기의 진행 화면 그리기(design/agent-progress): 글은 그대로·글 사이의 일은 한 줄·할 일 카드·펼친 목록
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, rmSync } from 'node:fs';
@@ -14,9 +14,9 @@ await build({
   stdin: { contents: `
     export { renderToStaticMarkup } from 'react-dom/server';
     export { createElement } from 'react';
-    export { ProgressCard, QuietTurn, StepList, StepFold } from './src/components/TurnProgress.jsx';
+    export { ProgressCard, TurnFlow, StepList, StepsLine } from './src/components/TurnProgress.jsx';
     export { FindQuery, AgentOpen, FileOpener } from './src/components/AiParts.jsx';
-    export { progressCard } from './src/lib/turnProgress.js';
+    export { progressCard, stepsLine } from './src/lib/turnProgress.js';
   `, resolveDir: root, loader: 'js' },
   outfile: out, bundle: true, format: 'esm', platform: 'node', packages: 'external', jsx: 'automatic', logLevel: 'silent', loader: { '.css': 'empty', '.svg': 'dataurl', '.png': 'dataurl' },
 });
@@ -35,13 +35,14 @@ const row = (id, title, x = {}) => ({ id: `t-${id}`, kind: 'agent', title, state
 const ITEMS = [{ text: '지난 기록 읽기', status: 'done' }, { text: '시험 돌리기', status: 'done' }, { text: '합계와 문서 확인하기', status: 'running' }, { text: '반영하기', status: 'pending' }];
 const card = (parts, board, x = {}) => M.progressCard(parts, { board, boardKnown: true, now: NOW, ...x });
 
-test('도는 답: 지난 일은 한 줄로 접고 마지막 말 하나만, 할 일은 카드가 보여 여기에는 없음', () => {
+test('답: 쓴 글은 모두 그대로, 글 사이의 일만 한 줄. 할 일은 도는 중에는 카드가 보여 여기에는 없음', () => {
   const parts = [say('a', '기록부터 볼게요.'), tool('r1', 'read', 'a.js'), tool('r2', 'read', 'b.js'), tool('c1', 'command', 'npm test'), todo(ITEMS), say('b', '시험은 통과했어요.'), tool('c2', 'command', 'node x.mjs', { status: 'running' })];
-  const s = html(h(M.QuietTurn, { parts, sid: 's' }));
+  const s = html(h(M.TurnFlow, { live: true, parts, sid: 's' }));
   assert.match(s, /class="turn-fold-line" aria-expanded="false"/);
-  assert.match(plain(s), /파일 2개 읽음, 명령 1개 실행/);
-  assert.match(plain(s), /시험은 통과했어요\./);
-  assert.doesNotMatch(plain(s), /기록부터 볼게요|npm test|지난 기록 읽기/, '지난 말·명령·할 일은 접힌 채');
+  assert.match(plain(s), /기록부터 볼게요\. 파일 2개 읽음, 명령 1개 실행 시험은 통과했어요\./);
+  assert.doesNotMatch(plain(s), /npm test|node x\.mjs|지난 기록 읽기/, '명령·할 일은 접힌 채');
+  const done = html(h(M.TurnFlow, { parts: parts.map((p) => (p.status === 'running' ? { ...p, status: 'done' } : p)), sid: 's' }));
+  assert.match(plain(done), /기록부터 볼게요\. .*시험은 통과했어요\. 명령 1개 실행$/, '끝난 뒤에도 같은 모양, 마지막 일(과 할 일)도 제 줄로');
 });
 
 test('할 일 카드: 개수와 막대, 맡은 항목 아래 보조 에이전트, 둘 이상이면 모두 멈추기', () => {
@@ -97,22 +98,20 @@ test('실패한 백그라운드 일은 카드에 남고 닫을 수 있음', () =
 });
 
 test('펼친 목록: 보조 에이전트와 파일 줄은 칸을 여는 줄(펼침 표시 없음), 찾는 말이 든 줄은 펼침', () => {
-  const parts = [{ id: 'd1', kind: 'diff', file: 'cart.js', path: '/w/src/cart.js', diff: '+a', added: 1, removed: 0, status: 'done' }, say('a', '시험 돌리기'), tool('c1', 'command', 'npm test', { output: '통과 42' }), agent('g1', '합계 확인', { status: 'done' })];
+  const parts = [{ id: 'd1', kind: 'diff', file: 'cart.js', path: '/w/src/cart.js', diff: '+a', added: 1, removed: 0, status: 'done' }, tool('c1', 'command', 'npm test', { output: '통과 42' }), agent('g1', '합계 확인', { status: 'done' })];
   const opener = { folder: '/w', open() {} };
   const wrap = (el, q = '') => h(M.FindQuery.Provider, { value: q }, h(M.AgentOpen.Provider, { value: () => {} }, h(M.FileOpener.Provider, { value: opener }, el)));
   const s = html(wrap(h(M.StepList, { parts, sid: 's' })));
   assert.equal((s.match(/<li class="turn-step"/g) || []).length, 3);
   assert.equal((s.match(/aria-expanded="false"/g) || []).length, 1, '그 자리에서 펼치는 줄은 명령 하나');
   assert.doesNotMatch(plain(s), /통과 42/);
-  const found = html(wrap(h(M.StepFold, { k: 'x', label: '1분 동안 작업함', parts, sid: 's' }), '통과 42'));
+  const found = html(wrap(h(M.StepsLine, { line: M.stepsLine(parts), k: 'x', parts, sid: 's' }), '통과 42'));
   assert.match(found, /class="turn-fold-line" aria-expanded="true"/);
   assert.match(plain(found), /통과 42/);
 });
 
-test('펼친 목록: 글이 없는 생각은 누르는 줄이 아니고, 끝난 할 일 목록은 카드와 같은 모양', () => {
-  const s = html(h(M.StepList, { parts: [{ id: 'th', kind: 'thinking', done: true, ms: 3000, text: '' }, { id: 'th2', kind: 'thinking', done: true, ms: 3000, text: '합계부터 볼게요' }], sid: 's' }));
-  assert.match(s, /<p class="turn-step-line plain"><span class="turn-step-name">생각함 · 3초/);
-  assert.equal((s.match(/<button/g) || []).length, 1);
+test('펼친 목록: 생각은 넣지 않고, 끝난 할 일 목록은 카드와 같은 모양', () => {
+  assert.doesNotMatch(plain(html(h(M.StepList, { parts: [{ id: 'th', kind: 'thinking', done: true, ms: 3000, text: '합계부터 볼게요' }, tool('r', 'read', 'a.js')], sid: 's' }))), /생각함|합계부터/);
   const list = html(h(M.FindQuery.Provider, { value: '고치기' }, h(M.StepList, { parts: [todo([{ text: '읽기', status: 'done' }, { text: '고치기', status: 'done' }])], sid: 's', withTodo: true })));
   assert.match(list, /class="turn-step-body"><ul class="turn-todos" role="list"><li class="done">/);
   assert.doesNotMatch(list, /part-todo/);

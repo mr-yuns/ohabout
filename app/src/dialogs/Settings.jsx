@@ -711,7 +711,7 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
           {/* 보기 방식: 에이전트 탭·채널 작업 공간의 끝난 작업(이 Mac 하나에 한 값, 대화의 ⌃O 와 같은 값). 폰 설정 › 에이전트 › 보기 방식과 같은 말 */}
           <div className="set-row">
             <SetTitle title={t('ai.view.title')} />
-            <Seg cols={3} aria-label={t('ai.view.title')} value={aiView} onChange={(m) => setAiView(m)} options={VIEW_MODES.map((m) => ({ value: m, label: t(`ai.view.${m}`) }))} />
+            <Seg cols={VIEW_MODES.length} aria-label={t('ai.view.title')} value={aiView} onChange={(m) => setAiView(m)} options={VIEW_MODES.map((m) => ({ value: m, label: t(`ai.view.${m}`) }))} />
           </div>
         </div>
       </div>

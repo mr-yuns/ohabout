@@ -795,10 +795,11 @@ test('진행 칸: 실시간 글·생각 중·도구 한 줄·할 일·승인 대
     assert.match(running, /<svg[^>]*class="ai-kind"[^>]*role="img"[^>]*aria-label="하는 중"|<svg[^>]*aria-label="하는 중"[^>]*class="ai-kind"/, '화면 읽기 프로그램에는 하는 중');
     // 할 일은 입력칸 위 줄(TodoStrip)이 맡아 진행 칸 안에는 없어요.
     assert.doesNotMatch(live, /ai-todo/);
-    // 도구 한 줄은 Mac 의 접은 줄과 같은 요약(runSummary): 하는 중이면 "지금 하는 일 · 대상"
+    // 하는 중인 도구 한 줄: 이름 · 대상
     assert.match(running, /<\/span><span class="ai-step-target">npm test/, '지금 도구 한 줄');
     const done = renderToStaticMarkup(React.createElement(LiveParts, { ai: 'claude', parts: [{ id: 'a', kind: 'tool', group: 'command', status: 'done' }, { id: 'b', kind: 'tool', group: 'read', status: 'error' }, { id: 'c', kind: 'diff', file: 'x.js', status: 'done' }] }));
-    assert.match(done, /명령 1개 실행함 · 파일 1개 읽음 · 파일 1개 고침<\/span><span class="ai-step-state error">1개 실패/);
+    assert.equal([...done.matchAll(/class="ai-step[ "]/g)].length, 3, '자세히는 도구마다 한 줄');
+    assert.match(done, /ai-step-state error">실패/);
     // 기다리는 승인은 말풍선 안에 한 줄만(Mac 의 승인 칸 줄과 같은 글), 카드는 입력칸 위 승인 칸이 맡아요.
     assert.match(live, /승인 기다리는 중 · 명령 실행 \(Bash\) · touch a\.txt/);
     // 영어 폰: 주어와 문장이 한 키(chat.turn.aiWaitApproval)라 한국어 꼬리가 붙지 않음
@@ -893,35 +894,54 @@ test('진행: 시계의 시작은 Mac 이 준 흐른 시간(elapsed)으로, 없�
   feed.stop();
 });
 
-test('끝난 답(간단히): 일을 "3분 12초 동안 작업함 ›" 한 줄로 접고, 답 글·바뀐 파일 카드는 그대로. 조각이 없으면 지금까지처럼 note 줄', async () => {
+test('끝난 답(간단히): 쓴 글은 모두 그대로, 글 사이의 일은 한 줄. 조각이 없으면 지금까지처럼 note 줄', async () => {
   await screens(async (load) => {
     const { AiEntry } = await load('/src/ui/AiParts.jsx');
     const row = (e) => renderToStaticMarkup(React.createElement(AiEntry, { e, ai: 'claude', me: { name: '김하늘' }, onRetry: () => {}, onDrop: () => {} }));
     const html = row(turnRow());
-    assert.match(html, /<button type="button" class="turn-fold-line" aria-expanded="false"><span class="turn-fold-label">3분 12초 동안 작업함<\/span>/);
-    assert.doesNotMatch(html, /ai-step-head|ai-note|turn-steps|실패/, '접힌 동안 단계 줄·개수·옛 요약 줄은 없음');
+    assert.match(html, /<button type="button" class="turn-fold-line" aria-expanded="false"><span class="turn-fold-label">파일 2개 읽음, /);
+    assert.doesNotMatch(html, /ai-step-head|ai-note|turn-steps|동안 작업함|생각/, '접힌 동안 단계 줄·옛 요약 줄은 없음');
     assert.match(html, /turn-fold[\s\S]*다 고쳤어요\.[\s\S]*바뀐 파일 1개/, '접은 줄 → 답 글 → 바뀐 파일 카드');
-    // 걸린 시간을 모르면 "작업 과정"
-    assert.match(row(turnRow({ took: 0 })), /class="turn-fold-label">작업 과정</);
     // 옛 Mac·옛 기록: parts 없음 → note 한 줄 그대로
     const old = row({ id: 'a2', type: 'ai', text: '답', note: '도구 1번 씀' });
     assert.match(old, /class="ai-note">[\s\S]*도구 1번 씀/);
     assert.doesNotMatch(old, /turn-fold/);
     // 접은 일이 없는 차례(답 글만)·생각 하나뿐인 차례는 접지 않음
     assert.doesNotMatch(row(turnRow({ parts: [{ id: 'th', kind: 'thinking', done: true }] })), /turn-fold/);
-    // 멈춘 줄: 쓰던 답(said)은 그대로, 일은 접음
-    const stopped = row({ id: 'e1', type: 'error', stopped: true, text: '멈췄어요', said: '쓰던 답', parts: [tl('r1', 'read'), tl('r2', 'read')], took: 5000 });
-    assert.match(stopped, /5초 동안 작업함[\s\S]*쓰던 답[\s\S]*멈췄어요/);
+    const count = (all, x) => all.split(x).length - 1;
+    // 멈춘 줄: 새 Mac(조각에 글이 있음)은 쓴 자리에 한 번만, 옛 Mac(said 만)은 said 를 그림
+    const stop = (extra) => row({ id: 'e1', type: 'error', stopped: true, text: '멈췄어요', said: '쓰던 답', took: 5000, ...extra });
+    // 조각의 글이 첫머리만 왔으면(자리가 모자란 오래된 줄) 온 글(said)을 한 번만
+    const long = stop({ said: '앞부분이에요. 그리고 뒷부분까지 모두 썼어요.', parts: [{ id: 'p1', kind: 'text', text: '앞부분이에요.', cut: true }] });
+    assert.equal(long.split('앞부분이에요').length - 1, 1);
+    assert.match(long, /뒷부분까지 모두/);
+    const fresh = stop({ parts: [tl('r1', 'read'), { id: 'x', kind: 'text', text: '쓰던 답' }, tl('r2', 'read')] });
+    assert.equal(count(fresh, '쓰던 답'), 1, fresh);
+    assert.match(fresh, /turn-fold[\s\S]*쓰던 답[\s\S]*turn-fold[\s\S]*멈췄어요/);
+    const oldMac = stop({ parts: [tl('r1', 'read'), tl('r2', 'read')] });
+    assert.equal(count(oldMac, '쓰던 답'), 1, oldMac);
+    assert.match(oldMac, /파일 2개 읽음[\s\S]*쓰던 답[\s\S]*멈췄어요/);
   });
 });
 
-test('보기 방식: 보통은 접지 않고(이어진 일만 접음), 자세히는 도구마다 한 줄씩 묶지 않고 보임(줄은 닫힌 채)', async () => {
+test('실패하거나 한도로 멈춘 줄: 그때까지 쓴 글과 한 일이 그 줄 위에, 한도 카드가 떠 있어도 남음', async () => {
+  await screens(async (load) => {
+    const { AiEntry } = await load('/src/ui/AiParts.jsx');
+    const row = (extra, props = {}) => renderToStaticMarkup(React.createElement(AiEntry, { e: { id: 'e', type: 'error', parts: [{ id: 'x', kind: 'text', text: '여기까지 봤어요' }, tl('r1', 'read'), tl('r2', 'read')], ...extra }, ai: 'claude', me: { name: '김하늘' }, onRetry: () => {}, onDrop: () => {}, ...props }));
+    assert.match(row({ text: '연결이 끊겼어요' }), /여기까지 봤어요[\s\S]*파일 2개 읽음[\s\S]*연결이 끊겼어요/);
+    const limit = { text: '한도', limit: { resetAt: null } };
+    assert.match(row(limit), /여기까지 봤어요[\s\S]*파일 2개 읽음[\s\S]*ai-limit-row/);
+    const carded = row(limit, { limitCard: true });
+    assert.match(carded, /여기까지 봤어요[\s\S]*파일 2개 읽음/);
+    assert.doesNotMatch(carded, /ai-limit-row/);
+  });
+});
+
+test('보기 방식: 저장된 보통(normal)은 간단히로, 자세히는 도구마다 한 줄씩 묶지 않고 보임(줄은 닫힌 채)', async () => {
   await screens(async (load) => {
     const { TurnParts, PartList } = await load('/src/ui/AiSteps.jsx');
-    const draw = (mode) => renderToStaticMarkup(React.createElement(TurnParts, { foldKey: 'x', parts: TURN, took: 192_000, mode }));
-    const normal = draw('normal');
-    assert.doesNotMatch(normal, /turn-fold/);
-    assert.match(normal.replaceAll('</span><span> · ', ' · '), /파일 2개 읽음 · 명령 1개 실행함 · 파일 1개 고침 · 승인 1번/, '이어진 일은 한 줄로 접힘');
+    const draw = (mode) => renderToStaticMarkup(React.createElement(TurnParts, { foldKey: 'x', parts: TURN, mode }));
+    assert.equal(draw('normal'), draw('compact'), '없어진 보통은 간단히로');
     const verbose = draw('verbose');
     assert.doesNotMatch(verbose, /turn-fold/);
     assert.equal([...verbose.matchAll(/class="ai-step[ "]/g)].length, 6, '생각·읽기 2·명령·고친 파일·승인이 모두 자기 줄');
@@ -939,13 +959,13 @@ test('보기 방식: 보통은 접지 않고(이어진 일만 접음), 자세히
   });
 });
 
-test('일하는 중(간단히): 지난 일은 회색 한 줄, 마지막 말 하나만 보이고, 지금 하는 일과 시계("명령을 실행하는 중 · 1분 3초")는 입력칸 위 상태 줄에', async () => {
+test('일하는 중(간단히): 글은 그대로 보이고 지난 일은 회색 한 줄, 지금 하는 일과 시계("명령을 실행하는 중 · 1분 3초")는 입력칸 위 상태 줄에', async () => {
   await screens(async (load) => {
     const { LiveCard } = await load('/src/ui/AiParts.jsx');
     const { LiveText, TodoStrip } = await load('/src/ui/AiSteps.jsx');
     const parts = [{ id: 'x1', kind: 'text', text: '먼저 파일을 볼게요.' }, tl('r1', 'read'), tl('c1', 'command', 'running', { target: 'npm test' }), { id: 'td', kind: 'todo', items: [{ text: '고치기', status: 'running' }] }];
     const html = renderToStaticMarkup(React.createElement(LiveCard, { ai: 'claude', live: { on: true, parts, since: Date.now() - 63_000, dropped: 2 }, activity: null }));
-    assert.match(html, /class="turn-fold-label">파일 1개 읽음<\/span>[\s\S]*먼저 파일을 볼게요/, '지난 일 한 줄 → 마지막 말');
+    assert.match(html, /먼저 파일을 볼게요[\s\S]*class="turn-fold-line"/, '쓴 글 → 그 뒤의 일 한 줄');
     assert.doesNotMatch(html, /ai-step-head|npm test|고치기/, '도는 명령은 상태 줄이, 할 일은 카드가 말함');
     assert.doesNotMatch(html, /1분 3초/, '시계는 답 칸이 아니라 입력칸 위 상태 줄 하나에(설계 agent-activity P2)');
     assert.doesNotMatch(html, /ai-head|class="ai-mark"/, '답에는 이름·로고 줄이 없음(P5)');
@@ -1065,7 +1085,7 @@ test('입력칸 위 승인 칸: 이 대화의 요청만, 여러 건이면 1/3 �
   });
 });
 
-test('설정 › 에이전트: 보기 방식(간단히·보통·자세히), 영어도 · 화면 설정에는 없음(2026-12-16 소유자)', async () => {
+test('설정 › 에이전트: 보기 방식(간단히·자세히), 영어도 · 화면 설정에는 없음(2026-12-16 소유자)', async () => {
   await screens(async (load) => {
     const me = await load('/src/ui/Me.jsx');
     const { I18nProvider } = await load('/@fs/' + fileURLToPath(new URL('../../app/src/lib/i18n.jsx', import.meta.url)));
@@ -1075,10 +1095,11 @@ test('설정 › 에이전트: 보기 방식(간단히·보통·자세히), 영�
     assert.doesNotMatch(display, /보기 방식|간단히/, '화면 설정에는 보기 방식이 없음');
     const draw = (locale) => renderToStaticMarkup(React.createElement(I18nProvider, { locale }, React.createElement(conn.AiViewSection)));
     const ko = draw('ko');
-    assert.match(ko, /보기 방식[\s\S]*role="radiogroup"[\s\S]*간단히[\s\S]*보통[\s\S]*자세히/);
+    assert.match(ko, /보기 방식[\s\S]*role="radiogroup"[\s\S]*간단히[\s\S]*자세히/);
+    assert.doesNotMatch(ko, /보통/);
     assert.match(ko, /aria-checked="true" class="on"><span>간단히/, '기본은 간단히');
     core.setLocale('en');
-    try { assert.match(draw('en'), /View[\s\S]*Compact[\s\S]*Normal[\s\S]*Verbose/); } finally { core.setLocale('ko'); }
+    try { assert.match(draw('en'), /View[\s\S]*Compact[\s\S]*Verbose/); assert.doesNotMatch(draw('en'), /Normal/); } finally { core.setLocale('ko'); }
   });
 });
 
@@ -1111,18 +1132,17 @@ test('마지막 답 아래에만 작은 복사 아이콘과 시각(DP-55), 잘�
   await screens(async (load) => {
     const { AiEntry } = await load('/src/ui/AiParts.jsx');
     const row = (e, extra = {}) => renderToStaticMarkup(React.createElement(AiEntry, { e, ai: 'claude', me: { name: '김하늘' }, onRetry: () => {}, onDrop: () => {}, ...extra }));
-    assert.match(row(turnRow()), /<div class="ai-actions"><button type="button" class="icon-btn" aria-label="복사">[\s\S]*?<span class="ai-actions-time">[^<]*\d:00<\/span>/); // 시각은 이 컴퓨터의 시간대로
+    assert.match(row(turnRow()), /<div class="ai-actions"><button type="button" class="icon-btn" aria-label="복사">[\s\S]*?<span class="ai-actions-time">[^<]*\d:00 · 3분 12초<\/span>/); // 시각은 이 컴퓨터의 시간대로, 뒤에 걸린 시간
+    assert.match(row(turnRow({ took: 0 })), /<span class="ai-actions-time">[^<]*\d:00<\/span>/, '걸린 시간을 모르면 시각만');
     assert.doesNotMatch(row(turnRow(), { last: false, onHold() {} }), /class="ai-actions"/, '지난 답은 길게 눌러 복사');
     assert.doesNotMatch(row(turnRow({ text: '' })), /class="ai-actions"/, '글이 없는 답에는 없음');
     const { TurnParts } = await load('/src/ui/AiSteps.jsx');
-    const cut = renderToStaticMarkup(React.createElement(TurnParts, { foldKey: 'c', parts: [{ id: 'x', kind: 'text', text: '앞부분', cut: true }], answer: false, mode: 'normal' }));
+    const cut = renderToStaticMarkup(React.createElement(TurnParts, { foldKey: 'c', parts: [{ id: 'x', kind: 'text', text: '앞부분', cut: true }], mode: 'compact' }));
     assert.match(cut, /전체는 Mac에서 볼 수 있어요/);
     const { I18nProvider } = await load('/@fs/' + fileURLToPath(new URL('../../app/src/lib/i18n.jsx', import.meta.url)));
     const core = await load('@core/i18n/index.mjs');
     core.setLocale('en');
     try {
-      const en = (n) => renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'en' }, React.createElement(AiEntry, { e: turnRow({ partsDropped: n }), ai: 'claude', onRetry: () => {}, onDrop: () => {}, mode: 'normal' })));
-      void en;
       const { LiveCard } = await load('/src/ui/AiParts.jsx');
       const live = (n) => renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'en' }, React.createElement(LiveCard, { ai: 'claude', live: { on: true, parts: [], since: 0, dropped: n }, activity: null })));
       assert.match(live(1), /1 earlier step is hidden/);

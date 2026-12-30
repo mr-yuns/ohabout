@@ -11,7 +11,7 @@ if (!globalThis.localStorage) {
   const kept = new Map();
   globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, String(v)); }, removeItem: (k) => { kept.delete(k); }, key: (i) => [...kept.keys()][i] ?? null, get length() { return kept.size; } };
 }
-globalThis.localStorage.setItem('ohabout:aiView', 'normal'); // 간단히 보기의 상태 줄은 목록을 열지 않아요(명령은 할 일 카드에)
+globalThis.localStorage.setItem('ohabout:aiView', 'verbose'); // 간단히 보기의 상태 줄은 목록을 열지 않아요(명령은 할 일 카드에)
 globalThis.window ||= { addEventListener() {}, removeEventListener() {} };
 
 const cmd = (id, input, over = {}) => ({ id, kind: 'tool', tool: 'command', group: 'command', target: input, input, status: 'done', ...over });

@@ -20,7 +20,7 @@ import { roomKind } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { LIVE_STATES, bgEntryText, bgSummary, partTaskState, span, stateWord } from '../lib/aiTasks.js';
 import { answerApproval, sendAnswer, useApprovalUndo } from '../lib/approvalUndo.js';
-import { APPROVAL_STATE, approveLabel, askedOnce, askedText, blockedText, planChoicesShown, keptPlan, quietLabel, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockedWaitKind, dockedWaitText, dockStep, failNote, partTarget, showPlan, shownTarget, STATUS_LABEL, agentStats, changedFiles, FILES_SHOWN, fileKind, diffRows, groupLabel, groupParts, groupStatus, keepLines, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold } from '../lib/aiParts.js';
+import { APPROVAL_STATE, approveLabel, askedOnce, askedText, blockedText, planChoicesShown, keptPlan, quietLabel, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockedWaitKind, dockedWaitText, dockStep, failNote, partTarget, showPlan, shownTarget, STATUS_LABEL, agentStats, changedFiles, FILES_SHOWN, fileKind, diffRows, groupLabel, groupParts, groupStatus, keepLines, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, thinkingLabel, thinkingTitle, todoLabel, toolMeta } from '../lib/aiParts.js';
 import { partMatches } from '../lib/chatFind.js';
 import { num, aiLabelOf } from '../lib/format.js';
 import ApprovalAsk, { AskParts, OnlyDeny, OpenWhole, SvcWhy, onceOf, partsView } from './ApprovalAsk.jsx';
@@ -31,8 +31,8 @@ import { joinAsks, toldAsks } from '../lib/askRows.js';
 import { ApprovalDetail, describeApproval, toolLabel } from '../dialogs/ApprovalDialog.jsx';
 import { Shimmer } from '../ui/Shimmer.jsx';
 import LiveRows from './LiveRows.jsx';
-import { StepFold } from './TurnProgress.jsx';
-import { doneLabel, saysState } from '../lib/turnProgress.js';
+import { TurnFlow } from './TurnProgress.jsx';
+import { saysState } from '../lib/turnProgress.js';
 import { agentRefOf } from '../lib/agentPane.js';
 import { stepLabel } from '../../electron/ai/toolSteps.mjs';
 import { shownOutput, shownStatus } from '../../electron/ai/denyText.mjs';
@@ -54,8 +54,7 @@ export const FindQuery = createContext('');
 // 쓰는 중인 답의 스크롤 칸({ list, stick, sync }, 내 AI 창이 줍니다). 있으면 쓰는 중인 답도 보이는 줄만 그려요(components/LiveRows.jsx, PERF-w7 순위 2).
 export const LiveScroll = createContext(null);
 export const useFoundAny = (list) => { const q = useContext(FindQuery); return list.some((p) => partMatches(p, q)); };
-// 이어진 일을 접은 줄(run)은 안의 조각 가운데 하나라도 찾는 말을 품으면 펼칩니다.
-const useFound = (p) => useFoundAny(p.kind === 'run' ? p.items : [p]);
+const useFound = (p) => useFoundAny([p]);
 
 // AI 가 고치거나 만든 파일을 열어 보는 곳(내 AI 창이 줍니다: { open(path), folder }). 없으면 열기 단추를 두지 않습니다.
 // 답 글 속 파일 링크·경로(lib/markdown.jsx)도 같은 곳으로 엽니다.
@@ -87,10 +86,10 @@ export const keepOpen = (key) => { if (!opened.has(key)) { opened.set(key, true)
 /** 그 줄을 사람이 접음: 저절로 펼쳐 둔 것만 잊어요 */
 export const dropOpen = (key) => { if (kept.delete(key)) opened.delete(key); };
 export const wasOpen = (key) => opened.get(key) === true;
+export const setOpen = (key, open) => { opened.set(key, open); kept.delete(key); };
 
-// 끝난 차례를 보이는 방식(lib/aiView.js): 'compact'(일을 한 줄로 접음)·'normal'(지금까지의 모양)·'verbose'(묶지 않고 생각·고친 내용을 펼침).
-// 기록 목록만 이 값을 줍니다. 지금 쓰는 중인 답은 늘 보통으로 그립니다(보기 방식과 상관없이 같은 모양).
-export const PartsView = createContext('normal');
+// 답을 보이는 방식(lib/aiView.js): 'compact'(글은 모두, 글 사이의 일은 한 줄)·'verbose'(생각과 도구마다 한 줄).
+export const PartsView = createContext('compact');
 
 // 같은 답 안에 승인 카드가 떠 있으면 true: 그동안 도는 도구 줄은 실제로 멈춰 나를 기다리므로 정지 시계로 그려요(원칙 8절 '승인 기다림: 정지').
 const Awaiting = createContext(false);
@@ -317,7 +316,7 @@ const ToolPart = memo(function ToolPart({ p, k }) {
   const body = kids?.length || note ? (
     <>
       {note && <p className="part-note">{note}</p>}
-      {kids?.length > 0 && <div className="part-sub"><AskShown.Provider value={false}><PartList parts={kids} sid={`${k}/sub`} runs={false} /></AskShown.Provider></div>}
+      {kids?.length > 0 && <div className="part-sub"><AskShown.Provider value={false}><PartList parts={kids} sid={`${k}/sub`} /></AskShown.Provider></div>}
       {!asksOut && asks}
       <ToolBody p={p} />
     </>
@@ -465,29 +464,6 @@ const WorkPart = memo(function WorkPart({ p, k }) {
   if (p.kind === 'group') return <GroupPart g={p} k={k} />;
   if (p.kind === 'diff') return <DiffPart p={p} k={k} />;
   return <ToolPart p={p} k={k} />;
-});
-
-// 이어진 일이 모두 같은 종류면 그 종류 아이콘, 섞였으면 겹친 칸 아이콘(고친 파일은 edit)
-function runKind(items) {
-  const kinds = new Set(items.flatMap((x) => (x.kind === 'group' ? x.items : [x])).map((x) => (x.kind === 'diff' ? 'edit' : x.kind === 'approval' ? 'run' : x.group)));
-  return kinds.size === 1 ? [...kinds][0] : 'run';
-}
-
-// 글 사이에 이어진 일(2개 이상)을 접은 한 줄: "명령 2개 실행함 · 파일 3개 읽음", 하는 중이면 "명령을 실행하는 중 · npm test".
-// 펼치면 단계가 바로 보입니다(같은 종류 묶음의 접은 줄을 다시 두지 않음, 정함 166). 안의 줄은 맨 위에 있을 때와 같은 번호로 펼침 상태를 기억합니다.
-const RunPart = memo(function RunPart({ r, k, sid }) {
-  useT(); // 언어를 바꾸면 다시 그림
-  const s = runSummary(r.items);
-  return (
-    <Fold k={k} match={useFound(r)} why={failNote(r)} whyShut className="part-run" head={<>
-      <StatusMark status={['error', 'denied', 'blocked'].includes(s.status) ? 'done' : s.status} kind={runKind(r.items)} />
-      <span className="part-label" title={s.text}>{s.label}</span>
-      {s.target && <span className="part-target" title={s.target}>{shownTarget(s.target)}</span>}
-      {s.tail.map((t) => <span key={t.status} className={`part-state ${t.status}`}>{t.text}</span>)}
-    </>}>
-      <div className="part-list">{r.items.flatMap((x) => (x.kind === 'group' ? x.items : [x])).map((p) => <WorkPart key={p.id} p={p} k={`${sid}:${p.id}`} />)}</div>
-    </Fold>
-  );
 });
 
 const TodoPart = memo(function TodoPart({ p }) {
@@ -898,21 +874,21 @@ const ActivityPart = memo(function ActivityPart({ p, k }) {
 /**
  * 조각 목록을 순서대로 그립니다. sid: 그 말풍선의 진행 번호(펼침 상태 기억용), approvals: 승인 번호 → 승인 요청(주 창에만 있음)
  * streaming: 쓰는 중인 진행이면 마지막 답 조각의 미완성 꼬리(** · ` 등)를 닫힐 때까지 그리지 않습니다.
- * runs: 이어진 일을 한 줄로 접을지(답의 맨 위 목록만. 보조 AI 칸 안은 접지 않음)
+ * tail: 이 목록이 답의 맨 끝인지(마지막 글이 아직 쓰는 중인지)
  * flat: 접은 줄을 누른 자리(TurnProgress.jsx). 접은 줄이 이미 요약을 말해서, 다시 묶지 않고 단계를 바로 보여요
  */
-export const PartList = memo(function PartList({ parts, sid, approvals, onToast, streaming = false, runs = true, flat = false }) {
+export const PartList = memo(function PartList({ parts, sid, approvals, onToast, streaming = false, tail = true, flat = false }) {
   const outer = useContext(SubParts);
   const nested = nestParts(joinAsks(parts)); // 승인한 요청은 그 도구의 줄에
   // 보조 AI 안의 조각은 그 칸 아래로(바깥 목록이 이미 떼어 준 것도 함께 씀)
   const ctx = nested.kids.size ? { kids: new Map([...(outer?.kids || []), ...nested.kids]) } : outer;
-  // 자세히: 같은 종류도 묶지 않고 이어진 일도 접지 않아, 도구마다 한 줄씩 보입니다.
+  // 자세히: 같은 종류도 묶지 않아, 도구마다 한 줄씩 보입니다.
   const verbose = useContext(PartsView) === 'verbose' || flat;
   const grouped = verbose ? nested.top : groupParts(nested.top);
-  // 묶음·이어진 일 줄은 안의 조각이 그대로면 지난번 객체를 써서, 새 조각이 붙어도 앞선 줄은 다시 그리지 않아요.
+  // 묶음 줄은 안의 조각이 그대로면 지난번 객체를 써서, 새 조각이 붙어도 앞선 줄은 다시 그리지 않아요.
   const keep = useRef(null);
   if (!keep.current) keep.current = new Map();
-  const items = keepLines(runs && !verbose ? runParts(grouped) : grouped, keep.current);
+  const items = keepLines(grouped, keep.current);
   const awaitingOuter = useContext(Awaiting);
   const awaiting = awaitingOuter || (parts || []).some((p) => p.kind === 'approval' && p.state === 'pending');
   const dock = useContext(Docked);
@@ -922,13 +898,12 @@ export const PartList = memo(function PartList({ parts, sid, approvals, onToast,
   if (!items.length) return null;
   const item = (p, i) => {
     const k = `${sid}:${p.id}`;
-    if (p.kind === 'run') return <RunPart key={p.id} r={p} k={k} sid={sid} />;
     if (p.kind === 'group' || p.kind === 'tool' || p.kind === 'diff') return <WorkPart key={p.id} p={p} k={k} />;
     if (p.kind === 'thinking') return <ThinkingPart key={p.id} p={p} k={k} />;
     if (p.kind === 'todo') return <TodoPart key={p.id} p={p} k={k} />;
     // 쓰는 중인 답(streaming)의 글은 고르게 드러내요(PacedMarkdown). 지난 기록은 바로 다 보여요.
     if (p.kind === 'text') return p.text.trim() ? (streaming
-      ? <PacedMarkdown key={p.id} text={p.text} live={i === items.length - 1} className="ai-text chat-prose" />
+      ? <PacedMarkdown key={p.id} text={p.text} live={tail && i === items.length - 1} className="ai-text chat-prose" />
       : <MemoMarkdown conversation chunked key={p.id} text={p.text} className="ai-text chat-prose" />) : null;
     if (p.kind === 'approval') return <ApprovalPart key={p.id} p={p} req={approvals?.get(p.approvalId)} onToast={onToast} docked={docked} />;
     if (p.kind === 'notice') return <NoticePart key={p.id} p={p} />;
@@ -944,29 +919,12 @@ export const PartList = memo(function PartList({ parts, sid, approvals, onToast,
   return ctx !== outer ? <SubParts.Provider value={ctx}>{wrapped}</SubParts.Provider> : wrapped;
 });
 
-// 끝난 차례의 일을 접은 한 줄: "6분 24초 동안 작업함 ›"(설계 agent-progress 셋째 판). 무엇을 했는지와 할 일은 펼친 목록에서 봐요.
-// 도는 동안의 접은 줄(QuietTurn)과 같은 열쇠·sid 를 써서 펼친 상태가 끝난 뒤에도 이어져요. 대화 안 찾기(⌘F)의 찾는 말이 안에 있으면 펼칩니다.
-// failed: 차례가 실패·중지로 끝남(까닭은 바로 아래 오류 줄이 말함)
-function WorkFold({ work, sid, foldKey = sid, took, failed = false, onToast }) {
-  useT(); // 언어를 바꾸면 다시 그림
-  return <StepFold k={`${foldKey}:work`} className={`part-work${failed ? ' failed' : ''}`} label={doneLabel(took)} parts={work} sid={sid} withTodo onToast={onToast} />;
-}
-
 /**
- * 끝난 차례의 조각(기록 줄): 보기 방식이 간단히면 답 글 앞의 일을 한 줄로 접고(lib/aiParts.js 의 turnFold), 기다리는 승인·질문·오류 알림은 그 아래에 둡니다.
- * 보통·자세히는 PartList 그대로. took: 그 차례에 걸린 시간(ms, 모르면 0) · answer: 답 글이 따로 있는지(없으면 끝의 본 글을 밖에 둠) · failed: 차례가 실패·중지로 끝났는지
+ * 끝난 차례의 조각(기록 줄): 간단히면 쓴 글 사이의 일을 한 줄씩 접고(TurnProgress.jsx TurnFlow, 도는 중과 같은 모양), 자세히면 PartList 가 모두 한 줄씩 보여요.
  * foldKey: 접은 줄의 펼침 열쇠(기본 sid). 끼워 넣은 말로 나눈 앞 묶음은 sid 는 차례 것(안의 칸은 진행 중 펼친 그대로)·접은 줄만 묶음마다 따로
  */
-export const TurnParts = memo(function TurnParts({ parts, sid, foldKey = sid, took = 0, answer = true, failed = false, onToast }) {
-  const mode = useContext(PartsView);
-  const { work, after } = turnFold(joinAsks(parts), { mode, answer });
-  if (!work.length) return <PartList parts={after} sid={sid} onToast={onToast} />;
-  return (
-    <>
-      <WorkFold work={work} sid={sid} foldKey={foldKey} took={took} failed={failed} onToast={onToast} />
-      <PartList parts={after} sid={sid} onToast={onToast} />
-    </>
-  );
+export const TurnParts = memo(function TurnParts({ parts, sid, foldKey = sid, onToast }) {
+  return useContext(PartsView) === 'verbose' ? <PartList parts={parts} sid={sid} onToast={onToast} /> : <TurnFlow parts={parts} sid={sid} foldKey={foldKey} onToast={onToast} />;
 });
 
 // 파일 줄 앞의 30px 칸: 그림이면 작은 보기(못 받으면 그림 아이콘), 글이면 문서, 나머지는 코드

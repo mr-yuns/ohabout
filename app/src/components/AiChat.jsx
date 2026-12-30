@@ -61,18 +61,18 @@ import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage
 import { foldOf, liveCards, liveSegments, placeSteers, segFold, withCards } from '../lib/steerOrder.js';
 import { busyPlaceholder, steerFits, aiSendKey, applyLive, dockIndex, dockParts, elapsedText, changedFiles, undoScope, emptyLive, entryFlags, turnEndKey, entryParts, entryTook, fromSnapshot, queueNote, taskCommand, taskTurn, todoStrip } from '../lib/aiParts.js';
 import { usePlanReturn } from '../lib/planSight.js';
-import { ReadingSpot, useReading, useTurnHold } from '../lib/turnHold.js';
-import { AgentOpen, ApprovalDock, BgEditList, ChangedFiles, CommandOf, Docked, FileOpener, FindQuery, LiveScroll, MemoMarkdown, PartList, PartsView, ReviewOpen, TaskBoardCtx, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
-import { ProgressCard, QuietTurn } from './TurnProgress.jsx';
+import { ReadingSpot } from '../lib/turnHold.js';
+import { AgentOpen, ApprovalDock, BgEditList, ChangedFiles, CommandOf, Docked, FileOpener, FindQuery, LiveScroll, MemoMarkdown, PartList, PartsView, ReviewOpen, TaskBoardCtx, TodoStrip, TurnParts, fileParts, setOpen, wasOpen } from './AiParts.jsx';
+import { ProgressCard, StepList, TurnFlow, workFold } from './TurnProgress.jsx';
 import { stopTasks as stopEach } from '../lib/stopTasks.js';
 import { askSide, clearSideNotes, moveSideNotes, readSide, typeSide, useSideMoved, useSideNote } from '../lib/sideNotes.js';
-import { carriedParts, joinAuto, liveCarry, keepCard, liveAgents, nowDoing, progressCard, rowIdOf, waitingParts } from '../lib/turnProgress.js';
+import { carriedParts, joinAuto, liveCarry, keepCard, liveAgents, nowDoing, nowTail, progressCard, rowIdOf, stepsLine, waitingParts } from '../lib/turnProgress.js';
 import { AgentStatus, dismissedOf } from './AgentStatus.jsx';
 import { LimitWaitCard } from './LimitWaitCard.jsx';
 import { onRevealSettled } from '../lib/pacedReveal.js';
 import { anchorDelta } from '../lib/liveRows.js';
 import { doingLabel, useDoing } from '../lib/aiDoing.js';
-import { LIVE_STATES, autoNote, bgSummary, boardOf, cleanBoard, foldBgEdits, hasRunningCommand, isEndedNote, limitLine, quietFor, span, withoutRetried } from '../lib/aiTasks.js';
+import { LIVE_STATES, autoNote, bgSummary, boardOf, cleanBoard, foldBgEdits, hasRunningCommand, isEndedNote, limitLine, quietFor, span, spent, withoutRetried } from '../lib/aiTasks.js';
 import { clearReviewNotes, openReviewPane, readReviewWidth, useReviewPane } from '../lib/review.js';
 import { lazyScreen } from '../lib/lazyScreen.jsx';
 import './review.css'; // 아래 틀이 창과 같은 자리·너비를 갖게 먼저 받아요
@@ -347,7 +347,7 @@ export const PersonalReplyShare = createContext(null);
 const TasksOpen = createContext(null);
 // 바뀐 파일 카드는 차례 전체의 조각으로 셉니다(끼워 넣은 말로 나눈 차례의 마지막 줄은 turnParts 에 전체를 가짐, lib/steerOrder.js).
 const turnAll = (e, parts) => (Array.isArray(e.turnParts) ? entryParts({ ...e, parts: e.turnParts }) : parts);
-// took: 그 차례에 걸린 시간(ms, 모르면 0, lib/aiParts.js 의 entryTook). 보기 방식이 간단히면 일을 접은 줄에 보입니다(TurnParts).
+// took: 그 차례에 걸린 시간(ms, 모르면 0, lib/aiParts.js 의 entryTook). 답 아래 줄에 보입니다.
 // sending: 아직 보내기 전인 내 요청(HeldAsk): 말풍선 왼쪽에 채널의 내 글과 같은 '보내는 중' 표시를 붙이고 동작 단추는 두지 않아요.
 const AiEntry = memo(function AiEntry({ e: entry, sending = false, api, channel, working, last, unanswered, resum = false, lastMe, lastAi, source, took = 0, canRewind = false, onRewind, onToast, onFlowOpen, onEditMine, onRetry, limitCard = false }) {
   const { t } = useT();
@@ -397,7 +397,7 @@ const AiEntry = memo(function AiEntry({ e: entry, sending = false, api, channel,
     );
   }
   // 일하는 중에 내 말을 끼워 넣은 차례에서 그 말 앞까지 한 일(lib/steerOrder.js). 답·바뀐 파일·되돌리기는 차례의 마지막 줄에 그대로 둡니다.
-  if (e.type === 'aiSteps') return <div className={`ai-reply${e.rewound ? ' rewound' : ''}`}><TurnParts parts={entryParts(e)} sid={sid} foldKey={foldOf(e)} took={Number(e.took) || 0} answer={false} onToast={onToast} /></div>;
+  if (e.type === 'aiSteps') return <div className={`ai-reply${e.rewound ? ' rewound' : ''}`}><TurnParts parts={entryParts(e)} sid={sid} foldKey={foldOf(e)} onToast={onToast} /></div>;
   // 채널에만 있는 줄(할 일 제안·결과, 기준 문서, 질문 조사·답, 판정)은 채널 쪽(WorkspacePanel.jsx)이 그립니다.
   const own = channel?.entry?.(e, { working, last, onToast, onFlowOpen });
   if (own !== undefined) return own;
@@ -407,7 +407,7 @@ const AiEntry = memo(function AiEntry({ e: entry, sending = false, api, channel,
     if (!parts.length && !e.undo && !e.changed?.length) return null;
     return (
       <div className="ai-reply">
-        <TurnParts parts={parts} sid={sid} foldKey={foldOf(e)} took={took} answer={false} onToast={onToast} />
+        <TurnParts parts={parts} sid={sid} foldKey={foldOf(e)} onToast={onToast} />
         <ReplyFiles e={e} parts={parts} sid={sid} api={api} working={working} onToast={onToast} />
       </div>
     );
@@ -442,7 +442,7 @@ const AiEntry = memo(function AiEntry({ e: entry, sending = false, api, channel,
     );
     // 실행부가 알려 준 까닭(stderr 끝, 비밀값은 가림)은 접어 두고 펼쳐 볼 수 있게 합니다.
     const more = e.detail ? <details className="ai-err-detail"><summary>{t('ai.chat.details')}</summary><pre>{e.detail}</pre></details> : null;
-    return parts.length || e.changed?.length || more ? <div className="ai-reply"><TurnParts parts={parts} sid={sid} foldKey={foldOf(e)} took={took} answer={false} failed onToast={onToast} />{card && <ReplyFiles e={e} parts={parts} sid={sid} api={api} working={working} onToast={onToast} />}{line}{more}</div> : line;
+    return parts.length || e.changed?.length || more ? <div className="ai-reply"><TurnParts parts={parts} sid={sid} foldKey={foldOf(e)} onToast={onToast} />{card && <ReplyFiles e={e} parts={parts} sid={sid} api={api} working={working} onToast={onToast} />}{line}{more}</div> : line;
   }
   function shared(opts) {
     setBox(null);
@@ -480,7 +480,7 @@ const AiEntry = memo(function AiEntry({ e: entry, sending = false, api, channel,
       {/* 요청 없이 이어 온 답(#4): 백그라운드 작업이 끝났다는 알림에 Claude 가 스스로 답함 */}
       {e.partial && <div className="ai-auto-note"><Icon.Info size={13} />{t('ai.chat.partial')}</div>}
       {e.auto === true && <AutoNote e={e} />}
-      <TurnParts parts={entryParts(e)} sid={sid} foldKey={foldOf(e)} took={took} answer={!!String(e.text || '').trim()} onToast={onToast} />
+      <TurnParts parts={entryParts(e)} sid={sid} foldKey={foldOf(e)} onToast={onToast} />
       {(!activityDraft || activityDraft.text || canOpenDraft || activityPost) && <MemoMarkdown conversation text={activityDraft?.text || (activityDraft ? (activityPost?.posted ? t('ai.chat.postedLine', { name: activityName }) : t('ai.chat.draftReady')) : e.shownText ?? e.text)} className="ai-text chat-prose ai-answer-prose" />}
       {activityNote && <div className="ai-auto-note"><Icon.Info size={13} />{activityNote}</div>}
       {activityPost && <div className={`ai-auto-note${activityPost.error ? ' error' : ''}`} role={activityPost.error ? 'alert' : undefined}>
@@ -509,6 +509,7 @@ const AiEntry = memo(function AiEntry({ e: entry, sending = false, api, channel,
           {channel?.onAddTask && plainAnswer.trim() && <button type="button" className="link-btn" onClick={() => channel.onAddTask(plainAnswer)}><Icon.Plus size={14} />{t('ai.chat.addTodo')}</button>}
           {ShareBox && !e.handoff && e.decisionReview && <button type="button" className="link-btn" onClick={() => setBox('reply')}><Icon.Reply size={14} />{t('chat.shareBox.replyDecision')}</button>}
           {ShareBox && !e.handoff && channel.members.length > 0 && <button className="link-btn" onClick={() => setBox(channel.flow ? 'decision' : 'question')}><Icon.Question size={14} />{t(channel.flow ? 'chat.shareBox.askDecision' : 'ai.chat.sendQuestion')}</button>}
+          {took >= 1000 && <span className="ai-reply-took" title={t('ai.did.worked', { time: spent(took) })}>{spent(took)}</span>}
         </div>
       )}
     </div>
@@ -1673,14 +1674,12 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
     return carry ? [{ ...segs[0], parts: [...carriedParts(carry, segs[0].parts), ...segs[0].parts] }, ...segs.slice(1)] : segs;
   }, [todo, live.parts, steered, carry]);
 
+
   // 스크롤: 맨 아래를 보고 있을 때만 새 내용을 따라 내려갑니다. 위로 올려 읽는 중이면 멈추고 "새 내용 ↓"를 보입니다.
   // 범위마다 자리를 기억해 두었다가 돌아오면 그 자리로(맨 아래에 있었으면 맨 아래로) 갑니다.
   // 위로 올렸는지는 사용자 입력(휠·터치·키·스크롤바 끌기) 직후의 스크롤로만 봅니다(lib/scrollFollow.js).
   // 내용이 늘거나 접히며 브라우저가 자리를 몇 px 옮긴 것은 위로 올린 것이 아니고, 늘어난 내용은 아래의 ResizeObserver 가 맨 아래를 지킵니다.
   const stick = useRef(true);
-  // 위로 올려 읽는 동안에는 도는 답의 지난 말을 접지 않고, 맨 아래로 돌아오거나 답이 끝나면 접어요(폰도 같음)
-  const [reading, syncReading] = useReading(stick, scrollMemo.get(scopeKey)?.stick === false);
-  const hold = useTurnHold({ reading: reading && quiet, turn: live.streamId || '', segs: useMemo(() => liveSegs.map((x) => x.parts), [liveSegs]) });
   const restoring = useRef(null);
   const follow = useScrollFollow(list, [scopeKey]);
   const openedAt = useRef(0); // 내가 마지막으로 펼치거나 접은 때
@@ -1691,7 +1690,6 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
   useLayoutEffect(() => {
     const mem = scrollMemo.get(scopeKey);
     stick.current = !mem || mem.stick;
-    syncReading();
     restoring.current = mem && !mem.stick ? mem.top : null;
     setNewBelow(false);
     const el = list.current;
@@ -1741,14 +1739,18 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
   // 접은 줄을 펼치면 누른 줄은 제자리, 늘어난 것은 그 아래로. 바닥에서 멀어졌으면 새 말이 와도 따라가지 않아요(읽는 중).
   function onOpenInPlace(e) {
     if (!opensInPlace(e.target)) return;
+    keepPlace();
+  }
+  // show: 펼친 칸이 가려졌으면 보이는 만큼만 스크롤
+  function keepPlace(show = null) {
     openedAt.current = Date.now();
     stick.current = false;
     requestAnimationFrame(() => {
       const el = list.current;
       if (!el) return;
+      show?.scrollIntoView({ block: 'nearest' });
       follow.sync(el);
       stick.current = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM;
-      syncReading();
       setAway(awayFromBottom(el));
       scrollMemo.set(scopeKey, { top: el.scrollTop, stick: stick.current });
     });
@@ -1759,7 +1761,6 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
     const next = follow.judge(el, stick.current);
     const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
     if (restoring.current === null) stick.current = next;
-    syncReading();
     if (bottom) setNewBelow(false);
     const isAway = awayFromBottom(el);
     if (isAway !== away) setAway(isAway); // 값이 바뀔 때만 다시 그려요(스크롤마다 그리지 않게)
@@ -1779,6 +1780,27 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
   // 차례가 돌지 않는데 작업판이 없으면(빈 판은 지워져 와요·앱을 다시 켬) 도는 작업이 없는 것: 기록 속 '돌고 있음' 줄이 영원히 남지 않게 빈 판으로 봐요.
   const idle = !live.streamId;
   const boardById = useMemo(() => boardOf(live), [live.extra?.tasks, idle]); // eslint-disable-line react-hooks/exhaustive-deps
+  const liveFold = carry && liveSegs.length === 1 ? foldOf(carry) : live.streamId;
+  const doing = useMemo(() => (quiet && streaming ? nowTail(liveSegs.at(-1).parts) : null), [quiet, streaming, liveSegs]);
+  // 지금 하는 일의 펼침은 그 일이 접은 줄이 될 때의 열쇠에 적어요: 말이 이어지거나 차례가 끝나 줄이 되어도 펼친 채 그대로 있어요(일이 하나면 목록 대신 그 일의 한 줄이 돼요)
+  const doingKey = doing ? workFold(liveFold, doing.n) : '';
+  // 마지막 말 앞의 일이라 흐름에 이미 있는 줄(도는 일뿐이라 줄이 없으면 null). 일이 하나면 그 줄은 자기 열쇠로 펼쳐요(TurnProgress.jsx StepLink)
+  const doingLine = useMemo(() => (doing && !doing.last ? stepsLine(doing.parts, { boardById, live: true }) : null), [doing, boardById]);
+  const doingOpen = !!doing && wasOpen(doingLine?.only ? `${live.streamId}:step:${doingLine.only.id}` : doingKey);
+  const [foldTick, setFoldTick] = useState(0);
+  // 펼쳐 두고 보는 동안 새 일을 시작하면 펼친 것도 새 일로 옮겨요(지난 일은 한 줄로 접음)
+  const watched = useRef('');
+  const watching = useRef(false); // 하는 중 줄을 눌러 펼쳤음(접은 줄을 직접 펼친 것은 옮기지 않아요)
+  useLayoutEffect(() => {
+    if (!doing?.last || watched.current === doingKey) return;
+    const was = watched.current;
+    watched.current = doingKey;
+    if (!was.startsWith(workFold(liveFold, ''))) watching.current = false; // 다른 차례
+    if (!watching.current || !wasOpen(was)) return;
+    setOpen(was, false);
+    setOpen(doingKey, true);
+    setFoldTick((n) => n + 1);
+  }, [doing, doingKey, liveFold]);
   // 할 일 카드(간단히 보기): 할 일과 도는 보조 에이전트. 차례가 끝나도 백그라운드 일이 돌면 그 줄만 남아요. 닫은(×) 실패 줄은 상태 줄 목록과 같은 기억
   const [closed, setClosed] = useState(0);
   const waitingFor = waitingParts(joined, { on: streaming, auto: live.auto }); // 기다리며 쉬는 동안·이어 답하는 첫머리에도 남은 할 일이 카드에 남게
@@ -1836,7 +1858,6 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
       const el = list.current;
       // 승인 칸이 끝 가까이 있으면(쓰는 중인 말풍선의 마지막) 맨 아래로 붙여 계속 따라가게 합니다("새 내용" 단추가 승인 칸을 가리지 않게).
       if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) { el.scrollTop = el.scrollHeight; stick.current = true; setNewBelow(false); } else stick.current = false;
-      syncReading();
       follow.sync(el);
     });
     return () => cancelAnimationFrame(raf);
@@ -1846,14 +1867,13 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
     stick.current = true;
     restoring.current = null;
     setNewBelow(false);
-    syncReading();
     if (el) { el.scrollTop = el.scrollHeight; follow.sync(el); }
     scrollMemo.set(scopeKey, { top: el?.scrollTop || 0, stick: true });
   }
 
   // 답할 계획의 글로 데려간 동안은 맨 아래를 따라가지 않고(그 글이 밀려나지 않게), 답하면 다시 따라가요
   const tookPlan = usePlanReturn(list, dock.map((d) => d.id), toBottom);
-  const onPlanShown = (id) => { if (stick.current) tookPlan(id); stick.current = false; syncReading(); follow.sync(list.current); };
+  const onPlanShown = (id) => { if (stick.current) tookPlan(id); stick.current = false; follow.sync(list.current); };
 
   // 대화 안 찾기: 찾기 줄 열기·닫기, 자리 옮기기. 강조는 CSS Custom Highlight(ai-find·ai-find-now)로 글자 노드에 겁니다(그리기는 바꾸지 않음).
   function openFind() {
@@ -1876,7 +1896,6 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
     const el = r?.startContainer?.parentElement;
     if (!el) return;
     stick.current = false;
-    syncReading();
     el.scrollIntoView({ block: 'center' });
     follow.sync(list.current);
   }
@@ -2484,6 +2503,18 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
     // 내 요청의 차례는 지금 하는 일, 질문 조사·요약처럼 종류가 있는 일은 그 일의 글을 앞에 둡니다(activity.why).
     return <LiveClock key={live.streamId} since={since} label={liveNow.first || activity.why ? liveNow.text : ''} tip={tip} parts={live.parts} agents={runningAgents} progress={activity.progress} tail={clockTail} quiet={quiet} />;
   })() : null;
+  // 하는 중 줄을 누르면 지금 하는 일(명령·읽은 파일…)이 대화 끝에 펼쳐져요(간단히 보기. 자세히는 이미 모두 보임). 차례가 바뀌면 접힌 채로 시작해요
+  const hasNow = !!doing && !!liveText && !liveWaiting;
+  const toggleNow = () => {
+    watching.current = !doingOpen;
+    if (!doingLine) { setOpen(doingKey, !doingOpen); if (!doingOpen) requestAnimationFrame(toBottom); }
+    else { // 답을 쓰는 중이면 그 일은 이미 글 위의 한 줄이에요: 같은 목록을 두 번 보이지 않고 그 줄을 펼쳐 보여요
+      const line = [...(list.current?.querySelectorAll('.turn-fold') || [])].findLast((x) => x.getAttribute('data-fold') === doingKey);
+      line?.firstElementChild.click();
+      if (line && !doingOpen) keepPlace(line);
+    }
+    setFoldTick((n) => n + 1);
+  };
   const statusStop = composer && activity ? <Tip text={t('ai.chat.stopTip')} kbd={AI_SHORTCUT.stop}>{(id) => <BusyButton className="btn sm" aria-describedby={id} onClick={() => api.stop().catch(() => {})}>{t('ai.chat.stop')}</BusyButton>}</Tip> : null;
   return (
     <>
@@ -2535,16 +2566,16 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
             {/* 이 차례에 끼워 넣은 내 말: 그때까지 한 일 다음에, 그 뒤의 일은 그 아래에(Claude·Codex 앱과 같게) */}
             {streaming && liveSegs.slice(0, -1).map((seg) => (
               <React.Fragment key={seg.me.id}>
-                {seg.parts.length > 0 && <div className="ai-reply live">{quiet ? <QuietTurn parts={seg.parts} sid={live.streamId} foldKey={segFold(live.streamId, seg.me)} hold={hold} approvals={approvalMap} onToast={onToast} />
-                  : <LiveScroll.Provider value={virtualScroll}><PartList parts={seg.parts} sid={live.streamId} approvals={approvalMap} onToast={onToast} streaming /></LiveScroll.Provider>}</div>}
+                {seg.parts.length > 0 && <div className="ai-reply live">{quiet ? <TurnFlow live parts={seg.parts} sid={live.streamId} foldKey={segFold(live.streamId, seg.me)} approvals={approvalMap} onToast={onToast} />
+                  : <PartsView.Provider value={view}><LiveScroll.Provider value={virtualScroll}><PartList parts={seg.parts} sid={live.streamId} approvals={approvalMap} onToast={onToast} streaming tail={false} /></LiveScroll.Provider></PartsView.Provider>}</div>}
                 <div className="ai-entry-box" data-kind="me" data-eid={seg.me.id}><AiEntry e={seg.me} api={api} channel={channel} working={working} source={source} onToast={onToast} /></div>
               </React.Fragment>
             ))}
             {/* 지금 쓰는 중인 답: 끝나면 같은 자리에서 기록 줄로 바뀌고, 모양은 그대로입니다. */}
             {streaming && (
               <div className="ai-reply live">
-                {quiet ? <QuietTurn parts={liveSegs.at(-1).parts} sid={live.streamId} foldKey={carry && liveSegs.length === 1 ? foldOf(carry) : live.streamId} hold={hold} approvals={approvalMap} onToast={onToast} />
-                  : <LiveScroll.Provider value={virtualScroll}><PartList parts={liveSegs.at(-1).parts} sid={live.streamId} approvals={approvalMap} onToast={onToast} streaming /></LiveScroll.Provider>}
+                {quiet ? <TurnFlow live now={hasNow} tick={foldTick} parts={liveSegs.at(-1).parts} sid={live.streamId} foldKey={liveFold} approvals={approvalMap} onToast={onToast} />
+                  : <PartsView.Provider value={view}><LiveScroll.Provider value={virtualScroll}><PartList parts={liveSegs.at(-1).parts} sid={live.streamId} approvals={approvalMap} onToast={onToast} streaming /></LiveScroll.Provider></PartsView.Provider>}
                 {/* 아직 칸이 없고 조종 줄도 없을 때만: '지금 하는 일' 한 줄을 반짝 글씨로. 조종 줄이 있으면 그 줄이 이 글을 대신 보입니다(한 영역에 표시 하나). */}
                 {!live.parts.length && !activity && <div className="part part-line"><div className="part-head static"><Shimmer className="part-label" text={t('ai.chat.preparing')} /></div></div>}
               </div>
@@ -2556,6 +2587,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
               <div className="ai-reply"><PartList parts={orphanApprovals} sid="approvals" approvals={approvalMap} onToast={onToast} /></div>
             )}
             {card && <CommandOf.Provider value={commandOf}><ProgressCard card={card} onStop={stopTasks} onDismiss={closeTrouble} /></CommandOf.Provider>}
+            {/* 하는 중 줄을 눌러 펼친 지금 하는 일: 그 줄 바로 위, 대화의 끝에 */}
+            {hasNow && !doingLine && doingOpen && <div className="ai-reply live turn-now" id="turn-now"><StepList parts={doing.parts} sid={live.streamId} onToast={onToast} /></div>}
             {queued.map((q, i) => <QueuedRequest key={q.id} q={q} why={activity?.why} steer={q === nextRequest && steerFits(q, live.extra) ? steerMode : ''} same={i < queued.length - 1 && queueLine(q, activity?.why) === queueLine(queued[i + 1], activity?.why)} source={source} onAction={queueAction} onToast={onToast} />)}
             {/* 모델·승인 방식이 저장되는 대로 보낼 내 요청: 보낸 자리에 바로 보여요 */}
             {waitingAsks.map((x) => <div key={x.id} className="ai-entry-box" data-kind="me"><AiEntry e={x} sending api={api} channel={channel} source={source} onToast={onToast} /></div>)}
@@ -2589,7 +2622,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
         {limitWait && <LimitWaitCard wait={limitWait} onAction={(a) => api.limitAction?.(a)} onToast={onToast} />}
         {/* 상태 줄 하나(설계 agent-activity P2): 지금 차례 + 백그라운드 작업판. 한도 기다림 카드가 있으면 도는 작업이 있을 때만 작업판을 함께 셉니다. */}
         <CommandOf.Provider value={commandOf}>
-        <AgentStatus quiet={quiet} live={liveText} waiting={liveWaiting} tasks={!limitWait || limitWait.state === 'running' || board.some((x) => LIVE_STATES.has(x.state) && !x.fg) ? board : NO_TASKS} scope={scopeKey} since={lastMeAt}
+        <AgentStatus quiet={quiet} live={liveText} now={hasNow ? { open: doingOpen, toggle: toggleNow, list: !doingLine } : null} waiting={liveWaiting} tasks={!limitWait || limitWait.state === 'running' || board.some((x) => LIVE_STATES.has(x.state) && !x.fg) ? board : NO_TASKS} scope={scopeKey} since={lastMeAt}
           open={tasksOpen} onOpen={setTasksOpen} canStop={!!api.stopTask} onStop={stopTasks} hasTurn={(x) => !!turnOf(x)} onGoTurn={(x) => { setTasksOpen(false); goTurn(x); }} onDetail={api?.agentLog ? (x) => { setTasksOpen(false); openAgent(agentRefOfTask(x)); } : null} resetAt={limitWait?.resetAt || 0} stop={statusStop} />
         </CommandOf.Provider>
         {top}

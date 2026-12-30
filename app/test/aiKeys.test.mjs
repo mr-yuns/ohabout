@@ -25,12 +25,12 @@ test('단축키: ⇧Tab·⌥P·⌥T·⌥O·⌃R 은 code 로 보고(⌥ 가 넣�
   assert.deepEqual(AI_SHORTCUT, { stop: 'Esc', mode: '⇧Tab', model: '⌥P', thinking: '⌥T', fast: '⌥O', search: '⌃R', background: '⌃B', view: '⌃O' });
 });
 
-test('⌃O 보기 방식 순서: 간단히 → 보통 → 자세히 → 간단히, 모르는 값은 보통으로', () => {
-  assert.deepEqual(VIEW_MODES, ['compact', 'normal', 'verbose']);
-  assert.equal(nextView('compact'), 'normal');
-  assert.equal(nextView('normal'), 'verbose');
+test('⌃O 보기 방식 순서: 간단히 ↔ 자세히, 없어진 보통 같은 모르는 값은 간단히 다음인 자세히로', () => {
+  assert.deepEqual(VIEW_MODES, ['compact', 'verbose']);
+  assert.equal(nextView('compact'), 'verbose');
   assert.equal(nextView('verbose'), 'compact');
-  assert.equal(nextView('weird'), 'normal');
+  assert.equal(nextView('normal'), 'verbose');
+  assert.equal(nextView('weird'), 'verbose');
 });
 
 test('⇧Tab 순서(Claude Code 문서): 매번 묻기 → 편집 자동 수락 → 계획 → (켜 둔) 모든 권한 건너뛰기 → (켜 둔) 자동 → 처음, dontAsk 는 매번 묻기로', () => {

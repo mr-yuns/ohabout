@@ -109,7 +109,7 @@ for (const [name, turn] of [['차례 번호를 받음', { turn: 's1' }], ['옛 M
     await act(async () => propsOf(line).onClick({}));
     await c.entry({ id: 'log-1', type: 'ai', text: '다 고쳤어요.', at: at(0), took: 6e3, parts: short(WORK), ...turn });
     await c.stream([{ streamId: 's1', end: true }]);
-    assert.match(c.box.textContent, /6초 동안 작업함/);
+    assert.match(findAll(c.box, (x) => x.attrs?.class === 'ai-actions-time')[0].textContent, / · 6초$/);
     assert.deepEqual(lineOf(c.box).map((x) => x.attrs['aria-expanded']), ['true']);
   });
 }
@@ -119,22 +119,40 @@ test('끼워 넣은 말로 나눈 차례도 앞 묶음을 펼친 채로 끝냄',
   const more = [read('toolu_3', 'b.js'), run('toolu_4', 'npm run lint')];
   const parts = [...WORK.slice(0, 2), ...more];
   const c = await chat(t, { entries: [{ id: 'm', type: 'me', text: '고쳐 줘', at: at(1) }, me], live: { streamId: 's1', kind: 'chat', startedAt: Date.now() - 60e3, elapsed: 60e3, parts } });
-  assert.equal(lineOf(c.box).length, 2);
+  assert.equal(lineOf(c.box).length, 1, '뒤 묶음의 일은 하는 중 줄이 맡음');
   await act(async () => propsOf(lineOf(c.box)[0]).onClick({}));
   await c.entry({ id: 'log-1', type: 'ai', text: '다 고쳤어요.', at: at(0), took: 60e3, turn: 's1', parts: short(parts), steers: [{ id: 'st', after: 'p2' }] });
   await c.stream([{ streamId: 's1', end: true }]);
   assert.deepEqual(lineOf(c.box).map((x) => x.attrs['aria-expanded']), ['true', 'false']);
 });
 
-test('보통 보기: 펼친 단계 줄도 끝난 뒤에 펼친 채(번호가 새로 매겨져도)', async (t) => {
+test('자세히 보기: 펼친 단계 줄도 끝난 뒤에 펼친 채(번호가 새로 매겨져도)', async (t) => {
   const parts = [{ id: 'x1', kind: 'text', text: '먼저 시험을 돌려요.' }, run('toolu_2', 'npm test'), { id: 'x2', kind: 'text', text: '다시 돌려요.' }, run('toolu_4', 'npm test')];
-  const c = await chat(t, { view: 'normal', entries: [{ id: 'm', type: 'me', text: '고쳐 줘', at: at(1) }], live: { streamId: 's1', kind: 'chat', startedAt: Date.now() - 5e3, elapsed: 5e3, parts } });
+  const c = await chat(t, { view: 'verbose', entries: [{ id: 'm', type: 'me', text: '고쳐 줘', at: at(1) }], live: { streamId: 's1', kind: 'chat', startedAt: Date.now() - 5e3, elapsed: 5e3, parts } });
   const heads = () => findAll(c.box, (x) => x.tagName === 'BUTTON' && x.attrs?.class === 'ai-step-head');
   assert.equal(heads().length, 2);
   await act(async () => propsOf(heads()[1]).onClick({}));
   await c.entry({ id: 'log-1', type: 'ai', text: '다 고쳤어요.', at: at(0), took: 6e3, turn: 's1', parts: short(parts) });
   await c.stream([{ streamId: 's1', end: true }]);
   assert.deepEqual(heads().map((x) => x.attrs['aria-expanded']), ['false', 'true']);
+});
+
+test('하는 중 줄을 누르면 이 차례의 일, 줄을 누르면 명령과 결과, 차례가 끝나도 보던 목록이 남음', async (t) => {
+  const parts = [{ id: 't1', kind: 'text', text: '시험을 돌려 볼게요.' }, run('toolu_1', 'npm test'), run('toolu_2', 'npm run lint')];
+  const c = await chat(t, { entries: [{ id: 'm', type: 'me', text: '고쳐 줘', at: at(1) }], live: { streamId: 's1', kind: 'chat', startedAt: Date.now() - 5e3, elapsed: 5e3, parts } });
+  assert.equal(lineOf(c.box).length, 0, '마지막 말 뒤의 일은 대화가 아니라 하는 중 줄에');
+  const all = () => [...new Set([...findAll(c.doc.body, () => true), ...findAll(c.box, () => true)])];
+  const rows = () => all().filter((x) => x.attrs?.class === 'turn-step-line');
+  const press = async (el) => { await act(async () => propsOf(el).onClick({ currentTarget: el, target: el, preventDefault() {}, stopPropagation() {} })); await c.wait(40); };
+  await press(all().find((x) => x.attrs?.class === 'ai-task-strip-btn'));
+  assert.equal(rows().length, 2);
+  await c.entry({ id: 'log-1', type: 'ai', text: '다 고쳤어요.', at: at(0), took: 6e3, turn: 's1', parts: short(parts) });
+  await c.stream([{ streamId: 's1', end: true }]);
+  assert.equal(rows().length, 2, '끝난 뒤에도 보던 목록');
+  await press(rows()[0]);
+  const shown = all().filter((x) => x.tagName === 'PRE').map((x) => x.textContent);
+  assert.deepEqual(shown, ['npm test', 'ok']);
+  await c.wait(400);
 });
 
 test('화면 읽기: 흘러나오는 글은 읽지 않고, 끝나면 다 쓴 답을 한 번 읽음', async (t) => {
@@ -169,8 +187,8 @@ test('답한 질문 카드는 도는 동안에도 끝난 뒤에도 묻던 자리
   const asked = { id: 'm', type: 'me', text: '바꿔 줘', at: at(1) };
   const words = ['어느 색으로 할까요?', '파랑으로 바꿨어요'];
   const look = (name, opts, ...orders) => t.test(name, async (t2) => { const c = await chat(t2, opts); for (const o of orders) order(c.box, o); });
-  for (const view of ['compact', 'normal', 'verbose']) {
-    await look(`${view} 도는 중`, { view, entries: [asked], live: { streamId: 's1', kind: 'chat', startedAt: Date.now() - 5e3, elapsed: 5e3, parts } }, words, ...(view === 'compact' ? [] : [['먼저 물어볼게요', words[0]]]));
+  for (const view of ['compact', 'verbose']) {
+    await look(`${view} 도는 중`, { view, entries: [asked], live: { streamId: 's1', kind: 'chat', startedAt: Date.now() - 5e3, elapsed: 5e3, parts } }, words, ['먼저 물어볼게요', words[0]]);
     const row = slimEntry({ id: 'a', type: 'ai', text: '파랑으로 바꿨어요', at: at(0), took: 5000, streamId: 's1', parts: parts.slice(0, -1) });
     await look(`${view} 끝남`, { view, entries: [asked, row], live: null }, words, ...(view === 'verbose' ? [['a.js', words[0], 'b.js']] : []));
     // 묻던 자리를 모르는 옛 Mac 의 줄도 답보다 앞
@@ -180,11 +198,11 @@ test('답한 질문 카드는 도는 동안에도 끝난 뒤에도 묻던 자리
   await look('멈춤', { entries: [asked, slimEntry({ id: 'e', type: 'error', stopped: true, text: '멈췄어요', at: at(0), streamId: 's1', parts })], live: null }, words);
 });
 
-test('질문 카드에 쓴 답은 차례가 어떻게 끝나든 폰에 꼭 한 번 보임(보기 방식 셋)', async (t) => {
+test('질문 카드에 쓴 답은 차례가 어떻게 끝나든 폰에 꼭 한 번 보임(보기 방식 둘)', async (t) => {
   const { liveView, slimPage } = await import('../../app/electron/remoteAi.mjs');
   const count = (c, said = ANSWER) => c.box.textContent.split(said).length - 1;
   const names = Object.keys(cardEndings);
-  for (const view of ['compact', 'normal', 'verbose']) await t.test(view, async (t2) => {
+  for (const view of ['compact', 'verbose']) await t.test(view, async (t2) => {
     // 끝나는 모양마다 번호를 붙여 한 대화에 이어 두고, 맨 끝에 지금 도는 차례를
     const { entries, parts } = cardLive(true);
     const c = await chat(t2, { view, entries: slimPage([...names.flatMap((name, i) => numbered(cardEndings[name], i + 1)), ...entries]), live: liveView({ streamId: 's1', kind: 'chat', startedAt: Date.now() - 5e3, parts }) });
@@ -220,7 +238,8 @@ test('간단히 보기: 긴 차례의 앞쪽에서 답한 질문은 스스로 �
     ['도는 중', rows, liveView({ streamId: 's9', kind: 'chat', startedAt: Date.now() - 5e3, auto: true, parts: last.parts })],
   ]) await t.test(name, async (t2) => {
     const c = await chat(t2, { entries: slimPage(entries), live });
-    assert.deepEqual([c.box.textContent.split(ANSWER).length - 1, c.box.textContent.includes('다 모았어요'), c.box.textContent.includes('맡겨 두었어요')], [1, true, false], c.box.textContent); // 앞의 안내는 접힌 줄 안으로 들어가 합쳐짐
+    assert.deepEqual([c.box.textContent.split(ANSWER).length - 1, c.box.textContent.includes('다 모았어요'), c.box.textContent.includes('맡겨 두었어요')], [1, true, true], c.box.textContent); // 앞의 안내도 본문으로 남음
+    assert.ok(c.box.textContent.indexOf('맡겨 두었어요') < c.box.textContent.indexOf('다 모았어요'));
   });
 });
 
