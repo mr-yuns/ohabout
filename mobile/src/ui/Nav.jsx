@@ -8,7 +8,7 @@ import { keyboardFollows } from './keyboard.js';
 import { prefersReducedMotion } from './motion.js';
 import { glide, gliding, letGo, motionToken, pin, seen } from './glide.js';
 import { TABBED, isSwap } from './tabStacks.js';
-import { LayerShown } from './parts.jsx';
+import { LayerBox, LayerShown } from './parts.jsx';
 
 const EDGE = 24; // 끌기를 시작할 수 있는 왼쪽 가장자리 폭(px)
 const UNDER = '-28%'; // 아래 화면이 물러나 있는 자리(mobile.css .layer.under)
@@ -40,6 +40,7 @@ export function swipeGoes(dx, width, speed) {
  * (시트와 게임은 body 에 그려도 React 이벤트는 그것을 연 화면으로 올라와, 거르지 않으면 아래 화면째 닫혀요.)
  */
 export function swipeCover(target, root) {
+  if (target?.closest?.('.sheet-back')) return false; // 시트 밖 어두운 곳도 시트예요(화면 층 안에 그린 시트)
   const el = target?.closest?.('[role="dialog"][aria-modal="true"]') || null;
   if (el) return el.matches('.sheet, .iv') ? false : el;
   return root && target && !root.contains(target) ? false : null;
@@ -78,6 +79,18 @@ function releaseCover(s, cancelled) {
   } else {
     slide.settle(true, settleMs(w - slide.at, speed), () => { closeModal(el); after(() => { if (still(el)) slide.settle(false, 200); }); });
   }
+}
+
+/** 화면 층 하나. shown: 그 안의 시트가 보여도 되는지, off: 누를 수 없음 */
+function Layer({ className, shown, off, children }) {
+  const box = useRef(null);
+  return (
+    <section ref={box} className={className} inert={off || undefined} aria-hidden={off ? 'true' : undefined}>
+      <LayerBox.Provider value={box}><LayerShown.Provider value={shown}>{children}</LayerShown.Provider></LayerBox.Provider>
+      {/* 아래 화면을 살짝 어둡게 덮는 판(예전 .layer.under::after). 뒤로 끌 때 이 판의 투명도만 바꿔요. */}
+      <i className="layer-dim" aria-hidden="true" />
+    </section>
+  );
 }
 
 // parked: 다른 아래 탭에 둔 화면들. 보이지 않게 그대로 살려 둬, 그 탭으로 돌아오면 읽던 자리와 쓰던 글이 그대로예요
@@ -297,20 +310,13 @@ export default function Nav({ stack, parked = [], render, onBack, covered = fals
       {layersNow.map(({ e, depth, leave }) => {
         if (leave) {
           return (
-            <section key={e.key} className={`layer leave${TABBED.has(e.kind) ? ' tabbed' : ''}`} inert aria-hidden="true">
-              <LayerShown.Provider value>{render(e, false)}</LayerShown.Provider>
-              <i className="layer-dim" aria-hidden="true" />
-            </section>
+            <Layer key={e.key} className={`layer leave${TABBED.has(e.kind) ? ' tabbed' : ''}`} shown off>{render(e, false)}</Layer>
           );
         }
         const state = depth === 0 ? 'top' : depth === 1 ? 'under' : 'buried';
         const cls = `layer ${state}${TABBED.has(e.kind) ? ' tabbed' : ''}${depth === 0 && entering === e.key ? ' enter' : ''}${depth === 0 && leaving ? ' reveal' : ''}`;
         return (
-          <section key={e.key} className={cls} inert={depth !== 0 ? true : undefined} aria-hidden={depth !== 0 ? 'true' : undefined}>
-            <LayerShown.Provider value={depth === 0}>{render(e, depth === 0)}</LayerShown.Provider>
-            {/* 아래 화면을 살짝 어둡게 덮는 판(예전 .layer.under::after). 뒤로 끌 때 이 판의 투명도만 바꿔요. */}
-            <i className="layer-dim" aria-hidden="true" />
-          </section>
+          <Layer key={e.key} className={cls} shown={depth === 0} off={depth !== 0}>{render(e, depth === 0)}</Layer>
         );
       })}
     </div>

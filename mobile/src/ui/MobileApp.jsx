@@ -806,7 +806,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     room, push, user, org, spaces, rooms, listState, roomsMore: roomsPage.partial ? { loading: roomsPage.loading, failed: roomsPage.failed, onMore: moreRooms } : null, turn, asks, alertThreads, alertTasks, tasksFail, alertAgents, askSeen: askRead.seen, seeAsk, counts, threadsFailed, loadThreads, conn: { ...conn, notice: connNote.shown }, toast,
     me: { id: user.id, name: user.name, moderationReports: user.moderationReports, features: user.features },
     go, back, showTab, newTask, taskAsk, openAt, openRoom, closeRoom, askContext: () => askViewedRoom(stackRef.current), refreshAll, pullAll, loadTurn, setUser,
-    shared: shared.values, setShared: shared.set, replaySetup, groupSel, setGroupSel, recent, space, setSpace: (id) => { setSpace(id); setNav(dropRoomTabs); }, spaceNote, tab: nav.tab, reselect, openSide: () => setSide(true),
+    shared: shared.values, setShared: shared.set, replaySetup, groupSel, setGroupSel, recent, space, setSpace: (id) => { setSpace(id); setNav(dropRoomTabs); }, spaceNote, tab: nav.tab, above: stack[1]?.kind, reselect, openSide: () => setSide(true),
     ...(setupDue ? READING : null),
   };
   // 잠깐 끊겼다 붙는 것(앱 전환·짧은 네트워크 끊김)은 띠를 보이지 않습니다. 오래 붙지 못하면 차분한 띠, 더 길어지면 끊겼다고 알립니다.

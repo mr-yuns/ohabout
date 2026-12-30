@@ -44,7 +44,7 @@ test('뒤로 끌기: 아래 화면 덮개는 실제 요소의 투명도만 바�
   assert.doesNotMatch(css, /\.layer\.under::after/);
   assert.match(nav, /<i className="layer-dim" aria-hidden="true" \/>/);
   assert.match(nav, /s\.dim\.style\.opacity = String\(1 - s\.at \/ w\)/);
-  assert.match(css, /\.layer > \.layer-dim \{ position: absolute; inset: 0; background: rgba\(0, 0, 0, \.1\); opacity: 0; pointer-events: none; \}/);
+  assert.match(css, /\.layer > \.layer-dim \{ position: absolute; z-index: 31; inset: 0; background: rgba\(0, 0, 0, \.1\); opacity: 0; pointer-events: none; \}/);
   assert.match(css, /\.layer\.under > \.layer-dim \{ opacity: 1; \}/);
 });
 

@@ -1823,14 +1823,14 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
       <ConfirmSheet open={active && !!plainAsk} onClose={() => setPlainAsk(null)} title={t('chat.msg.askSendPlain')} onConfirm={() => { const cid = plainAsk; setPlainAsk(null); sendAgain(cid); }} />
       <DeleteMessageSheet open={active} message={deleteAsk} onClose={() => setDeleteAsk(null)} onDelete={deleteOwnMessage} onFail={(e) => { setDeleteAsk(null); toast(errorText(e), 'bad'); }} />
       {/* 반응한 사람(반응 칩 길게 누르기, U-104) */}
-      <Sheet open={active && !!reactors} onClose={() => setReactors(null)} title={reactors ? t('mobile.room.reactorsTitle', { emoji: reactors.emoji }) : ''}>
+      <Sheet stay open={!!reactors} onClose={() => setReactors(null)} title={reactors ? t('mobile.room.reactorsTitle', { emoji: reactors.emoji }) : ''}>
         {reactors ? (
           <ul className="rows sheet-people">
             {reactors.users.map((u) => {
               const p = people.get(u.id);
               return (
                 <li key={u.id}>
-                  <button type="button" className="sheet-person" onClick={() => { setReactors(null); showProfile({ id: u.id, name: u.name }); }}>
+                  <button type="button" className="sheet-person" onClick={() => { showProfile({ id: u.id, name: u.name }); }}>
                     <Avatar id={u.id} name={u.name} tone={p?.tone} photoV={p?.photoV} size="md" />
                     <span className="sheet-person-text"><span className="sheet-person-name">{u.name}</span></span>
                     <Icon.Right size={16} />

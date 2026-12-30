@@ -16,7 +16,7 @@ async function withServer(fn) {
 // 시험용 요소: closest·contains·matches 만
 const el = (name, cls = '', parent = null) => ({
   name, cls, parent,
-  closest(sel) { if (sel === '[inert]') return null; let n = this; while (n && !n.cls.includes('dialog')) n = n.parent; return n; },
+  closest(sel) { if (sel === '[inert]') return null; if (sel === '.sheet-back') { let b = this; while (b && !b.cls.split(' ').includes('sheet-back')) b = b.parent; return b; } let n = this; while (n && !n.cls.includes('dialog')) n = n.parent; return n; },
   matches(sel) { return sel.split(', ').some((s) => this.cls.split(' ').includes(s.slice(1))); },
   contains(x) { let n = x; while (n && n !== this) n = n.parent; return n === this; },
 });
@@ -38,6 +38,7 @@ test('밀어서 뒤로: 덮은 창이 있으면 그 창을, 시트·사진 보�
     assert.equal(swipeCover(field, nav), pushed, '채널 설정의 작은 화면: 그 화면만');
     assert.equal(swipeCover(cell, nav), omok, '오목 전체 화면: 그 화면만');
     assert.equal(swipeCover(inSheet, nav), false, '시트 안: 아래 화면을 닫지 않음');
+    assert.equal(swipeCover(el('dark', 'sheet-back', layer), nav), false, '화면 층 안에 그린 시트의 어두운 곳');
     assert.equal(swipeCover(photo, nav), false, '사진 보기는 옆으로 밀면 다음 사진');
     assert.equal(swipeCover(toast, nav), false, '쌓임 밖의 다른 것');
     assert.equal(swipeCover(el('msg', 'msg', layer), nav), null, '덮은 것이 없으면 쌓인 화면');

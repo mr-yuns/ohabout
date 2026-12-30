@@ -178,7 +178,7 @@ html:not(.kb-fit) .layer.tabbed { --bottom: var(--tabs-bottom); }
 .layer.top { z-index: 1; }
 .layer.under { transform: translateX(-28%); }
 /* 아래 화면 덮개(Nav.jsx 의 .layer-dim, 층의 맨 끝 요소라 예전 ::after 와 같은 자리·같은 순서로 그려져요). 뒤로 끌 때는 이 판의 투명도만 바꿔요. */
-.layer > .layer-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .1); opacity: 0; pointer-events: none; }
+.layer > .layer-dim { position: absolute; z-index: 31; inset: 0; background: rgba(0, 0, 0, .1); opacity: 0; pointer-events: none; }
 .layer.under > .layer-dim { opacity: 1; }
 .layer.buried { visibility: hidden; transform: translateX(-28%); }
 /* 들어오기(.enter)·빠지기(.leave)·끌기(.dragging)·놓은 뒤(.settling)의 자리와 투명도는 Nav.jsx 가 요소에 직접 얹어요(ui/glide.js: 되돌려도 지금 자리에서 이어짐). 여기서는 그림자만 */
@@ -834,6 +834,8 @@ span.composer-ask-who { line-height: 2.25rem; } /* 한 명뿐이라 단추가 �
 .sheet-scrim { position: absolute; inset: 0; z-index: -1; background: var(--scrim); pointer-events: none; }
 /* 위에 확인 시트(ConfirmSheet replaceSheet)가 열린 동안 아래 시트는 숨김(parts.jsx Sheet covered). 화면을 채우는 시트(.full)에는 붙지 않아요 */
 .sheet-back.covered { visibility: hidden; }
+/* 덮여도 남는 시트(Sheet stay): 그 화면 층 안에 있어 위 화면이 밀려 나가면 그대로 드러나요 */
+.layer > .sheet-back.covered.stay { visibility: inherit; }
 .sheet { width: 100%; max-width: 34rem; max-height: 92%; overflow: hidden; display: flex; flex-direction: column; padding: 0 calc(var(--gut) + var(--right)) calc(12px + var(--bottom)) calc(var(--gut) + var(--left)); border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--surface); box-shadow: 0 -8px 30px rgba(0, 0, 0, .12); outline: none; } /* 시트(3-12): 위 둥글기 20·손잡이 36×5·제목 20/600·닫기 28 회색 원(누름 자리 44) */
 .sheet-grip { flex: none; display: flex; justify-content: center; padding: 8px 0 8px; touch-action: none; }
 .sheet-grip span { width: 36px; height: 5px; border-radius: var(--r-pill); background: var(--line-strong); }

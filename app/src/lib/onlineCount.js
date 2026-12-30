@@ -1,4 +1,4 @@
-// 현재 접속자: 지금 워크스페이스의 구성원 목록과 접속 수·전체 수를 정하는 규칙(Mac 막대 OnlineButton·폰 홈 접속자 줄 공용, 시험: test/onlineCount.test.mjs).
+// 현재 접속자: 지금 워크스페이스의 구성원 목록과 접속 수·전체 수를 정하는 규칙(Mac 막대 OnlineButton·폰 접속자 수·시트·다이렉트 메시지 줄의 점 공용, 시험: test/onlineCount.test.mjs).
 // - 목록은 지금 워크스페이스의 구성원 모두예요(전체 워크스페이스는 내가 속한 모든 워크스페이스의 구성원). 서버 /api/online?members=1 하나에서 받아요.
 //   서버가 숨긴 계정(directory_hidden)을 이 목록에서 이미 빼므로(본인에게는 본인이 보임), 숨긴 사람은 목록·접속 수·전체 수 어디에도 들지 않아요.
 //   예전 Mac 숫자는 워크스페이스 구성원(memberIds) ∩ 접속 표시(presence=1) − hiddenIds 로 셌는데, hiddenIds 는 그 계정을 관리하는 사람에게만 채워져

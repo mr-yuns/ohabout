@@ -66,6 +66,8 @@ export const EMOJI_QUICK_MAX = 7;
 export const RoomContext = createContext(null);
 /** 이 화면 층이 지금 보이는지(Nav.jsx 가 줌). body 에 그리는 것(시트·사진 보기·게임 판)은 층이 가려져도 남아 있어, 이것을 보고 비켜요 */
 export const LayerShown = createContext(true);
+/** 이 화면 층의 요소(ref). 덮여도 남는 시트(Sheet stay)는 body 가 아니라 여기에 그려, 화면을 밀 때 그 층과 함께 움직여요 */
+export const LayerBox = createContext(null);
 /** 화면이 가려지면(알림을 눌러 다른 화면이 열림) 닫아요: 화면 위를 덮는 사진 보기·게임 판 */
 export function useCloseUnseen(onClose) {
   const here = useContext(LayerShown);
@@ -899,14 +901,16 @@ function watchPress() {
 /** dirty: 이 시트가 직접 "쓰던 내용 있음"을 알려요(글 칸 말고 고른 것도 쓴 내용일 때). 주면 그 값만 보고, 없으면 글 칸이 바뀌었는지 봐요(Mac 의 Modal 과 같음).
  *  which: 제목만으로는 어느 것인지 모를 때 화면 읽기에만 이어 읽어 주는 글(보이는 글은 그대로)
  * peek: 처음에는 작게 열려 [data-peek-rest] 앞까지만 보이고, 위로 올리거나 손잡이를 누르면 전체가 보여요. 작을 때는 시트 어디를 끌어도 되고, 전체일 때 머리를 내리면 다시 작아져요.
+ * stay: 시트에서 연 화면(프로필)이 덮어도 닫지 않고, 돌아오면 보던 자리 그대로예요. 화면 층 안에 그려 그 층과 함께 밀려요.
  * locked: 보내는 동안 어떤 길로도(바깥·끌기·Esc·×·Android 뒤로) 닫히지 않아요.
  * 닫히는 동안에는 마지막으로 열려 있던 모습(제목·내용·단추)을 그대로 두고 내려가요. 부른 쪽은 닫으면서 내용을 바로 비워도 되고(open={!!menu}), 시트째 없애도 돼요. */
-export function Sheet({ open: want, onClose, title, which = '', titleLead = null, titleEnd = null, children, head, onPull = null, replace = false, full = false, held = false, peek = false, dirty, locked = false }) {
+export function Sheet({ open: want, onClose, title, which = '', titleLead = null, titleEnd = null, children, head, onPull = null, replace = false, full = false, held = false, peek = false, stay = false, dirty, locked = false }) {
   const { t } = useT();
   const leaving = useContext(SheetLeaving);
   const open = want && !leaving; // 닫히는 시트의 내용은 그대로 남아 있으니, 그 안에서 연 시트도 함께 닫아요
   // replace: 이 시트가 열린 동안 아래 시트들을 숨김(ConfirmSheet 의 replaceSheet). covered: 위에 그런 시트가 열려 이 시트를 못 누르는 상태(full 이 아니면 숨음)
   const here = useContext(LayerShown);
+  const layer = useContext(LayerBox);
   const [over, onTop] = useSheetLayer(open && here, replace);
   const covered = over || !here;
   const settling = useSettling(); // 승인 시트: 요청이 막 바뀌어 누름을 받지 않는 동안(시트는 감싼 칸 밖에 그려져요)
@@ -941,7 +945,7 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
     if (dirty ?? watch.current?.changed()) { haptic('press'); setAsking(true); } else onClose();
   };
   // 연 화면이 가려지면 닫아요. 쓰던 글이 있거나 지금 닫을 수 없는 시트는 숨겨 두었다가 그 화면으로 돌아오면 그대로 보여요
-  useEffect(() => { if (!here && open && !held && !asking && !locked && !(dirty ?? watch.current?.changed())) onClose(); }, [here]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!here && open && !stay && !held && !asking && !locked && !(dirty ?? watch.current?.changed())) onClose(); }, [here]); // eslint-disable-line react-hooks/exhaustive-deps
   // [계속 작성]: 묻기 전에 쓰던 칸으로 포커스를 돌려줍니다(배경을 누르면 포커스가 칸을 떠나므로, 시트 안에서 마지막으로 포커스가 간 칸을 적어 둡니다).
   const keepWriting = () => {
     setAsking(false);
@@ -1169,7 +1173,7 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
   // 화면 층(.layer)은 밀어 넣는 움직임(transform) 때문에 그 안의 position: fixed 가 층 안에 갇히고, 뒤에 그린 탭 막대·입력창이 시트 위로 올라옵니다.
   // 그래서 시트는 문서 맨 끝(body)에 그려 늘 맨 위층에 뜨게 합니다(서버 그리기·시험에서는 그 자리에).
   const node = (
-    <div ref={back} className={`sheet-back${open ? '' : ' closing'}${covered && (!look.full || !here) ? ' covered' : ''}`} role="presentation" inert={covered || undefined} aria-hidden={covered || undefined}
+    <div ref={back} className={`sheet-back${open ? '' : ' closing'}${covered && (!look.full || !here) ? ' covered' : ''}${stay && !over ? ' stay' : ''}`} role="presentation" inert={covered || undefined} aria-hidden={covered || undefined}
       onPointerDown={(e) => { backPress.current = e.target === e.currentTarget; }}
       onClick={(e) => {
         const fromBack = backPress.current && e.target === e.currentTarget;
@@ -1207,7 +1211,7 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
       </div>
     </div>
   );
-  return typeof document === 'undefined' ? node : createPortal(node, document.body);
+  return typeof document === 'undefined' ? node : createPortal(node, (stay && layer?.current) || document.body);
 }
 
 /**

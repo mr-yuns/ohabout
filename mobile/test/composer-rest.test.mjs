@@ -15,7 +15,7 @@ async function world(t) {
   const s = await phone(t);
   let sheet = null;
   const find = s.doc.querySelector;
-  s.doc.querySelector = (sel) => (sel === 'body > .sheet-back:not(.closing)' ? sheet : find(sel));
+  s.doc.querySelector = (sel) => (sel === '.sheet-back:not(.closing, .covered)' ? sheet : find(sel));
   await s.open(Box, {});
   const card = () => s.all('.composer-card')[0];
   const fire = (type, target) => s.run(() => { for (const fn of card().listeners[type] || []) fn({ target }); });

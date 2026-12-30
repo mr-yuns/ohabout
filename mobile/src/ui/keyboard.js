@@ -89,7 +89,7 @@ export function sheetKeyboardPlan({ sheetHeight, area, full = false, from, to, c
 
 // 열린 시트(.sheet-back, 문서 끝에 그려짐)를 키보드와 함께 옮길 준비: --kb 가 바뀌기 전에 지금 높이를 재고 아래 끝을 지금 자리에 묶어 둬요.
 // skip: 지금 막 여는 시트(처음부터 새 자리에서 올라옴). 닫히는 시트는 있던 자리에 묶어 두기만 해요('stay').
-export function sheetsOf(from, to, skip = null, list = document.querySelectorAll('body > .sheet-back:not(.covered)')) {
+export function sheetsOf(from, to, skip = null, list = document.querySelectorAll('.sheet-back:not(.covered)')) {
   return [...list].filter((back) => back !== skip).map((back) => {
     if (back.classList.contains('closing')) { back.style.bottom = `${from}px`; return { back, plan: 'stay' }; }
     const panel = back.querySelector(':scope > .sheet');

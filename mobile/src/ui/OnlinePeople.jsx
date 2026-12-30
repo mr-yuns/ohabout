@@ -19,8 +19,8 @@ import { spaceLabel } from './workspace.js';
 
 const OnlineContext = createContext(null);
 
-/** 접속 목록과 구성원 시트. active: 채널·다이렉트 메시지 목록이 앞에 있음 */
-export function OnlineProvider({ c, active, pullRef = null, children }) {
+/** 접속 목록과 구성원 시트. part: 채널('channel')이나 다이렉트 메시지('dm') 목록일 때 그 이름, active: 그 목록이 앞에 있음 */
+export function OnlineProvider({ c, part, active, pullRef = null, children }) {
   const [open, setOpen] = useState(false);
   const offline = !!c.conn?.notice;
   const connected = c.conn?.status === 'connected';
@@ -47,8 +47,9 @@ export function OnlineProvider({ c, active, pullRef = null, children }) {
     pullRef.current = refresh;
     return () => { if (pullRef.current === refresh) pullRef.current = null; };
   }, [pullRef, refresh]);
-  // 다른 화면이 덮이면(탭을 옮기거나 화면이 쌓임) 시트를 닫아요.
-  useEffect(() => { if (!active) setOpen(false); }, [active]);
+  // 시트에서 연 프로필이 덮는 동안은 그대로 두고(돌아오면 보던 자리), 탭·워크스페이스·계정을 바꾸거나 대화 같은 다른 화면이 열리면 닫아요.
+  const left = !!c.above && c.above !== 'profile';
+  useEffect(() => { setOpen(false); }, [part, left, meId, c.space?.id]);
   // 워크스페이스를 막 바꿨으면 받을 때까지 불러오는 중(지난 워크스페이스의 줄을 보이지 않음)
   const rows = offline || !feed.fresh ? null : feed.rows;
   const n = offline ? null : feed.online;
@@ -93,11 +94,11 @@ function OnlineSheet({ c, open, onClose, offline, meId, feed, rows }) {
   // 옛 서버(members=1 모름)는 접속 중인 사람만 줘서 전체 수를 몰라요: 예전 머리 '접속 중 N명'
   const title = offline || !rows ? t('nav.rail.onlineMenu') : feed.legacy ? t('nav.rail.onlineHead', { n: feed.online }) : t('nav.rail.onlineHeadAll', { n: feed.online, total: feed.total });
   const where = c.space ? spaceLabel(c.space) : '';
-  const profile = (u) => { haptic('tap'); onClose(); c.go('profile', { userId: u.id, person: u }); };
+  const profile = (u) => { haptic('tap'); c.go('profile', { userId: u.id, person: u }); };
   const message = async (u) => { await startDm(c, u); onClose(); };
   const subOf = (u) => (u.id === meId ? [u.title, t('nav.rail.me')].filter(Boolean).join(' · ') : u.title || t(u.online ? 'room.presence.online' : 'mobile.profile.offline'));
   return (
-    <Sheet open={open} onClose={onClose} title={title}
+    <Sheet stay open={open} onClose={onClose} title={title}
       head={<div className="online-head"><h2 tabIndex={-1} className="sheet-title">{title}</h2>{where ? <small>{where}</small> : null}</div>}>
       {offline ? <p className="sheet-note online-note" role="status">{t('common.loadWhenBack')}</p>
         : !rows ? <Skeleton rows={4} />

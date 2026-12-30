@@ -62,7 +62,7 @@ export default function ListRoot({ c, active = true }) {
   const starting = !c.listState.loading && !c.listState.problem && c.rooms.filter((r) => r.joined && !r.archived).length < 3 && startDone.length < START_COUNT;
   return (
     <SlimContext.Provider value>
-      <OnlineProvider c={c} active={active && people} pullRef={peoplePull}>
+      <OnlineProvider c={c} part={people ? part : ''} active={active && people} pullRef={peoplePull}>
         <div className={`screen list-root of-${part}`}>
           <header ref={head} className="side-head">
             <div className="glass-key side-open"><IconButton icon="Lines" size={24} label={t('mobile.side.open')} dot={(c.counts?.devices || 0) > 0} onClick={c.openSide} /></div>

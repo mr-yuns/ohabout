@@ -341,9 +341,9 @@ test('Mac·폰이 같은 함수: Mac 막대 숫자·목록과 폰 접속자 수�
   assert.match(phone, /else if \(m\?\.type === 'spaces\.changed'\) spacesChanged\(m\.spaceId\);/);
   // 당겨서 새로 고치면 접속자 목록도: 눌러 보는 시험은 mobile/test/list-root
   const root = src('../mobile/src/ui/ListRoot.jsx');
-  assert.match(root, /<OnlineProvider c=\{c\} active=\{active && people\} pullRef=\{peoplePull\}>/);
+  assert.match(root, /<OnlineProvider c=\{c\} part=\{people \? part : ''\} active=\{active && people\} pullRef=\{peoplePull\}>/);
   assert.match(phone, /<OnlineIds\.Provider value=\{ids\}>\{children\}<\/OnlineIds\.Provider>/);
-  assert.match(src('../mobile/src/ui/Rooms.jsx'), /const online = !!useContext\(OnlineIds\)\?\.has\(r\.dm\?\.userId\);/);
+  assert.match(src('../mobile/src/ui/Rooms.jsx'), /const online = !!useContext\(OnlineIds\)\?\.has\(props\.r\.dm\?\.userId\);/);
 });
 
 test('역할마다 목록·접속 수·전체 수·배지가 같음: 일반 구성원·회사 관리자·앱 관리자·관리자가 숨긴 본인·스스로 숨은 본인·다른 회사 관리자', async (t) => {

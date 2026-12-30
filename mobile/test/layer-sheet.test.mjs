@@ -53,3 +53,14 @@ test('탭을 오가도 층의 차례는 처음 생긴 그대로', async (t) => {
   await v.go([HOME, A], [B]);
   assert.deepEqual(v.order(), ['home', 'room:1', 'room:2']);
 });
+
+test('덮여도 남는 시트(stay)는 그 화면 층 안에 그려져, 위 화면이 열려도 닫히지 않고 돌아오면 그대로예요', async (t) => {
+  const v = await world(t, { stay: true });
+  const at = v.sheet();
+  const inLayer = () => at.parentNode.getAttribute('class').split(' ').slice(0, 2).join(' ');
+  assert.equal(inLayer(), 'layer top');
+  await v.go([HOME, A, B]);
+  assert.deepEqual([v.hidden(), v.closed.length, inLayer(), at.getAttribute('class').includes('stay')], [[true, true], 0, 'layer under', true]);
+  await v.go([HOME, A]);
+  assert.deepEqual([v.hidden(), v.closed.length, v.sheet() === at], [[false, false], 0, true], '같은 시트라 보던 자리도 그대로');
+});

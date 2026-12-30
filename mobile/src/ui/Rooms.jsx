@@ -1,5 +1,5 @@
 // 대화 목록의 한 줄(대화 탭·채널 AI 고르기): 아바타·이름·마지막 글 미리보기·시각·안 읽은 수와 나를 부른 수.
-import React, { useContext } from 'react';
+import React, { memo, useContext } from 'react';
 import { systemLine } from '@core/systemText.mjs';
 import { useT } from '@app/lib/i18n.jsx';
 import { stageLabelOf } from '@app/lib/stages.js';
@@ -35,11 +35,14 @@ export { byRecent };
 
 // onOpen(방 번호, 그 안에서 열 자리(c.openRoom 의 두 번째 값, 없으면 방만))
 // swipe: 밀기 칸과 동작(RowActions.jsx useRoomActions().swipeFor(r)). 있으면 줄을 옆으로 밀 수 있고, 화면 읽기에는 [동작 더 보기] 단추가 붙어요.
-export const RoomRow = (props) => <Fence where="room-row" id={props.r.id}><RowBody {...props} /></Fence>;
-function RowBody({ r, onOpen, onLong = null, enter = null, swipe = null }) {
+// 접속이 바뀌면 점이 바뀐 줄만 다시 그려요(memo)
+export function RoomRow(props) {
+  const online = !!useContext(OnlineIds)?.has(props.r.dm?.userId);
+  return <Fence where="room-row" id={props.r.id}><RowBody {...props} online={online} /></Fence>;
+}
+const RowBody = memo(function RowBody({ r, online = false, onOpen, onLong = null, enter = null, swipe = null }) {
   const { t } = useT();
   const slim = useSlim();
-  const online = !!useContext(OnlineIds)?.has(r.dm?.userId);
   const unread = r.unread || 0;
   const unsent = useUnsent(r.id); // 보내지 못한 글이 있으면 미리보기 자리에 빨간 느낌표와 그 글(새 글 표시는 오른쪽에 그대로)
   const unsentText = plainPreview(unsent.text).replace(/\s+/g, ' ').trim();
@@ -92,4 +95,4 @@ function RowBody({ r, onOpen, onLong = null, enter = null, swipe = null }) {
       </button>
     </Row>
   );
-}
+});

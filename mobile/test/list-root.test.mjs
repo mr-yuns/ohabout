@@ -219,6 +219,23 @@ test('접속자 수는 채널·다이렉트 메시지 목록의 머리에만. �
   assert.deepEqual(key(), [[ko('nav.rail.onlineMenu'), '']]);
 });
 
+test('접속자 시트에서 프로필을 열었다가 돌아오면 시트가 그대로. 대화가 열리거나 워크스페이스를 바꾸면 닫혀요', async (t) => {
+  const space = { id: 1, name: '전체 워크스페이스', isDefault: true };
+  const users = [{ id: 7, name: '나', online: true }, { id: 101, name: '최유나', online: true }];
+  const v = await world(t, { more: { space, spaces: [space] }, api: async (_method, path) => (path.startsWith('/api/online') ? { members: true, paged: true, users, onlineIds: [7, 101], total: 2, next: null, hasMore: false } : { rooms: [], users: [], items: [] }) });
+  const people = () => v.s.all('.sheet-person').filter((x) => !x.closest('.sheet-back').getAttribute('class').includes('closing')).length;
+  const open = async () => { await v.s.on('.online-key', 'onClick'); for (let i = 0; i < 200 && people() !== 2; i += 1) await v.s.run(() => new Promise((r) => { setTimeout(r, 10); })); return people(); };
+  assert.equal(await open(), 2);
+  await v.s.run(() => v.s.propsOf(v.s.all('.sheet-person')[1]).onClick()); await v.settle();
+  assert.deepEqual([v.went.at(-1).slice(0, 2).map((x) => x.userId ?? x), people()], [['profile', 101], 2]);
+  await v.show({ above: 'profile' }); assert.equal(people(), 2);
+  await v.show({ above: undefined }); assert.equal(people(), 2, '프로필에서 돌아옴');
+  await v.show({ above: 'room' }); assert.equal(people(), 0, '프로필에서 대화로 감');
+  await v.show({ above: undefined }); assert.equal(people(), 0);
+  assert.equal(await open(), 2);
+  await v.show({ space: { id: 2, name: '디자인' } }); assert.equal(people(), 0);
+});
+
 test('처음 쓰는 사람의 시작 목록: [AI에게 맡기기]는 에이전트 탭으로 옮겨 새 작업 시트를 열어요', async (t) => {
   const v = await world(t, { rooms: [], prefs: { 'homeStartDone:7': '' } });
   assert.equal(v.s.all('.home-start-row').length, 4);

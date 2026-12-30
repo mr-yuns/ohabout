@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { isTextField } from './focusZoom.js';
 
 const TOUCHED = 400; // 칸 안의 단추를 누르느라 초점이 잠깐 빠진 것으로 보는 시간(ms)
-const SHEET = 'body > .sheet-back:not(.closing)';
+const SHEET = '.sheet-back:not(.closing, .covered)';
 
 /** full: 쓰던 글·붙인 파일·답장처럼 접으면 안 되는 것이 있음. → { card: 테두리 칸 ref, rest: 한 줄로 그릴지 } */
 export function useRest(full) {
