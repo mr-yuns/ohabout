@@ -144,11 +144,16 @@ function Bar({ used, level }) {
  */
 export function LimitSheet({ open, onClose, data, only = '', lead = '', at = 0, onRefresh = null }) {
   const { t } = useT();
-  const peek = !!lead && data?.platforms?.length > 1 && data.platforms.some((p) => p.id === lead);
+  // 작게 열지는 여는 순간에 정해요: 보는 동안 값이 새로 와도 앞에 둔 플랫폼과 높이가 바뀌지 않게. 그 플랫폼이 없어지면 전체로 둬요
+  const first = useRef({ open: false, lead: '' });
+  if (open && !first.current.open) first.current.lead = lead;
+  first.current.open = open;
+  const peek = !!first.current.lead && data?.platforms?.length > 1 && data.platforms.some((p) => p.id === first.current.lead);
+  if (open && !peek) first.current.lead = '';
   return (
     <Sheet open={open} onClose={onClose} title={t('ai.chat.limits')} onPull={onRefresh} peek={peek}>
       {at ? <p className="limit-none limit-at">{t('mobile.aiState.limitsAt', { when: whenText(new Date(at).toISOString()) })}</p> : null}
-      <LimitGroups data={data} only={only} lead={peek ? lead : ''} />
+      <LimitGroups data={data} only={only} lead={peek ? first.current.lead : ''} />
     </Sheet>
   );
 }

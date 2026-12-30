@@ -260,3 +260,17 @@ test('오래 걸리던 연결 확인이 늦게 끝나면 그 결과로 바뀌어
   await s.page.run(() => slow.give({ claude: { connected: true }, codex: { connected: true } }));
   assert.match(s.sum('에이전트 연결'), /Claude.*Codex/);
 });
+
+test('화면 단계: 고른 색을 저장하지 못하면 고른 표시가 되돌아가 같은 색을 다시 고를 수 있어요', async (t) => {
+  let ok = false;
+  const sent = [];
+  const s = await setup(t, { step: 'look', onPrefs: async (p) => { sent.push(p.theme?.accent); return ok; } });
+  const on = () => s.page.all('.accent-swatch').filter((x) => x.getAttribute('aria-checked') === 'true').map((x) => x.getAttribute('aria-label'));
+  const first = on();
+  const other = s.page.all('.accent-swatch').map((x) => x.getAttribute('aria-label')).find((x) => x !== first[0]);
+  await s.page.press(other);
+  assert.deepEqual(on(), first, '저장하지 못함');
+  ok = true;
+  await s.page.press(other);
+  assert.deepEqual([on(), sent.length, sent[0] === sent[1]], [[other], 2, true]);
+});

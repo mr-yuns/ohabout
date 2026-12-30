@@ -132,12 +132,12 @@ test('알림 화면: 최근 알림 묶음 없이 처리하거나 읽을 것만, 
   } finally {await server.close();}
 });
 
-test('탭 화면 읽기 이름은 보이는 배지와 같은 것을 말함(PH-006): 숫자=멘션·답을 기다리는 작업 수, 회색 점=새 메시지, 배지가 없으면 이름만', async () => {
+test('탭 화면 읽기 이름은 보이는 배지와 같은 것을 말함(PH-006): 숫자=멘션·안 읽은 다이렉트 메시지·답을 기다리는 작업 수, 점=새 메시지, 배지가 없으면 이름만', async () => {
   const server = await vite();
   try {
     const { TabBar, tabAria } = await server.ssrLoadModule('/src/ui/Tabs.jsx');
     const names = (counts, more = {}) => [...renderToStaticMarkup(React.createElement(TabBar, { tab: 'channel', counts, onTab: noop, ...more })).matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map((m) => m[1]);
-    assert.deepEqual(names({ channels: 4, mentions: 1, dms: 3, agentWaits: 2, botWaits: 1, devices: 1 }), ['채널, 나를 멘션한 메시지 1개', '다이렉트 메시지, 새 메시지 있음', '에이전트, 답을 기다리는 작업 2개', '서비스 봇, 답을 기다리는 작업 1개'], '보이는 숫자 1(멘션)을 무엇의 수인지와 함께 읽음, 안 읽은 4 가 아님');
+    assert.deepEqual(names({ channels: 4, mentions: 1, dms: 3, agentWaits: 2, botWaits: 1, devices: 1 }), ['채널, 나를 멘션한 메시지 1개', '다이렉트 메시지, 안 읽은 메시지 3개', '에이전트, 답을 기다리는 작업 2개', '서비스 봇, 답을 기다리는 작업 1개'], '보이는 숫자 1(멘션)을 무엇의 수인지와 함께 읽음, 안 읽은 4 가 아님');
     assert.deepEqual(names({ channels: 3, dms: 0 }), ['채널, 새 메시지 있음', '다이렉트 메시지', '에이전트', '서비스 봇']);
     assert.deepEqual(names({ channels: 0, dms: 0, activity: 9 }, { svc: false }), ['채널', '다이렉트 메시지', '에이전트']);
     const { createI18n } = await import('../../app/core/i18n/index.mjs');

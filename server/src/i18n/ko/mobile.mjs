@@ -19,6 +19,7 @@ export default {
     mentionCount: '{name}, 나를 멘션한 메시지 {n}개',
     taskCount: '{name}, 답을 기다리는 작업 {n}개',
     newDot: '{name}, 새 메시지 있음',
+    unreadCount: '{name}, 안 읽은 메시지 {n}개',
     newAnswer: '{name}, 새 답변 있음',
   },
   rooms: {

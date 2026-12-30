@@ -20,6 +20,7 @@ export default {
     mentionCount: (p, h) => `${p.name}, ${h.plural(p.n, { one: '# mention of you', other: '# mentions of you' })}`,
     taskCount: (p, h) => `${p.name}, ${h.plural(p.n, { one: '# task waiting on you', other: '# tasks waiting on you' })}`,
     newDot: '{name}, new messages',
+    unreadCount: (p, h) => `${p.name}, ${h.plural(p.n, { one: '# unread message', other: '# unread messages' })}`,
     newAnswer: '{name}, new answer',
   },
   rooms: {

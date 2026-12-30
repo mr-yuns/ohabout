@@ -58,10 +58,10 @@ test('첫 화면(ListRoot·아래 탭·왼쪽 목록): en 은 영어 제목에 �
     };
     const all = (html) => `${textOf(html)} ${attrs(html)}`;
     const en = all(draw('en', home(people.en)));
-    for (const s of ['Channels', 'Direct messages, new messages', 'Agents, 2 tasks waiting on you', 'Settings', 'Search', 'Browse channels', 'Open list', 'New channel', 'product-dev']) assert.ok(en.includes(s), s);
+    for (const s of ['Channels', 'Direct messages, 1 unread message', 'Agents, 2 tasks waiting on you', 'Settings', 'Search', 'Browse channels', 'Open list', 'New channel', 'product-dev']) assert.ok(en.includes(s), s);
     assert.doesNotMatch(en, hangul);
     const ko = all(draw('ko', home(people.ko)));
-    for (const s of ['채널', '다이렉트 메시지, 새 메시지 있음', '에이전트, 답을 기다리는 작업 2개', '설정', '검색', '채널 둘러보기', '목록 열기', '새 채널', '제품-개발']) assert.ok(ko.includes(s), s);
+    for (const s of ['채널', '다이렉트 메시지, 안 읽은 메시지 1개', '에이전트, 답을 기다리는 작업 2개', '설정', '검색', '채널 둘러보기', '목록 열기', '새 채널', '제품-개발']) assert.ok(ko.includes(s), s);
   });
 });
 

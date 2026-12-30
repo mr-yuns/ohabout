@@ -165,10 +165,14 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
   // ---- 화면: 고르는 즉시 저장해 뒤의 앱까지 바뀝니다.
   const setLook = (p) => {
     patch(p);
-    let saved; // 저장하지 못했으면 false(강조색 부품이 고른 색을 다시 저장할 수 있게)
+    let saved;
     if ('mode' in p || 'accent' in p) saved = onPrefs?.({ theme: { ...(prefs?.theme || {}), ...(p.mode ? { mode: p.mode } : {}), ...(p.accent ? { accent: p.accent } : {}), ...(p.custom ? { custom: p.custom } : {}) } });
     if ('dense' in p) onPrefs?.({ compactChat: p.dense });
-    return saved;
+    // 저장하지 못했으면 고른 표시도 저장된 값으로 되돌려요(같은 것을 다시 고를 수 있게). 그사이 다른 것을 골랐으면 그대로 둬요
+    return saved?.then?.((ok) => {
+      if (ok === false) patch((c) => Object.fromEntries(Object.keys(p).filter((k) => c[k] === p[k]).map((k) => [k, st[k]])));
+      return ok;
+    });
   };
 
   // ---- 에이전트: 찾기와 연결

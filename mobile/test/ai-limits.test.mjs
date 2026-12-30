@@ -171,8 +171,8 @@ test('머리 줄의 고리: 기본 플랫폼에서 가장 많이 쓴 한도, 누
 
 test('목록 머리와 작업 화면의 같은 자리(오른쪽 단추 묶음의 맨 앞)에 고리', () => {
   const src = (p) => readFileSync(new URL(`../src/ui/${p}`, import.meta.url), 'utf8');
-  // 채널·DM·에이전트·서비스 봇의 머리는 한 벌(ListRoot.jsx): ☰ · 고리 (그린 모양은 list-root.test.mjs, 알림은 왼쪽 목록 side-menu.test.mjs)
-  assert.match(src('ListRoot.jsx'), /side-keys">\s*<TabUsage room=\{c\.room\} active=\{active\} \/>\s*<\/div>/);
+  // 채널·DM·에이전트·서비스 봇의 머리는 한 벌(ListRoot.jsx): ☰ · (채널·DM 은 접속자 수) · 고리 (그린 모양은 list-root.test.mjs, 알림은 왼쪽 목록 side-menu.test.mjs)
+  assert.match(src('ListRoot.jsx'), /side-keys">\s*\{people \? <OnlineKey \/> : null\}\s*<TabUsage room=\{c\.room\} active=\{active\} \/>\s*<\/div>/);
   assert.match(src('HomeAi.jsx'), /<Sheet full [^\n]*titleEnd=\{<UsageRing room=\{room\} data=\{limits\}/, '새 작업 시트는 제목 오른쪽 끝');
   assert.match(src('AiParts.jsx'), /right=\{<>\s*<UsageRing room=\{room\} data=\{limits\} ai=\{ai\}[^\n]*\n[^\n]*icon="More"/);
   assert.match(src('RoomScreen.jsx'), /\{joined \? <TabUsage room=\{room\} active=\{active\} \/> : null\}\s*\{menuRow \? <IconButton icon="More"/, '채널·DM 대화');

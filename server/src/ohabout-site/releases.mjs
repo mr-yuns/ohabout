@@ -62,6 +62,10 @@ export const releases = [
             },
             {
               "app": "iPhone",
+              "text": "채널과 다이렉트 메시지 목록 오른쪽 위에서 지금 접속한 사람 수를 보고, 눌러서 누가 있는지 볼 수 있어요."
+            },
+            {
+              "app": "iPhone",
               "text": "안 읽은 메시지가 많은 채널을 열면 놓친 내용을 요약해 볼 수 있어요."
             },
             {
@@ -161,6 +165,10 @@ export const releases = [
             {
               "app": "Mac",
               "text": "Pick up a paused Codex goal again with Resume in the goal bar."
+            },
+            {
+              "app": "iPhone",
+              "text": "(phone) See how many people are online at the top right of Channels and Direct messages, and tap to see who they are."
             },
             {
               "app": "iPhone",

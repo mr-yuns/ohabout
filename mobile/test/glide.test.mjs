@@ -213,7 +213,7 @@ test('시트: 올라오는 중 닫기·내려가는 중 다시 열기·끌다 �
 // 시트를 흉내 낸 무대에 올려요. touch(type, [[id, y]…]): 화면에 닿아 있는 손가락
 async function sheetOn(t, props = {}, more = null) {
   const { Sheet } = await server.ssrLoadModule('/src/ui/parts.jsx');
-  const s = { panel: el('panel', { offsetHeight: 400, querySelector: () => more, offsetTop: 100, contains: () => true }), back: el('back'), scrim: el('scrim'), open: true, closed: 0, tree: null };
+  const s = { panel: el('panel', { offsetHeight: 400, querySelector: () => more, offsetTop: 100, contains: () => true }), back: el('back'), scrim: el('scrim'), open: true, closed: 0, tree: null, props };
   s.draw = await mount(t, () => {
     s.tree = Sheet({ open: s.open, title: 'x', onClose: () => { s.closed += 1; }, children: null, ...props });
     if (s.tree) {
@@ -332,6 +332,20 @@ test('작게 여는 시트: 줄일 것이 없으면 처음부터 전체이고, �
   assert.equal(w.at()[0], 'translateY(420px)');
   w.more.top = 650; await w.s.draw(); await w.s.draw();
   assert.deepEqual(w.at(), TALL);
+});
+
+test('작게 여는 시트: 열어 둔 동안 작게 볼 것이 없어지면 전체로 돌아오고, 닫히는 중에 다시 열면 또 작게', async (t) => {
+  const w = await smallSheet(t);
+  w.s.props.peek = false; await w.s.draw();
+  assert.deepEqual([w.s.panel.style.transform, w.more.inert], ['', false], '내려간 채 멈추지 않아요');
+  w.s.props.peek = true;
+  w.s.open = false; await w.s.draw(); await act(async () => w.s.panel.move?.onfinish());
+  w.s.open = true; await w.s.draw(); await w.s.draw();
+  await act(async () => { w.grip().props.onClick(); }); await w.s.draw();
+  assert.deepEqual(w.at(), TALL);
+  w.s.open = false; await w.s.draw();
+  w.s.open = true; await w.s.draw(); await w.s.draw();
+  assert.deepEqual(w.at(), LOW);
 });
 
 test('놓은 자리: 쓸어 놓은 쪽으로, 천천히면 가까운 쪽으로', async () => {

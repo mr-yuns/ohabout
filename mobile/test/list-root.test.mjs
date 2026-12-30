@@ -101,12 +101,12 @@ test('아래 탭이 고른 목록을 보여 주고, 본 목록은 살려 둬요.
   assert.deepEqual(v.went, [['openSide']]);
 });
 
-test('배지: 채널은 나를 부른 글이 빨간 숫자·새 글만 있으면 점(알림을 끈 방은 뺌), DM 은 점, 에이전트·서비스 봇은 답을 기다리는 것의 수', async (t) => {
+test('배지: 채널은 나를 부른 글이 빨간 숫자·새 글만 있으면 점(알림을 끈 방은 뺌), DM 은 안 읽은 글의 수, 에이전트·서비스 봇은 답을 기다리는 것의 수', async (t) => {
   const s = await phone(t);
   const names = async (counts) => { await s.open(TabBar, { tab: 'channel', counts, onTab() {} }); return s.all('.tab').map((x) => x.getAttribute('aria-label')); };
   const count = async (rooms) => (await names(tabCounts({ rooms }))).slice(0, 2);
   assert.deepEqual(await count([channel(1, '개발', { unread: 4, mentions: 2, muted: true })]), [ko('mobile.tabs.mentionCount', { name: '채널', n: 2 }), '다이렉트 메시지'], '알림을 끈 방이어도 나를 부른 글은 셈');
-  assert.deepEqual(await count([direct(4, '최유나', { unread: 9 })]), ['채널', ko('mobile.tabs.newDot', { name: '다이렉트 메시지' })]);
+  assert.deepEqual(await count([direct(4, '최유나', { unread: 9 })]), ['채널', ko('mobile.tabs.unreadCount', { name: '다이렉트 메시지', n: 9 })]);
   assert.deepEqual(await count([channel(1, '개발', { unread: 4, muted: true })]), ['채널', '다이렉트 메시지'], '알림을 끈 방의 새 글뿐이면 없음');
   const waits = await names(tabCounts({ rooms: [], agentWaits: 2, botWaits: 1 }));
   assert.deepEqual(waits.slice(2), [ko('mobile.tabs.taskCount', { name: '에이전트', n: 2 }), ko('mobile.tabs.taskCount', { name: '서비스 봇', n: 1 })]);
@@ -194,9 +194,24 @@ test('DM 목록 위: 접속한 사람이 나뿐이어도 구성원 시트로 갈
   const v = await world(t, { more: { space, spaces: [space] }, api: async (_method, path) => (path.startsWith('/api/online') ? { members: true, paged: true, users, onlineIds: [7], total: 2, next: null, hasMore: false } : { rooms: [], users: [], items: [] }) });
   await v.tab('dm');
   for (let i = 0; i < 200 && !v.s.all('.side-face').length; i += 1) await v.s.run(() => new Promise((r) => { setTimeout(r, 10); }));
-  assert.deepEqual([v.heads()[0], v.s.all('.side-face').map((x) => x.querySelector('small')?.textContent ?? x.textContent.slice(1)), v.s.all('.presence').length], ['구성원', ['최유나'], 0]);
-  await v.s.press(/접속 중/); await v.settle();
+  assert.deepEqual([v.heads()[0], v.s.all('.side-face').map((x) => x.querySelector('small')?.textContent ?? x.textContent.slice(1)), v.s.all('.side-face').flatMap((x) => x.querySelectorAll('.presence')).length], ['구성원', ['최유나'], 0]);
+  await v.s.press(ko('nav.rail.online', { n: 1 })); await v.settle();
   assert.equal(v.s.all('.sheet-person').length, 2);
+});
+
+test('접속자 수는 채널·다이렉트 메시지 목록의 머리에만. 끊기면 수 없이 이름만', async (t) => {
+  const space = { id: 1, name: '전체 워크스페이스', isDefault: true };
+  const users = [{ id: 7, name: '나', online: true }, { id: 101, name: '최유나', online: true }];
+  const v = await world(t, { features: { serviceBots: true }, more: { space, spaces: [space] }, api: async (_method, path) => (path.startsWith('/api/online') ? { members: true, paged: true, users, onlineIds: [7, 101], total: 2, next: null, hasMore: false } : { rooms: [], users: [], items: [], bots: [] }) });
+  const key = () => v.s.all('.online-key').map((x) => [v.label(x), x.querySelectorAll('b').map((b) => b.textContent).join('')]);
+  for (let i = 0; i < 200 && !key()[0]?.[1]; i += 1) await v.s.run(() => new Promise((r) => { setTimeout(r, 10); }));
+  const two = [[ko('nav.rail.online', { n: 2 }), '2']];
+  assert.deepEqual(key(), two);
+  await v.tab('dm'); assert.deepEqual(key(), two, '두 목록이 같은 수를 함께 써요');
+  await v.tab('ai'); assert.deepEqual(key(), []);
+  await v.tab('svc'); assert.deepEqual(key(), []);
+  await v.show({ tab: 'channel', conn: { status: 'connecting', notice: '끊김' } });
+  assert.deepEqual(key(), [[ko('nav.rail.onlineMenu'), '']]);
 });
 
 test('처음 쓰는 사람의 시작 목록: [AI에게 맡기기]는 에이전트 탭으로 옮겨 새 작업 시트를 열어요', async (t) => {

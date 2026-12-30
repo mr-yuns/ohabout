@@ -1,5 +1,5 @@
 // 로그인 뒤 첫 화면: 채널 · DM · 에이전트 · 서비스 봇 목록 넷. 아래 탭(Tabs.jsx)이 어느 것을 볼지 정하고(c.tab), 고르면 대화가 위에 쌓여요.
-// 머리에는 왼쪽 목록을 여는 단추와 잔여량(알림 종은 없음, 소유자 결정 2026-12-30), 그 아래 큰 제목(목록을 올리면 함께 올라가고 머리 가운데에 작게 남아요).
+// 머리에는 왼쪽 목록을 여는 단추와 잔여량, 채널·DM 에는 접속자 수(알림 종은 없음, 소유자 결정 2026-12-30), 그 아래 큰 제목(목록을 올리면 함께 올라가고 머리 가운데에 작게 남아요).
 import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { scrollBehavior } from '@app/lib/scrollBehavior.js';
@@ -7,7 +7,7 @@ import Chats from './Chats.jsx';
 import HomeAi from './HomeAi.jsx';
 import { StartCard, useStartDone } from './Home.jsx';
 import { START_COUNT } from '@app/lib/startList.js';
-import { OnlineLine } from './OnlinePeople.jsx';
+import { OnlineKey, OnlineLine, OnlineProvider } from './OnlinePeople.jsx';
 import { TabUsage } from './TabUsage.jsx';
 import { svcOn } from './SvcBots.jsx';
 import { taskPlace } from './aiState.js';
@@ -49,10 +49,11 @@ export default function ListRoot({ c, active = true }) {
     if (box?.scrollTop > 0) box.scrollTo({ top: 0, behavior: scrollBehavior() });
     else setAgain((a) => ({ part, n: a.n + 1 }));
   }, [c.reselect]); // eslint-disable-line react-hooks/exhaustive-deps
+  const people = part === 'channel' || part === 'dm';
   const peoplePull = useRef(null);
   const opened = useRef(new Set());
   opened.current.add(part);
-  const list = { c, rooms: c.rooms, loading: c.listState.loading, problem: c.listState.problem, conn: c.conn, problemCode: c.listState.code, onOpen: (id, at) => c.openRoom(id, at), onRefresh: c.pullAll };
+  const list = { c, rooms: c.rooms, loading: c.listState.loading, problem: c.listState.problem, conn: c.conn, problemCode: c.listState.code, onOpen: (id, at) => c.openRoom(id, at), onRefresh: async () => { peoplePull.current?.(); await c.pullAll(); } };
   const make = { channel: ['nav.newChannel', 'groupPick'], dm: ['mobile.side.newDm', 'dmPick'] }[part]; // 작업은 아래 입력창에서, 서비스 봇은 Mac 에서 만들어요
   const here = useContext(LayerShown); // 목록에서 연 시트는 그 목록이 보일 때만
   const pane = (id, node) => (opened.current.has(id) ? <div key={id} className={`tab-pane${part === id ? '' : ' tab-pane-hidden'}`} aria-hidden={part !== id}><LayerShown.Provider value={here && part === id}>{node}</LayerShown.Provider></div> : null);
@@ -61,21 +62,24 @@ export default function ListRoot({ c, active = true }) {
   const starting = !c.listState.loading && !c.listState.problem && c.rooms.filter((r) => r.joined && !r.archived).length < 3 && startDone.length < START_COUNT;
   return (
     <SlimContext.Provider value>
-      <div className={`screen list-root of-${part}`}>
-        <header ref={head} className="side-head">
-          <div className="glass-key side-open"><IconButton icon="Lines" size={24} label={t('mobile.side.open')} dot={(c.counts?.devices || 0) > 0} onClick={c.openSide} /></div>
-          <span ref={mini} className="side-mini" aria-hidden="true" style={{ opacity: 0 }}>{t(TITLE[part])}</span>
-          <div className="glass-key side-keys">
-            <TabUsage room={c.room} active={active} />
+      <OnlineProvider c={c} active={active && people} pullRef={peoplePull}>
+        <div className={`screen list-root of-${part}`}>
+          <header ref={head} className="side-head">
+            <div className="glass-key side-open"><IconButton icon="Lines" size={24} label={t('mobile.side.open')} dot={(c.counts?.devices || 0) > 0} onClick={c.openSide} /></div>
+            <span ref={mini} className="side-mini" aria-hidden="true" style={{ opacity: 0 }}>{t(TITLE[part])}</span>
+            <div className="glass-key side-keys">
+              {people ? <OnlineKey /> : null}
+              <TabUsage room={c.room} active={active} />
+            </div>
+          </header>
+          <div ref={title} className="side-title"><h1>{t(TITLE[part])}</h1>{make ? <IconButton icon="Plus" size={24} label={t(make[0])} onClick={() => c.go(make[1])} /> : null}</div>
+          <div ref={body} className="tab-body" onScrollCapture={follow}>
+            {pane('channel', <Chats kind="channel" active={active && part === 'channel'} reselect={reselect('channel')} lead={starting ? <div className="home-screen side-start"><StartCard c={c} done={startDone} onNewTask={c.newTask} /></div> : null} {...list} />)}
+            {pane('dm', <Chats kind="dm" active={active && part === 'dm'} reselect={reselect('dm')} lead={<OnlineLine c={c} />} {...list} />)}
+            {['ai', 'svc'].map((id) => pane(id, <HomeAi part={id === 'ai' ? 'task' : 'svc'} lost={!!c.conn?.notice} room={c.room} toast={c.toast} active={active && part === id} newAsk={id === 'ai' ? (c.taskAsk || 0) - asked.current : 0} onOpen={(r) => c.go(...taskPlace(r))} onApprovals={() => c.go('approvals', { tab: 'ai' })} onSvcBot={(b) => c.go('svcBot.chat', { botId: b.id, name: b.name })} onMacGuide={() => c.go('settings.mac')} />))}
           </div>
-        </header>
-        <div ref={title} className="side-title"><h1>{t(TITLE[part])}</h1>{make ? <IconButton icon="Plus" size={24} label={t(make[0])} onClick={() => c.go(make[1])} /> : null}</div>
-        <div ref={body} className="tab-body" onScrollCapture={follow}>
-          {pane('channel', <Chats kind="channel" active={active && part === 'channel'} reselect={reselect('channel')} lead={starting ? <div className="home-screen side-start"><StartCard c={c} done={startDone} onNewTask={c.newTask} /></div> : null} {...list} />)}
-          {pane('dm', <Chats kind="dm" active={active && part === 'dm'} reselect={reselect('dm')} lead={<OnlineLine c={c} active={active && part === 'dm'} pullRef={peoplePull} />} {...list} onRefresh={async () => { peoplePull.current?.(); await list.onRefresh(); }} />)}
-          {['ai', 'svc'].map((id) => pane(id, <HomeAi part={id === 'ai' ? 'task' : 'svc'} lost={!!c.conn?.notice} room={c.room} toast={c.toast} active={active && part === id} newAsk={id === 'ai' ? (c.taskAsk || 0) - asked.current : 0} onOpen={(r) => c.go(...taskPlace(r))} onApprovals={() => c.go('approvals', { tab: 'ai' })} onSvcBot={(b) => c.go('svcBot.chat', { botId: b.id, name: b.name })} onMacGuide={() => c.go('settings.mac')} />))}
         </div>
-      </div>
+      </OnlineProvider>
     </SlimContext.Provider>
   );
 }

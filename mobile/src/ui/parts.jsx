@@ -912,6 +912,8 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
   const settling = useSettling(); // 승인 시트: 요청이 막 바뀌어 누름을 받지 않는 동안(시트는 감싼 칸 밖에 그려져요)
   // onPull: 시트 내용을 아래로 당기면 다시 읽기(목록 화면과 같은 돌이 표시, 다 읽을 때까지 돌아요)
   const [tall, setTall] = useState(false); // peek: 전체로 커졌는지
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) { setWasOpen(open); if (open) setTall(false); } // 다시 열면 또 작게(닫히는 중에 다시 열어도)
   const small = peek && !tall;
   const pull = usePull(small ? undefined : onPull); // 작을 때는 끌면 시트가 움직여요
   const [shown, setShown] = useState(open);
@@ -959,7 +961,6 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
     if (instant) setShown(false);
     return undefined;
   }, [open, instant, shown]);
-  useEffect(() => { if (!shown) setTall(false); }, [shown]); // 다시 열면 또 작게
   const dragging = useRef(false);
   const settle = useRef(null); // (low) => 작은 높이나 전체로 옮겨요
   // 작은 높이는 내용에 맞춰요: 값이 새로 오거나 글자 크기·방향이 바뀌면 다시 재요. 줄일 것이 없으면 처음부터 전체예요.
@@ -972,6 +973,11 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
     if (!y) setTall(true);
   };
   useLayoutEffect(() => { fitSmall.current(); });
+  const peeked = useRef(peek);
+  useLayoutEffect(() => { // 열어 둔 동안 작게 볼 것이 없어지면(플랫폼이 하나로 줄어듦) 내려 둔 만큼 되돌려요
+    if (peeked.current && !peek && open && panel.current) restSheet(panel.current, 0);
+    peeked.current = peek;
+  }, [peek, open]);
   useEffect(() => {
     if (!small || !open || !shown || typeof ResizeObserver === 'undefined') return undefined;
     const watchSize = new ResizeObserver(() => fitSmall.current());
@@ -1064,12 +1070,13 @@ export function Sheet({ open: want, onClose, title, which = '', titleLead = null
       // 제자리로: 시트가 올라올 때와 같은 곡선(--ease-out). 움직임 줄이기에서는 바로
       const more = peekRest(el);
       const y = low ? peekDrop(el) : 0;
+      const box = y ? more.closest('.sheet-items') : null;
       run.current?.stop();
       if (prefersInstantSheet()) letGo(el, scrim.current, more);
-      else run.current = glide([{ el, to: { y } }, { el: scrim.current, to: { opacity: 1 } }, { el: more, to: { opacity: y ? 0 : 1 } }], { ms: motionToken(more ? '--dur-slow' : '--dur'), ease: motionToken('--ease-out') });
+      else run.current = glide([{ el, to: { y } }, { el: scrim.current, to: { opacity: 1 } }, { el: more, to: { opacity: y ? 0 : 1 } }], { ms: motionToken(more ? '--dur-slow' : '--dur'), ease: motionToken('--ease-out'), done: () => { if (box) box.scrollTop = 0; } }); // 작아지며 스크롤이 잠겨 덜 올라간 채 멈추지 않게
       restSheet(el, y);
       if (scrim.current) scrim.current.style.opacity = '';
-      if (y) more.closest('.sheet-items')?.scrollTo?.({ top: 0, behavior: prefersInstantSheet() ? 'auto' : 'smooth' });
+      box?.scrollTo?.({ top: 0, behavior: prefersInstantSheet() ? 'auto' : 'smooth' });
       if (more && ctl.current.small !== y > 0) { haptic('tap'); setTall(!y); }
     };
     settle.current = snapBack;
