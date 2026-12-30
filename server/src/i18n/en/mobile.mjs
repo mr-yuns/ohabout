@@ -72,12 +72,7 @@ export default {
     question: 'Question',
   },
   memo: {
-    placeholder: 'Write a note.',
     loading: 'Loading notes',
-    title: 'Note',
-    openLink: 'Open link',
-    editAction: 'Edit',
-    editTitle: 'Edit note',
     removeNote: "This can't be undone.",
   },
   workspace: {

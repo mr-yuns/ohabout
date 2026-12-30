@@ -422,13 +422,4 @@ export default {
     updateAsk: 'Update to version {version}?',
     installCmd: 'Copy the install command for version {version}?\nPaste it into a terminal and run it.\n{command}',
   },
-  // Waiting-work counts (U-008, lib/waitCounts.js): group name + number; the breakdown joins parts with ' · '
-  turn: {
-    svc: 'Service bot checks {n}',
-    subApprovals: 'Approvals {n}',
-    subTasks: 'Tasks {n}',
-    subQuestions: 'Questions {n}',
-    subDecisions: 'Decisions {n}',
-    breakdown: (p) => [].concat(p.parts ?? []).filter(Boolean).join(' · '),
-  },
 };

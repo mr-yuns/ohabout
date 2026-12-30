@@ -1,8 +1,7 @@
-// 기다리는 일 수 세기 하나(U-008, ACTION-MAP §8): 묶음 이름·수·내역 한 줄.
+// 기다리는 일 수 세기 하나(U-008, ACTION-MAP §8): 묶음 이름·수.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isAgentQuestion, waitAgentTabCount, waitAsksCount, waitAsksSub, waitCardSub, waitCounts, waitTaskKey, waitTasksSub } from '../src/lib/waitCounts.js';
-import { createI18n, setLocale } from '../core/i18n/index.mjs';
+import { isAgentQuestion, waitAgentTabCount, waitCounts, waitTaskKey } from '../src/lib/waitCounts.js';
 
 const reqs = [
   { id: 1, roomId: 'solo:claude:a' },
@@ -38,34 +37,7 @@ test('작업 열쇠·질문 판정: Mac 요청(roomId)과 폰 요청(scope·kind
   assert.equal(isAgentQuestion({ kind: 'plan' }), false);
 });
 
-test('이름: 홈 카드 부제(0 은 뺌) · 폰 에이전트 탭', () => {
-  const c = waitCounts({ agentRequests: reqs, svcAsks: 4, decisions: 2 });
-  // 작업 수(3)와 합(승인 2 + 질문 2)이 다르면 '작업 N' 하나로: 부제의 수를 더하면 늘 카드의 큰 수(2026-12-28 소유자 눈 2)
-  assert.equal(waitTasksSub(c), '작업 3');
-  assert.equal(waitCardSub(c), '작업 3 · 서비스 봇 확인 4');
-  for (const x of [c, waitCounts({ agentRequests: reqs }), waitCounts({ agentRequests: reqs.slice(1), svcAsks: 2, waitingTerminals: 1 }), waitCounts({ svcAsks: 4 })]) {
-    assert.equal([...waitCardSub(x).matchAll(/\d+/g)].reduce((n, [d]) => n + Number(d), 0), waitAgentTabCount(x), waitCardSub(x));
-  }
-  const even = waitCounts({ agentRequests: [reqs[0], reqs[2], reqs[3]] });
-  assert.equal(waitTasksSub(even), '승인 2 · 질문 1', '작업마다 한 건씩이면 내역 그대로');
-  assert.equal(waitTasksSub(waitCounts({ agentRequests: [reqs[0]] })), '승인 1', '0 인 것은 뺌');
-  assert.equal(waitCardSub(waitCounts({ agentRequests: [reqs[0]], svcAsks: 1 })), '승인 1 · 서비스 봇 확인 1', '홈 카드는 서비스 봇의 확인도(S2B-25)');
-  assert.equal(waitCardSub(even), waitTasksSub(even));
-  assert.equal(waitCardSub(waitCounts()), '');
-  assert.equal(waitAsksCount(c), 2);
-  assert.equal(waitAsksSub(waitCounts({ decisions: 2, questions: 1 })), '판정 2 · 질문 1');
-  assert.equal(waitAgentTabCount(c), 7);
-  setLocale('en');
-  try {
-    assert.equal(waitTasksSub(even), 'Approvals 2 · Questions 1');
-    assert.equal(waitTasksSub(c), 'Tasks 3');
-  } finally { setLocale('ko'); }
-});
-
-test('사전: misc.turn.* 는 ko/en 같은 키', () => {
-  const ko = createI18n('ko');
-  const en = createI18n('en');
-  for (const k of ['svc', 'subApprovals', 'subQuestions', 'subTasks', 'subDecisions']) {
-    assert.ok(ko.has(`misc.turn.${k}`) && en.has(`misc.turn.${k}`), k);
-  }
+test('폰 에이전트 탭 배지: 작업 수에 서비스 봇의 확인을 더해요', () => {
+  assert.equal(waitAgentTabCount(waitCounts({ agentRequests: reqs, svcAsks: 4, decisions: 2 })), 7);
+  assert.equal(waitAgentTabCount(waitCounts()), 0);
 });

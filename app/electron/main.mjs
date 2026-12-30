@@ -5906,12 +5906,13 @@ const memoKeys = () => { const me = svcKeys(); if (!me) throw Object.assign(loca
 // 메모 되돌리기 막기(core/memos.mjs memoRevGuard): 계정마다 본 가장 큰 판을 이 Mac 설정(memoRevs)에 남겨요.
 const memoGuard = () => {
   const key = `${store.scopeBase()}|${orchestrator.me?.id || 0}`;
-  return memoRevGuard({ read: () => store.get('memoRevs')?.[key] || null, write: (v) => store.set('memoRevs', { ...(store.get('memoRevs') || {}), [key]: v }) });
+  return memoRevGuard({ who: vault.me, read: () => store.get('memoRevs')?.[key] || null, write: (v) => store.set('memoRevs', { ...(store.get('memoRevs') || {}), [key]: v }) });
 };
 const memoId = (id) => { if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(id)) throw Object.assign(localError(t('main.app.memoNumberIsntValid')), { code: 'bad_request' }); return id; };
 handle('memo:list', async () => { needUser(); const me = memoKeys(); const r = await secureConn.api('GET', '/api/me/memos'); return sortMemos(memoGuard().openAll(me, r?.memos || [])); });
-handle('memo:add', async (text, pinned) => { needUser(); const me = memoKeys(); return memoGuard().open(me, (await secureConn.api('POST', '/api/me/memos', memoAddBody(me, text, { pinned: pinned === true }))).memo); });
-handle('memo:edit', async (id, rev, text) => { needUser(); const me = memoKeys(); if (!Number.isSafeInteger(rev) || rev < 1) throw Object.assign(localError(t('main.app.versionNumberIsntValid')), { code: 'bad_request' }); return memoGuard().open(me, (await secureConn.api('PATCH', `/api/me/memos/${memoId(id)}`, memoEditBody(me, { id, rev }, text))).memo); });
+// id: 화면이 적기 시작할 때 정한 번호(답을 받지 못해 다시 보내도 메모가 둘이 되지 않게)
+handle('memo:add', async (text, pinned, day, id) => { needUser(); const me = memoKeys(); return memoGuard().open(me, (await secureConn.api('POST', '/api/me/memos', memoAddBody(me, text, { pinned: pinned === true, day, ...(id ? { id: memoId(id) } : {}) }))).memo); });
+handle('memo:edit', async (id, rev, text, day) => { needUser(); const me = memoKeys(); if (!Number.isSafeInteger(rev) || rev < 1) throw Object.assign(localError(t('main.app.versionNumberIsntValid')), { code: 'bad_request' }); return memoGuard().open(me, (await secureConn.api('PATCH', `/api/me/memos/${memoId(id)}`, memoEditBody(me, { id, rev }, text, day))).memo); });
 handle('memo:pin', async (id, on) => { needUser(); const me = memoKeys(); return memoGuard().open(me, (await secureConn.api('PATCH', `/api/me/memos/${memoId(id)}`, { pinned: on === true })).memo); });
 handle('memo:remove', async (id) => { needUser(); await secureConn.api('DELETE', `/api/me/memos/${memoId(id)}`); return true; });
 handle('svcBots:retry', (inboxId) => { needUser(); return svcIpc.retry(inboxId); });
@@ -6549,6 +6550,7 @@ handle('solo:context', async (rawKey) => {
 const needUser = () => { if (!orchestrator.me) throw localError(t('main.app.signUse')); };
 // home: 폴더 경로를 ~ 로 줄여 보이는 데 씁니다.
 handle('solo:unread', () => { needUser(); return orchestrator.solo.unreadRows(); });
+handle('solo:failed', () => { needUser(); return orchestrator.solo.failedRows(); });
 handle('solo:list', async (force, cached) => { needUser(); return { ...(await orchestrator.solo.list({ force: force === true, cached: cached === true && force !== true })), home: orchestrator.solo.home || app.getPath('home'), noImport: acpCatalog.noList() }; });
 // 빈 문자열은 해당 계정의 기본 폴더를 뜻합니다.
 function homeSessionFolder(requested) {

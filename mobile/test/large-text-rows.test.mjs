@@ -62,9 +62,9 @@ test('한 줄 칸의 안내 글은 큰 글씨에서 줄임표로 끝나요: 여�
   assert.match(rule(m, '.large-text input:placeholder-shown'), /text-overflow: ellipsis/);
   const [, shown, boxes, body] = /\.large-text :is\(([^)]*)\):placeholder-shown,\s*\.large-text :is\(([^)]*)\)::placeholder \{([^}]*)\}/.exec(m) || [];
   assert.equal(shown, boxes);
-  assert.deepEqual(boxes?.split(', '), ['.composer-input', '.memo-new .memo-input', '.work-say > textarea', '.pm-own textarea']);
+  assert.deepEqual(boxes?.split(', '), ['.composer-input', '.work-say > textarea', '.pm-own textarea']);
   assert.match(body, /white-space: nowrap; overflow: hidden; text-overflow: ellipsis/);
-  // 한 줄로 시작하는 칸(rows={1})은 모두 이 넷 가운데 하나예요
+  // 한 줄로 시작하는 칸(rows={1})은 모두 이 셋 가운데 하나예요
   const dir = new URL('../src/ui/', import.meta.url); let seen = 0;
   for (const f of readdirSync(dir).filter((n) => n.endsWith('.jsx'))) {
     const src = readFileSync(new URL(f, dir), 'utf8');
@@ -73,7 +73,7 @@ test('한 줄 칸의 안내 글은 큰 글씨에서 줄임표로 끝나요: 여�
       if (!tag.includes('rows={1}')) continue;
       seen += 1;
       const own = f === 'Approvals.jsx' && src.slice(0, at.index).match(/^function (\w+)/gm)?.at(-1) === 'function OwnAnswer'; // 질문 카드의 직접 입력: .pm-own 안에 그려요(AskQuestion.jsx Field)
-      assert.ok(own || /composer-input|memo-input/.test(tag) || /className="work-say">\s*$/.test(src.slice(0, at.index)), `${f}: ${tag.slice(0, 80)}`);
+      assert.ok(own || /composer-input/.test(tag) || /className="work-say">\s*$/.test(src.slice(0, at.index)), `${f}: ${tag.slice(0, 80)}`);
     }
   }
   assert.ok(seen >= 6, String(seen));

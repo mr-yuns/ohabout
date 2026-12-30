@@ -249,14 +249,12 @@ html:is(.kb, .kb-fit) .sheet:has(> .sheet-footer > .composer-card) { padding-bot
 }
 .screen > .bar:not(.viewer-bar) ~ .scroll::before { height: calc(var(--lap) + 12px); } /* 첫 줄이 머리 흐림에 걸리지 않게 */
 .list-root .task-approvals > .ap-strip { margin-inline: 8px; }
-/* 남은 테두리·칸막이 선: 비밀번호·초대·신고·처음 설정·메모·사용 한도·새 채널 2단계 */
+/* 남은 테두리·칸막이 선: 비밀번호·초대·신고·처음 설정·사용 한도·새 채널 2단계 */
 @media not all and (prefers-contrast: more) {
   .layer .reports-wrap > .section-body.section-body, .home-screen.home-screen .home-group .home-card, .sheet .limit-group.limit-group, .sheet .pick-box > .rows.pick-rows.pick-rows, .m-setup .section-body.section-body, .m-setup .m-grp.m-grp { border-color: transparent; border-radius: var(--r-panel); background: var(--group); box-shadow: none; }
   .m-setup.m-setup { --m-sep: transparent; --m-card: var(--group); }
   .layer .pw-in > input:not(:focus, [aria-invalid="true"]), .sheet .invite-field input:not(:focus, [aria-invalid="true"]), .layer .role-people select:not(:focus) { border-color: transparent; }
   .layer .pw-in > input, .sheet .invite-field input, .layer .role-people select { border-radius: var(--r-card); background-color: var(--chip); }
-  .home-screen.home-screen .home-group .memo-field { background-color: var(--chip); }
-  .home-screen.home-screen .home-group .memo-field:not(:focus-within) { border-color: transparent; box-shadow: none; }
   .sheet .seg.invite-seg { border-color: transparent; background: var(--chip); box-shadow: none; }
   [data-org-home-gate].m-setup .m-in:not(:focus) { border-color: transparent; }
   [data-org-home-gate].m-setup .m-in { border-radius: var(--r-card); background-color: var(--chip); }

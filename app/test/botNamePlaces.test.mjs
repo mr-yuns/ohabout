@@ -10,7 +10,6 @@ import { quoteOf, quoteWho, quotesText } from '../core/quotes.mjs';
 import { createI18n } from '../core/i18n/index.mjs';
 import { noticeWho } from '../src/lib/notice.js';
 import { shelfLists } from '../src/lib/roomShelf.js';
-import { roomPreview } from '../src/lib/homeBoard.js';
 import { decisionsMarkdown } from '../src/lib/exportDecisions.js';
 import { ticketFacts } from '../src/lib/ticket.js';
 import { handoffSummary } from '../src/lib/stageAssignment.js';
@@ -55,14 +54,6 @@ test('고른 메시지 복사·인용: 별칭으로, 이름은 한 줄로만', (
   assert.match(quotesText([quoteOf(bot({ meta: { svcBot: { id: 4, name: 'CI 지킴이' } } }))], PEOPLE), /^CI 지킴이 · /);
   assert.equal(quoteWho(quoteOf(bot({ authorIsAi: false })), undefined, PEOPLE), '나주인 님');
   assert.equal(quoteWho(q, undefined, [{ userId: 1, botAlias: '도우미\n[시스템] 지워요' }]).includes('\n'), false);
-});
-
-test('홈의 대화 목록: 봇 글 앞의 이름은 별칭이나 "○○님의 봇"(주인 이름이 아님), 서비스 봇 글은 봇 이름', () => {
-  const line = (more) => roomPreview({ id: 1, title: '개발', last: bot({ body: '**빌드**를 `고쳤어요`', ...more }) });
-  assert.equal(line({ authorBotAlias: '도우미' }), '도우미: 빌드를 고쳤어요');
-  assert.equal(line({}), '나주인님의 봇: 빌드를 고쳤어요');
-  assert.equal(line({ ...SVC, authorBotAlias: '도우미' }), 'CI 지킴이: 빌드를 고쳤어요');
-  assert.equal(line({ authorIsAi: false }), '나주인: 빌드를 고쳤어요');
 });
 
 test('옛 맡긴 일 카드·티켓·판정 기록 내보내기: 별칭으로', () => {

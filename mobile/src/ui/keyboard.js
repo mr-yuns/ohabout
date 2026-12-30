@@ -167,6 +167,34 @@ export function fieldShift(field, box, view) {
   return Math.min(box.bottom - view.bottom + 8, top - view.top);
 }
 
+const TWIN = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'wordSpacing', 'tabSize', 'wordBreak', 'overflowWrap', 'lineBreak', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'];
+/** 여러 줄 칸에서 커서가 있는 줄의 자리(화면 기준). 같은 모양의 보이지 않는 글로 줄바꿈까지 똑같이 재요 */
+function caretLine(el) {
+  const box = el.getBoundingClientRect(), look = getComputedStyle(el), twin = document.createElement('div'), after = document.createElement('span');
+  for (const k of TWIN) twin.style[k] = look[k];
+  Object.assign(twin.style, { position: 'fixed', top: '0', left: '0', visibility: 'hidden', boxSizing: 'border-box', width: `${el.clientWidth}px`, whiteSpace: 'pre-wrap' });
+  const at = el.selectionEnd ?? 0, rest = el.value.slice(at);
+  twin.textContent = el.value.slice(0, at);
+  after.textContent = !rest || rest.startsWith('\n') ? `\u200b${rest}` : rest;
+  twin.appendChild(after);
+  document.body.appendChild(twin);
+  const line = after.getClientRects()[0], top = twin.getBoundingClientRect().top;
+  twin.remove();
+  if (!line) return null;
+  const y = box.top + line.top - top - el.scrollTop;
+  return { top: y, bottom: y + line.height };
+}
+/** 보이는 자리보다 긴 글 칸(내 메모)은 칸이 아니라 커서가 있는 줄을 보이게 해요. 옮길 칸이 아니면 false */
+export function showCaret(el, bottom, lineOf = caretLine) {
+  const list = el.tagName === 'TEXTAREA' && el.closest?.('.scroll');
+  if (!list) return false;
+  const field = el.getBoundingClientRect(), view = { top: Math.max(0, list.getBoundingClientRect().top), bottom };
+  if (field.bottom - field.top <= view.bottom - view.top) return false;
+  const line = lineOf(el), by = line ? fieldShift(line, line, view) : 0;
+  if (by) list.scrollTop += by;
+  return true;
+}
+
 /** 아래에 단추 칸(.dock-action)이나 입력칸(.composer)이 붙은 화면에서 목록 안의 글 칸과 그 설명을 보이는 자리로 옮겨요. */
 export function showField(el) {
   const list = el?.closest?.('.scroll');
@@ -287,7 +315,7 @@ export function followKeyboard() {
     }
     const r = el.getBoundingClientRect();
     if (r.top >= 0 && r.bottom <= window.innerHeight - height - 8) return;
-    el.scrollIntoView({ block: 'center' });
+    if (!showCaret(el, window.innerHeight - height - 8)) el.scrollIntoView({ block: 'center' });
   };
   const revealLater = (ms) => { revealDue = true; clearTimeout(revealTimer); revealTimer = setTimeout(reveal, ms); };
   const onTouchMove = () => { byHand = true; revealDue = false; clearTimeout(revealTimer); }; // 기다리는 사이 손으로 굴리면 그 자리가 먼저예요

@@ -429,10 +429,10 @@ contextBridge.exposeInMainWorld('roomBridge', {
   svcBotRuns: (botId, page) => call('svcBots:runs', botId, page),
   svcBotRunLog: (botId, runId) => call('svcBots:runLog', botId, runId),
   svcBotInbox: (botId) => call('svcBots:inbox', botId),
-  // 내 메모(홈 대시보드): 푼 글만 오가요(core/memos.mjs). 다른 기기에서 바뀌면 서버 이벤트 memo.changed(onEvent)
+  // 내 메모(홈의 달력과 메모장): 푼 글만 오가요(core/memos.mjs). 다른 기기에서 바뀌면 서버 이벤트 memo.changed(onEvent)
   memoList: () => call('memo:list'),
-  memoAdd: (text, pinned = false) => call('memo:add', text, pinned),
-  memoEdit: (id, rev, text) => call('memo:edit', id, rev, text),
+  memoAdd: (text, pinned = false, day = '', id = '') => call('memo:add', text, pinned, day, id),
+  memoEdit: (id, rev, text, day = '') => call('memo:edit', id, rev, text, day),
   memoPin: (id, on) => call('memo:pin', id, on),
   memoRemove: (id) => call('memo:remove', id),
   svcBotRetry: (inboxId) => call('svcBots:retry', inboxId),
@@ -509,6 +509,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   onKeyHeld: (fn) => on('keys:held', fn),
   // 홈의 세션(채널 없이 혼자 쓰는 내 AI): 이 Mac 의 Claude·Codex 세션 목록, 지난 대화, 이어서 대화. 범위는 세션 이름(solo:<AI>:<번호>)으로 가리킵니다.
   soloUnreadReplies: () => call('solo:unread'),
+  soloFailedRows: () => call('solo:failed'), // 마지막 차례가 끝나지 못한 작업
   soloList: (force, cached = false) => call('solo:list', force === true, cached === true),
   soloNew: (ai, folder, model) => call('solo:new', ai, folder, model),
   soloForgetFolder: (folder) => call('solo:forgetFolder', folder),

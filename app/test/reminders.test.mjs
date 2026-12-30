@@ -162,7 +162,7 @@ test('내 차례: 내 AI 대기는 채널마다 한 줄로 맨 위, 다시 알�
   assert.equal(mine[0].request.id, 'a1'); // 누르면 먼저 온 요청부터 봄
   assert.equal(mine[3].title, '배포 일정 확인');
   assert.equal(count, 5);
-  assert.deepEqual(localTurn(), { asks: [], reviews: [], reminders: [] });
+  assert.deepEqual(localTurn(), { asks: [], stopped: [], reviews: [], reminders: [], mentions: [], views: [] });
   assert.equal(turnLists(turn, null, rooms).count, 1); // 이 Mac 의 할 일을 넘기지 않으면 예전과 같음
 });
 

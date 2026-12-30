@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ASKS_SEEN_KEPT, READ_ALL_MAX, aiAskKey, askSeenKey, extAskKey, freshCount, newAsks, readAllAlerts, readAllNotice, readableCount, readAskSeen, settleSeen, turnIsNew, turnSeenKeys, withAskSeen, writeAskSeen } from '../src/lib/readAlerts.js';
-import { turnLists } from '../src/lib/myTurn.js';
+import { ASKS_SEEN_KEPT, READ_ALL_MAX, aiAskKey, askSeenKey, extAskKey, failedKey, failedNew, freshCount, newAsks, readAllAlerts, readAllNotice, readableCount, readAskSeen, settleSeen, turnIsNew, turnSeenKeys, withAskSeen, writeAskSeen } from '../src/lib/readAlerts.js';
+import { turnKey, turnLists } from '../src/lib/myTurn.js';
 import { sessionKeys, strayDrafts } from '../src/lib/draftKey.js';
 import { bundle, screen } from './botScreen.mjs';
 
@@ -94,6 +94,27 @@ test('수로 세는 줄: 처리해서 줄거나 없어지면 읽은 기록도 �
   const read = withAskSeen([], g.flatMap(turnSeenKeys));
   assert.equal(turnIsNew(g[0], read), false);
   assert.equal(turnIsNew(g[0], settleSeen(read, g, [])), true, '마감이 없는 게임도 상대가 둔 뒤 다시 내 차례면 안 읽음');
+});
+
+test('홈 카드에만 있던 소식도 종에: 입력을 기다리는 터미널·끝나지 못한 작업·알림을 끈 채널의 멘션·보기 요청', () => {
+  const rooms = [{ id: 1, title: '조용한 채널', joined: true, muted: true, mentions: 2, last: { createdAt: 'T1' } }, { id: 2, title: '알림 켠 채널', joined: true, mentions: 3 }, { id: 3, title: '보관함', joined: true, archived: true, muted: true, mentions: 1 }];
+  const run = { key: 'claude:s1', ai: 'claude', name: '배포 점검', at: Date.UTC(2026, 11, 30) };
+  const mine = (over = {}) => turnLists(null, null, rooms, null, { terms: [{ key: 'term:1', title: '터미널' }], failed: [run], viewAsks: 2, ...over }).mine;
+  assert.deepEqual(mine().map((x) => [x.type, x.n || 0]), [['term', 0], ['failed', 0], ['view', 2], ['mention', 2]], '알림 켠 채널의 멘션은 채널 배지가 알려요');
+  assert.equal(new Set(mine().map(turnKey)).size, 4);
+  assert.equal(freshCount({ turn: { mine: mine() } }), 4, '종의 숫자에도 들어가요');
+  let seen = withAskSeen([], mine().flatMap(turnSeenKeys));
+  assert.equal(freshCount({ turn: { mine: mine() }, askSeen: seen }), 0);
+  // 끝나지 못한 작업: 한 번 보면 종에서 빠지고, 다시 시킨 차례가 또 실패하면 다시 와요
+  assert.ok(seen.includes(failedKey(run)));
+  assert.deepEqual(failedNew([run], []), [run]);
+  assert.deepEqual(failedNew([run], seen), []);
+  assert.equal(failedNew([{ ...run, at: run.at + 1000 }], seen).length, 1);
+  assert.equal(failedNew([{ ...run, failedAt: run.at + 1000 }], seen).length, 1, '목록의 때가 그대로여도 끝나지 못한 때로 갈라요');
+  // 터미널: 답해서 끝난 뒤 다시 기다리면 다시 안 읽음. 보기 요청은 늘면 다시 안 읽음
+  seen = settleSeen(seen, mine(), mine({ terms: [] }));
+  assert.deepEqual(mine().filter((x) => turnIsNew(x, seen)).map((x) => x.type), ['term']);
+  assert.deepEqual(mine({ terms: [], viewAsks: 3 }).filter((x) => turnIsNew(x, seen)).map((x) => x.type), ['view']);
 });
 
 test('알림 목록: 읽은 내 차례 줄은 점만 없어지고, 누르면 읽음, 안 읽은 것만에서는 안 읽은 내 차례만', async (t) => {
@@ -264,4 +285,15 @@ test('읽은 기록 저장(App.jsx): 자료를 지우면 메모리에서도 비�
   const mine = new Map([[key, old]]), popout = app({ serverUrl: 'https://s', windowRoomId: 3 }, mine);
   popout.draw().seeAsk('ext:x:E1'); popout.draw();
   assert.deepEqual([popout.writes(), mine.get(key)], [0, old]);
+});
+
+test('다른 기기에서 읽은 뒤 온 멘션은 수가 같거나 적어도 다시 안 읽음이에요', () => {
+  const mine = (mentions, lastReadId) => turnLists(null, null, [{ id: 1, title: '조용한 채널', joined: true, muted: true, mentions, lastReadId }], null, {}).mine;
+  const read = withAskSeen([], mine(2, 10).flatMap(turnSeenKeys));
+  assert.equal(turnIsNew(mine(2, 10)[0], read), false);
+  assert.equal(turnIsNew(mine(3, 10)[0], read), true, '더 온 것');
+  for (const n of [1, 2]) {
+    assert.equal(turnIsNew(mine(n, 30)[0], read), true, `앱을 새로 켬 ${n}`);
+    assert.equal(turnIsNew(mine(n, 30)[0], settleSeen(read, mine(2, 10), mine(n, 30))), true, `켠 채로 바뀜 ${n}`);
+  }
 });

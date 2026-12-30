@@ -417,7 +417,7 @@ test('작업 화면에서 쓰는 동안 자리가 모자라면 붙인 사진은 
 
 test('단추·입력칸은 56 에서 멈추고(S5P-42) 보통 글자에서는 그대로, 접는 모양은 모든 대화 화면이 같아요', () => {
   assert.match(css, /--tap: min\(2\.75rem, 56px\);/);
-  for (const src of [css, read('../src/ui/home.css')]) assert.match(src, /--composer-control: clamp\(44px, 2\.75rem, 56px\);/);
+  assert.match(css, /--composer-control: clamp\(44px, 2\.75rem, 56px\);/);
   assert.match(css, /\.screen\[data-kb-fold\] > :is\(\.mac-row, \.room-chips, \.limit-note\), \.screen\[data-kb-fold="3"\]:not\(\[data-kb-ask\]\) > \.ap-strip \{ display: none; \}/);
   const shield = css.match(/\.screen\[data-kb-fold="3"\]\[data-kb-ask\] > button\.ap-strip \{([^}]*)\}/)[1];
   assert.match(shield, /width: 44px; height: 40px; min-height: 0; margin-block: 0 -40px;/, '방패만 남은 단추는 자리를 차지하지 않아요');

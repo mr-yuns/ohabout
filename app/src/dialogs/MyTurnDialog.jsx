@@ -6,6 +6,7 @@ import { num, DECISION_KIND, shortWhen } from '../lib/format.js';
 import { approvalRoomName, approvalSubject } from '../lib/aiParts.js';
 import { turnKey, turnLists, waitingText } from '../lib/myTurn.js';
 import { turnStageRow } from '../lib/flow.js';
+import { sessionName } from '../lib/soloList.js';
 import { DueChip } from '../components/Message.jsx';
 import { lockedText } from '../lib/locked.js';
 import { plainPreview } from '../../electron/plainText.mjs';
@@ -26,14 +27,21 @@ const aiWaitTitle = (item) => (item.why === 'review' ? tNow('chat.turn.aiReview'
 
 // 차례 줄 한 줄의 자료: 알림 판(components/AlertsList.jsx)과 내 차례 창(아래 TurnRow)이 같은 아이콘·색·글을 써요(DM-49·50).
 // 내 에이전트가 기다리는 줄은 첫 줄이 작업·채널 이름이에요(여러 줄이 모두 "Claude Code가 승인을 기다려요"로 보이지 않게). kind: 무엇, more: 누가(창에서만), where: 어디·언제.
-const KIND_ICON = { decision: 'Check', question: 'Question', waiting: 'Clock', stage: 'Layers', advance: 'Layers', flow: 'Layers', ai: 'Shield', remind: 'Clock', game: 'Game' };
-const KIND_TONE = { decision: 'warn', question: 'accent', ai: 'warn', stage: 'warn', advance: 'warn' };
+const KIND_ICON = { decision: 'Check', question: 'Question', waiting: 'Clock', stage: 'Layers', advance: 'Layers', flow: 'Layers', ai: 'Shield', remind: 'Clock', game: 'Game', term: 'Terminal', failed: 'Info', mention: 'At', view: 'PersonAdd' };
+const KIND_TONE = { term: 'accent', failed: 'warn', mention: 'accent', view: 'accent', decision: 'warn', question: 'accent', ai: 'warn', stage: 'warn', advance: 'warn' };
 export function turnRowParts(item) {
   const at = item.createdAt || item.updatedAt;
   if (item.type === 'ai') {
     const asks = ['choice', 'form'].includes(item.why); // 묻는 것은 파랑 물음표, 승인은 주황 방패
     return { icon: asks ? 'Question' : 'Shield', tone: asks ? 'accent' : 'warn', title: approvalRoomName(item.request) || approvalRoomName(item) || tNow('solo.agentTask'), kind: aiWaitTitle(item), more: [], where: [item.n > 1 ? tNow('chat.turn.count', { n: item.n }) : '', at ? shortWhen(at) : ''].filter(Boolean).join(' · ') };
   }
+  const plain = { // 글이 아니라 자리를 가리키는 줄: [제목, 무엇]
+    term: () => [item.title, tNow('solo.wait.form')],
+    failed: () => [sessionName(item.row), tNow('home.board.needFailed')],
+    mention: () => [item.roomTitle, tNow('home.board.mentions', { n: item.n })],
+    view: () => [tNow('nav.viewRequests'), tNow('chat.turn.count', { n: item.n })],
+  }[item.type]?.();
+  if (plain) return { icon: KIND_ICON[item.type], tone: KIND_TONE[item.type], title: plain[0], kind: plain[1], more: [], where: at ? shortWhen(at) : '' };
   const where = [item.roomTitle, item.spaceName, at ? shortWhen(at) : ''].filter(Boolean).join(' · ');
   let title = lockedText(item) || itemTitle(item) || tNow('chat.turn.noContent'), kind = kindLabel(item.type), more = [];
   if (item.type === 'remind') {

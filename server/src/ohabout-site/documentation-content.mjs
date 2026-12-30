@@ -53,13 +53,14 @@ export const documentation = {
     },
     'doc-home': {
       title: '홈과 알림',
-      description: '새 메시지와 응답을 기다리는 작업, 처리하거나 읽을 알림을 확인해요.',
+      description: '홈의 달력에 메모를 적고, 처리하거나 읽을 알림을 확인해요.',
       sections: [
-        ['home', '홈에서 이어서 보기', [
-          'Mac 홈에서 답을 기다리는 작업, 나에게 온 질문, 안 읽은 메시지와 오늘 끝난 작업을 확인해요. 아래에는 내 메모와 최근 작업이 있어요.',
+        ['home', '달력에 메모 적기', [
+          'Mac 홈은 달력과 메모장이에요. 메모가 있는 날에는 점이 보이고, 적은 글은 저절로 저장돼 내 다른 기기에서도 보여요.',
         ], [
           '왼쪽 아이콘 막대에서 홈을 열어요.',
-          '안 읽은 메시지에서 채널이나 다이렉트 메시지를 열어 메시지를 읽어요. 작업을 계속하려면 에이전트에서 해당 작업을 열어요. 새 작업은 왼쪽의 에이전트에서 시작할 수 있어요.',
+          '달력에서 날짜를 선택하고 메모장에 적어요. 날짜를 정하지 않은 메모는 내 메모 목록의 + 를 눌러 적어요.',
+          '크게 보기를 누르면 날짜마다 메모 제목이 보여요. iPhone에서는 채팅 화면 위쪽의 ⋯에서 내 메모를 열어요.',
         ]],
         ['notifications', '알림에서 메시지나 작업 열기', [
           '앱 아이콘의 배지와 macOS 알림은 읽지 않은 항목과 기기의 알림 설정에 따라 달라질 수 있어요. 알림 목록에서 안 읽은 것만을 선택하면 읽지 않은 알림만 보여요.',
@@ -555,13 +556,14 @@ export const documentation = {
     },
     'doc-home': {
       title: 'Home and notifications',
-      description: 'Find new messages and tasks waiting for a reply, and the notifications you need to act on or read.',
+      description: 'Write notes on the Home calendar, and find the notifications you need to act on or read.',
       sections: [
-        ['home', 'Pick up where you left off', [
-          'Mac Home shows tasks waiting for a reply, questions for you, unread messages and tasks completed today. Your notes and recent tasks are below.',
+        ['home', 'Write notes on the calendar', [
+          'Home on your Mac is a calendar and a notepad. Days with notes have a dot, and what you write saves by itself and shows on your other devices.',
         ], [
           'Open Home from the icon bar on the left.',
-          'Open a channel or direct message under Unread to read its messages. Resume a task in Agents, or open Agents from the sidebar to start a new one.',
+          'Select a day on the calendar and write in the notepad. For a note without a date, select + in the My notes list.',
+          'Select Large view to see note titles on each day. On iPhone, open My notes from the ⋯ button at the top of Chats.',
         ]],
         ['notifications', 'Open a conversation or task from a notification', [
           'App badges and macOS notifications depend on your unread activity and device settings. Choose Unread only in the list to hide the ones you have read.',

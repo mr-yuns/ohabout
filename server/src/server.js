@@ -6679,6 +6679,7 @@ export function createRoomServer({
         // 내 구성원 줄의 agent 칸('on'·'off', 정한 적이 없으면 없음): 앱이 방을 훑을 때 지금 참여와 다르면 다시 보내요.
         ...(r.my_ai && (r.my_agent === 'on' || r.my_agent === 'off') ? { myAgent: r.my_agent } : {}),
         unread: r.my_ai ? r.unread + r.thread_unread : 0, openRequests: r.open_requests,
+        ...(r.my_ai ? { lastReadId: r.last_read_id } : {}), // 내가 어디까지 읽었는지: 앱의 종이 읽은 멘션과 그 뒤에 온 멘션을 갈라요
         mentions: r.my_ai ? r.mentions : 0, // 안 읽은 글 가운데 나를 부른 글(방 본문만. 스레드 댓글은 안 읽은 수에만 셈)
         // 마지막 글(잠긴 채로). 목록에 보이는 미리보기는 앱이 풀어서 만듭니다. 봇 글이면 글쓴이의 봇 별칭(authorBotAlias)도 실어 목록에서도 봇 이름이 같게 보여요.
         // 서비스 봇 글(meta.svcBot)은 봇 이름으로 보이므로 별칭을 싣지 않아요.

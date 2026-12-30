@@ -27,7 +27,7 @@ export function start() {
   const { room, push, prefs, App } = createRoom({ onPushOpen: (t) => opener.open(t) });
   push.listen().catch(() => {});
   // 브라우저에서 촬영용 임시 서버로 연 화면(scripts/ui-shot.mjs)에서만: 견본 자료를 넣을 통로. 일반 빌드에서는 BROWSER_SHOT 이 늘 false 라 이 줄은 묶음에 남지 않아요.
-  if (BROWSER_SHOT) window.ohaboutShotSeed = { api: (method, path, body) => room.api(method, path, body), memoAdd: (text, pinned = false) => room.memoAdd(text, pinned === true), remote: room.remote };
+  if (BROWSER_SHOT) window.ohaboutShotSeed = { api: (method, path, body) => room.api(method, path, body), memoAdd: (text, pinned = false, day = '') => room.memoAdd(text, pinned === true, day), remote: room.remote };
 
   createRoot(document.getElementById('root')).render(
     <ErrorBoundary where="mobile" fallback="app">

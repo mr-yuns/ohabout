@@ -22,7 +22,7 @@ fs.writeFileSync(entry, [
   exp('mentionRole', 'components/MentionList.jsx'),
   exp('memberSub, profileLines, profilePerson', 'lib/members.js'),
   exp('advanceAsk, claimLines, progressLine, stageNominatedNotifyText, turnNotifyText, turnStageRow, rolesText', 'lib/flow.js'),
-  exp('roomPreview', 'lib/homeBoard.js'),
+  exp('lastPreview', 'lib/roomItems.js'),
   exp('ROLE_PRESETS', 'lib/format.js'),
   exp('FEATURE_STAGES, copyStages, roleLabel, stageLabelOf', 'lib/stages.js'),
   `export { setLocale, t } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
@@ -147,11 +147,11 @@ test('도우미 글: 구성원 줄·프로필·맡기 줄·진행 줄·넘기기
 
   // 방에 남은 단계 이동 안내(본문은 서버가 저장한 한국어 글): 목록 미리보기는 보는 사람의 언어로, 기본 단계 이름도 번역
   const last = { kind: 'system', body: '진행 단계를 ‘구현’으로 넘겼어요.', meta: { event: 'stage', to: { id: 's2', label: '구현' } }, authorName: 'Ann' };
-  const preview = as('en', () => m.roomPreview({ last }));
+  const preview = as('en', () => m.lastPreview(last));
   noHangul(preview, 'stage note preview en');
   assert.match(preview, /Build/);
-  assert.match(as('ko', () => m.roomPreview({ last })), /‘구현’/);
-  assert.match(as('en', () => m.roomPreview({ last: { ...last, meta: { event: 'stage', to: { id: 's3', label: 'Growth' } } } })), /Growth/);
+  assert.match(as('ko', () => m.lastPreview(last)), /‘구현’/);
+  assert.match(as('en', () => m.lastPreview({ ...last, meta: { event: 'stage', to: { id: 's3', label: 'Growth' } } })), /Growth/);
 });
 
 // 리뷰 r1 I-1: 입력칸은 보일 이름을 값으로 보여 주므로, 기본 이름 뒤에 적는 빈칸('기획 ')이 사라지면 안 됨(ko 는 원래처럼 쓴 글자 그대로).

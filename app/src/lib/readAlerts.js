@@ -2,7 +2,7 @@
 // 내 차례의 줄(서비스 봇 확인·외부 요청 포함)은 처리해야 빠지는 일이라 남지만, 읽으면 점과 굵기가 없어지고 배지에서도 빠져요(이 기기의 기록, 2026-12-28 소유자).
 // 같은 줄이라도 새로 온 것이면(다시 물음·새 요청·다음 차례) 다시 안 읽음이에요. 폰 알림 화면도 이 파일을 써요. 시험: test/readAlerts.test.mjs
 import { t } from '../../core/i18n/index.mjs';
-import { turnKey } from './myTurn.js';
+import { failedWhen, turnKey } from './myTurn.js';
 
 export const READ_ALL_MAX = 50; // 한 묶음에 표시하는 줄 수(요청이 한꺼번에 몰리지 않게). 남은 것은 앞 묶음이 끝나면 저절로 이어서 표시해요.
 
@@ -52,19 +52,24 @@ export const aiAskKey = (a) => `ai:${a.id}:${a.createdAt || ''}`;
 /**
  * 내 차례 한 줄(lib/myTurn.js turnLists 의 mine)의 읽음 키들. 하나라도 읽지 않았으면 그 줄은 안 읽음이에요.
  * 새로 온 것을 가르는 값: 내 AI 는 요청마다, 질문·판정은 온 때(질문이 고쳐져 다시 봐야 하면 새것), 다시 알림은 울린 때, 게임은 이번 차례의 마감, 단계는 시작된 때.
- * 확인할 답·제안·결과는 번호가 없어 수로 봐요(settleSeen 이 줄어든 만큼 낮춰, 다 처리한 뒤 새로 온 하나를 놓치지 않게).
+ * 확인할 답·제안·결과와 멘션·보기 요청은 번호가 없어 수로 봐요(settleSeen 이 줄어든 만큼 낮춰, 다 처리한 뒤 새로 온 하나를 놓치지 않게).
  */
 export function turnSeenKeys(x) {
   if (x?.type === 'ai') return x.why === 'review' ? [`turn:${turnKey(x)}=${x.n || 1}`] : (x.requests || [x.request]).filter(Boolean).map(aiAskKey);
+  if (x?.type === 'mention') return [`turn:${turnKey(x)}:${x.readTo || 0}=${x.n || 1}`]; // 어디까지 읽었는지가 달라지면 그 뒤에 온 새 멘션이에요(다른 기기에서 읽은 뒤 온 것)
+  if (x?.type === 'view') return [`turn:${turnKey(x)}=${x.n || 1}`];
   const checks = CHECKS.flatMap((k) => (Number(x?.checks?.[k]) > 0 ? [`turn:checks:${x.roomId}:${k}=${Number(x.checks[k])}`] : []));
   if (x?.type === 'flow') return checks;
   const when = { game: x?.deadline, stage: x?.updatedAt, advance: x?.updatedAt }[x?.type] ?? x?.createdAt ?? '';
   return [`turn:${turnKey(x)}:${when}${x?.outdatedQuestion ? ':again' : ''}`, ...checks];
 }
+/** 끝나지 못한 작업은 한 번 보면 종에서 빠져요(에이전트 목록에는 표시가 남음). 다시 시킨 차례가 또 실패하면 때가 달라 새 줄이에요 */
+export const failedNew = (rows, askSeen = []) => (rows || []).filter((r) => !askWasSeen(askSeen, failedKey(r)));
+export const failedKey = (r) => `turn:failed:${r.key}:${failedWhen(r)}`;
 /** 아직 읽지 않은 내 차례 줄인지 */
 export const turnIsNew = (x, askSeen = []) => turnSeenKeys(x).some((k) => !askWasSeen(askSeen, k));
 /**
- * 내 차례가 before → after 로 바뀐 뒤의 읽은 기록: 수로 세는 것이 줄면 그 수까지만 읽은 것으로 낮추고, 차례가 되풀이되는 게임은 차례가 끝나면 잊어요
+ * 내 차례가 before → after 로 바뀐 뒤의 읽은 기록: 수로 세는 것이 줄면 그 수까지만 읽은 것으로 낮추고, 차례가 되풀이되는 게임과 입력을 기다리는 터미널은 끝나면 잊어요
  * (그래야 다음에 온 것이 다시 안 읽음이 돼요). 바뀐 것이 없으면 같은 목록.
  */
 export function settleSeen(seen, before, after) {
@@ -76,7 +81,7 @@ export function settleSeen(seen, before, after) {
     if (at < 0 || split(out[at]).n <= left) continue;
     out = left ? out.map((x, i) => (i === at ? `${id}=${left}` : x)) : out.filter((_, i) => i !== at);
   }
-  const games = (list) => (list || []).filter((x) => x.type === 'game').flatMap(turnSeenKeys);
+  const games = (list) => (list || []).filter((x) => ['game', 'term'].includes(x.type)).flatMap(turnSeenKeys);
   const playing = new Set(games(after));
   const over = games(before).filter((k) => !playing.has(k) && out.includes(k));
   return over.length ? out.filter((k) => !over.includes(k)) : out;

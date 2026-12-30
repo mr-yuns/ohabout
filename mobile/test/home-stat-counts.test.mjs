@@ -1,8 +1,8 @@
-// 답을 기다리는 작업·오늘 끝난 작업을 세는 규칙이 Mac 홈과 같아요(2026-12-18 전수 검사 PH-001·PH-002). 탭 배지·띠에 보이는 수는 one-word-one-count·list-root.
+// 폰의 답을 기다리는 작업·오늘 끝난 작업을 세는 규칙(2026-12-18 전수 검사 PH-001·PH-002). 탭 배지·띠에 보이는 수는 one-word-one-count·list-root.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { boardStats } from '@app/lib/homeBoard.js';
+import { doneRows } from '@app/lib/homeBoard.js';
 import { waitCounts } from '@app/lib/waitCounts.js';
 import { waitingTotal } from '../src/ui/aiState.js';
 import { ko } from './support/dict.mjs';
@@ -30,14 +30,14 @@ test('PH-001 오늘 끝난 작업: 승인을 기다리는 작업은 끝남으로
   const at = now.getTime();
   const rows = [{ key: 'k', at }, { key: 'a', at }, { key: 'b', at }];
   const waiting = new Map([['k', 'approval']]);
-  assert.equal(boardStats({ rows, now }).doneN, 3, 'waiting 을 안 넘기면 기다리는 작업까지 셈(고치기 전)');
-  assert.equal(boardStats({ rows, waiting, now }).doneN, 2);
-  assert.equal(boardStats({ rows: [...rows, { key: 'f', at, failed: true }], waiting, now }).doneN, 2, '실패로 끝난 작업은 끝난 작업으로 세지 않음(정하신 것 30)');
-  assert.match(src, /return doneRows\(\{ rows, waiting, now \}\);/, '눌러 연 목록도 Mac 과 같은 함수');
+  assert.equal(doneRows({ rows, now }).length, 3, 'waiting 을 안 넘기면 기다리는 작업까지 셈(고치기 전)');
+  assert.equal(doneRows({ rows, waiting, now }).length, 2);
+  assert.equal(doneRows({ rows: [...rows, { key: 'f', at, failed: true }], waiting, now }).length, 2, '실패로 끝난 작업은 끝난 작업으로 세지 않음(정하신 것 30)');
+  assert.match(src, /return doneRows\(\{ rows, waiting, now \}\);/, '눌러 연 목록도 같은 함수');
 });
 
 test('채널에서 승인·답을 기다리거나 일하는 작업은 폰의 오늘 끝난 작업에서 빠짐: 홈·목록·에이전트 줄이 쓰는 한 자료에 붙임', async () => {
-  const { withRoomAsks, doneRows } = await import('@app/lib/homeBoard.js');
+  const { withRoomAsks } = await import('@app/lib/homeBoard.js');
   const rows = [{ key: 'c', ai: 'claude', at: Date.now(), channel: { roomId: 7, workspace: true } }, { key: 'd', ai: 'claude', at: Date.now(), busy: true, channel: { roomId: 8, workspace: true } }];
   assert.deepEqual([doneRows({ rows: withRoomAsks(rows, asks) }).length, doneRows({ rows: withRoomAsks(rows, []) }).length], [0, 1]);
   assert.match(readFileSync(new URL('../src/ui/MobileApp.jsx', import.meta.url), 'utf8'), /const alertTasks = useMemo\(\(\) => withRoomAsks\(taskRows, asked\.list\), \[taskRows, asked\.list\]\);/);

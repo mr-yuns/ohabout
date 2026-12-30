@@ -5,20 +5,13 @@ import { badgeCount, countsUnread } from '../../electron/notifyRules.mjs';
 /** 방의 종류: 1:1 은 'dm', 여럿이 모인 방은 'channel' */
 export const roomKind = (room) => (room?.dm ? 'dm' : 'channel');
 
-/**
- * 내 차례(홈의 빨간 점, Mac 막대와 iPhone 탭이 함께 씀, DM-59): 내 답을 기다리는 것 = 승인 요청 + 판정 + 질문 + 보기 요청.
- * 안 읽은 글은 세지 않아요(채널·다이렉트 메시지 단추의 회색 점과 홈 카드, Dock 배지가 알려요).
- */
-export const myTurnCount = ({ approvals = 0, decisions = 0, questions = 0, asks = 0 } = {}) => approvals + decisions + questions + asks;
-
 /** 나에게 온 판정·질문(GET /api/my-turn 의 답, 두 앱이 함께 씀). 내용이 어디에도 없는 옛 글(locked 'gone')은 제목 없는 줄이 되므로 빼요. */
 export const turnAsks = (turn) => ({ decisions: (turn?.decisions || []).filter((x) => x?.locked !== 'gone'), questions: (turn?.questions || []).filter((x) => x?.locked !== 'gone') });
 
-/** 안 읽은 수: 홈(home) = Dock 배지와 같은 합, 채널·다이렉트 메시지 = 같은 함수에 그 종류만 거른 배열(막대의 회색 점) */
+/** 안 읽은 수(막대의 회색 점): 채널·다이렉트 메시지 = Dock 배지와 같은 함수에 그 종류만 거른 배열 */
 export function railCounts(rooms, prefs = {}) {
   const list = rooms || [];
   return {
-    home: badgeCount(list, prefs),
     channel: badgeCount(list.filter((r) => roomKind(r) === 'channel'), prefs),
     dm: badgeCount(list.filter((r) => roomKind(r) === 'dm'), prefs),
   };

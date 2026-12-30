@@ -78,9 +78,8 @@ test('B. LoadingText 기본 글은 언어를 따라가요', () => {
 
 test('D. 영어 복수형: 1개와 여러 개, 한국어는 그대로', () => {
   const n = (key, params) => [as('ko', () => m.t(key, params)), as('en', () => m.t(key, params))];
-  assert.equal(n('home.board.sub', { ask: 1, wait: 1 })[1], '1 question to answer, 1 task to check');
-  assert.equal(n('home.board.sub', { ask: 2, wait: 5 })[1], '2 questions to answer, 5 tasks to check');
-  assert.equal(n('home.board.sub', { ask: 2, wait: 5 })[0], '답할 질문 2개, 확인할 작업 5개');
+  assert.equal(n('home.board.mentions', { n: 1 })[1], '1 message mentions you');
+  assert.equal(n('home.board.mentions', { n: 5 })[1], '5 messages mention you');
   assert.equal(n('solo.ui.groupAria', { name: 'dev', n: 1 })[1], 'dev · 1 task');
   assert.equal(n('solo.ui.groupAria', { name: 'dev', n: 3 })[1], 'dev · 3 tasks');
   assert.equal(n('solo.ui.groupAria', { name: 'dev', n: 3 })[0], 'dev · 작업 3개');

@@ -35,7 +35,7 @@ const RailButton = memo(function RailButton({ label, shortcut = '', active = fal
           {children}
           {badge > 0 && quiet && <NewDot corner />}
           {badge > 0 && !quiet && <span className={`rail-badge${tone ? ` ${tone}` : ''}${firstBadge.current ? '' : ' pop'}`} aria-hidden="true"><span key={tick ? count : 'n'} className={`num${tick ? ' tick' : ''}`}>{count}</span></span>}
-          {dot && badge === 0 && <NewDot corner className={dot === 'red' ? 'red' : ''} />}
+          {dot && badge === 0 && <NewDot corner />}
         </button>
       )}
     </Tip>
@@ -261,8 +261,7 @@ function OnlineButton({ count = null, total = null, people = null, spaceName = '
 /**
  * list: 둘째 칸에 보이는 목록(lib/workspace.js LISTS). 다섯 단추는 그 목록만 바꾸고 오른쪽 작업 공간은 그대로예요.
  * counts: 채널·다이렉트 메시지의 안 읽은 수(lib/navLists.js railCounts), agentTurns: 답을 기다리는 에이전트 작업 수.
- * homeTurn: 내 차례인 것이 있음(lib/navLists.js myTurnCount). 홈은 숫자 없이 이때만 빨간 점이에요(iPhone 홈 탭과 같음, DM-59).
- * 알림은 막대에 단추가 없고 위 막대 종 단추의 알림 판(AlertsBell)에서만 봐요.
+ * 홈(달력과 메모장)에는 배지가 없어요. 나를 기다리는 일은 그 일이 있는 단추의 배지와 위 막대의 종이 알려요. 알림은 막대에 단추가 없고 위 막대 종 단추의 알림 판(AlertsBell)에서만 봐요.
  * 위에서 아래: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · (서비스 봇) / (업데이트) · (가입 신청) · 접속 중인 사람 · 화면 모양(밝기·강조색) · 내 프로필(내 프로필·설정…·의견 보내기·계정 전환·로그아웃).
  * 워크스페이스 바꾸기와 찾기(⌘K)는 위 막대(TopBar)에 있어요.
  */
@@ -277,23 +276,23 @@ export const RAIL_LISTS = [
   // 서비스 봇(서비스 봇 설계안 7.1): 서버가 서비스 봇을 켠 계정에서만 보여요(svcBots). 배지 = 내 확인 필요 수(주황), 없고 실행 중이면 강조색 점
   { list: 'svcbot', get label() { return t('nav.lists.svcbot'); }, Glyph: Icon.ServiceBot, shortcut: '⌘⇧B', size: 20 },
 ];
-export default function Rail({ user, space, onToast = null, list = 'home', counts = {}, agentTurns = 0, homeTurn = false, svcBots = null, onList, onSettings, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, deviceAsks = 0, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onlineCount = null, onlineTotal = null, onlinePeople = null, onlineLegacy = false, onlineHasMore = false, onlineLoadingMore = false, onlineMoreFailed = false, onOnlineMore = null, offline = false, onDm, theme = null, onTheme = null, onOpenLook = null }) {
+export default function Rail({ user, space, onToast = null, list = 'home', counts = {}, agentTurns = 0, svcBots = null, onList, onSettings, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, deviceAsks = 0, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onlineCount = null, onlineTotal = null, onlinePeople = null, onlineLegacy = false, onlineHasMore = false, onlineLoadingMore = false, onlineMoreFailed = false, onOnlineMore = null, offline = false, onDm, theme = null, onTheme = null, onOpenLook = null }) {
   // 지금 목록 타일은 단추마다 그리지 않고 표시 하나가 위아래로 미끄러져요(lib/slideThumb.js). 메뉴를 연 단추의 타일은 그 단추에 그대로.
   const views = useRef(null);
   useSlideThumb(views, { item: '.rail-btn[aria-current="page"]', variant: 'tile' });
   const { t } = useT();
-  const badgeOf = (k) => (k === 'agent' ? agentTurns : k === 'svcbot' ? svcBots?.asks || 0 : k === 'home' ? 0 : counts[k] || 0);
-  const nameOf = (k, label) => (k === 'home' && homeTurn ? t('nav.rail.turnDot', { label }) : k === 'svcbot' && !badgeOf(k) && svcBots?.running ? t('nav.rail.working', { label }) : label);
+  const badgeOf = (k) => (k === 'agent' ? agentTurns : k === 'svcbot' ? svcBots?.asks || 0 : counts[k] || 0);
+  const nameOf = (k, label) => (k === 'svcbot' && !badgeOf(k) && svcBots?.running ? t('nav.rail.working', { label }) : label);
   // 목록 단추마다 늘 같은 처리 함수(막대 단추 memo 가 글이 올 때마다 깨지지 않게). 부르면 마지막 onList 를 불러요.
   const pickList = useStableCallback((k) => onList?.(k));
   const listClicks = useMemo(() => Object.fromEntries(RAIL_LISTS.map(({ list: k }) => [k, () => pickList(k)])), [pickList]);
   return (
     <nav className="rail drag" aria-label={t('nav.rail.main')}>
       <div ref={views} className="rail-group" data-rail={RAIL_ITEMS.join(' ')}>
-        {/* 배지: 에이전트(내 차례인 작업 수)·서비스 봇(내 확인 필요 수)은 빨간 숫자, 채널·다이렉트 메시지는 새 글 회색 점, 홈은 내 차례일 때만 빨간 점 */}
+        {/* 배지: 에이전트(내 차례인 작업 수)·서비스 봇(내 확인 필요 수)은 빨간 숫자, 채널·다이렉트 메시지는 새 글 회색 점 */}
         {RAIL_LISTS.filter(({ list: k }) => k !== 'svcbot' || svcBots).map(({ list: k, label, Glyph, size, shortcut = '' }) => (
           <RailButton key={k} label={nameOf(k, label)} shortcut={shortcut} active={list === k} badge={badgeOf(k)} quiet={k === 'channel' || k === 'dm'}
-            countName={k === 'svcbot' ? t('nav.rail.needsReview') : ''} dot={k === 'home' ? (homeTurn ? 'red' : false) : k === 'svcbot' && !!svcBots?.running} data-list={k} onClick={listClicks[k]}>
+            countName={k === 'svcbot' ? t('nav.rail.needsReview') : ''} dot={k === 'svcbot' && !!svcBots?.running} data-list={k} onClick={listClicks[k]}>
             <Glyph {...railIcon(size)} />
           </RailButton>
         ))}

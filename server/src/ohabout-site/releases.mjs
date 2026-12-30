@@ -4,11 +4,15 @@ export const releases = [
     "version": "1.0.1",
     "date": "2026-12-30",
     "ko": {
-      "intro": "에이전트의 답을 펼치지 않아도 모두 읽을 수 있고, 봇이 웹을 찾아보고 답하며, iPhone에서 처음 쓰는 폴더도 바로 승인할 수 있어요.",
+      "intro": "홈이 달력과 메모장으로 바뀌었고, 에이전트의 답을 펼치지 않아도 모두 읽을 수 있으며, 봇이 웹을 찾아보고 답해요.",
       "groups": [
         {
           "title": "주요 변경",
           "items": [
+            {
+              "name": "달력과 메모장",
+              "text": "Mac의 홈과 iPhone의 내 메모에서 날짜를 골라 메모를 적고, 크게 보기로 한 달의 메모를 한눈에 볼 수 있어요."
+            },
             {
               "name": "접히지 않는 답",
               "text": "에이전트가 쓴 글은 언제나 모두 보이고, 글 사이에 한 일만 한 줄로 접어요."
@@ -30,6 +34,10 @@ export const releases = [
         {
           "title": "개선",
           "items": [
+            {
+              "app": "Mac",
+              "text": "홈에 보이던 답을 기다리는 작업과 질문은 오른쪽 위 종에서 한 번에 확인할 수 있어요."
+            },
             {
               "text": "회사 관리자가 아니어도 누구나 워크스페이스를 만들어 사람을 초대할 수 있어요."
             },
@@ -86,11 +94,15 @@ export const releases = [
       ]
     },
     "en": {
-      "intro": "Read everything an agent writes without expanding it, get bot replies that draw on the web, and approve a new folder right on your iPhone.",
+      "intro": "Home is now a calendar and a notepad, everything an agent writes is readable without expanding it, and bots draw on the web for their replies.",
       "groups": [
         {
           "title": "Highlights",
           "items": [
+            {
+              "name": "Calendar and notepad",
+              "text": "Pick a day in Home on your Mac or My notes on your iPhone and write, and Large view shows the notes for the whole month."
+            },
             {
               "name": "Answers stay open",
               "text": "Everything an agent writes stays visible, and only the steps in between fold into one line."
@@ -112,6 +124,10 @@ export const releases = [
         {
           "title": "Improvements",
           "items": [
+            {
+              "app": "Mac",
+              "text": "Tasks waiting for you and questions that used to be on Home are now all under the bell at the top right."
+            },
             {
               "text": "Anyone can now create a workspace and invite people, not just company admins."
             },

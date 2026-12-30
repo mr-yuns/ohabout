@@ -45,7 +45,7 @@ test('화면 이름표: 알림·찾기·머리 ⋯ 의 목록은 쌓이는 화�
     assert.match(settings, /로그아웃/);
     const memoScreen = renderToStaticMarkup(ROUTES.memos({}, ctx({ user: { id: 1, features: { memos: true } } })));
     assert.match(memoScreen, /<h1>내 메모<\/h1>/, "머리 ⋯ 의 '내 메모'가 여는 화면");
-    assert.match(memoScreen, /aria-label="새 메모"/);
+    assert.match(memoScreen, /<section class="cal" aria-label="달력">/, '메모를 읽는 동안에도 달력은 바로 보여요');
   } finally {
     await server.close();
   }

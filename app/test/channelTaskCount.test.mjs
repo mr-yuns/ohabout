@@ -1,13 +1,11 @@
-// 채널 작업 공간으로 옮긴 작업이 그 채널에서 일하거나 내 답을 기다리는 동안 홈의 '오늘 끝난 작업'으로 세어지지 않는지: 실제 실행부의 목록 줄 → 폰이 받는 줄 → 홈 숫자(Mac·폰). 실제 AI 는 부르지 않아요.
+// 채널 작업 공간으로 옮긴 작업이 그 채널에서 일하거나 내 답을 기다리는 동안 폰의 '오늘 끝난 작업'으로 세어지지 않는지: 실제 실행부의 목록 줄 → 폰이 받는 줄 → 그 목록. 실제 AI 는 부르지 않아요.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startLoop, tick } from './support/loopHarness.mjs';
-import { loadMac, mac } from './support/macScreen.mjs';
 import { slimRow } from '../electron/remoteAi.mjs';
 import * as board from '../src/lib/homeBoard.js';
 
-const mods = await loadMac({ HomeBoard: 'src/components/HomeBoard.jsx#default' });
-const withAsks = (rows, asks) => (board.withRoomAsks ? board.withRoomAsks(rows, asks) : rows);
+const withAsks = board.withRoomAsks;
 const none = { codex: [], codexArchived: [], elsewhere: new Set() };
 
 test('채널에서 도는 작업은 일하는 중으로, 백그라운드 작업만 남으면 그 수와 함께, 다 끝나야 "오늘 끝난 작업"으로 셈', async () => {
@@ -45,7 +43,7 @@ test('채널에서 도는 작업은 일하는 중으로, 백그라운드 작업�
   } finally { s.done(); }
 });
 
-test('차례가 끝난 뒤에도 채널에서 내 답을 기다리는 작업은 끝난 것으로 세지 않음(Mac·폰의 요청 모양). 다른 채널·다른 에이전트·서비스 봇의 요청은 상관없음', () => {
+test('차례가 끝난 뒤에도 채널에서 내 답을 기다리는 작업은 끝난 것으로 세지 않음(두 가지 요청 모양). 다른 채널·다른 에이전트·서비스 봇의 요청은 상관없음', () => {
   const rows = [{ key: 'solo:codex:a', ai: 'codex', at: Date.now(), channel: { roomId: 7, workspace: true } }, { key: 'solo:codex:b', ai: 'codex', at: Date.now() - 1 }];
   const done = (...asks) => board.doneRows({ rows: withAsks(rows, asks) }).map((r) => r.key.at(-1)).join('');
   assert.deepEqual([
@@ -55,10 +53,3 @@ test('차례가 끝난 뒤에도 채널에서 내 답을 기다리는 작업은 
   ], ['ab', 'b', 'b', 'ab', 'ab', 'ab', 'ab', 'b', 'ab', 'ab']);
 });
 
-test('Mac 홈의 숫자 카드: 채널에서 내 답을 기다리는 작업은 세지 않고, 답하면 셈', async (t) => {
-  const rows = [{ key: 'solo:codex:a', ai: 'codex', name: '정리', cwd: '/w', at: Date.now(), channel: { roomId: 7, title: '제품', workspace: true } }];
-  const page = await mac(t, mods, { room: { soloList: async () => ({ rows, home: '/w' }), checkAi: async () => ({ codex: { installed: true, loggedIn: true } }) } });
-  const n = async (roomApprovals) => { await page.open(mods.HomeBoard, { roomApprovals }); await page.run(() => tick(400)); return page.all('[data-board-stat="done"]')[0].textContent; };
-  assert.doesNotMatch(await n([{ id: 1, roomId: 7, ai: 'codex', choice: true }]), /정리/);
-  assert.match(await n([]), /정리/);
-});

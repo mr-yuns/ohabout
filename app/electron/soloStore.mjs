@@ -18,11 +18,11 @@ const KNOWN_MAX = 2000; // 목록이 깨진 뒤 승인 규칙이 없다고 확�
 export const ARCHIVED_MAX = 20000; // ohabout 쪽에서 보관 표시를 들고 있는 세션 수(넘으면 오래 보관한 것부터 뺌)
 // moved: 플랫폼 기록에 적힌 폴더(작업 공간의 사본) 대신 cwd 에서 일함(작업 공간 작업의 분기)
 // homeOk: 홈 폴더 전체에서 일하는 세션을 이어 가도 된다고 확인 창에서 승인함(그 세션에만)
-// failed: 마지막 차례가 끝나지 못함(사람이 멈춘 것·한도 기다림은 아님). 다음 차례가 시작되면 지워요(목록의 '실패')
+// failed: 마지막 차례가 끝나지 못함(사람이 멈춘 것·한도 기다림은 아님). 다음 차례가 시작되면 지워요(목록의 '실패'). failedAt: 끝나지 못한 때(종의 새 소식을 가름)
 // cuts: 멈추거나 실패한 최근 차례의 쓰다 만 끝 글(soloSessions.mjs withCuts). 다시 켠 뒤에도 멈춘 줄에 보여요
 // stops: 앱을 끄며 함께 멈춘 백그라운드 작업(done: 답 뒤에 끝난 Codex 명령) [{ title, at, done? }](soloSessions.mjs withStops)
 // routine: 예약 작업(반복·시각·요청 글·마지막 실행, soloRoutine.mjs). 요청 글도 이 파일(0600)에 둡니다.
-const KEYS = ['ai', 'sessionId', 'cwd', 'name', 'custom', 'pending', 'access', 'fresh', 'submitted', 'n', 'at', 'options', 'homeOk', 'moved', 'unreadReply', 'unreadDigest', 'unreadTurn', 'failed', 'pinned', 'routine', 'nameAt', 'cuts', 'stops', 'rewound'];
+const KEYS = ['ai', 'sessionId', 'cwd', 'name', 'custom', 'pending', 'access', 'fresh', 'submitted', 'n', 'at', 'options', 'homeOk', 'moved', 'unreadReply', 'unreadDigest', 'unreadTurn', 'failed', 'failedAt', 'pinned', 'routine', 'nameAt', 'cuts', 'stops', 'rewound'];
 const SID = /^[a-z0-9-]+:[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/; // `${ai}:${세션 번호}`(Claude·ACP 의 보관 표시)
 const names = (a) => (Array.isArray(a) ? a.filter((n) => typeof n === 'string') : []);
 

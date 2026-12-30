@@ -1662,7 +1662,7 @@ button.mention:hover { text-decoration: underline; }
    (html 의 data-input 은 main.jsx 가 마지막 입력이 키보드인지 마우스인지에 따라 바꿉니다.) */
 /* 포커스 고리는 강조색(--accent)으로 그립니다. 옅은 선 색(--accent-line)은 흰 배경에서 거의 보이지 않습니다. */
 html[data-input="key"] :is(button, a, summary, select, [role="button"], [tabindex], input[type="checkbox"], input[type="radio"], input[type="range"], input[type="date"]):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; } /* 체크박스·접기(summary)·선택칸·날짜칸도 키보드 포커스가 보이게 */
-html[data-input="key"] :is(.room-row, .side-action, .side-label.fold, .people-row, .pending-row, .profile, .menu-item, .mention-item, .set-tab, .palette-item, .quiet-row, .ai-tools-row, .seg-item, .choice, .memo-lockline):focus-visible { outline-offset: -2px; }
+html[data-input="key"] :is(.room-row, .side-action, .side-label.fold, .people-row, .pending-row, .profile, .menu-item, .mention-item, .set-tab, .palette-item, .quiet-row, .ai-tools-row, .seg-item, .choice):focus-visible { outline-offset: -2px; }
 html[data-input="key"] .split-handle:focus-visible { outline: none; }
 /* 창 상자 자체에는 포커스 테두리를 그리지 않습니다(안에 누를 것이 없을 때 창에 포커스를 주므로, 점검: 북마크 창 둘레의 파란 테두리) */
 /* .modal.modal: 키보드 모드의 [tabindex] 포커스 규칙(html[data-input="key"] :is(…))보다 앞서게 */

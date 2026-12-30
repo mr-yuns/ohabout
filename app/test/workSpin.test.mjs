@@ -54,10 +54,10 @@ test('AI가 일하는 중 자리는 모두 O 고리, 사람이 누른 처리 중
   const word = read('../src/components/WordGames.jsx'), secret = read('../src/components/SecretGames.jsx');
   assert.equal((word.match(/<Work \/>/g) || []).length, 3, '끝말·초성/퀴즈·스무고개 판정 줄 셋(출제 중 줄은 머리 알약이 돌아서 글만)');
   assert.equal((secret.match(/<Work \/>/g) || []).length, 1, '비밀 게임 판정 줄 하나');
-  // 서비스 봇 실행 중(카드 머리·대화 기다림 줄·목록·머리·홈 줄)도 폰 진행 카드와 같은 O 고리
+  // 서비스 봇 실행 중(카드 머리·대화 기다림 줄·목록·머리)도 폰 진행 카드와 같은 O 고리
   assert.equal(all.filter(([, s]) => /<i className="spin" aria-hidden="true" \/>/.test(s)).map(([f]) => f).filter((f) => /^(Message|ServiceBot)/.test(f)).length, 0);
   for (const f of ['Message', 'ServiceBotChat', 'ServiceBots', 'ServiceBotHome']) assert.match(read(`../src/components/${f}.jsx`), /<WorkSpin size="md" \/>/, f);
-  for (const f of ['AgentStatus', 'AiTaskCard', 'SessionInfo', 'FlowBar', 'FlowPanel', 'Game', 'HomeBoard', 'InfoPanel', 'Room', 'SessionDesk', 'Sidebar', 'StatusLine', 'WorkspacePanel']) {
+  for (const f of ['AgentStatus', 'AiTaskCard', 'SessionInfo', 'FlowBar', 'FlowPanel', 'Game', 'InfoPanel', 'Room', 'SessionDesk', 'Sidebar', 'StatusLine', 'WorkspacePanel']) {
     assert.match(read(`../src/components/${f}.jsx`), /<WorkSpin( label=(\{[^}]*\}|"[^"]*"))? \/>/, f);
   }
   // 대화 안 도구 줄에는 고리가 없어요(2026-12-22 소유자 결정): 도는 고리는 입력칸 위 상태 줄과 보조 에이전트 칸 맨 아래 '지금 하는 일' 줄 하나에만(머리에는 흐른 시간만)

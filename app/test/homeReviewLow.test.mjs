@@ -1,25 +1,14 @@
-// 홈·봇 화면의 작은 고침(fix-review 14): 빈 방 미리보기 글, [새 작업], 옛 응답 버리기, roomTitle 이 그릴 때마다 바뀌지 않음.
+// 홈·봇 화면의 작은 고침(fix-review 14): [새 작업], 옛 응답 버리기, roomTitle 이 그릴 때마다 바뀌지 않음.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { roomPreview } from '../src/lib/homeBoard.js';
 import { readKoSource } from './koSource.mjs';
 
 const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('빈 방의 미리보기는 채널·다이렉트 메시지 모두 "아직 메시지가 없어요.", 머리 주석은 지금 배치', () => {
-  assert.equal(roomPreview({ title: 'x', dm: {} }), '아직 메시지가 없어요.');
-  assert.equal(roomPreview({ title: 'x' }), '아직 메시지가 없어요.');
-  const lib = read('src/lib/homeBoard.js');
-  assert.doesNotMatch(lib, /대화를 시작해 보세요|꼭 답해야 할 것만|에이전트\(한 줄 전체\)/);
-});
-
-test('에이전트 카드 빈 화면의 [새 작업]은 목록만 여는 게 아니라 새 작업을 시작해요(목록의 [새 작업]과 같은 newChat)', () => {
-  const board = read('src/components/HomeBoard.jsx');
-  assert.match(board, /최근 작업이 없어요\. <button type="button" className="link-btn" onClick=\{onNewAgent\}>새 작업<\/button>/);
+test('메뉴·⌘K 의 [새 작업]은 목록만 여는 게 아니라 새 작업을 시작해요(목록의 [새 작업]과 같은 newChat)', () => {
   const app = read('src/App.jsx');
   assert.match(app, /function newBoardAgent\(\) \{\n\s+goHome\(\);\n\s+homeNewRef\.current\?\.\(\);/);
-  assert.match(app, /onNewAgent=\{newBoardAgent\}/);
   assert.match(app, /<Home work=\{workCtl\} homeOpenRef=\{homeOpenRef\} homeNewRef=\{homeNewRef\}/);
   assert.match(read('src/components/Home.jsx'), /if \(homeNewRef\) homeNewRef\.current = \(\) => \{ void newChat\(\); \};/);
 });

@@ -61,7 +61,7 @@ import { cleanSessionName, movedAccess, restartLine, sessionBusy } from './aiSes
 import { commandRequest, guardPrompt, joinSkills, opPrompt, parseSlashInput } from './aiCommands.mjs';
 import { HOME_ACTIVITY_RULE, myFilesNote } from './prompts.mjs';
 import { RESUME_PROMPT, askPrompt, askedText, keepWords } from './askWords.mjs';
-import { routineOver } from './soloRoutine.mjs';
+import { routineFailed, routineLast, routineOver } from './soloRoutine.mjs';
 import { gather } from '../core/gather.mjs';
 import { aiErrorL10n, limitTime } from './aiError.mjs';
 import { scopedAiOptions, runAiOptions } from './aiOptions.mjs';
@@ -458,15 +458,26 @@ export class SoloRunner {
   /** 폰이 목록(읽어 둔 사본)을 받아 감: 오래됐으면 새로 읽어 둡니다(기다리지 않음) */
   freshList() { if (!this.job) this.source?.freshen(); }
 
-  async unreadRows() {
-    const pending = this.store?.all().filter(([, meta]) => meta.unreadReply && this.localAgentAllowed(meta.ai));
+  unreadRows() { return this.markedRows((meta) => !!meta.unreadReply, (row) => !!row.unreadReply); }
+  /**
+   * 마지막 차례가 끝나지 못한 작업(목록의 '실패'와 같음). 종의 내 차례 줄. failedAt: 끝나지 못한 때(row.at 은 AI 가 시작하기 전에 또 실패하면 그대로예요).
+   * 때를 적지 않던 옛 버전의 실패는 목록에만 둬요(업데이트하자마자 지난 실패가 종에 한꺼번에 뜨지 않게).
+   */
+  async failedRows() {
+    const whenOf = (meta) => (meta?.failed ? meta.failedAt : routineFailed(meta) ? routineLast(meta)?.at : 0) || 0;
+    const rows = await this.markedRows((meta) => whenOf(meta) > 0, (row) => (!!row.failed || row.routine === 'failed') && !row.busy);
+    return rows.map((row) => ({ ...row, failedAt: whenOf(this.store.get(row.key)) })).filter((row) => row.failedAt);
+  }
+  // 표시가 있는 작업의 목록 줄. has: 기록에 표시가 있는지, want: 그 목록 줄이 맞는지
+  async markedRows(has, want) {
+    const pending = this.store?.all().filter(([, meta]) => has(meta) && this.localAgentAllowed(meta.ai));
     if (!pending?.length || !this.source) return [];
     // 재시작한 뒤 공식 목록에서 아직 못 찾은 세션만 처음 확인합니다.
     const waiting = this.source.waiting();
     const missing = pending.some(([key, meta]) => waiting.includes(meta.ai) && meta.sessionId && !this.source.find(meta.ai, meta.sessionId)
-      && !this.log(key).some(entry => entry.id === meta.unreadReply));
+      && !(meta.unreadReply && this.log(key).some(entry => entry.id === meta.unreadReply)));
     const rows = missing && !this.job ? await this.allRows() : this.rowsOf(this.source.snapshot());
-    return rows.filter(row => row.unreadReply && !row.archived && !row.channel);
+    return rows.filter(row => want(row) && !row.archived && !row.channel);
   }
 
   /** 차례 없이 도는 백그라운드 작업의 수(되풀이는 따로 셈) */
@@ -1361,7 +1372,7 @@ export class SoloRunner {
     const over = !on && routineOver(meta?.routine); // 새 차례를 시작했으니 지난 회차의 실패·멈춤은 지난 일
     if (!this.store || (!!meta?.failed === !!on && !over) || (on && !meta)) return;
     try {
-      this.store.put(key, { failed: on ? true : undefined, ...(over ? { routine: over } : {}) });
+      this.store.put(key, { failed: on ? true : undefined, failedAt: on ? Date.now() : undefined, ...(over ? { routine: over } : {}) });
       this.orch.emit('soloList', { cached: true });
     } catch (err) {
       appLog.warn('session', '실패 표시를 저장하지 못했어요', err); // hangul-ok: 이 Mac 의 기록(appLog)

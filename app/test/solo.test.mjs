@@ -1446,6 +1446,32 @@ test('새 답이 없거나 현재 실행에서 받은 답을 찾을 때 Claude·
   assert.equal(reads, 0);
 });
 
+test('끝나지 못한 작업(종의 내 차례 줄): 실패가 없으면 목록을 읽지 않고, 다시 시키면 빠져요', async () => {
+  let reads = 0, run = async () => { throw new Error('연결이 끊겼어요'); };
+  const sessions = { listClaude: async () => { reads++; return []; }, listCodex: async () => { reads++; return []; } };
+  const t = start({ runner: (args) => run(args), sessions });
+  const keys = async () => (await t.solo.failedRows()).map((r) => r.key);
+  assert.deepEqual(await keys(), []);
+  assert.equal(reads, 0);
+  const key = await t.solo.create('claude', t.work);
+  await t.solo.chat(await t.solo.prepare(key), '합계를 고쳐 줘').catch(() => {});
+  assert.deepEqual(await keys(), [key]);
+  // AI 가 시작하기 전에 또 실패하면 목록의 때(at)는 그대로여도, 끝나지 못한 때는 새것이라 종에 다시 떠요
+  const [first] = await t.solo.failedRows();
+  await new Promise((r) => setTimeout(r, 5));
+  await t.solo.chat(await t.solo.prepare(key), '다시 해 줘').catch(() => {});
+  const [again] = await t.solo.failedRows();
+  assert.ok(first.failedAt > 0 && again.failedAt > first.failedAt);
+  // 때를 적지 않던 옛 버전의 실패는 목록에만
+  t.store.put(key, { failedAt: undefined });
+  assert.deepEqual(await keys(), []);
+  assert.equal(t.store.get(key).failed, true);
+  run = reply();
+  await t.solo.chat(await t.solo.prepare(key), '다시 해 줘').catch(() => {});
+  assert.deepEqual(await keys(), []);
+  assert.deepEqual([t.store.get(key).failed, t.store.get(key).failedAt], [undefined, undefined]);
+});
+
 test('작업 고정: 공식 세션과 새 세션, 채널 작업 공간에서 쓰는 세션도 고정해요', async () => {
   const sessions = { listClaude: async () => [{ sessionId: C1, cwd: '/w', lastModified: 10 }], listCodex: async () => [] };
   const t = start({ sessions });

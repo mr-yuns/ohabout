@@ -1,13 +1,12 @@
-// 내 메모(홈 대시보드, core/memos.mjs): 잠그기·풀기(내 열쇠로만), 글 규칙(빈 글·10,000자), 차례(고정 먼저·새것부터), 링크 조각,
-// 서버로 가는 요청이 평문 허용 목록에 맞는지(글은 잠긴 값만), 메인·폰이 같은 함수를 쓰는지, 홈 쓰기 칸의 Enter·Shift+Enter.
+// 내 메모(홈 대시보드, core/memos.mjs): 잠그기·풀기(내 열쇠로만), 글 규칙(빈 글·10,000자), 차례(고정 먼저·새것부터), 링크 조각, 날짜를 글과 함께 잠그기,
+// 서버로 가는 요청이 평문 허용 목록에 맞는지(글은 잠긴 값만), 메인·폰이 같은 함수를 쓰는지. 화면은 homeBook.test.mjs, 저장은 memoSaver.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { generateKeyPair } from '../core/e2ee.mjs';
 import { MEMO_MAX, memoAddBody, memoEditBody, memoKey, memoRevGuard, memoText, newMemoId, openMemo, sealMemo, sortMemos } from '../core/memos.mjs';
-import { memoRows } from '../src/lib/memoRows.js';
 import { linkParts } from '../src/lib/externalLink.js';
-import { isSealedKey, SEALED_KINDS, sealedHead } from '../core/sealed.mjs';
+import { isSealedKey, openAtRest, sealAtRest, SEALED_KINDS, sealedHead } from '../core/sealed.mjs';
 import { readKoSource } from './koSource.mjs';
 
 const pair = () => { const k = generateKeyPair(); return k; };
@@ -31,6 +30,31 @@ test('잠그기·풀기: 서버에는 s1.memo.<판> 잠긴 값만, 내 열쇠로
   assert.deepEqual(sealedHead(edit.sealed), { kind: 'memo', rev: 2 });
   assert.equal(openMemo(ME, { ...row, sealed: edit.sealed, rev: 2 }).text, '고친 글');
   assert.equal(memoKey('x'), 'memo:x');
+});
+
+test('날짜: 글과 함께 잠겨 서버에는 보이지 않고, 고쳐도 그대로 남아요. 날짜가 없거나 모양이 다르면 날짜 없는 메모', () => {
+  const body = memoAddBody(ME, '회의', { day: '2028-02-29' });
+  assert.deepEqual(Object.keys(body).sort(), ['id', 'pinned', 'sealed'], '날짜는 따로 보내지 않아요');
+  assert.ok(!JSON.stringify(body).includes('2028-02-29'));
+  const row = { id: body.id, sealed: body.sealed, rev: 1, pinned: false };
+  const memo = openMemo(ME, row);
+  assert.equal(memo.day, '2028-02-29');
+  const edit = memoEditBody(ME, memo, '회의 두 시');
+  assert.deepEqual([openMemo(ME, { ...row, sealed: edit.sealed, rev: 2 })].map((m) => [m.text, m.day]), [['회의 두 시', '2028-02-29']]);
+  for (const day of ['', undefined, '2028-2-9', '2028-13-01', '2028-02-29T00:00', '<b>']) {
+    const loose = memoAddBody(ME, '언젠가', { day });
+    assert.equal('day' in openMemo(ME, { id: loose.id, sealed: loose.sealed, rev: 1 }), false, String(day));
+  }
+});
+
+test('옛 앱과 섞일 때: 옛 앱의 메모(글만)는 날짜 없는 메모로, 새 앱의 메모는 옛 앱이 읽는 자리(text)에 글이 그대로 있어요', () => {
+  const id = newMemoId();
+  const old = sealAtRest({ text: '옛 앱의 글' }, ME, { key: memoKey(id), rev: 1 });
+  assert.deepEqual([openMemo(ME, { id, sealed: old, rev: 1 })].map((m) => [m.text, m.locked, 'day' in m]), [['옛 앱의 글', false, false]]);
+  const now = memoAddBody(ME, '새 앱의 글', { day: '2026-12-30' });
+  assert.equal(openAtRest(now.sealed, ME, { key: memoKey(now.id), rev: 1 }).text, '새 앱의 글');
+  const odd = sealAtRest({ text: '글', day: 20261230 }, ME, { key: memoKey(id), rev: 1 });
+  assert.equal('day' in openMemo(ME, { id, sealed: odd, rev: 1 }), false, '모르는 모양의 날짜는 무시해요');
 });
 
 test('글 규칙: 빈 글은 저장하지 않고, 10,000자까지(넘으면 too_long), 줄바꿈은 맞추고 앞뒤 빈 줄만 뺌', () => {
@@ -69,41 +93,16 @@ test('서버로 가는 요청: 만들기·고치기는 평문 허용 목록(번�
   for (const ch of ['memo:list', 'memo:add', 'memo:edit', 'memo:pin', 'memo:remove']) assert.match(main, new RegExp(`handle\\('${ch}'`));
   const phone = read('../../mobile/src/bridge/session.js');
   assert.match(phone, /import \{ memoAddBody, memoEditBody, memoRevGuard, sortMemos \} from '@core\/memos\.mjs';/);
-  assert.match(phone, /memoAddBody\(me, text, \{ pinned: pinned === true \}\)/);
+  assert.match(phone, /memoAddBody\(me, text, \{ pinned: pinned === true, day, \.\.\.\(id \? \{ id \} : \{\}\) \}\)/, '번호는 화면이 정해요: 답을 받지 못해 다시 보내도 메모가 둘이 되지 않게');
   // memo stays a registered sealed kind (the list grows over time, e.g. 'style', so check membership, not the list's last entry)
   assert.ok(SEALED_KINDS.includes('memo'));
   assert.ok(isSealedKey(memoKey(newMemoId())));
 });
 
-test('홈 내 메모: 안 읽은 메시지 아래 카드, Enter 저장·Shift+Enter 줄바꿈(한글 조합 중 Enter 는 저장하지 않음), 고치기 Esc 취소, 지우기는 확인 창, 고정한 것과 최근 3개(많아도 6개)만 먼저, 나머지는 모두 보기', () => {
-  const memo = read('../src/components/HomeMemo.jsx');
-  assert.match(memo, /if \(e\.nativeEvent\.isComposing \|\| e\.keyCode === 229\) return;\n\s+if \(e\.key === 'Enter' && !e\.shiftKey && !e\.altKey && !e\.metaKey && !e\.ctrlKey\) \{ e\.preventDefault\(\); if \(!busy\) onSave\(\); \}/);
-  assert.match(memo, /else if \(e\.key === 'Escape' && onCancel\)/);
-  assert.match(memo, /<Confirm title="이 메모를 삭제할까요\?" confirmLabel="삭제" danger/);
-  assert.match(memo, /export const MEMO_RECENT = 3;/);
-  assert.match(memo, /export const MEMO_SHOWN = 6;/);
-  assert.match(memo, /const first = Math\.min\(MEMO_SHOWN, list\.filter\(\(m\) => m\.pinned\)\.length \+ MEMO_RECENT\);/);
-  assert.match(memo, /link=\{list\.length > first && !switchingAccount \? \(all \? '접기' : '모두 보기'\) : ''\}/);
-  assert.match(read('../src/lib/useMemoList.js'), /msg\?\.type === 'memo\.changed'/, '다른 기기에서 바뀌면 다시 읽음');
-  assert.match(memo, /externalLinkProps\(p\.href, \(u\) => window\.room\.openExternal\(u\)\)/);
-  const app = read('../src/App.jsx');
-  assert.ok(app.includes('memo={user.features?.memos === true && <HomeMemo key={sessionGen.current} switchingAccount={switchingAccount} offline={!connected} quiet={roomsLoad === \'failed\' && !rooms.length} draftBase={memoDraftBase(config.serverUrl, user.id)} onToast={notify} />}'));
-  // 폰은 머리 ⋯ 의 "내 메모" 한 줄(메모를 아는 서버에서만), 누르면 메모 화면
+test('메모를 아는 서버에서만: Mac 홈의 메모장, 폰 머리 ⋯ 의 "내 메모". 다른 기기에서 바뀌면 다시 읽어요', () => {
+  assert.match(read('../src/lib/useMemoList.js'), /msg\?\.type === 'memo\.changed'/);
+  assert.match(read('../src/App.jsx'), /memos=\{user\.features\?\.memos === true\}/);
   assert.match(read('../../mobile/src/ui/ListRoot.jsx'), /c\.user\?\.features\?\.memos === true \? \{ id: 'memos', [^\n]*run: \(\) => c\.go\('memos'\) \} : null/);
-  const board = read('../src/components/HomeBoard.jsx');
-  assert.ok(board.indexOf('board-stats') < board.indexOf('<BoardSection id="unread"') && board.indexOf('<BoardSection id="unread"') < board.indexOf('{memo}'), '숫자 카드 → 안 읽은 메시지 → 메모(2026-12-23 소유자 확정 1번)');
-});
-
-test('편집 중인 20번째 메모는 목록 밖으로 밀려도 새 판을 쓰고, 삭제 뒤에도 초안 행을 유지한다', () => {
-  const rows = Array.from({ length: 20 }, (_, i) => ({ id: String(i), rev: 1 }));
-  const original = rows.at(-1);
-  const editing = new Map([[original.id, original]]);
-  const latest = { ...original, rev: 2 };
-  const added = [{ id: 'new' }, ...rows.slice(0, -1), latest];
-  assert.deepEqual(memoRows(added, new Map(), 20), added.slice(0, 20));
-  assert.equal(memoRows(added, editing, 20).at(-1), latest);
-  assert.deepEqual(memoRows([], editing, 20), [{ ...original, removed: true }]);
-  assert.deepEqual(memoRows([], new Map(), 20), []);
 });
 
 test('되돌리기 막기(memoRevGuard): 이 기기가 본 가장 큰 판보다 낮은 판은 풀지 않고 rollback, 본 판은 기기에 남아요. Mac 메인·폰이 같은 함수', () => {
@@ -138,15 +137,22 @@ test('되돌리기 막기(memoRevGuard): 이 기기가 본 가장 큰 판보다 
   assert.doesNotMatch(phone, /openMemo\(/);
 });
 
-test('메모 입력칸은 저장하는 동안 readOnly·aria-busy(포커스 유지, disabled 아님), 폰 목록 줄(단추) 안에는 링크(<a>)가 없고 누른 자리가 링크면 줄이 열며, 시트에도 [링크 열기]가 있어요', () => {
-  const mac = read('../src/components/HomeMemo.jsx');
-  const input = mac.slice(mac.indexOf('function MemoInput('), mac.indexOf('function MemoRow('));
-  assert.match(input, /readOnly=\{busy\} aria-busy=\{busy \|\| undefined\}/);
-  assert.doesNotMatch(input, /disabled=\{busy\}/);
-  assert.match(input, /if \(!busy\) onSave\(\);/);
-  const phone = read('../../mobile/src/ui/HomeMemo.jsx');
-  const text = phone.slice(phone.indexOf('function MemoText('), phone.indexOf('const memoLinks'));
-  assert.doesNotMatch(text, /<a /);
-  assert.match(text, /<span key=\{i\} className="memo-link" data-href=\{p\.href\}>/);
-  assert.match(phone, /memoLinks\(sheet\.text\)\.map\(\(href\) => <SheetAction key=\{href\} icon="Out" sub=\{linkLabel\(href\)\} onClick=\{\(\) => \{ setSheet\(null\); window\.room\.openExternal\?\.\(href\); \}\}>링크 열기<\/SheetAction>\)/);
+test('목록을 다시 받아도 바뀌지 않은 메모는 다시 풀지 않아요. 판이 낮아지면 그대로 막고, 로그인이 다르면 나누지 않아요', () => {
+  const row = (text, rev = 1, id = newMemoId()) => ({ id, sealed: sealMemo(ME, id, rev, text, '2026-12-30'), rev, pinned: false, createdAt: 'a', updatedAt: 'a' });
+  const who = {};
+  const guard = (w = who) => { let kept = null; return memoRevGuard({ who: w, read: () => kept, write: (v) => { kept = v; } }); };
+  const rows = [row('하나'), row('둘')];
+  const first = guard().openAll(ME, rows);
+  assert.deepEqual(first.map((m) => [m.text, m.day]), [['하나', '2026-12-30'], ['둘', '2026-12-30']]);
+  // 이 기기에 열쇠가 없어도 나오면 다시 풀지 않은 것이에요
+  const none = { ...ME, privateKey: null };
+  assert.deepEqual(guard().openAll(none, rows.map((r) => ({ ...r, pinned: true }))).map((m) => [m.text, m.pinned, m.locked]), [['하나', true, false], ['둘', true, false]]);
+  const next = row('하나 고침', 2, rows[0].id);
+  const g = guard();
+  assert.equal(g.openAll(ME, [next, rows[1]])[0].text, '하나 고침');
+  assert.equal(g.openAll(ME, rows)[0].rollback, true, '앞 판으로 바꿔치기해도 받지 않아요');
+  assert.equal(guard().openAll(none, [{ ...rows[1], sealed: next.sealed }])[0].locked, true, '잠긴 글이 다르면 다시 풀어요');
+  assert.equal(guard({}).openAll(none, rows)[0].locked, true, '다른 로그인');
+  guard().openAll(ME, [rows[0]]);
+  assert.equal(guard().openAll(none, rows)[1].locked, true, '지워진 메모는 기억에서 빼요');
 });

@@ -21,7 +21,6 @@ await build({
   stdin: {
     contents: `
 export { default as React, act } from 'react'; export { createRoot } from 'react-dom/client';
-export { default as HomeMemo } from './src/components/HomeMemo.jsx';
 export { default as SearchPalette } from './src/dialogs/SearchPalette.jsx';
 export { default as WhenFields } from './src/components/WhenFields.jsx';
 export { UpdateNeed } from './src/components/UpdateNeed.jsx';
@@ -113,60 +112,18 @@ test('보통 2: 하던 저장이 실패하면 닫지 않고 까닭을 보여요'
   await dlg.end();
 });
 
-const memoRoom = (own = {}) => roomOf({ memoList: async () => own.list || [], memoAdd: async () => ({}), memoEdit: async () => ({}), ...own });
-const memoBox = () => all('textarea.memo-input');
 const typeIn = (el, value) => act(async () => props(el).onChange({ target: { value }, currentTarget: el }));
 const BASE = 'draft:https://a.example:7:memo:';
-
-test('보통 4: Mac 홈 메모에 쓰던 글은 다른 곳에 갔다 와도 남고, 저장하면 지워져요', async () => {
-  kept.clear();
-  memoRoom();
-  const view = () => h(ui.HomeMemo, { onToast() {}, draftBase: BASE });
-  let home = await mount(view());
-  await typeIn(memoBox()[0], '회의 전에 확인할 것');
-  await home.end();
-  home = await mount(view());
-  assert.equal(props(memoBox()[0]).value, '회의 전에 확인할 것');
-  await act(async () => props(all('button').find((b) => String(b.attrs.class).includes('memo-save'))).onClick({}));
-  assert.equal(props(memoBox()[0]).value, '');
-  assert.deepEqual([...kept.keys()], []);
-  await home.end();
-});
-
-test('보통 4: 고치던 메모도 남고, 취소하면 지워지고, 목록을 못 받았을 때 지워진 메모처럼 보이지 않아요', async () => {
-  kept.clear();
-  const memo = { id: 5, rev: 2, text: '배포 순서', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' };
-  memoRoom({ list: [memo] });
-  const view = () => h(ui.HomeMemo, { onToast() {}, draftBase: BASE });
-  let home = await mount(view());
-  await act(async () => props(all('button').find((b) => b.attrs['aria-label'] === '수정')).onClick({}));
-  assert.deepEqual([...kept.keys()], [], '고치기만 누르고 바꾸지 않았으면 남기지 않아요');
-  await typeIn(memoBox()[1], '배포 순서: 태그 먼저');
-  await home.end();
-  home = await mount(view());
-  assert.equal(props(memoBox()[1]).value, '배포 순서: 태그 먼저');
-  assert.notEqual(dom.doc.activeElement, memoBox()[1], '홈을 열 때 포커스를 가져가지 않아요');
-  await home.end();
-  memoRoom({ memoList: async () => { throw new Error('x'); } });
-  home = await mount(view());
-  assert.doesNotMatch(dom.doc.body.textContent, /삭제했어요/);
-  await home.end();
-  memoRoom({ list: [memo] });
-  home = await mount(view());
-  await act(async () => props(all('button').find((b) => b.textContent === '취소')).onClick({}));
-  assert.deepEqual([...kept.keys()], []);
-  await home.end();
-});
 
 test('보통 4: 메모에 쓰던 글은 로그아웃하거나 계정을 뺄 때 그 계정 것만 지워져요', async () => {
   const { sessionKeys, strayDrafts } = await import('../src/lib/draftKey.js');
   const { memoDraftBase } = await import('../src/lib/memoDraft.js');
   assert.equal(memoDraftBase('https://a.example', 7), BASE);
-  const keys = [`${BASE}new`, `${BASE}5`, 'draft:https://a.example:8:memo:new'];
+  const keys = [`${BASE}new:N1`, `${BASE}5`, 'draft:https://a.example:8:memo:new:N2'];
   assert.deepEqual(sessionKeys(keys, { owner: { serverUrl: 'https://a.example', userId: 7 } }), keys.slice(0, 2));
   assert.deepEqual(sessionKeys(keys, { holdDrafts: true }), [], '로그인이 만료된 것이면 남겨요');
   assert.deepEqual(strayDrafts(keys, [{ serverUrl: 'https://a.example', userId: 7 }]), keys.slice(2));
-  assert.match(read('src/App.jsx'), /<HomeMemo key=\{sessionGen\.current\}[^>]*draftBase=\{memoDraftBase\(config\.serverUrl, user\.id\)\}/);
+  assert.match(read('src/App.jsx'), /<HomeBook key=\{sessionGen\.current\}[^>]*draftBase=\{memoDraftBase\(config\.serverUrl, user\.id\)\}/);
 });
 
 const channel = (id, title) => ({ id, title, joined: true, memberCount: 3, spaceId: 1 });
@@ -364,8 +321,7 @@ test('낮음 8: [다른 날짜]는 목록 안에서 바로 보이고, 달력은 
   assert.deepEqual([dec.cells[0].value, dec.cells[0].out, dec.cells.find((c) => c.value === '2026-12-22').off, dec.cells.find((c) => c.value === '2026-12-23').off], ['2026-11-29', true, true, false]);
 });
 
-test('낮음 9·12: 홈의 안 읽은 메시지 수는 한 곳에서만, 나갔던 방에 다시 들어오면 다음에 빠질 때 까닭을 알려요', () => {
-  assert.doesNotMatch(read('src/components/HomeBoard.jsx'), /id="unread"[^>]*count=/);
+test('낮음 12: 나갔던 방에 다시 들어오면 다음에 빠질 때 까닭을 알려요', () => {
   const app = read('src/App.jsx');
   assert.match(app, /const openRoom = useCallback\([^\n]*\n\s+if \(leavingRoom\.current === id\) leavingRoom\.current = null;/);
   assert.match(app, /sessionGen\.current \+= 1;\n\s+leavingRoom\.current = null;/);
@@ -1030,20 +986,6 @@ test('D-24: 가입한 뒤 저절로 로그인하지 못했을 때만 로그인�
   assert.doesNotMatch(page(), /회사 관리자가 돼요|가입 방식/);
   await click(byText('button', '로그인 화면으로'));
   assert.equal(props(field('password')).value, '');
-});
-
-test('시안 34: 열 수 없는 메모는 줄마다 같은 말을 되풀이하지 않고 끝에 한 줄로 모으고, 누르면 펼쳐 지울 수 있어요', async () => {
-  const lock = (id) => ({ id, text: '', locked: true, pinned: false, rev: 1, createdAt: '2026-12-01T00:00:00Z' });
-  const list = [lock(1), { ...lock(2), locked: false, text: '회의 준비' }, lock(3)];
-  memoRoom({ list });
-  await mount(h(ui.HomeMemo, { onToast() {} }));
-  await wait(5);
-  assert.equal(all('.memo-row').length, 1);
-  assert.equal(all('.memo-lockline')[0].textContent, '열 수 없는 메모 2개');
-  assert.doesNotMatch(page(), /아직 메모가/);
-  await click(all('.memo-lockline')[0]);
-  assert.equal(all('.memo-row').length, 3);
-  assert.equal(all('.memo-row')[1].querySelectorAll('button').length, 2, '고정·지우기만(고칠 글이 없어요)');
 });
 
 test('계정 삭제의 답을 받지 못하면 앱이 스스로 결과만 확인하고, 그래도 모를 때만 말해요(삭제 요청은 다시 보내지 않아요)', async () => {

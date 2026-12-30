@@ -34,7 +34,7 @@ test('목록 줄의 이름·미리보기·시각은 에이전트 목록의 제�
 test('입력칸과 검색 칸 글씨는 픽셀로 박거나 16px 아래를 막지 않고 목록 이름 줄과 같은 단계예요', async () => {
   const { readdirSync } = await import('node:fs');
   const files = ['../mobile.css', ...readdirSync(new URL('../src/ui/', import.meta.url)).filter((f) => f.endsWith('.css'))];
-  const fieldRule = /(^|[\s,>(])(input|textarea|select)\b|\.(memo-input|m-find|m-in|ms-field|ms-cancel|search|accent-hex|ak-handoff|invite-field|composer-wait-text)\b/;
+  const fieldRule = /(^|[\s,>(])(input|textarea|select)\b|\.(m-find|m-in|ms-field|ms-cancel|search|accent-hex|ak-handoff|invite-field|composer-wait-text)\b/;
   const bad = files.flatMap((f) => [...css(f).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .filter(([, sel, body]) => fieldRule.test(sel) && /font(?:-size)?:[^;]*(\d+(?:\.\d+)?px|max\(16px)/.test(body))
     .map(([, sel]) => `${f} ${sel.trim()}`));
@@ -42,19 +42,15 @@ test('입력칸과 검색 칸 글씨는 픽셀로 박거나 16px 아래를 막�
   // 입력칸 글자는 --fs-input(1rem) 하나(SPEC 2.3): 글씨 크기 설정을 따르고, 16px 아래로 내려가 iOS 가 화면을 확대하지 않게
   assert.match(css('../mobile.css'), /--fs-input: 1rem;/);
   assert.match(css('../mobile.css'), /input, textarea, select \{[^}]*font-size: var\(--fs-input\)/);
-  assert.match(css('home.css'), /\.memo-input \{[^}]*font-size: var\(--fs-input\)/);
   // 홈 맨 위 찾기 칸은 머리의 🔍 아이콘으로 바뀌었어요(B2)
   assert.doesNotMatch(css('home.css'), /\.m-find\b/);
 });
 
-test('내 메모 쓰기 칸은 채널 입력칸 모양: 알약 칸 안 오른쪽 둥근 [저장], 글이 있을 때만 눌려요', () => {
-  const src = readFileSync(new URL('../src/ui/HomeMemo.jsx', import.meta.url), 'utf8');
-  assert.match(src, /<div className="composer-field memo-field">\s*<AutoTextarea className="memo-input" rows=\{1\}/);
-  assert.match(src, /<Busy className=\{`composer-send memo-save\$\{text\.trim\(\) \? ' ready' : ''\}`\} disabled=\{!text\.trim\(\)\} aria-label=\{t\('common\.save'\)\}/);
-  assert.doesNotMatch(src, /memo-new-foot/);
-  assert.match(css('home.css'), /\.memo-new \{ --composer-control: clamp\(44px, 2\.75rem, 56px\);/);
-  // 칸 안 글은 채널 입력칸 글과 같은 자리·줄 간격
-  assert.match(css('home.css'), /\.memo-input \{[^}]*padding: 8px 4px 8px 12px;[^}]*line-height: var\(--lh-long\)/);
+test('내 메모의 달력·메모장·목록 글씨도 공통 글씨 단계를 써요(크게 보기의 작은 제목만 rem)', () => {
+  const book = css('dayBook.css');
+  assert.deepEqual(pxSizes(book), []);
+  assert.match(book, /\.leaf > :is\(textarea, \.leaf-text\) \{[^}]*font-size: var\(--fs-base\)/, '메모장의 글은 채널 글과 같은 단계(16px 아래로 내려가 화면이 확대되지 않게)');
+  assert.match(css('../mobile.css'), /--fs-base: var\(--fs-body\);/);
 });
 
 

@@ -6,13 +6,12 @@ import { l10nMatches, messageText, sharedTextIn } from '../core/l10n.mjs';
 import { cardLine, messagePreview, plainPreview } from '../core/notificationPreview.mjs';
 import { cardNote } from '../electron/serviceBots/post.mjs';
 import { cardOf } from '../src/lib/serviceBots.js';
-import { roomPreview as macPreview } from '../src/lib/homeBoard.js';
 
 const ko = createI18n('ko').t, en = createI18n('en').t;
 const card = (lang, kind, params = {}, more = {}) => ({ ...sharedTextIn(lang, `notes.svc.card.${kind}`, params), ...more });
 const last = (n, more = {}) => ({ id: 9, kind: 'chat', authorName: '나주인', authorIsAi: true, svcName: '저장소 지기', body: n.text.replace(/\s+/g, ' ').trim(), l10n: n.l10n, ...more });
 const inLocale = (lang, fn) => { const was = getLocale(); setLocale(lang); try { return fn(); } finally { setLocale(was); } };
-const roomPreview = (r, t = ko) => inLocale(t === en ? 'en' : 'ko', () => macPreview(r)); // Mac 목록 줄은 지금 화면 언어로
+const line = (m, t = ko) => plainPreview(cardLine(m, messageText(m, t))).replace(/\s+/g, ' ').trim(); // 폰 목록 줄(mobile/src/ui/Rooms.jsx)의 이름 뒤 글과 같은 정리. 이름은 mobile/test/svc-bot-names.test.mjs
 
 test('채널 카드: 지금 하는 일만 "~하는 중", 끝난 걸음은 지난 말. 개발 용어와 상태뿐인 걸음은 없어요', () => {
   const n = card('ko', 'running', { step: '@pg:runCommand', s1: '@prepare', s2: '@worktree', s3: '@allowed' });
@@ -39,29 +38,23 @@ test('개발 용어를 뺀 뒤에도 옛 앱이 올린 카드의 번역 칸을 �
   }
 });
 
-test('목록 한 줄: 봇 이름과 상태만. 그림·"서비스 봇"이 없어요(ko·en, 이미 저장된 글도)', () => {
-  const room = (m) => ({ id: 1, dm: false, unread: 1, last: m });
+test('목록 한 줄: 상태만. 그림·"서비스 봇"이 없어요(ko·en, 이미 저장된 글도)', () => {
   const wait = card('ko', 'needsOwner', { wait: '@pcWork' });
   assert.match(wait.text, /🟠.*서비스 봇 PC 작업/s, '잠근 글은 옛 앱이 읽는 모양 그대로');
-  assert.equal(roomPreview(room(last(wait)), ko), '저장소 지기: 주인의 확인을 기다려요');
-  assert.equal(roomPreview(room(last(wait)), en), "저장소 지기: Waiting for the owner's approval");
-  assert.equal(roomPreview(room(last(wait, { l10n: undefined }))), '저장소 지기: 주인의 확인을 기다려요', '번역 칸이 없는 옛 글');
+  assert.equal(line(last(wait)), '주인의 확인을 기다려요');
+  assert.equal(line(last(wait), en), "Waiting for the owner's approval");
+  assert.equal(line(last(wait, { l10n: undefined })), '주인의 확인을 기다려요', '번역 칸이 없는 옛 글');
   const run = card('ko', 'running', { step: '@pg:runCommand', s1: '@worktree' });
-  assert.equal(roomPreview(room(last(run)), ko), '저장소 지기: 일하는 중 · 명령을 실행하고 있어요');
-  assert.equal(roomPreview(room(last(run, { body: '⏳ 일하는 중 · 작업 폴더(worktree)를 만드는 중 · 준비하는 중', l10n: undefined }))), '저장소 지기: 일하는 중 · 작업 폴더(worktree)를 만드는 중');
-  for (const [kind, params] of [['cancelled'], ['requeued'], ['failed', { code: 'run_error' }]]) for (const t of [ko, en]) {
-    const line = roomPreview(room(last(card('ko', kind, params))), t);
-    assert.match(line, /^저장소 지기: [\p{L}]/u, line);
-  }
+  assert.equal(line(last(run)), '일하는 중 · 명령을 실행하고 있어요');
+  assert.equal(line(last(run, { body: '⏳ 일하는 중 · 작업 폴더(worktree)를 만드는 중 · 준비하는 중', l10n: undefined })), '일하는 중 · 작업 폴더(worktree)를 만드는 중');
+  for (const [kind, params] of [['cancelled'], ['requeued'], ['failed', { code: 'run_error' }]]) for (const t of [ko, en]) assert.match(line(last(card('ko', kind, params)), t), /^[\p{L}]/u);
 });
 
 test('봇의 답과 사람의 글은 그림까지 그대로예요', () => {
   const done = card('ko', 'done', { result: '❌ 시험 세 개가 떨어졌어요 · 확인해 주세요' });
-  assert.equal(roomPreview({ last: last(done) }, ko), '저장소 지기: ❌ 시험 세 개가 떨어졌어요 · 확인해 주세요');
+  assert.equal(line(last(done)), '❌ 시험 세 개가 떨어졌어요 · 확인해 주세요');
   const said = '🟠 주인의 확인을 기다려요 · 다들 봐 주세요';
-  assert.equal(cardLine({ authorName: '이동료' }, said), said);
-  assert.equal(roomPreview({ last: { id: 1, kind: 'chat', authorName: '이동료', body: said } }, ko), `이동료: ${said}`);
-  assert.equal(roomPreview({ last: { id: 1, kind: 'chat', authorName: '나주인', authorIsAi: true, authorBotAlias: '도우미', body: '끝' } }, ko), '도우미: 끝');
+  assert.equal(line({ id: 1, kind: 'chat', authorName: '이동료', body: said }), said);
 });
 
 test('알림·스레드 한 줄도 같아요', () => {

@@ -1,4 +1,4 @@
-// 번역 칸(l10n)이 있는 글을 Mac 화면에서 보는 사람 언어로: 말풍선(Message.jsx)·목록 미리보기(roomItems·homeBoard)·공지 줄(notice.js).
+// 번역 칸(l10n)이 있는 글을 Mac 화면에서 보는 사람 언어로: 말풍선(Message.jsx)·목록 미리보기(roomItems)·공지 줄(notice.js).
 // 보낸 기기는 한국어 text 를 함께 잠가요. en 으로 보면 영어 문장(한글 없음), ko 로 보면 보낸 글 그대로, 모르는 키면 text.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,7 +20,6 @@ fs.writeFileSync(entry, [
   `export { messageReport } from ${JSON.stringify(src('lib/reports.js'))};`,
   `export { hitSnippet } from ${JSON.stringify(src('dialogs/SearchPalette.jsx'))};`,
   `export { createI18n } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
-  `export { roomPreview } from ${JSON.stringify(src('lib/homeBoard.js'))};`,
   `export { noticeLine } from ${JSON.stringify(src('lib/notice.js'))};`,
   `export { setLocale } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
 ].join('\n'));
@@ -56,15 +55,13 @@ test('Mac 말풍선: 한국어로 보낸 번역 칸 글이 en 에서는 영어, 
   assert.ok(!tricky.includes('<b>x</b>'));
 });
 
-test('목록 미리보기(homeBoard.roomPreview, lastPreview 는 화면이 부르지 않는 시험용)와 공지 줄: en 은 영어, ko 는 지금과 같은 글', () => {
+test('목록 미리보기(lastPreview)와 공지 줄: en 은 영어, ko 는 지금과 같은 글', () => {
   const last = { ...note, body: KO_TEXT };
-  const en = inLocale('en', () => [m.lastPreview(last), m.roomPreview({ last, dm: null }), m.noticeLine({ body: KO_TEXT, full: KO_TEXT, l10n })]);
+  const en = inLocale('en', () => [m.lastPreview(last), m.noticeLine({ body: KO_TEXT, full: KO_TEXT, l10n })]);
   assert.ok(en[0].endsWith(`: ${EN_TEXT}`), en[0]);
-  assert.ok(en[1].endsWith(`: ${EN_TEXT}`), en[1]);
-  assert.equal(en[2], EN_TEXT);
+  assert.equal(en[1], EN_TEXT);
   for (const s of en) assert.ok(!s.includes('무르자고'), s);
   assert.ok(m.lastPreview(last).endsWith(`: ${KO_TEXT}`));
-  assert.ok(m.roomPreview({ last, dm: null }).endsWith(`: ${KO_TEXT}`));
   assert.equal(m.noticeLine({ body: KO_TEXT, full: KO_TEXT, l10n }), KO_TEXT);
   // 모르는 키는 text
   assert.ok(inLocale('en', () => m.lastPreview({ ...last, l10n: { key: 'games.fromNewerApp' } })).endsWith(`: ${KO_TEXT}`));
@@ -72,12 +69,9 @@ test('목록 미리보기(homeBoard.roomPreview, lastPreview 는 화면이 부�
 
 test('게임 글 목록 미리보기: en 은 한글 없이, ko 는 저장된 한 줄 그대로', () => {
   const last = { id: 9, kind: 'chat', authorId: 2, authorName: 'Dana', body: '🎲 주사위: lunch', meta: { game: { type: 'dice', title: 'lunch' } }, createdAt: new Date().toISOString() };
-  const en = inLocale('en', () => [m.lastPreview(last), m.roomPreview({ last, dm: {} })]);
-  assert.equal(en[0], 'Dana: 🎲 Dice: lunch');
-  assert.equal(en[1], '🎲 Dice: lunch');
-  for (const s of en) assert.doesNotMatch(s, HANGUL);
+  const en = inLocale('en', () => m.lastPreview(last));
+  assert.equal(en, 'Dana: 🎲 Dice: lunch');
   assert.equal(m.lastPreview(last), 'Dana: 🎲 주사위: lunch');
-  assert.equal(m.roomPreview({ last, dm: {} }), '🎲 주사위: lunch');
 });
 
 test('실시간 목록 미리보기(App.jsx 의 liveLast): 받은 글을 바로 그려도 en 은 영어·한글 없이, ko 는 지금과 같은 글', () => {
@@ -88,10 +82,12 @@ test('실시간 목록 미리보기(App.jsx 의 liveLast): 받은 글을 바로 
   assert.equal(lastNote.body, KO_TEXT); // 저장되는 미리보기 글은 한국어 그대로
   assert.deepEqual(lastNote.l10n, l10n);
   assert.deepEqual(lastGame.meta, { game: { type: 'dice', title: 'lunch' } });
-  const en = inLocale('en', () => [m.roomPreview({ last: lastNote, dm: {} }), m.roomPreview({ last: lastGame, dm: {} })]);
-  assert.deepEqual(en, [EN_TEXT, '🎲 Dice: lunch']);
+  const en = inLocale('en', () => [lastNote, lastGame].map((x) => m.lastPreview(x)));
+  assert.ok(en[0].endsWith(`: ${EN_TEXT}`), en[0]);
+  assert.equal(en[1], 'Dana: 🎲 Dice: lunch');
   for (const s of en) assert.doesNotMatch(s, HANGUL);
-  assert.deepEqual([m.roomPreview({ last: lastNote, dm: {} }), m.roomPreview({ last: lastGame, dm: {} })], [KO_TEXT, '🎲 주사위: lunch']);
+  assert.ok(m.lastPreview(lastNote).endsWith(`: ${KO_TEXT}`));
+  assert.equal(m.lastPreview(lastGame), 'Dana: 🎲 주사위: lunch');
   // 번역 칸이 없는 글은 예전 모양 그대로(키가 늘지 않음)
   const plain = m.liveLast({ ...live, l10n: undefined, body: '안녕' });
   assert.ok(!('l10n' in plain) && !('meta' in plain));

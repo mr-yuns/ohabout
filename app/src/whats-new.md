@@ -32,10 +32,12 @@
 
 ## 1.0.1 · 2026-12-30
 
-에이전트의 답을 펼치지 않아도 모두 읽을 수 있고, 봇이 웹을 찾아보고 답하며, iPhone에서 처음 쓰는 폴더도 바로 승인할 수 있어요.
-  - en Read everything an agent writes without expanding it, get bot replies that draw on the web, and approve a new folder right on your iPhone.
+홈이 달력과 메모장으로 바뀌었고, 에이전트의 답을 펼치지 않아도 모두 읽을 수 있으며, 봇이 웹을 찾아보고 답해요.
+  - en Home is now a calendar and a notepad, everything an agent writes is readable without expanding it, and bots draw on the web for their replies.
 
 ### 주요 변경
+- **달력과 메모장.** Mac의 홈과 iPhone의 내 메모에서 날짜를 골라 메모를 적고, 크게 보기로 한 달의 메모를 한눈에 볼 수 있어요.
+  - en **Calendar and notepad.** Pick a day in Home on your Mac or My notes on your iPhone and write, and Large view shows the notes for the whole month.
 - **접히지 않는 답.** 에이전트가 쓴 글은 언제나 모두 보이고, 글 사이에 한 일만 한 줄로 접어요.
   - en **Answers stay open.** Everything an agent writes stays visible, and only the steps in between fold into one line.
 - **지금 하는 일 보기.** 일하는 중에 보이는 상태 줄을 누르면 실행 중인 명령과 읽은 파일을 볼 수 있어요.
@@ -46,6 +48,8 @@
   - en **Bots that search the web.** Bots you call in channels and direct messages, and Ask AI, look up current information on the web before they answer.
 
 ### 개선
+- (mac) 홈에 보이던 답을 기다리는 작업과 질문은 오른쪽 위 종에서 한 번에 확인할 수 있어요.
+  - en Tasks waiting for you and questions that used to be on Home are now all under the bell at the top right.
 - 회사 관리자가 아니어도 누구나 워크스페이스를 만들어 사람을 초대할 수 있어요.
   - en Anyone can now create a workspace and invite people, not just company admins.
 - 큰 사진과 동영상, 20MB가 넘는 파일을 앱이 알아서 줄여 보내고, 사진·동영상 화질은 설정에서 원본으로 바꿀 수 있어요.
