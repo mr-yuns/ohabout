@@ -9,7 +9,7 @@
 import { withoutDelivery } from '../core/delivery.mjs';
 import { bindTranscript, localTranscript } from './exportScope.mjs';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
-import { existsQuietly } from './protectedDirs.mjs';
+import { askingDir, existsQuietly } from './protectedDirs.mjs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { caseKey } from './pathCase.mjs';
@@ -76,7 +76,7 @@ import { folderServersAsk, folderServersText } from './dialogText.mjs';
 import { Slots, eachLimit } from './limits.mjs';
 import { folderChanges, mayChangeFolder, snapshotFolder, toolFiles } from './folderChanges.mjs';
 import { roomKind } from '../core/roomTerms.mjs';
-import { sessionRoomOf } from '../core/workspaceText.mjs';
+import { serverNames, sessionRoomOf } from '../core/workspaceText.mjs';
 import { withStops as askWithStops } from '../src/lib/roomExit.js';
 import { t } from '../core/i18n/index.mjs';
 import { jobLabel } from '../core/jobLabel.mjs';
@@ -960,7 +960,7 @@ export class SoloRunner {
    * 갈래 만들기: 이 세션을 복사한 새 세션(Claude forkSession, Codex thread/fork)을 만들어 그 자리로 옮깁니다. 원래 세션은 그대로 남습니다.
    * 한 번 보낸 세션만, 일하는 중이 아닐 때만. 채널 작업 공간의 작업이면 복사한 것은 채널과 상관없는 내 작업이고, 작업 공간의 사본 폴더가 아니라 연결한 폴더에서 이어 가요(사본은 작업 공간을 닫으면 없어짐).
    */
-  async fork(key, { remote = false, id: shown = '' } = {}) {
+  async fork(key, { remote = false, id: shown = '', agree = '' } = {}) {
     const o = this.orch;
     if (!o.me || !this.store) throw friendly(t('notes.local.solo.signInFirst'));
     this.sure(key, shown);
@@ -977,8 +977,8 @@ export class SoloRunner {
     if (problem) throw friendly(problem);
     if (linked && !this.isHome(c.cwd) && [linked, ws.folder].some((p) => caseKey(p) === caseKey(c.cwd))) this.store.markFolderOk(c.cwd); // 작업 공간에 연결하며 이미 쓰기로 한 폴더
     // 목록에서 바로 갈래를 만들 때: 이 앱에서 확인받은 적 없는 폴더(다른 앱에서 만든 세션)는 보낼 때와 같은 확인 창을 거칩니다.
-    // 폰(remote)은 Mac 앞에 사람이 없어 창을 띄우지 않고 보낼 때와 같이 거절해요(prepare 의 remote 판정과 같음).
-    if (remote && (this.isHome(c.cwd) ? !c.meta?.homeOk : !this.folderConfirmed(c.cwd))) throw friendly(t('notes.local.solo.sendOnMacFirst'), 'unconfirmed');
+    // 폰(remote)은 Mac 앞에 사람이 없어 창을 띄우지 않고 폰에서 물어요(confirmRemote).
+    if (remote) this.confirmRemote(c, agree);
     if (this.isHome(c.cwd)) { await this.confirmHome(c); c.protect = this.protectDirs(); } else await this.confirmFolder(c.cwd, { resume: true });
     const name = cleanSessionName(t('agents.session.branch', { name: c.name || t('agents.session.untitled') }), 60);
     const said = c.ai === 'claude' ? await this.readClaude(c.sessionId, from).catch(() => []) : [];
@@ -1037,23 +1037,89 @@ export class SoloRunner {
   async confirmFolder(cwd, { resume = false, terminal = false, ai = '' } = {}) {
     const generation = this.gen;
     if (this.folderConfirmed(cwd)) return this.confirmServers(cwd, ai);
+    const { risk, mark, name, warn } = this.folderQuestion(cwd);
+    if (risk.level !== 'warn' && !resume) { await this.confirmServers(cwd, ai); return void mark(); } // 방금 고른 보통 폴더는 묻지 않음
+    const has = terminal ? {} : folderMcpServers(cwd); // 창에 보인 때의 내용. 답하는 사이 바뀐 서버는 승인한 것이 아니에요
+    const servers = Object.keys(has);
+    const answer = this.confirm ? await this.confirm({ message: [t('notes.local.solo.folderAsk', { name, terminal, warn, dir: risk.dir || '' }), folderServersText(servers)].filter(Boolean).join(' ') }) : { ok: false };
+    if (this.gen !== generation) throw friendly(t('notes.local.solo.accountChangedRequest'), 'cancelled');
+    if (!answer?.ok) throw friendly(t('notes.local.solo.folderNotUsed'), 'cancelled');
+    mark();
+    this.markServers(cwd, servers, true, has);
+  }
+
+  /** 폴더를 물을 때 쓰는 것(Mac 확인 창과 폰의 물음이 같이 씀): 실제 경로·위험 수준·이름과 확인 표시를 남기는 함수. 막는 폴더면 까닭과 함께 던져요. */
+  folderQuestion(cwd) {
     let real = cwd;
     try { real = realpathSync(cwd); } catch {}
     // 주의 폴더 판정은 실제 경로로도 봅니다(바로 가기로 ~/Documents 전체를 가리키는 폴더 등). 채팅방 폴더 연결과 같은 함수(folderRiskReal).
     const risk = folderRiskReal(cwd, this.home);
     // 막는 폴더(없어진 폴더 포함)는 묻지도 확인 표시를 남기지도 않고 까닭과 함께 거절해요(3b 검토 J2). 알림은 folderProblem 과 같은 글.
     if (risk.level === 'block') throw friendly(this.folderProblem(cwd, { home: false }) || t('notes.local.solo.folderBlocked', { here: false, reason: String(risk.reason || '') }), 'folder_blocked');
-    const mark = () => { this.store.markFolderOk(cwd); if (real !== cwd) this.store.markFolderOk(real); };
-    if (risk.level !== 'warn' && !resume) { await this.confirmServers(cwd, ai); return void mark(); } // 방금 고른 보통 폴더는 묻지 않음
-    const has = terminal ? {} : folderMcpServers(cwd); // 창에 보인 때의 내용. 답하는 사이 바뀐 서버는 승인한 것이 아니에요
-    const servers = Object.keys(has);
-    const name = String(cwd).replace(/\/+$/, '').split('/').pop() || cwd;
-    const warn = risk.level !== 'warn' ? '' : risk.code === 'volume' ? 'disk' : risk.code === 'homeBroad' ? 'home' : 'other';
-    const answer = this.confirm ? await this.confirm({ message: [t('notes.local.solo.folderAsk', { name, terminal, warn, dir: risk.dir || '' }), folderServersText(servers)].filter(Boolean).join(' ') }) : { ok: false };
-    if (this.gen !== generation) throw friendly(t('notes.local.solo.accountChangedRequest'), 'cancelled');
-    if (!answer?.ok) throw friendly(t('notes.local.solo.folderNotUsed'), 'cancelled');
+    return {
+      real, risk,
+      name: String(cwd).replace(/\/+$/, '').split('/').pop() || cwd,
+      warn: risk.level !== 'warn' ? '' : risk.code === 'volume' ? 'disk' : risk.code === 'homeBroad' ? 'home' : 'other',
+      mark: () => { this.store.markFolderOk(cwd); if (real !== cwd) this.store.markFolderOk(real); },
+    };
+  }
+
+  /**
+   * 폰에서 온 요청이 물어야 하는 것: Mac 에 창을 띄우지 않고 confirm_needed 로 돌려보내면, 폰이 Mac 과 같은 글로 묻고 승인한 물음의 표(agree)를 실어 다시 보내요.
+   * 표는 물은 내용(facts)의 지문이라, 그사이 폴더나 MCP 서버가 바뀌었으면 새 내용으로 다시 물어요. 물을 줄 모르는 옛 폰에는 글(key)만 보여요.
+   */
+  askPhone(ask, facts, params, agree) {
+    const mark = crypto.createHash('sha256').update(JSON.stringify([ask, ...facts])).digest('hex');
+    if (agree === mark) return;
+    const key = `notes.local.solo.${ask === 'elsewhere' ? 'openInClaudeCode' : 'sendOnMacFirst'}`;
+    throw Object.assign(friendly(t(key), 'confirm_needed'), { key, params: { ask, mark, ...params } });
+  }
+
+  /** 폰에서 온 요청의 폴더 확인(confirmFolder·confirmHome 의 폰 쪽). 승인했으면 Mac 에서 승인한 것과 같게 적어요. */
+  confirmRemote(c, agree = '') {
+    if (!this.isHome(c.cwd)) return this.confirmRemoteFolder(c.cwd, agree);
+    if (c.meta?.homeOk) return;
+    this.askPhone('home', [c.key, c.sessionId || '', c.cwd], {}, agree);
+    this.markHomeOk(c);
+  }
+
+  confirmRemoteFolder(cwd, agree = '') {
+    if (this.folderConfirmed(cwd)) return;
+    const { real, risk, mark, name, warn } = this.folderQuestion(cwd);
+    const has = folderMcpServers(cwd);
+    const names = Object.keys(has);
+    const { names: servers, n, more } = serverNames(names);
+    this.askPhone('folder', [cwd, real, warn, Object.entries(has)], { name, warn, dir: risk.dir || '', servers, n, more }, agree);
     mark();
-    this.markServers(cwd, servers, true, has);
+    this.markServers(cwd, names, true, has);
+  }
+
+  /** 폰이 이 작업의 변경 사항을 보려 함: 확인받지 않은 폴더면 물어요. 볼 수 없는 작업(홈 폴더 전체·없어진 폴더·채널이 쓰는 작업)은 묻지 않고 읽는 쪽이 까닭을 말해요. */
+  async confirmRemoteView(key, agree = '') {
+    const c = await this.context(key).catch(() => null);
+    if (!c?.cwd || this.isHome(c.cwd) || this.folderProblem(c.cwd) || (c.sessionId && this.channels().get(`${c.ai}:${c.sessionId}`))) return;
+    this.confirmRemoteFolder(c.cwd, agree);
+  }
+
+  /**
+   * 폰이 새 작업의 폴더로 더 고를 수 있는 것: 내 작업이 있지만 최근 쓴 폴더에는 없는 폴더(최근 것부터). 아직 쓰기로 하지 않았으면 고를 때 폰에서 물어요(confirmRemoteFolder).
+   * 읽으면 macOS 허용 창이 뜨는 폴더와 앱이 만든 작업 사본은 빼요.
+   */
+  askFolders(max = 10) {
+    if (!this.store || !this.source) return [];
+    const seen = new Set(), out = new Map(), recent = new Set(this.store.recentFolders().map(caseKey));
+    for (const { cwd } of this.rowsOf(this.source.snapshot()).filter((r) => r.cwd && !r.archived && !r.home && !r.locked).sort((a, b) => (b.at || 0) - (a.at || 0))) {
+      if (out.size >= max) break;
+      if (seen.has(cwd)) continue; // 아래는 파일을 읽어요: 세션 줄마다가 아니라 폴더마다 한 번
+      seen.add(cwd);
+      // 경로만 보는 판정을 먼저(응답 없는 네트워크 디스크에서 멈추지 않게)
+      if (/\/(\.[^/]+\/worktrees|Library)\//.test(cwd) || askingDir(cwd, this.home) || folderRisk(cwd, this.home).level !== 'ok') continue;
+      if (!this.exists(cwd) || folderRiskReal(cwd, this.home).level !== 'ok') continue;
+      const key = caseKey(cwd);
+      if (out.has(key) || (recent.has(key) && this.folderConfirmed(cwd))) continue;
+      out.set(key, cwd);
+    }
+    return [...out.values()];
   }
 
   // 홈 폴더 전체에서 일하는 세션: 그 세션을 처음 이어 가거나 파일 통로를 열기 전에 한 번 확인받고, 그 세션에 기억합니다(다른 홈 세션은 따로 물음).
@@ -1071,6 +1137,10 @@ export class SoloRunner {
     const answer = this.confirm ? await this.confirm({ message: homeAsk() }) : { ok: false };
     if (this.gen !== generation) throw friendly(t('notes.local.solo.accountChangedRequest'), 'cancelled');
     if (!answer?.ok) throw friendly(t('notes.local.solo.homeNotContinued'), 'cancelled');
+    this.markHomeOk(c);
+  }
+
+  markHomeOk(c) {
     c.meta = this.store.put(c.key, { ai: c.ai, ...(c.sessionId ? { sessionId: c.sessionId } : {}), cwd: c.cwd, ...(c.meta ? {} : { ...(c.name ? { name: c.name } : {}), at: (c.sessionId && this.source?.find(c.ai, c.sessionId)?.at) || Date.now() }), homeOk: true });
   }
 
@@ -1088,12 +1158,16 @@ export class SoloRunner {
   }
 
   /** 다른 Claude Code 가 이 세션을 열어 두었으면(알 수 있을 때만) 한 번 묻습니다. 두 곳에서 함께 쓰면 대화가 엉킬 수 있습니다. scope: 작업 이름이나 채널 번호(작업 공간) */
-  async askElsewhere(scope, ai, sessionId, { remote = false } = {}) {
+  async askElsewhere(scope, ai, sessionId, { remote = false, agree = '' } = {}) {
     const asked = `${scope}:${sessionId}`;
     if (!sessionId || ai !== 'claude' || this.warned.has(asked) || this.orch.running.has(scope)) return;
     const open = await Promise.resolve().then(() => this.source?.api.claudeElsewhere?.() || []).catch(() => []);
     if (!open.map(normSessionId).includes(normSessionId(sessionId))) return;
-    if (remote) throw friendly(t('notes.local.solo.openInClaudeCode'), 'elsewhere');
+    if (remote) {
+      this.askPhone('elsewhere', [asked], {}, agree);
+      this.warned.add(asked);
+      return;
+    }
     const answer = this.confirm ? await this.confirm({ message: t('notes.local.solo.continueHere') }) : { ok: false };
     if (!answer?.ok) throw friendly(t('notes.local.solo.notContinued'), 'cancelled');
     this.warned.add(asked);
@@ -1108,9 +1182,10 @@ export class SoloRunner {
   /**
    * 보내기 전 확인: 로그인·AI 사용 가능·채널에 묶인 세션·폴더·다른 앱에서 열림. 통과하면 그 세션의 맥락을 돌려줍니다.
    * servers: 폴더의 MCP 서버를 물을지(저절로 시작하는 예약 작업과 에이전트에게 보내지 않는 셸 명령은 false: 승인한 것만 실음).
-   * remote: 폰에서 온 요청(원격 내 AI). Mac 에 확인 창을 띄우지 않고, 이 Mac 에서 확인받지 않은 폴더·홈 폴더 대화·다른 앱에서 열린 대화는 거절합니다.
+   * remote: 폰에서 온 요청(원격 내 AI). Mac 에 확인 창을 띄우지 않고, 이 Mac 에서 확인받지 않은 폴더·홈 폴더 대화·다른 앱에서 열린 대화는 폰에서 묻게 돌려보내요(askPhone).
+   * agree: 폰에서 승인한 물음의 표
    */
-  async prepare(key, { remote = false, servers = true } = {}) {
+  async prepare(key, { remote = false, servers = true, agree = '' } = {}) {
     const o = this.orch;
     if (!o.me) throw friendly(t('notes.local.solo.signInFirst'));
     const c = await this.context(key);
@@ -1125,10 +1200,10 @@ export class SoloRunner {
     if (problem) throw friendly(problem);
     // 이 앱에서 확인받은 적 없는 폴더는 한 번 묻습니다(세션 정보가 이미 있어도, 예: 다른 앱 세션의 이름만 먼저 바꾼 경우).
     // 홈 폴더 전체는 그 세션마다 따로 묻습니다(폴더 확인을 다른 홈 세션에 넘기지 않음).
-    if (remote && (this.isHome(c.cwd) ? !c.meta?.homeOk : !this.folderConfirmed(c.cwd))) throw friendly(t('notes.local.solo.sendOnMacFirst'), 'unconfirmed');
+    if (remote) this.confirmRemote(c, agree);
     if (this.isHome(c.cwd)) await this.confirmHome(c);
     else await this.confirmFolder(c.cwd, { resume: true, ai: servers && !remote ? c.ai : '' });
-    await this.askElsewhere(key, c.ai, c.sessionId, { remote });
+    await this.askElsewhere(key, c.ai, c.sessionId, { remote, agree });
     if (!c.meta) c.meta = this.store.put(key, { ai: c.ai, sessionId: c.sessionId, cwd: c.cwd, ...(c.name ? { name: c.name } : {}), at: Date.now() });
     return c;
   }

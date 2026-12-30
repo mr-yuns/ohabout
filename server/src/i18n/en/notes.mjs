@@ -408,7 +408,7 @@ export default {
       whyElsewhere: 'It\'s open in another app (the Claude app or Claude Code).',
       whyLocked: 'It can\'t be continued in this folder.',
       openInClaudeCode: 'It\'s also open in Claude Code. Continue on your Mac.',
-      sendOnMacFirst: 'Open this folder on your Mac first.',
+      sendOnMacFirst: 'Send from your Mac first to use this folder.',
       cantImportAgent: 'This agent can\'t be imported.',
       importNotFound: "Couldn't find the task to import.",
       accountChangedRequest: 'The account changed, so the request was cancelled.',

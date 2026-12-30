@@ -768,7 +768,7 @@ export default {
     sendFailed: '의견을 보내지 못했어요.',
     see: '쓴 의견',
     writing: '쓰던 의견',
-    unconfirmed: 'Mac에서 이 작업의 폴더를 한 번 열어 확인하면 폰에서도 볼 수 있어요.',
+    unconfirmed: '이 작업에서 한 번 보낸 뒤에 볼 수 있어요.',
     turnGone: '바뀐 파일을 찾지 못했어요.',
     sameName: '이름이 같은 파일이 여러 개예요.',
     notChanged: '이 파일은 지금 바뀐 곳이 없어요.',

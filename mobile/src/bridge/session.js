@@ -174,7 +174,8 @@ export class MobileRoom extends Emitter {
     this.remote = new RemoteAi({
       authorizeAi: this.authorizeAi,
       checkPlace: async (bytes, o) => { if (!this.content) throw err('cancelled', ''); return this.content.checkPlace(bytes, o); }, // 찍은 위치가 남은 파일인지(붙일 때 이미 물은 것은 다시 묻지 않음)
-      confirmRepeats: (...asked) => this.askStopRepeats?.(...asked) ?? false, // 화면이 붙인 물음(RepeatsPrompt.jsx)
+      confirmRepeats: (n, jobs, what, more) => this.askStopRepeats?.({ n, jobs, what, more }) ?? false, // 화면이 붙인 물음(RepeatsPrompt.jsx)
+      confirmUse: (q) => this.askUse?.(q) ?? false, // 처음 쓰는 폴더 등을 Mac 대신 물음(UsePrompt.jsx)
       // 열린 소켓으로 실제로 보냈는지 돌려줘요. 다시 붙는 중이면 conn.send 가 소리 없이 버리므로, 요청이 30초를 헛되이 기다리지 않게 알려요.
       send: (msg) => {
         if (this.conn.ws?.readyState !== 1) return false;

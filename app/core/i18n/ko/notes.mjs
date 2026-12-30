@@ -417,7 +417,7 @@ export default {
       whyElsewhere: '다른 앱(Claude 앱·Claude Code)에서 열려 있어요.',
       whyLocked: '이 폴더에서는 이어 갈 수 없어요.',
       openInClaudeCode: 'Claude Code에서도 열려 있어요. Mac에서 이어 가 주세요.',
-      sendOnMacFirst: '이 폴더는 Mac에서 먼저 한 번 열어 주세요.',
+      sendOnMacFirst: '이 폴더를 처음 쓸 때는 Mac에서 먼저 보내 주세요.',
       cantImportAgent: '가져올 수 없는 에이전트예요.',
       importNotFound: '가져올 작업을 찾지 못했어요.',
       accountChangedRequest: '계정이 바뀌어 요청을 취소했어요.',

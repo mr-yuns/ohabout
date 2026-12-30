@@ -7,7 +7,9 @@ import { hasGrant } from '../core/aiGrant.mjs';
 //   · 폰의 승인은 "폰에서도 승인 받기"(prefs.remoteApprovals, 기본 켜짐)가 켜져 있을 때만 받습니다. 꺼져 있으면 폰에는 "Mac 에서 승인이 필요해요"만 갑니다.
 //     폰에서 고를 수 있는 답은 한 번 허용·거절(계획은 승인 뒤 방식, 되묻는 선택지는 글자)뿐입니다. "계속 허용"·"다시 묻지 않기"는 권한을 넓히는 설정이라 Mac 에서만 고릅니다.
 //     한쪽에서 답하면 Mac 의 대기 목록에서 빠지므로(먼저 온 답 하나만 반영) 다른 쪽의 같은 요청은 닫힙니다.
-//   · 요청 종류는 정해 둔 것(OPS)만 받습니다. 설정·보안·폴더 권한을 바꾸는 요청은 없습니다. 폴더는 Mac 에서 이미 확인한 것만 씁니다(실행부 deps 가 확인).
+//   · 요청 종류는 정해 둔 것(OPS)만 받습니다. 설정·보안을 바꾸는 요청은 없습니다. 폴더는 이미 확인한 것과 내 작업이 있던 것만 씁니다(실행부 deps 가 확인).
+//     아직 확인하지 않은 폴더면 confirm_needed 로 돌려보내고, 폰이 Mac 확인 창과 같은 글로 물어 승인하면 그 물음의 표(agree)를 실어 다시 보냅니다(soloRunner.mjs askPhone).
+//     "폰에서도 승인 받기"를 꺼 두면 묻지 않고 예전처럼 거절합니다.
 //   · 앱 기록(appLog)에는 요청 종류만 남기고 내용은 남기지 않습니다.
 //   · 받은 요청은 방향(폰 → Mac)·시각(±5분)·번호(처음 보는 것)를 확인한 것만 처리합니다.
 //   · 요청에는 보낸 기기의 서명이 있어야 합니다(core/remote.mjs sealSigned·openSigned). 내 계정의 서명 열쇠로 만든 서명만 받고, 받는 기기(to)가 이 Mac 이어야 합니다.
@@ -95,6 +97,8 @@ const refuse = (code, message) => Object.assign(new Error(message), { code, remo
 /** 폰의 확인 시트가 말할, 멈추는 것의 수. 없으면 싣지 않아요 */
 const stopsView = (s) => (s?.work || s?.jobs || s?.repeats || s?.unsure ? { stops: { work: s.work || 0, jobs: s.jobs || 0, repeats: s.repeats || 0, ...(s.unsure ? { unsure: true } : {}) } } : {});
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+/** 폰에서 승인한 물음의 표(askPhone 의 mark). 모양이 다르면 없는 것으로 봐요 */
+const agreeArg = (a) => (typeof a.agree === 'string' && FILE_HASH.test(a.agree) ? a.agree : '');
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 /** 범위(조정부의 방 번호·홈 대화 이름) → 폰에 보이는 모양 */
@@ -163,7 +167,7 @@ export function folderArg(v) {
 }
 
 /**
- * 폰이 고른 새 홈 대화의 폴더를 정합니다: 이 Mac 에서 이미 확인한 폴더만(최근 쓴 폴더·기본 작업 폴더). 새 폴더 권한은 주지 않습니다.
+ * 폰이 고른 새 홈 대화의 폴더를 정합니다: 이 Mac 에서 확인한 폴더만(최근 쓴 폴더·기본 작업 폴더). 여기서는 새 폴더 권한을 주지 않아요(폰에서 승인한 폴더는 부르는 쪽이 적은 뒤 넘겨요).
  * folder: ''(기본 작업 폴더) · 경로(최근 쓴 폴더에 있어야 함)
  * @returns {{ cwd: string }}
  */
@@ -1246,8 +1250,10 @@ export class RemoteAi {
       if (!this.prefs().remoteAi) throw refuse('remote_off', t('main.remoteAi.usingWorkAreasPhone'));
       if (!op) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
       const args = req.args && typeof req.args === 'object' && !Array.isArray(req.args) ? req.args : {};
+      if (!this.prefs().remoteApprovals) delete args.agree;
       reply = { t: 'result', re: msg.id, ok: true, value: (await this.run(op, args, from)) ?? null };
     } catch (e) {
+      if (e?.code === 'confirm_needed' && !this.prefs().remoteApprovals) Object.assign(e, { code: 'unconfirmed', params: undefined }); // 폰에서 승인할 수 없는 Mac: 까닭만
       if (!e?.remote) this.log.info('remote', `원격 요청을 처리하지 못했어요: ${op}`, e); // hangul-ok: log
       reply = { t: 'result', re: msg.id, ok: false, error: { code: e?.remote || e?.code ? String(e.code || 'failed') : 'failed', message: String(saidError(e) || t('main.remoteAi.couldntProcessRequest')).slice(0, 300), ...ipcErrorKey(e) } }; // key·params: 폰이 자기 언어로 다시 그려요
     }
@@ -1370,7 +1376,7 @@ export class RemoteAi {
       // attach.noText: 글 없이 사진·파일만 보낸 요청도 받는 Mac. 없으면(1.0.97 까지) 폰이 글을 함께 써 달라고 알려요.
       // steer: 일하는 중 지금 보내기(solo.send·room.ask 의 now, queue.steer)를 받는 Mac. 없으면(옛 Mac) 폰은 일하는 중 보낸 말을 늘 대기열에 둬요.
       // stops: 폰이 보내는 자료를 모두 철회할지 물을 때만 부탁하는, 멈추는 것의 수(셀 수 없으면 싣지 않음)
-      case 'info': return { ...(await d.info()), ...(a?.stops === true ? stopsView(await Promise.resolve().then(() => d.consentStops?.()).catch(() => null)) : {}), approvals: this.prefs().remoteApprovals, ...(this.prefs().remoteApprovals ? { startConfirm: true } : {}), ...(d.steer && d.queueSteer ? { steer: true } : {}), ...(d.soloFile ? { attach: { size: AI_FILE_MAX, count: AI_FILES_PER_MESSAGE, part: REMOTE_FILE_PART, total: PHONE_FILES_TOTAL, noText: true, ...(d.roomFile ? { room: true } : {}) } } : {}) };
+      case 'info': return { ...(await d.info()), ...(a?.stops === true ? stopsView(await Promise.resolve().then(() => d.consentStops?.()).catch(() => null)) : {}), approvals: this.prefs().remoteApprovals, ...(this.prefs().remoteApprovals ? { startConfirm: true } : { askFolders: undefined }), ...(d.steer && d.queueSteer ? { steer: true } : {}), ...(d.soloFile ? { attach: { size: AI_FILE_MAX, count: AI_FILES_PER_MESSAGE, part: REMOTE_FILE_PART, total: PHONE_FILES_TOTAL, noText: true, ...(d.roomFile ? { room: true } : {}) } } : {}) };
       // 사용 한도: Mac 이 받아 둔 값(remoteLimits.mjs). 옛 Mac 은 이 요청을 몰라 폰이 줄을 숨겨요. force: 폰 에이전트 탭의 [새로고침](모두 다시 읽음, 5초 안에 거듭 누르면 방금 값)
       case 'limits': return d.limits ? await d.limits(a?.force === true) : { platforms: [] };
       // 작업 공간 규칙(설정 › 작업 공간)을 폰 설정에서 보기만(폰 점검 PR-07). 바꾸는 요청은 받지 않아요.
@@ -1418,7 +1424,7 @@ export class RemoteAi {
       }
       case 'solo.fork': {
         if (!d.soloFork) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
-        const next = await d.soloFork(soloKeyArg(a.key), ...this.#sameTask(from, a));
+        const next = await d.soloFork(soloKeyArg(a.key), this.#sameTask(from, a)[0], ...(agreeArg(a) ? [agreeArg(a)] : []));
         return { key: typeof next === 'string' ? next : str(next?.key, 240) };
       }
       // 하나만(폰 줄 하나). 삭제는 폰이 자기 확인 시트로 물은 뒤에만 보내요(실행부가 Mac 확인 창을 다시 띄우지 않음).
@@ -1444,7 +1450,7 @@ export class RemoteAi {
         // confirm: 보호를 크게 낮추는 방식인지 폰에서 물어 [바꾸기]를 받음. "폰에서도 승인 받기"를 꺼 둔 Mac 은 그런 방식을 받지 않아요(그 밖의 방식은 그대로)
         if (a.mode !== undefined && (typeof a.mode !== 'string' || !/^[A-Za-z-]{0,32}$/.test(a.mode))) throw refuse('bad_request', t('main.app.settingValueIsntValid'));
         if (a.confirm === true && !this.prefs().remoteApprovals) throw refuse('approvals_off', t('main.remoteAi.modeMacOnly'));
-        const key = await d.soloStart(a.ai, a.folder, a.model, a.effort, a.mode, ...(a.confirm === true ? [true] : []));
+        const key = await d.soloStart(a.ai, a.folder, a.model, a.effort, a.mode, ...(a.confirm === true || agreeArg(a) ? [a.confirm === true] : []), ...(agreeArg(a) ? [agreeArg(a)] : []));
         this.watch(from, key);
         return { key };
       }
@@ -1468,7 +1474,7 @@ export class RemoteAi {
         // 다만 Mac 이 이미 그 요청의 폴더로 옮긴 번호(보내기 도중 실패, 감사 참고 C)는 더 쓸 수 없어 잊어요: 같은 번호로 다시 보내면
         // bad_request 라 폰이 파일을 다시 올려요(첨부 없이 메시지만 가지 않게). 옮긴 파일은 크기 합에도 더 세지 않아요
         try {
-          await d.soloSend(key, text, image, ...(files.length || a.askId ? [files] : []), ...(a.askId ? [a.askId] : []));
+          await d.soloSend(key, text, image, ...(files.length || a.askId || agreeArg(a) ? [files] : []), ...(a.askId || agreeArg(a) ? [a.askId || ''] : []), ...(agreeArg(a) ? [agreeArg(a)] : []));
         } catch (e) {
           for (const id of files) if (d.soloFileStaged && !d.soloFileStaged(id)) this.phoneFiles.delete(id);
           throw e;
@@ -1544,8 +1550,8 @@ export class RemoteAi {
           idle = r?.reason === 'idle';
         }
         try {
-          const stop = stopArg(a);
-          await d.roomAsk(roomId, text, image, ...(files.length || a.askId || stop ? [files] : []), ...(a.askId || stop ? [a.askId || ''] : []), ...(stop ? [stop] : []));
+          const stop = stopArg(a), agree = agreeArg(a);
+          await d.roomAsk(roomId, text, image, ...(files.length || a.askId || stop || agree ? [files] : []), ...(a.askId || stop || agree ? [a.askId || ''] : []), ...(stop || agree ? [stop] : []), ...(agree ? [agree] : []));
         } catch (e) {
           for (const id of files) if (d.roomFileStaged && !d.roomFileStaged(id)) this.phoneFiles.delete(id);
           throw e;
@@ -1578,6 +1584,7 @@ export class RemoteAi {
         const req = reviewRemoteInput(a);
         if (op === 'review.list') {
           if (req.scope === 'turn' && !req.turn) throw refuse('bad_request', t('review.error.input'));
+          if (scope.key && a.ask === true && this.prefs().remoteApprovals) await d.reviewFolder?.(scope.key, agreeArg(a)); // ask: 물을 줄 아는 폰(없으면 까닭만: none·why)
           return reviewRemoteList(await d.review('list', scope, req));
         }
         if (!req.path || (req.scope === 'turn' && !req.turn)) throw refuse('bad_request', t('review.error.input'));

@@ -254,8 +254,9 @@ export function useTaskActions({ remote, toast, onOpen, reload }) {
       else if (id === 'fork') {
         const mac = remote.mac?.sid;
         const next = await remote.solo.fork(row.key);
+        if (!next) return; // 처음 쓰는 폴더를 거절함
         say(t('solo.ui.forked'));
-        if (next) onOpen?.({ key: next, ai: row.ai, name: row.name, cwd: row.cwd, mac });
+        onOpen?.({ key: next, ai: row.ai, name: row.name, cwd: row.cwd, mac });
       } else if (id === 'archive' || id === 'delete') {
         // Mac 과 같게: 하나 보관은 묻지 않고(일하는 중이면 물음), 삭제는 늘 물어요(Mac 은 메인 확인 창, 폰은 이 확인 시트).
         const busy = stopsWork(row, id);

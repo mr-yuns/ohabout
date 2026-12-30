@@ -22,6 +22,7 @@ import { forgetProfiles, keepPeople, rememberProfiles } from '@app/lib/profiles.
 import AiConsentPrompt from './AiConsentPrompt.jsx';
 import PlacePrompt from './PlacePrompt.jsx';
 import RepeatsPrompt from './RepeatsPrompt.jsx';
+import UsePrompt from './UsePrompt.jsx';
 import InviteSheet from './InviteSheet.jsx';
 import { createInviteFlow, EMPTY_INVITE, listenInviteUrls } from './inviteFlow.js';
 import { backUnsent, forgetRoomDrafts, pauseRooms, restUnsent, settleUnsent } from './roomDraft.js';
@@ -806,6 +807,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
           <AiConsentPrompt room={room} userId={user.id} rooms={rooms} spaces={spaces} toast={toast} />
           <PlacePrompt room={room} />
           <RepeatsPrompt room={room} />
+          <UsePrompt room={room} />
           <ApprovalSheet a={approvals.current} rooms={rooms} list={approvals.list} onOpen={approvals.open} onClose={approvals.close} onRespond={approvals.respond} onRefine={approvals.refine} />
           <NewDeviceSheet room={room} toast={toast} onHeld={deviceLine} />
           <TrustSheet key={user.id} room={room} hold={!!setupOpen || setupDue} />

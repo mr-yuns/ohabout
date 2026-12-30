@@ -1,6 +1,6 @@
 // 폰에서 작업 공간의 폴더 고르기(3b 검토 F9): 작업 공간에 폴더가 없어 막히는 길
 // (넘기기 카드의 [넘기기]·[작업 공간 열기], 작업 공간 화면의 [작업 공간 열기], 시작 줄의 [시작]·[지시 더하기])에서 안내 대신 이 시트를 띄워요.
-// 고를 것은 새 대화 시트와 같은 목록(Mac 이 알려 준 기본 작업 폴더 + 최근 쓴 폴더, aiState.folderOptions)이고, 검사는 Mac 이 같은 remoteFolder() 로 다시 해요.
+// 고를 것은 새 대화 시트와 같은 목록(Mac 이 알려 준 기본 작업 폴더 + 최근 쓴 폴더 + 내 작업이 있던 폴더, aiState.folderOptions)이고, 검사는 Mac 이 같은 remoteFolder() 로 다시 해요.
 // 개인 파일이 많은 폴더(Mac 이 알려 준 위험 수준 warn, 3b 검토 G1)는 "Mac에서 연결해 주세요"로 고를 수 없게 보이고 Mac 도 다시 거절해요.
 // 고른 뒤는 Mac 의 3a-1 규칙 그대로예요(git 저장소면 worktree, 옛 대화 이어 가기 고르기 등). 고를 폴더가 없거나 옛 Mac 이면 Mac 에서 고르라는 안내만 보여요.
 import React, { useCallback, useRef, useState } from 'react';

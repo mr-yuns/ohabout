@@ -1937,7 +1937,7 @@ orchestrator.on('live', (roomId, payload) => {
 // 진행 처음 상태·기록을 화면에 넘기면서 그 안의 다룬 파일을 기억합니다.
 const withTouched = (scope, value, entries) => { try { if (entries) touched.addEntries(scope, entries); else touched.addParts(scope, value?.live?.parts); } catch {} return value; };
 // 원격 내 AI(docs/remote-ai.md): 같은 사용자의 폰이 이 Mac 의 내 AI 를 씁니다. 실행은 아래의 기존 경로(홈 대화·채널의 내 AI·승인)를 그대로 타고,
-// 폰이 보고 있는 범위의 진행만 폰용으로 줄여 보냅니다. 폰에서 온 요청은 확인 창을 띄우지 않고, 이 Mac 에서 이미 확인한 폴더만 씁니다.
+// 폰이 보고 있는 범위의 진행만 폰용으로 줄여 보냅니다. 폰에서 온 요청은 Mac 에 확인 창을 띄우지 않고, 확인이 필요하면 폰에서 물어요(soloRunner.mjs askPhone).
 // 폰에 보낼 도구 결과 이미지(remoteImage.mjs): 작은 판(aiImageThumb)과 크게 볼 때의 선명한 판(aiImageFull)을 따로 기억하고, 만들기는 한 번에 하나씩. 계정이 바뀌면 비웁니다.
 const aiImages = remoteImages({ read: imageBytes, sizeOf: imageSize, decode: (b) => nativeImage.createFromBuffer(b), check: () => needUser() });
 // 폰에 보일 내가 보낸 사진(sentImages.mjs): 그 범위의 그 말에 붙은 그림만. 채널 첨부는 aiFiles, 홈 대화 첨부는 soloFileAt 이 찾아요.
@@ -2087,7 +2087,7 @@ const remoteAi = new RemoteAi({
     soloSession: (key) => (orchestrator.me ? orchestrator.solo.sessionOf(soloNo(key)) : ''),
     soloPin: (key, pinned, id) => { needUser(); return orchestrator.solo.pin(soloNo(key), pinned, id); },
     soloRename: (key, raw, id) => { needUser(); return orchestrator.solo.rename(soloNo(key), cleanText(raw, 200, 'taskName'), id); },
-    soloFork: (key, id) => { needUser(); return orchestrator.solo.fork(soloNo(key), { remote: true, id }); },
+    soloFork: (key, id, agree = '') => { needUser(); return orchestrator.solo.fork(soloNo(key), { remote: true, id, agree }); },
     // busy: 폰이 확인할 때 본 "일하는 중"(목록을 받은 때의 값). 그 뒤에 일을 시작했으면 묻지 않고 멈추지 않게 거절해요(Mac 확인 창은 그때 센 수로 물음).
     // held: 폰이 줄 선 요청이 있다고 말하고 물음(삭제). 말하지 않았으면(그사이 생김·옛 폰) 묻지 않고 버리지 않게 거절해요. 보관은 입력칸으로 돌려놓아 묻지 않아요
     soloManage: (action, key, busy, stopRepeats, id, undo, held) => {
@@ -2120,6 +2120,7 @@ const remoteAi = new RemoteAi({
     askFind: (query, spaceId, filter) => remoteAsk.find(query, spaceId, filter),
     roomLog: async (roomId) => { needUser(); const id = roomNo(roomId); await needLog(id); void orchestrator.settleHandoffs(id); return orchestrator.shellAttachmentLog(id); },
     // 폰의 변경 사항 보기(읽기만, remoteReview.mjs): 폴더는 Mac 화면(ai:review*·solo:review*)과 같은 판정(reviewRoomDirs·reviewSoloDirs)으로 정해요. 바꾸는 요청은 이어 두지 않음.
+    reviewFolder: (key, agree) => { needUser(); return orchestrator.solo.confirmRemoteView(soloNo(key), agree); },
     review: (kind, scope, req, opts) => { needUser(); return runRemoteReview(kind, scope, req, remoteReviewHost, opts); },
     roomStop: (roomId) => { needUser(); return orchestrator.cancel(roomNo(roomId)); },
     // 폰의 백그라운드 작업 멈추기·한도 기다림 단추(설계 agent-visibility 4.7): Mac 화면의 ai:stopTask·ai:limitAction 과 같은 길
@@ -2198,7 +2199,7 @@ orchestrator.on('live', (scope, payload) => remoteAi.live(scope, payload));
 orchestrator.on('activity', (scope) => remoteAi.activity(scope, orchestrator.activity(scope)));
 orchestrator.on('log', (scope, entry) => remoteAi.entry(scope, entry));
 orchestrator.on('error', (scope, e) => remoteAi.error(scope, e?.message || ''));
-// 폰에 알릴 이 Mac 의 정보: 쓸 수 있는 AI(대화로 쓰는 플랫폼 모두: Claude·Codex·ACP 에이전트)와 모델 목록, 새 대화에 쓸 수 있는 폴더(이 Mac 에서 이미 확인한 최근 폴더만).
+// 폰에 알릴 이 Mac 의 정보: 쓸 수 있는 AI(대화로 쓰는 플랫폼 모두: Claude·Codex·ACP 에이전트)와 모델 목록, 새 대화에 쓸 수 있는 폴더(이 Mac 에서 이미 확인한 최근 폴더, askFolders 는 내 작업이 있던 폴더).
 // 사용 한도: 이 Mac 에서 연결한 대화 플랫폼 모두(설정 › 봇의 에이전트 고르기와 같은 규칙). Claude·Codex 는 Mac 화면과 같은 조회, 그 밖의 플랫폼은
 // 설치된 CLI 가 알려 주는 값(ai/platformLimits.mjs, 지금은 Antigravity)이고 읽을 곳이 없으면 빈 목록("한도를 볼 수 없어요"). 60초 동안 받아 둔 값을 써요.
 // 폰(경고 기준과 함께, 설정 › 사용량 경고)·Mac 에이전트 탭(ai:limitsAll)·Mac 대화 화면(ai:limits)이 같은 값을 봐요.
@@ -2227,6 +2228,8 @@ async function remoteLimitsNow(force = false) {
   const at = remoteLimitsRead.kept()?.at; // ago: 읽은 지 얼마나 됐는지. 폰이 계정에 남은 값과 어느 것이 새것인지 견줘요
   return { ...read, ...(at ? { ago: Math.max(0, Date.now() - at) } : {}), ...usageFacts() };
 }
+// 폰이 고를 수 있는 폴더(remoteFolder 의 검사): 이미 확인한 최근 폴더와 기본 작업 폴더. more: 방금 폰에서 승인한 것
+const phoneFolders = (more = []) => ({ recentFolders: [...soloStore.recentFolders(), ...more], defaultFolder: defaultWorkFolderNow(), confirmed: (f) => orchestrator.solo.folderConfirmed(f), exists: (f) => existsQuietly(f, existsSync) });
 async function remoteInfo() {
   needUser();
   const ai = await checkAi(false).catch(() => ({}));
@@ -2249,13 +2252,14 @@ async function remoteInfo() {
   // mode: 새 작업이 시작할 승인 방식(Mac 새 작업 화면의 승인 방식 단추와 같은 값: 고른 것, 없으면 Claude 는 내 설정의 defaultMode, Codex 는 내 Codex 설정이 여는 방식). 폰 새 작업 시트의 승인 방식 칩(PH-018)
   // modes(Codex): 승인 방식을 고르지 않았고 폴더 신뢰에 따라 달라지면 그 폴더의 실제 값(mode 와 다른 폴더만, 폰이 고른 폴더로 보여 줌)
   const startFolders = [...new Set([...(defaultFolder && usable(defaultFolder) ? [defaultFolder] : []), ...soloStore.recentFolders().filter(usable).slice(0, 30)])];
+  const askFolders = solo.askFolders();
   const lastOf = async (id) => {
     if (!ai[id]?.available) return null;
     const models = isAcpPlatform(id) ? acpModels(acpCatalog.get(id).settings) : await modelCatalog.models(id).catch(() => []);
     const o = normalizeAiOptions(id, scopedAiOptions(store.get('prefs') || {}, id, null), models);
     const own = id === 'codex' && !o.approval ? await codexOwnDefaults() : null;
     const mode = isAcpPlatform(id) ? o.approval || '' : id === 'claude' ? claudeMode(o, FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '') : o.approval || own.mode || '';
-    const modes = own ? startFolders.map((f) => [f, own.modeIn(f)]).filter(([, m]) => m && m !== mode) : [];
+    const modes = own ? [...startFolders, ...askFolders].map((f) => [f, own.modeIn(f)]).filter(([, m]) => m && m !== mode) : [];
     return { model: o.model || '', ...(AI_KEYS[id].includes('effort') ? { effort: o.effort || '' } : {}), mode, ...(modes.length ? { modes: Object.fromEntries(modes) } : {}), ...agentModesFor(id, null, o) };
   };
   const ids = CHAT_PLATFORM_IDS.filter((id) => ai[id]?.connected === true);
@@ -2270,9 +2274,10 @@ async function remoteInfo() {
     roomFolder: true, // 작업 공간 열기·[시작]·[넘기기]에 폰이 고른 폴더(folder)를 받아요(3b 검토 F9). 옛 Mac 은 없어서 폰이 Mac 에서 고르라고 안내해요.
     ais: ids.map((id, i) => ({ id, name: platformName(id), connected: true, ok: !!ai[id]?.available && ai[id].login !== 'needed', available: !!ai[id]?.available, ...(ai[id]?.login ? { login: ai[id].login } : {}), choices: lists[i], ...(lasts[i] ? { last: lasts[i] } : {}) })),
     folders,
+    askFolders, // 내 작업이 있지만 최근 쓴 폴더에는 없는 폴더: 아직 확인하지 않았으면 새 작업을 시작할 때 폰에서 물어요
     defaultFolder: defaultFolder && usable(defaultFolder) ? defaultFolder : '',
     // 폴더에 적힌 MCP 서버의 이름(있는 폴더만): 폰의 작업 공간 폴더 시트가 Mac 확인 창과 같은 문장으로 함께 보이고, 승인하면 보인 이름을 돌려줘요.
-    folderServers: folderServersFor(startFolders),
+    folderServers: folderServersFor([...startFolders, ...askFolders]),
     // 폴더마다 위험 수준(ok 가 아닌 것만, 3b 검토 G1). 폰의 작업 공간 폴더 고르기는 warn 폴더를 고를 수 없게 보여요(까닭 글은 core/workspaceText.mjs 한곳).
     folderLevels: Object.fromEntries(startFolders.map((f) => [f, phoneFolderRisk(f).level]).filter(([, level]) => level !== 'ok')),
   };
@@ -2327,19 +2332,23 @@ function agentModesFor(ai, scope, options) {
   const agentModes = acpAgentModes(settings, shownAiOptions(ai, options, [], settings).config);
   return agentModes.length ? { agentModes } : {};
 }
-// 폰에서 새 홈 대화: 폴더는 이 Mac 에서 이미 확인한 것만(최근 폴더·기본 작업 폴더, remoteFolder).
+// 폰에서 새 홈 대화: 폴더는 이 Mac 에서 이미 확인한 것(최근 폴더·기본 작업 폴더, remoteFolder)과 내 작업이 있던 것(askFolders).
 // effort 를 주면(새 폰의 새 작업 시트: 플랫폼 → 모델 → 추론 강도) 고른 모델·추론 강도를 Mac 새 작업 화면의 칩에서 고른 것과 같게 적어요:
 // 그 작업 칸에 저장하고 플랫폼마다 마지막 값으로 기억해요(remoteTaskOptions = ai:setOptions { key } 와 같은 맞추기, D20).
 // 값이 맞지 않으면 작업을 만들기 전에 거절해요. effort 가 없으면(옛 폰) 예전처럼 모델만 그 작업에 두고 나머지는 마지막 값으로 시작해요.
 // mode(새 폰의 승인 방식 칩, PH-018): 시작한 작업에서 바꿀 때와 같은 검사(phoneTaskMode)로 목록에 있는 값만 받고, 보호를 크게 낮추는 방식(모든 권한 건너뛰기·전체 접근)은
 // 폰에서 확인을 받은 것(confirmed)만 받아요. 아니면 작업을 만들기 전에 거절해요. 고른 값은 그 작업 칸에 적고 플랫폼마다 마지막 값으로 기억해요(보호를 크게 낮추는 방식은 기억하지 않음).
-async function remoteSoloStart(rawAi, folder, model, effort, mode, confirmed = false) {
+// folder 가 info.askFolders 의 아직 확인하지 않은 폴더면 폰에서 물은 뒤(agree) 써요.
+async function remoteSoloStart(rawAi, folder, model, effort, mode, confirmed = false, agree = '') {
   needUser();
   const ai = homeAiNo(rawAi);
   const solo = orchestrator.solo;
-  const { cwd } = remoteFolder(folder, { recentFolders: soloStore.recentFolders(), defaultFolder: defaultWorkFolderNow(), confirmed: (f) => solo.folderConfirmed(f), exists: (f) => existsQuietly(f, existsSync) });
+  const asked = folder !== '' && solo.askFolders(200).includes(folder); // 한도를 넉넉히: 시트를 연 뒤 목록이 밀려도 고른 폴더를 거절하지 않게
+  if (!asked) remoteFolder(folder, phoneFolders());
   const chosen = await chosenSoloModel(ai, model);
   const modePatch = mode === undefined ? null : phoneTaskMode(ai, mode, { confirmed });
+  if (asked) solo.confirmRemoteFolder(folder, agree); // 나머지가 맞는지 다 본 뒤에 물어요
+  const { cwd } = remoteFolder(folder, phoneFolders(asked ? [folder] : []));
   if (effort === undefined && !modePatch) return solo.create(ai, cwd, { model: chosen, remote: true });
   const picked = { model: chosen, ...(effort !== undefined && AI_KEYS[ai].includes('effort') ? { effort } : {}), ...(modePatch || {}) };
   aiOptionsPatch(ai, picked); // 모양 확인(맞지 않으면 여기서 거절, 작업은 만들지 않음)
@@ -2348,15 +2357,15 @@ async function remoteSoloStart(rawAi, folder, model, effort, mode, confirmed = f
   return key;
 }
 // 폰에서 작업 공간을 열·[시작]·[넘기기] 때 폴더가 없으면 폰이 고른 폴더를 이 대화에 연결해요(3b 검토 F9). 부르는 곳은 openWorkspace 의 폴더 없음 자리뿐(G5).
-// 고를 수 있는 것은 새 홈 대화와 같은 목록·같은 검사(remoteFolder: 이 Mac 에서 이미 확인한 최근 폴더·기본 작업 폴더)이고, 막는 폴더(folderRisk)는 받지 않아요.
+// 고를 수 있는 것은 새 홈 대화와 같은 목록·같은 검사(remoteFolder: 이 Mac 에서 이미 확인한 최근 폴더·기본 작업 폴더, "폰에서도 승인 받기"가 켜져 있으면 askFolders 도)이고, 막는 폴더(folderRisk)는 받지 않아요.
 // 이미 쓸 수 있는 폴더가 있는 대화는 폰에서 바꾸지 않아요(바꾸기는 Mac 에서). 폴더 내용이 답으로 채팅방에 나갈 수 있다는 안내는 폰 시트가 보여요.
 function remoteRoomFolder(roomId, picked) {
   const { path: folder, servers } = typeof picked === 'string' ? { path: picked, servers: [] } : picked; // servers: 폰 시트가 보인 MCP 서버의 이름
   const solo = orchestrator.solo;
   const before = store.room(roomId);
+  const asks = prefsNow().remoteApprovals ? solo.askFolders(200) : []; // 내 작업이 있던 폴더: 폰 시트에서 고른 것이 곧 승인이에요(시트가 쓰임과 MCP 서버를 알려요)
   const { cwd, same } = roomFolderFor(folder, {
-    recentFolders: soloStore.recentFolders(), defaultFolder: defaultWorkFolderNow(),
-    confirmed: (f) => solo.folderConfirmed(f) && !solo.folderProblem(f, { home: false }), exists: (f) => existsQuietly(f, existsSync),
+    ...phoneFolders(asks), confirmed: (f) => (solo.folderConfirmed(f) || asks.includes(f)) && !solo.folderProblem(f, { home: false }),
     // Mac 의 폴더 연결 확인 창(room:setFolder)은 warn 폴더에 까닭을 보이고 "답을 올리기 전에 내가 먼저 확인"도 고르게 해요. 폰에는 그 창이 없어 ok 만(G1).
     risk: phoneFolderRisk, macOnly: `${WS_TEXT.pickMacOnly}. ${WS_TEXT.pickMacOnlyWhy}`,
     current: { folder: before.folder || '', ok: !!before.folder && orchestrator.folderState(roomId) === 'ok' },
@@ -2367,6 +2376,7 @@ function remoteRoomFolder(roomId, picked) {
     solo.markServers(cwd, servers.filter((n) => has.includes(n)));
   }
   if (same) return;
+  if (asks.includes(cwd)) soloStore.markFolderOk(cwd);
   store.setRoom(roomId, { folder: cwd });
   if (before.folder) orchestrator.folderChanged(roomId);
   orchestrator.reportStatus(roomId);
@@ -2381,13 +2391,13 @@ function remoteImage(files, slot, image) {
   if (!rec.image) { files.discard(rec.id); throw localError(t('main.app.onlyImagesAttachedPhone')); }
   return [rec.id];
 }
-// 폰에서 홈 대화로 보내기: solo:chat 과 같은 경로(글과 작은 그림, 새 폰은 먼저 받아 둔 파일 files. 글이 그 작업의 명령이면 명령으로: typedCommand). 확인 창이 필요한 대화는 거절합니다(prepare 의 remote).
-async function remoteSoloSend(rawKey, text, image, files = [], askId = '') {
+// 폰에서 홈 대화로 보내기: solo:chat 과 같은 경로(글과 작은 그림, 새 폰은 먼저 받아 둔 파일 files. 글이 그 작업의 명령이면 명령으로: typedCommand). 확인이 필요한 대화는 폰에서 묻게 돌려보내요(prepare 의 remote).
+async function remoteSoloSend(rawKey, text, image, files = [], askId = '', agree = '') {
   needUser();
   const key = soloNo(rawKey);
   const body = cleanText(text, 100000, 'sendBody');
   const still = holdSession();
-  const c = await orchestrator.solo.prepare(key, { remote: true });
+  const c = await orchestrator.solo.prepare(key, { remote: true, agree });
   await phoneFilesReady(soloFiles, files); // 이 Mac 을 다시 켠 뒤 되살린 파일(phoneKept)은 지금 꺼내요
   const as = await soloTyped(key, c, body, !!image || !!files.length);
   still();
@@ -2424,7 +2434,9 @@ async function remoteCommands({ key, roomId, botId, ai, folder }) {
     }
     const id = homeAiNo(ai);
     const solo = orchestrator.solo;
-    const { cwd } = remoteFolder(folder, { recentFolders: soloStore.recentFolders(), defaultFolder: defaultWorkFolderNow(), confirmed: (f) => solo.folderConfirmed(f), exists: (f) => existsQuietly(f, existsSync) });
+    const asks = solo.askFolders(200); // 목록을 받은 뒤 밀려난 폴더도
+    if (folder && !solo.folderConfirmed(folder) && asks.includes(folder)) return full(id, [], true); // 아직 묻지 않은 폴더에서는 플랫폼을 띄우지 않고 앱 명령만
+    const { cwd } = remoteFolder(folder, phoneFolders(asks));
     return solo.folderProblem(cwd, { home: false }) ? null : full(id, await soloSlash(id, cwd), true);
   };
   const items = await read();
@@ -2440,7 +2452,7 @@ async function phoneCommand(scope, body) {
   return !!(as.command || as.op);
 }
 // 폰에서 채널의 내 AI 에게 묻기: ai:chat 과 같은 경로(고른 글 없이 글과 작은 그림, 새 폰은 먼저 받아 둔 파일 files. 글이 명령이면 명령으로: typedCommand). 채널에 올리는 일은 폰이 방 서버로 직접 합니다.
-async function remoteRoomAsk(rawRoom, text, image, files = [], askId = '', stopRepeats = false) {
+async function remoteRoomAsk(rawRoom, text, image, files = [], askId = '', stopRepeats = false, agree = '') {
   needUser();
   const roomId = roomNo(rawRoom);
   const body = cleanText(text, 100000, 'sendBody');
@@ -2449,7 +2461,7 @@ async function remoteRoomAsk(rawRoom, text, image, files = [], askId = '', stopR
   const as = await roomTyped(roomId, body, !!image || !!files.length);
   still();
   roomFiles.roomAskReady(roomId, files); // 준비 확인(remoteRoomReady) → 받아 둔 파일 확인. 보낼 수 없으면 되풀이를 묻지 않아요
-  await orchestrator.solo.roomElsewhere(roomId, { remote: true });
+  await orchestrator.solo.roomElsewhere(roomId, { remote: true, agree });
   return orchestrator.chatAsked(roomId, phoneRepeats(stopRepeats), (stop) => { still(); roomFiles.roomAsk(roomId, body, image, files, askId, stop, as); }, { command: !!(as.command || as.op) }); // askFromPhone(remoteRoomFiles.mjs)
 }
 // 폰 채널의 내 AI 의 파일·묻기(remoteRoomFiles.mjs): Mac 채널 입력창과 같은 보관소(aiFiles)·같은 준비 확인

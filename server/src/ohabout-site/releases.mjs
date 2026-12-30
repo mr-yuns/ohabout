@@ -1,6 +1,46 @@
 // Generated from app/src/whats-new.md. Do not edit: change the notes there, then run `node app/scripts/release-notes.mjs --site`.
 export const releases = [
   {
+    "version": "1.0.1",
+    "date": "2026-12-30",
+    "ko": {
+      "intro": "iPhone에서 처음 쓰는 폴더도 바로 승인하고 일을 시킬 수 있어요.",
+      "groups": [
+        {
+          "title": "개선",
+          "items": [
+            {
+              "app": "iPhone",
+              "text": "처음 쓰는 폴더의 작업에 보내면 iPhone에서 바로 물어보고, 승인하면 보내던 메시지가 이어서 가요."
+            },
+            {
+              "app": "iPhone",
+              "text": "새 작업을 시작할 때 Mac에서 작업했던 폴더를 더 많이 고를 수 있어요."
+            }
+          ]
+        }
+      ]
+    },
+    "en": {
+      "intro": "You can approve a new folder on your iPhone and get to work right away.",
+      "groups": [
+        {
+          "title": "Improvements",
+          "items": [
+            {
+              "app": "iPhone",
+              "text": "When you send to a task in a new folder, your iPhone asks right there and sends your message once you approve."
+            },
+            {
+              "app": "iPhone",
+              "text": "Start a new task in more of the folders you have worked in on your Mac."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
     "version": "1.0.0",
     "date": "2026-12-29",
     "ko": {

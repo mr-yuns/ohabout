@@ -46,7 +46,7 @@ test('다리: remote.review.list·diff 는 범위(key | roomId)와 요청 값을
   const opened = (m) => openFromSelf(m.body, ME, { id: m.id, dir: 'p2m' }).value;
   remote.review.list({ kind: 'solo', key: 'claude:k1' }, { folder: 0, scope: 'turn', turn: 'h2' }).catch(() => {});
   remote.review.diff({ kind: 'room', roomId: 12 }, { folder: 1, scope: 'branch', base: 'main', path: 'x/y.md' }).catch(() => {});
-  assert.deepEqual(opened(sent[0]), { op: 'review.list', args: { key: 'claude:k1', folder: 0, scope: 'turn', turn: 'h2' } });
+  assert.deepEqual(opened(sent[0]), { op: 'review.list', args: { key: 'claude:k1', folder: 0, scope: 'turn', turn: 'h2', ask: true } });
   assert.deepEqual(opened(sent[1]), { op: 'review.diff', args: { roomId: 12, folder: 1, scope: 'branch', base: 'main', path: 'x/y.md' } });
   assert.deepEqual(Object.keys(remote.review), ['list', 'diff'], '읽기 둘뿐');
 });
@@ -97,7 +97,7 @@ test('파일 목록 상태(ko·en): 저장소 아님·폴더 없음·빈 범위�
     assert.match(draw('ko', view({ res: { ...LIST, more: 7 } })), /파일 7개가 더 있어요/);
     assert.match(draw('ko', view({ res: { ...LIST, files: [], reason: 'turn_unknown' } }, 'turn')), /바뀐 파일을 찾지 못했어요/);
     assert.match(draw('en', view({ res: { ...LIST, files: [], reason: 'turn_unknown' } }, 'turn')), /Couldn&#x27;t find the changed files/);
-    assert.match(draw('ko', view({ res: { folders: [], git: false, none: true, why: 'unconfirmed' } })), /Mac에서 이 작업의 폴더를 한 번 열어 확인하면/);
+    assert.match(draw('ko', view({ res: { folders: [], git: false, none: true, why: 'unconfirmed' } })), /이 작업에서 한 번 보낸 뒤에 볼 수 있어요/);
     assert.match(draw('en', view({ res: { folders: [], git: false, none: true } })), new RegExp(en('review.noFolder').slice(0, 12)));
     assert.match(draw('ko', view({ loading: true })), /role="status" aria-busy="true"/, '300ms 뒤부터 보이는 불러오는 표시 자리');
   });

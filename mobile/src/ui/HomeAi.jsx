@@ -685,10 +685,10 @@ function StartBox({ ask = 0, lost = false, room, remote, sid, info, offline = fa
       if (here) onStarted({ key, ai: kind, ...(selectedModel ? { model: selectedModel } : {}), name: body.slice(0, 40), cwd, mac: sid });
       return true;
     } catch (e) {
-      if (e?.code === 'consent_declined') return false; // 보내지 않기로 했어요: 글은 입력칸에 그대로
+      if (e?.code === 'consent_declined' || e?.code === 'cancelled') return false; // 보내지 않기로 했어요: 글은 입력칸에 그대로
       haptic('bad');
       forgot(e);
-      if (alive.current) setError(why(e)); else if (e?.code !== 'cancelled') toast?.(why(e), 'bad');
+      if (alive.current) setError(why(e)); else toast?.(why(e), 'bad');
       return false;
     } finally { draft.set('sending', false); draft.set('filing', null); }
   };
