@@ -179,8 +179,8 @@ test('빈 가입 신청은 한 줄, 회사의 빈 워크스페이스는 채널�
   assert.ok(fs.includes("<EmptyState titleAs=\"strong\" title={t('settings.org.noSpaces')} />"));
   assert.doesNotMatch(fs, /onNewSpace|nav\.space\.create/);
   assert.doesNotMatch(readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8'), /<Settings [^\n]*onNewSpace=/);
-  // 만드는 길은 위 막대 워크스페이스 메뉴에 그대로(회사 관리자)
-  assert.match(readFileSync(new URL('../src/lib/spaceMenu.js', import.meta.url), 'utf8'), /user\.orgAdmin && \{ id: 'create' \}/);
+  // 만드는 길은 위 막대 워크스페이스 메뉴에 그대로(만들 수 있는 사람, newSpaceDialog.test.mjs)
+  assert.match(readFileSync(new URL('../src/lib/spaceMenu.js', import.meta.url), 'utf8'), /canCreateSpace\(user, spaces\) && \{ id: 'create' \}/);
   assert.match(readFileSync(new URL('../src/components/SpaceSwitcher.jsx', import.meta.url), 'utf8'), /\{has\('create'\) && <MenuItem icon=\{<Icon\.Plus size=\{16\} \/>\} onClick=\{\(\) => \{ close\(\); onCreate\(\); \}\}>\{t\('nav\.space\.create'\)\}<\/MenuItem>\}/);
   assert.match(fs, /!list && !error && <p className="list-empty"><LoadingText/);
 });

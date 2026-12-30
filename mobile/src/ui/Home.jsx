@@ -12,7 +12,7 @@ import { startAchieved } from '@app/lib/startList.js';
 import { useTaskActions } from './RowActions.jsx';
 import { SlimContext } from './slimRow.jsx';
 import { macWhy } from './macWhy.js';
-import { showSwitcher, spaceLabel } from './workspace.js';
+import { mayCreateSpace, showSwitcher, spaceLabel } from './workspace.js';
 import { SpaceSwitch } from './Workspace.jsx';
 import './tasks.css';
 import './home.css';
@@ -90,13 +90,13 @@ export function SpaceSwitcher({ c }) {
   const { t } = useT();
   // 목록을 아직(또는 끊겨서) 받지 못함: 이 기기가 아는 마지막 이름만. 고를 목록이 없어 누를 수 없어요(Mac 위 막대와 같음).
   if (!c.space && c.spaceNote) return <span className="big-sub-btn"><span className="ws-name">{spaceLabel(c.spaceNote)}</span></span>;
-  const canCreate = !!c.org?.me?.orgAdmin;
+  const canCreate = mayCreateSpace(c);
   if (!(showSwitcher(c.spaces) || canCreate) || !c.space) return null;
   const created = async (_space, failures) => {
     await c.refreshAll();
     if (failures.length) c.toast(t('mobile.home.spaceCreatedPartial', { n: failures.length }), 'bad');
   };
-  return <SpaceSwitch spaces={c.spaces} space={c.space} rooms={c.rooms} onSelect={c.setSpace} canCreate={canCreate} userId={c.user?.id} api={(method, path, body) => c.room.api(method, path, body)} onCreated={created} />;
+  return <SpaceSwitch spaces={c.spaces} space={c.space} rooms={c.rooms} onSelect={c.setSpace} canCreate={canCreate} user={c.org?.me?.orgAdmin ? { ...c.user, orgAdmin: true } : c.user} api={(method, path, body) => c.room.api(method, path, body)} onCreated={created} />;
 }
 
 // 오늘 끝난 작업(Mac 홈과 같은 함수): 보관하지 않았고, 보낸 적 있고, 승인·답을 기다리거나 실패하지 않았고, 일하는 중이 아니고, 마지막 활동이 오늘. 가장 최근 것이 앞.

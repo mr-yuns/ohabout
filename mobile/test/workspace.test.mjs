@@ -148,13 +148,13 @@ test('전환기 시트: 전체 워크스페이스가 먼저, 지금 것에 체�
   });
 });
 
-test('회사 관리자는 공간 하나여도 전환기에 들어가 새 공간을 만들고, 직원·앱 관리자는 만들기 권한이 없음', () => {
+test('만들 수 있는 사람은 공간 하나여도 전환기에 들어가 새 공간을 만듦(누구인지는 space-create.test.mjs)', () => {
   const workspace = read('src/ui/Workspace.jsx');
   const home = read('src/ui/Home.jsx');
-  assert.match(home, /const canCreate = !!c\.org\?\.me\?\.orgAdmin;\n\s+if \(!\(showSwitcher\(c\.spaces\) \|\| canCreate\) \|\| !c\.space\) return null;/);
+  assert.match(home, /const canCreate = mayCreateSpace\(c\);\n\s+if \(!\(showSwitcher\(c\.spaces\) \|\| canCreate\) \|\| !c\.space\) return null;/);
   assert.match(home, /canCreate=\{canCreate\}/);
   assert.match(workspace, /canCreate = false/);
-  assert.match(workspace, /parentOptions = \(spaces \|\| \[\]\)\.filter\(\(item\) => !item\.isDefault && item\.canManage\)/);
+  assert.match(workspace, /parentOptions = newSpaceParents\(spaces, user\)/);
   assert.match(workspace, /project: !!parent && project/);
   assert.match(workspace, /nav\.space\.create/);
   assert.equal(ko('nav.space.create'), '새 워크스페이스');

@@ -197,7 +197,7 @@ test('U-026: 워크스페이스 메뉴는 이름 ⌄ 와 우클릭이 같고, �
   assert.match(app, /parentId=\{overlay\.parentId\} pickParent/);
   const dlg = src('dialogs/SpaceDialogs.jsx');
   assert.match(dlg, /const \[ask, setAsk\] = useState\(initialAsk \? \{ type: initialAsk \} : null\);/);
-  assert.match(dlg, /const parentChoices = pickParent \? newSpaceParents\(spaces\) : \[\];/);
+  assert.match(dlg, /const parentChoices = pickParent \? newSpaceParents\(spaces, user\) : \[\];/);
 });
 
 test('시작 목록은 홈 맨 위 한 줄 카드(다 끝내기 전까지): 떠 있는 판 없이, 머리 줄을 누르면 카드 안에서 펼치고 접어요', () => {

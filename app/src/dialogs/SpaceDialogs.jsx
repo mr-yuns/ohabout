@@ -16,12 +16,12 @@ import { useLeaveSave, worthTelling } from '../lib/leaveSave.js';
 import PullRefresh from '../components/PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
 import { shownName } from '../../core/displayNames.mjs';
-import { newSpaceParents } from '../lib/spaceMenu.js';
+import { canCreateTop, newSpaceParents, opensToAll } from '../lib/spaceMenu.js';
 import { keepPeople } from '../lib/profiles.js';
 
 const api = (...args) => window.room.api(...args);
 
-// 공간 만들기(서버 관리자). 만든 사람이 첫 공간 관리자가 됩니다.
+// 공간 만들기. 만든 사람이 첫 공간 관리자가 됩니다.
 // pickParent: 창 안에서 '어디 아래'(맨 위 또는 관리할 수 있는 워크스페이스)를 고르기(위 막대 메뉴의 '새 워크스페이스' 하나, U-026). parentId 는 처음 고른 값.
 export function NewSpaceDialog({ onClose, onCreated, spaces = [], parentId: firstParent = null, pickParent = false, user = null }) {
   const { t } = useT();
@@ -32,8 +32,9 @@ export function NewSpaceDialog({ onClose, onCreated, spaces = [], parentId: firs
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const running = useRef(false);
-  const [parentId, setParentId] = useState(firstParent);
-  const parentChoices = pickParent ? newSpaceParents(spaces) : [];
+  const top = canCreateTop(user);
+  const parentChoices = pickParent ? newSpaceParents(spaces, user) : [];
+  const [parentId, setParentId] = useState(pickParent && !parentChoices.some((s) => s.id === firstParent) ? (top ? null : parentChoices[0]?.id ?? null) : firstParent);
   const parent = parentId ? spaces.find((s) => s.id === parentId) : null;
   const memberIds = selectedMembers.map(({ id }) => id);
   async function submit() {
@@ -73,14 +74,14 @@ export function NewSpaceDialog({ onClose, onCreated, spaces = [], parentId: firs
       </Field>
       {parentChoices.length > 0 && (
         <Field label={t('nav.space.parentLabel')}>
-          <Select value={parentId ?? 0} onChange={(v) => setParentId(v || null)} options={[{ value: 0, label: t('nav.space.parentNone') }, ...parentChoices.map((s) => ({ value: s.id, label: s.name }))]} />
+          <Select value={parentId ?? 0} onChange={(v) => setParentId(v || null)} options={[...(top ? [{ value: 0, label: t('nav.space.parentNone') }] : []), ...parentChoices.map((s) => ({ value: s.id, label: s.name }))]} />
         </Field>
       )}
       {parent && !pickParent && <p className="hint">{t('space.dlg.parent', { name: parent.name })}</p>}
-      {parent && <label className="check-line"><input type="checkbox" checked={project} onChange={(e) => setProject(e.target.checked)} />{t('space.dlg.projectCheck')}</label>}
+      {parent && user?.orgAdmin && <label className="check-line"><input type="checkbox" checked={project} onChange={(e) => setProject(e.target.checked)} />{t('space.dlg.projectCheck')}</label>}
       {/* 선택 칸 표기는 모든 창에서 Field optional(라벨 옆 "(선택)") 하나로 */}
       <Field label={t('space.dlg.initialMembers')} optional>
-        <UserSearch exclude={[user?.id, ...memberIds].filter(Boolean)} spaceId={parent && project ? spaces.find((s) => s.isDefault)?.id : undefined} autoFocus={false} placeholder={t('space.dlg.searchAdd')} renderAction={(person) => <button type="button" className="btn sm" onClick={() => setSelectedMembers((rows) => rows.some((row) => row.id === person.id) ? rows : [...rows, person])}>{t('space.dlg.add')}</button>} />
+        <UserSearch exclude={[user?.id, ...memberIds].filter(Boolean)} spaceId={opensToAll(user, parent, project) ? spaces.find((s) => s.isDefault)?.id : undefined} autoFocus={false} placeholder={t('space.dlg.searchAdd')} renderAction={(person) => <button type="button" className="btn sm" onClick={() => setSelectedMembers((rows) => rows.some((row) => row.id === person.id) ? rows : [...rows, person])}>{t('space.dlg.add')}</button>} />
         {selectedMembers.map((person) => <button key={person.id} type="button" className="btn sm" aria-label={t('space.dlg.removeMember', { name: person.name })} onClick={() => setSelectedMembers((rows) => rows.filter((row) => row.id !== person.id))}>{person.name} <Icon.Close size={12} /></button>)}
       </Field>
       {error && <div ref={showError} className="error-text" role="alert">{sentenceLines(error)}</div>}

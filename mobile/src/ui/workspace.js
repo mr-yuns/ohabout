@@ -2,6 +2,7 @@
 // app/src/lib/spaceGroups.js 의 visibleInSpace 를 그대로 씁니다(전체 워크스페이스는 모두, 팀 워크스페이스는 그 공간의 그룹 대화와 상대가 구성원인 DM).
 import { t as tNow } from '@core/i18n/index.mjs';
 import { groupUnread, orderSpaces, visibleInSpace } from '@app/lib/spaceGroups.js';
+import { canCreateSpace } from '@app/lib/spaceMenu.js';
 export { orderSpaces };
 
 const key = (userId) => `spaceSel:${userId}`;
@@ -26,7 +27,10 @@ export function resolveSpace(spaces, savedId) {
   return list.find((s) => s.id === savedId) || list.find((s) => s.isDefault) || list[0];
 }
 
-/** 전환기는 워크스페이스가 둘 이상일 때만 보입니다. */
+/** 워크스페이스를 만들 수 있는지(Mac 과 같은 규칙). 회사 관리자인지는 따로 받은 회사 정보(org)로도 봐요 */
+export const mayCreateSpace = ({ user, org, spaces }) => !!org?.me?.orgAdmin || canCreateSpace(user, spaces);
+
+/** 전환기는 워크스페이스가 둘 이상이거나 만들 수 있을 때(mayCreateSpace) 보입니다. */
 export const showSwitcher = (spaces) => (spaces || []).length > 1;
 
 export const spaceLabel = (space) => (space?.isDefault ? tNow('nav.allWorkspaces') : space?.name || '');

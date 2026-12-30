@@ -38,7 +38,7 @@ export default function SpaceSwitcher({ space, last = null, failed = false, spac
   const mark = elsewhere > 0 && <i className={`space-dot${waitingElsewhere ? ' accent' : ''}`} title={t('nav.space.elsewhere')} />;
   const ordered = orderSpaces(spaces).filter((s) => !s.isDefault).map((item) => ({ item, depth: item.treeDepth }));
   const allSpace = spaces.find((s) => s.isDefault);
-  const acts = spaceActions(space, user);
+  const acts = spaceActions(space, user, spaces);
   const has = (id) => acts.find((a) => a.id === id);
   return (
     <>

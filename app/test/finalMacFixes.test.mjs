@@ -117,7 +117,7 @@ test('10·11 워크스페이스 메뉴: 둘째 줄과 동작 목록(설정 · �
   const team = { id: 2, name: '가나다 팀', canManage: true, canDelete: true };
   const ids = (sp, user) => spaceActions(sp, user).map((a) => a.id);
   assert.deepEqual(ids(team, { orgAdmin: true }), ['settings', 'create', 'leave', 'delete']);
-  assert.deepEqual(ids({ ...team, canManage: false, canDelete: false }, {}), ['settings', 'leave']); // 만들기는 회사 관리자만, 삭제는 지울 수 있을 때만
+  assert.deepEqual(ids({ ...team, canManage: false, canDelete: false }, {}), ['settings', 'leave']); // 만들기는 서버가 누구나 만들 수 있다고 알리지 않으면 회사 관리자만(newSpaceDialog.test.mjs), 삭제는 지울 수 있을 때만
   assert.deepEqual(ids({ id: 1, isDefault: true, canManage: true }, { orgAdmin: true, isAdmin: true }), ['settings', 'create']); // 전체는 나가기·삭제 없음
   assert.deepEqual(ids({ id: 3, orgHome: true, org: 'acme.kr' }, { email: 'a@ACME.kr', isAdmin: true }), ['settings', 'delete']); // 내 회사 홈은 나갈 수 없음
   assert.equal(spaceActions(team, {}).find((a) => a.id === 'settings').manage, true);

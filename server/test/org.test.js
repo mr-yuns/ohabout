@@ -444,7 +444,6 @@ test('전체 워크스페이스에서는 회사와 상관없이 모두 보임: �
 test('팀 공간은 그 공간 구성원만: 사람 찾기는 구성원만, 회사 워크스페이스에는 같은 회사 사람만, 여러 회사 프로젝트는 모두', async () => {
   const all = (await call('GET', '/api/spaces', null, T.boss)).spaces.find((s) => s.isDefault);
   const space = (await call('POST', '/api/spaces', { name: '협업' }, T.boss)).space;
-  assert.equal((await call('POST', '/api/spaces', { name: '협업2' }, T.admin)).status, 403);
   assert.equal((await call('POST', `/api/spaces/${space.id}/members`, { userId: ID.dev, isAdmin: true }, T.boss)).status, 200);
   // 회사 워크스페이스: 다른 회사 사람은 넣을 수 없고, 후보에도 없음
   assert.equal((await call('POST', `/api/spaces/${space.id}/members`, { userId: ID.lee }, T.boss)).error.code, 'org_space_member');
@@ -727,11 +726,9 @@ test('서브 관리자: 회사 관리자가 여러 명을 정하고 해제, 서�
   assert.ok(audit.some((e) => e.action === 'org.sub_revoke' && e.targetId === ID.cand2));
 });
 
-test('회사 워크스페이스: 회사 관리자·서브 관리자가 만들고 관리·삭제·되살리고, 다른 회사·일반 구성원은 못 함', async () => {
+test('회사 워크스페이스: 회사 관리자·서브 관리자가 만들고 관리·삭제·되살리고, 다른 회사·일반 구성원은 그 회사 것을 못 다룸', async () => {
   await rawCall('PATCH', `/api/org/admins/main/${ID.boss}`, {}, T.dev);
   await rawCall('PATCH', `/api/org/admins/${ID.cand2}`, { sub: true }, T.boss);
-  // 회사 서브 관리자도 회사 워크스페이스를 만들 수 있습니다.
-  assert.equal((await call('POST', '/api/spaces', { name: '개발자공간' }, T.g1)).status, 403);
   const made = await call('POST', '/api/spaces', { name: '에이크미 팀' }, T.boss);
   assert.equal(made.status, 200, JSON.stringify(made));
   assert.equal(made.space.org, 'acme.example');
