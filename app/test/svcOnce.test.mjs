@@ -103,7 +103,7 @@ function world({ source = 'generic', own = false, works = source === 'generic', 
       w.ai += 1;
       if (ext && !works) return { text: { gmail: DRAFT, calendar: NOTE }[ext] || '봤어요.', usage: { input: 10 } };
       if (o.mode === 'summary') return { text: PC, usage: { input: 10 } };
-      w.edit(o.cwd, w.ai);
+      await w.edit(o.cwd, w.ai, o);
       return { text: w.says ?? `고쳤어요 (${w.ai})`, usage: { input: 10 } };
     });
     const bare = (a) => { const i = a.findIndex((x, n) => !['-c', '--git-dir', '--work-tree'].includes(x) && !['-c', '--git-dir', '--work-tree'].includes(a[n - 1])); return a.slice(i).join(' '); };
@@ -450,6 +450,135 @@ test('주인을 기다리는 동안 기록의 때를 새로 적어 오래된 것
   await until(() => w.acks.length === 1, 'ack');
   assert.equal(w.sent.length, 1);
   await app.runner.stop();
+});
+
+// 봇이 고친 뒤 git 명령을 물어요. commands: 물을 명령들 [명령, 주인의 답('abort' 는 그 물음만 멈춤, 'blocked' 는 앱이 막음)]
+const asking = (commands) => {
+  const answers = new Map(commands);
+  return {
+    edit: async (dir, n, o) => {
+      writeFileSync(join(dir, 'fix.js'), 'fixed\n');
+      for (const [command, answer] of commands) {
+        const stop = new AbortController();
+        if (answer === 'abort') setTimeout(() => stop.abort(), 5);
+        await o.askApproval({ tool: 'Bash', input: { command }, signal: stop.signal });
+      }
+    },
+    ask: async (r) => {
+      const said = answers.get(r.input?.command) ?? 'once';
+      if (said === 'abort') return new Promise(() => {});
+      r.onSettled?.('user', { blocked: said === 'blocked' }); // main.mjs askApproval
+      return said === 'blocked' ? 'deny' : said;
+    },
+  };
+};
+const treeOf = (w) => readdirSync(w.root, { recursive: true }).map(String).find((p) => /worktrees\/101$/.test(p));
+
+test('주인이 git commit 을 거절하면 앱도 커밋·push·PR 을 하지 않고, 고친 것을 작업 폴더에 그대로 두고 카드에 그렇게 말해요', async () => {
+  for (const [name, commands, held] of [
+    ['거절', [['git commit -m x', 'deny']], true],
+    ['다른 폴더를 가리킨 커밋', [['git -C . commit -m x', 'deny']], true],
+    ['이어 쓴 명령', [['git add -A && git commit -m x', 'deny']], true],
+    ['고쳐 쓰기', [['git commit --amend --no-edit', 'deny']], true],
+    ['허용한 뒤 거절(마지막 답)', [['git commit -m a', 'once'], ['git commit -m b', 'deny']], true],
+    ['거절한 뒤 다른 명령은 허용', [['git commit -m x', 'deny'], ['npm test', 'once']], true],
+    ['거절한 뒤 커밋을 허용', [['git commit -m a', 'deny'], ['git commit -m b', 'once']], false],
+    ['다른 명령의 거절', [['git push origin main', 'deny'], ['rm -rf dist', 'deny'], ['git commit --dry-run', 'deny']], false],
+    ['물음이 멈춤·시간 초과로 닫힘', [['git commit -m x', 'abort']], false],
+    ['주인은 허용했지만 앱이 막음', [['git commit -m x', 'blocked']], false],
+  ]) {
+    for (const own of [true, false]) { // 주인이 시킨 일 · 남의 글로 시작해 주인이 허용한 일
+      const w = world({ own });
+      const { edit, ask } = asking(commands);
+      w.edit = edit;
+      const ack = await w.once(RUN, { ask });
+      const at = `${name} · ${own}`;
+      assert.equal(ack.result, 'done', at);
+      assert.deepEqual([w.git.commits.length, w.git.pushes.length, w.prs.length], held ? [0, 0, 0] : [1, 1, 1], at);
+      assert.equal(!!treeOf(w), held, `${at}: 작업 폴더`);
+      if (!held) { assert.doesNotMatch(w.card.body, /커밋을 허용하지/, at); continue; }
+      assert.equal(readFileSync(join(w.root, treeOf(w), 'fix.js'), 'utf8'), 'fixed\n', at);
+      assert.equal(w.asks.some((x) => ['push', 'prText'].includes(x)), false, `${at}: 올릴지 묻지 않음`);
+      assert.ok(w.card.body.includes(`주인이 커밋을 허용하지 않아 커밋·push 하지 않고 고친 것을 봇 폴더의 worktrees/101에 그대로 뒀어요.`), w.card.body);
+      assert.doesNotMatch(w.card.body, /에만 커밋|올렸어요|남기지 못해/, at);
+      const { value } = openOwned(ack.summary, me, { key: 'svcrun:101', rev: 1 });
+      assert.deepEqual([w.card.l10n?.params.noteCode, w.card.l10n?.params.nKept], ['commitDeclined', 'worktrees/101'], `${at}: 보는 사람의 언어로 그림`);
+      assert.deepEqual([!!value.pr, value.branch || ''], [false, ''], at);
+    }
+  }
+});
+
+test('커밋을 거절했지만 고친 것이 없으면 작업 폴더도 메모도 남기지 않아요', async () => {
+  const w = world({ own: true });
+  const { ask } = asking([['git commit --allow-empty -m x', 'deny']]);
+  w.edit = (dir, n, o) => o.askApproval({ tool: 'Bash', input: { command: 'git commit --allow-empty -m x' } });
+  await w.once(RUN, { ask });
+  assert.deepEqual([w.git.commits, w.prs, treeOf(w)], [[], [], undefined]);
+  assert.doesNotMatch(w.card.body, /허용하지/);
+});
+
+test('허용한 커밋 뒤의 커밋을 거절했으면 앞의 커밋도 올리지 않고, 그 브랜치의 이름을 함께 말해요', async () => {
+  const w = world({ own: true });
+  const commands = [['git commit -m a', 'once'], ['git commit -m b', 'deny']];
+  const { ask } = asking(commands);
+  w.edit = async (dir, n, o) => {
+    writeFileSync(join(dir, 'one.js'), '1\n');
+    if (await o.askApproval({ tool: 'Bash', input: { command: commands[0][0] } }) !== 'deny') for (const a of [['add', '-A'], ['commit', '-m', 'a']]) await w.git.gitRun(a, { cwd: dir });
+    writeFileSync(join(dir, 'two.js'), '2\n');
+    await o.askApproval({ tool: 'Bash', input: { command: commands[1][0] } });
+  };
+  await w.once(RUN, { ask });
+  const [branch] = w.git.branches.keys();
+  assert.deepEqual([w.git.commits.length, w.git.pushes, w.prs], [1, [], []]);
+  assert.ok(readdirSync(join(w.root, treeOf(w))).includes('two.js'));
+  assert.ok(w.card.body.includes(`worktrees/101에 그대로 뒀어요. 이미 커밋한 것은 브랜치 ${branch}에 있어요.`), w.card.body);
+});
+
+test('커밋한 뒤 더 고친 것 없이 고쳐 쓰기를 거절하면 폴더에 뒀다고 말하지 않고, 커밋이 든 브랜치만 남겨 말해요', async () => {
+  const w = world({ own: true });
+  const { ask } = asking([['git commit --amend', 'deny']]);
+  w.edit = async (dir, n, o) => {
+    writeFileSync(join(dir, 'one.js'), '1\n');
+    for (const a of [['add', '-A'], ['commit', '-m', 'a']]) await w.git.gitRun(a, { cwd: dir });
+    await o.askApproval({ tool: 'Bash', input: { command: 'git commit --amend' } });
+  };
+  await w.once(RUN, { ask });
+  const [branch] = w.git.branches.keys();
+  assert.deepEqual([w.git.commits.length, w.git.pushes, w.prs, treeOf(w)], [1, [], [], undefined]);
+  assert.ok(branch && w.card.body.includes(`주인이 커밋을 허용하지 않아 push 하지 않았어요. 이미 커밋한 것은 브랜치 ${branch}에 있어요.`), w.card.body);
+});
+
+test('승인 창(main.mjs)은 사람이 허용했는데 앱이 막은 요청을 사람의 거절과 갈라 알려요', () => {
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.match(main, /const final = \(item\.truncated \|\| item\.blank\) && fixed !== 'deny' \? 'deny' : fixed;.*\n  try \{ req\.onSettled\?\.\(how, \{ blocked: final !== fixed \}\); \} catch \{\}/);
+});
+
+test('커밋을 거절한 뒤 앱이 꺼졌다 켜져도 지켜요. 실패한 실행을 [다시 시도]해 새로 하면 다시 정해요', async () => {
+  const { edit, ask } = asking([['git commit -m x', 'deny']]);
+  for (const [dies, ai] of [['^symbolic-ref ', 0], ['/ack$', 0], ['ai!', 1]]) { // 끝내던 중 · 알리기 전 · 거절한 뒤 아직 답하기 전(처음부터 다시 함)
+    const w = world({ own: true });
+    w.edit = (dir, n, o) => (n === 1 ? edit(dir, n, o) : writeFileSync(join(dir, 'fix.js'), 'fixed\n')); // 다시 할 때는 커밋을 묻지 않고 끝남
+    await w.twice(dies, { ask });
+    assert.deepEqual([w.again.ai, w.git.commits.length, w.git.pushes.length, w.prs.length], [ai, 0, 0, 0], dies);
+    assert.match(w.card.body, /주인이 커밋을 허용하지 않아/, dies);
+    assert.ok(treeOf(w), dies);
+  }
+  const bad = world({ own: true });
+  bad.edit = async (dir, n, o) => { await edit(dir, n, o); throw err('run_error'); };
+  assert.equal((await bad.once(RUN, { ask })).result, 'failed');
+  assert.equal(readFileSync(join(bad.root, treeOf(bad), 'fix.js'), 'utf8'), 'fixed\n', '실패로 끝나도 고친 것은 폴더에 남음');
+  bad.edit = (dir) => writeFileSync(join(dir, 'fix.js'), 'fixed\n');
+  assert.equal((await bad.once(202, { ask })).result, 'done');
+  assert.equal(bad.prs.length, 1, '새로 한 실행에는 거절이 없음');
+});
+
+test('커밋을 거절한 뒤 빈 답으로 끝나도 고친 것을 남기고, 거절하지 않았거나 고친 것이 없으면 전처럼 치워요', async () => {
+  const { edit, ask } = asking([['git commit -m x', 'deny']]);
+  const run = async (own) => { const w = world({ own: true }); w.edit = own; await w.once(RUN, { ask }); return w; };
+  const w = await run(async (dir, n, o) => { await edit(dir, n, o); throw err('empty'); });
+  assert.ok(treeOf(w)); assert.equal(w.git.commits.length, 0);
+  assert.equal(treeOf(await run((dir) => { writeFileSync(join(dir, 'fix.js'), 'fixed\n'); throw err('run_error'); })), undefined, '거절한 적 없음');
+  assert.equal(treeOf(await run(async (dir, n, o) => { await o.askApproval({ tool: 'Bash', input: { command: 'git commit -m x' } }); throw err('run_error'); })), undefined, '고친 것 없음');
 });
 
 test('다 고치고 커밋하기 전에 꺼졌으면 그 폴더에서 이어서 해요', async () => {

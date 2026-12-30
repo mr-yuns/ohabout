@@ -47,7 +47,7 @@ test('1 승인에는 기한이 없음: 카드가 저절로 끝나지 않고, AI 
   // 메인: 기한·타이머가 없고, 끝난 방식은 onSettled 로만 알림
   const main = read('electron/main.mjs');
   assert.doesNotMatch(main, /APPROVAL_TIMEOUT_MS|approvalMs\(|expiresAt: Date\.now\(\)|waitMin:|finish\('deny', 'timeout'\)/);
-  assert.match(main, /try \{ req\.onSettled\?\.\(how\); \} catch \{\}/);
+  assert.match(main, /try \{ req\.onSettled\?\.\(how, \{ blocked: final !== fixed \}\); \} catch \{\}/);
 });
 
 test('1·2 승인 칸: 엔진에 끝난 방식을 넘기고, 중지는 stopped 로 바꿈(기한이 없어 timeout 은 만들지 않음, 옛 기록의 timeout 은 그대로 읽음)', async () => {

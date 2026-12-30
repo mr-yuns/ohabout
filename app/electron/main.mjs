@@ -681,9 +681,9 @@ async function askApproval(req) {
   if (item.truncated) approvalFiles.keep(id, full);
   const { answer, how, dest } = await waitForApproval(item, req, botTitle || notifyWho(item.roomId, t('desktop.notify.approvalWait'), t('desktop.notify.approvalWaitArea')), botTitle ? `${item.roomTitle} · ${approvalNote(item)}` : notifyBody(item, approvalNote(item)));
   approvalFiles.drop(id);
-  try { req.onSettled?.(how); } catch {}
   const fixed = (answer === 'room' && (item.noRemember || item.ruleOnly || item.outside)) || (answer === 'rule' && !item.rule) ? 'once' : answer;
   const final = (item.truncated || item.blank) && fixed !== 'deny' ? 'deny' : fixed; // 다 보이지 못했거나 무엇을 하는지 모르는 요청은 승인할 수 없어요
+  try { req.onSettled?.(how, { blocked: final !== fixed }); } catch {} // blocked: 사람은 허용했는데 앱이 막음(사람의 거절이 아니에요)
   if (final === 'rule') { try { req.onRule(dest); } catch (e) { appLog.warn('approval', '다시 묻지 않기를 넘기지 못했어요', e); } } // hangul-ok: log
   return final;
 }

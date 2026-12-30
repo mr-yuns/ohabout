@@ -10,7 +10,7 @@ import { botAttachments } from './botAttach.mjs';
 // - 질문 조사에는 한도가 있습니다(한 사람·전체의 시간당 수, 동시에 도는 수).
 // - 판정·확정은 하지 않습니다. 사람이 앱 화면에서 합니다.
 import { checkRemoteConsent, hasRemoteConsent, rememberRemoteConsent, resumeRemoteConsent } from './remoteConsent.mjs';
-import { hasGrant } from '../core/aiGrant.mjs';
+import { botOff, hasGrant } from '../core/aiGrant.mjs';
 import { workGrants } from './sendConsent.mjs';
 import { EventEmitter } from 'node:events';
 import { activityForPost, activityMessage, activityPlainText, activityPostedText, immediateActivityRequest, parseActivityDraft, withoutActivity, withoutTaskBlocks } from '../core/activityRequest.mjs';
@@ -602,9 +602,10 @@ export class Orchestrator extends EventEmitter {
    * AI 를 부르는 자리는 모두 이것을 거치거나, 거치지 않는 까닭을 test/aiCalls.test.mjs 에 적어요.
    * need: 허용한 기록이 꼭 있어야 하는 일(봇·게임 심판). 기록이 없어지면 거둔 것이에요. → 일이 끝나면 부를 함수
    * at: stop 이 그 범위의 도는 차례까지 멈추면 그 범위(또는 돌려주는 함수). 모두 철회의 확인 창이 "작업 n개"로 세요(consentStops)
+   * bot: 다른 사람이 부른 내 봇의 일이면 그 봇의 동의. 허용한 기록이 없어도 되지만, 거뒀으면 멈춰요(botOff)
    */
-  whileSending(grants, stop, need = false, at = null) {
-    const row = { grants, stop, need, at };
+  whileSending(grants, stop, need = false, at = null, bot = null) {
+    const row = { grants, stop, need, at, bot };
     (this.sending ||= new Set()).add(row);
     return () => { this.sending.delete(row); };
   }
@@ -623,7 +624,7 @@ export class Orchestrator extends EventEmitter {
    * open: 차례가 끝나고도 열려 있는 세션(되풀이·백그라운드 작업이 더 보낼 수 있음)
    */
   hitBy({ grants, off }) {
-    const rows = [...this.sending || []].filter((row) => row.grants.some((g) => (row.need ? !hasGrant(grants, g) : hasGrant(off, g))));
+    const rows = [...this.sending || []].filter((row) => row.grants.some((g) => (row.need ? !hasGrant(grants, g) : hasGrant(off, g))) || (row.bot && botOff(off, row.bot)));
     const open = [...(this.claudeLive.openScopes?.() || []).map((scope) => [scope, 'claude']),
       ...(this.codexLate?.busyScopes() || []).map((scope) => [scope, 'codex']),
       ...(this.runners.acpOpen?.() || []).map(([key, agent]) => [acpScope(key), agent])]
@@ -3405,6 +3406,13 @@ export class Orchestrator extends EventEmitter {
         let callerName = '';
         let callerOwner = false;
         let asked = null; // 부른 글
+        // 다른 사람이 불렀는데 내가 이 채널에서 이 봇을 거둬 둠: 까닭 없는 실패로 닫아요. 부른 사람과 채널에 내 허용 상태가 보이지 않게, 까닭은 이 Mac 의 기록에만 남겨요
+        const mine = botGrants(provider, roomId, { bot: true });
+        const botHeld = async (m) => {
+          if (m.authorId === owner || !(await this.consentOff?.(mine, { where: `mention${messageId}`, called: true }))?.length) return false;
+          appLog.info('ai', `봇: 주인이 보내기 허용을 거둬 둔 채널이라 답하지 않았어요 (대화 ${roomId} · ${provider})`); // hangul-ok: 이 Mac 의 기록(appLog)
+          return true;
+        };
         try {
           const [snap, { message }] = await Promise.all([this.conn.api('GET', `/api/rooms/${roomId}`), this.conn.api('GET', sourcePath)]);
           callerName = oneLineName(message?.authorIsAi ? authorLabelOf(message, null, t) : message?.authorName || t('flow.member'), 80); // 봇이 부른 것이면 대화와 같은 봇 이름
@@ -3422,6 +3430,12 @@ export class Orchestrator extends EventEmitter {
             resolved = true;
             return;
           }
+          if (await botHeld(message)) {
+            await finish({ failed: true });
+            resolved = true;
+            return;
+          }
+          if (!active()) return;
           // 채널 봇의 에이전트 매크로(meta.roomMacro { item, rev }, server/src/roomBot.js): 내가 보낸 글에서 내 봇을 부른 것일 때만 맡아요.
           // 채널 봇 항목을 내용 계층으로 풀어 읽고(GET …/bot), 매크로 문구를 지시로, "/이름" 뒤의 말을 추가 요청으로 써요.
           // 항목이 없거나(지움·꺼짐) 판이 바뀌었거나 열 수 없으면 짐작하지 않고 까닭 한 줄로 답해요.
@@ -3504,7 +3518,7 @@ export class Orchestrator extends EventEmitter {
           const run = async ({ prompt }) => {
             let ran = false, inTurn = false;
             // 줄에 서 있는 동안에도 적어 둬요(앞의 긴 일이 끝나기를 기다리지 않고 닫히게)
-            const ended = this.whileSending(botGrants(provider, roomId, { bot: message.authorId === owner, context: authors.has(owner), files: !!attach?.read }), (why) => { if (why !== 'disconnect') { cut = true; stopper.abort('consent'); } }, true, () => (inTurn ? roomId : null));
+            const ended = this.whileSending(botGrants(provider, roomId, { bot: message.authorId === owner, context: authors.has(owner), files: !!attach?.read }), (why) => { if (why !== 'disconnect') { cut = true; stopper.abort('consent'); } }, true, () => (inTurn ? roomId : null), message.authorId === owner ? null : mine[0]);
             const r = await this.enqueue(roomId, jobLabel('mention'), async (s) => {
               inTurn = true;
               const stop = () => {
@@ -3520,6 +3534,8 @@ export class Orchestrator extends EventEmitter {
                   const currentAuthors = await botConsent(this.conn, roomId, provider, message);
                   if (!active()) return undefined;
                   if (!currentAuthors || [...authors].some((id) => !currentAuthors.has(id))) { cut = currentAuthors !== undefined; return undefined; }
+                  if (await botHeld(message)) { cut = true; return undefined; }
+                  if (!active()) return undefined;
                   ran = true;
                   const send = attach?.read && !(await attach.allowed()) ? prompt.replace(attach.text, () => attach.bare) : prompt; // 줄에서 기다리는 사이 파일 보내기를 거뒀으면 내용을 빼요
                   const r = await this.runAi(roomId, send, { mode: 'summary', signal: halt, snap, noRecord: true, web: message.authorId === owner && !message.authorIsAi ? true : 'public' }); // 다른 사람이 불렀으면 이 Mac·사내에서만 열리는 페이지는 읽지 않아요
@@ -3653,7 +3669,7 @@ export class Orchestrator extends EventEmitter {
         } catch (error) {
           // 보내기 허용이 바뀌어 멈춤: 부르기는 아직 허용돼 있으면(내 글을 참고 자료로 쓰는 것만 거둠) 그 글을 빼고 처음부터 다시 답하고, 부르기를 거뒀으면 까닭을 남겨요
           const allowed = cut && active() ? await botConsent(this.conn, roomId, provider, asked) : undefined;
-          if (allowed) (this.mentionRerun ||= new Set()).add(key);
+          if (allowed && !(await botHeld(asked))) (this.mentionRerun ||= new Set()).add(key);
           // claimed: 다른 기기가 맡음. 다시 하기가 걸려 있으면(잠에서 깨 다시 연결됨·글을 고침) 실패로 닫지 않고 놓아, 이 일이 끝난 뒤 다시 답해요
           if (active() && !refused && error?.code !== 'claimed' && !this.mentionRerun?.has(key)) {
             // 오류 전문은 담당자 기기에만 남기고 요청자에게는 처리 결과만 공유합니다.

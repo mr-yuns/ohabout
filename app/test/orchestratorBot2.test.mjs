@@ -8,6 +8,7 @@ import { CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
 import { withoutRetried } from '../src/lib/aiTasks.js';
 const { Orchestrator } = await import('../electron/orchestrator.mjs');
 const { slimEntry } = await import('../electron/remoteAi.mjs');
+const { createSendConsent } = await import('../electron/sendConsent.mjs');
 
 const room = (extra = {}) => ({ room: { id: 3, title: '점심방', botChain: true, ...extra }, me: { ai: 'claude', botAlias: '도우미' },
   members: [
@@ -257,6 +258,16 @@ async function runningCall(options) {
   await h.until(() => h.signals.length === 1);
   return h;
 }
+/** 답을 기다리게 둔 부름. consent 를 먼저 이어요. h.end(글): 답이 옴 */
+async function runningCallOf({ callerOk: response, ...options }) {
+  const h = withConsent(harness(options), response);
+  h.signals = [];
+  h.o.runAi = (_room, prompt, { signal }) => new Promise((ok, reject) => { h.prompts.push(prompt); h.signals.push(signal); h.end = (text) => ok({ text }); signal.addEventListener('abort', () => reject(Object.assign(new Error('멈춤'), { code: 'aborted' }))); });
+  h.done = h.o.mentionTask(3, 90);
+  h.until = async (ok) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setImmediate(r)); assert.ok(ok(), '기다리던 일이 일어나지 않음'); };
+  await h.until(() => h.signals.length === 1);
+  return h;
+}
 const ended = (h) => h.calls.filter(([, p, b]) => p.endsWith('/ai-mention-claim') && b?.failed).map(([, , b]) => b.reason || '');
 
 test('부른 글을 지우거나 다른 기기에서 내 봇을 멈추거나 더는 나를 부르지 않게 고치면 하던 실행이 멈춰요(S2B-06)', async () => {
@@ -409,6 +420,94 @@ test('답하는 중에 보내기 허용을 거두면: 부르기를 거뒀으면 
   const offline = withConsent(harness(), () => { throw new Error('offline'); });
   await offline.o.mentionTask(3, 90);
   assert.deepEqual(ended(offline), ['']);
+});
+
+/** 주인(7)의 보내기 동의를 진짜 읽기(sendConsent.mjs)로 이어요. mine: 서버가 주는 주인의 기록, now: 지금 아는 것을 바꾸고 알림 */
+function withOwner(h, mine, { online = () => true, prefs = {} } = {}) {
+  const s = { mine, prefs, reads: 0 };
+  const consent = createSendConsent({ store: { scopedPrefs: () => s.prefs, setScopedPrefs: (p) => { s.prefs = { ...s.prefs, ...p }; } }, waitMs: 20,
+    consents: async () => { s.reads += 1; if (s.mine instanceof Error) throw s.mine; return { grants: [], tells: true, ...s.mine }; }, who: () => 'me', online, changed: (now) => h.o.withdraw(now) });
+  Object.assign(h.o, { consentOff: consent.withdrawn, flow: { pendingRooms: () => [], onEvent() {} }, claudeLive: {}, runners: {} });
+  h.owner = s;
+  h.now = (next) => { s.mine = next; consent.refresh(); };
+  return h;
+}
+const botRow = (roomId, provider = 'claude') => ({ provider, scope: 'bot', version: 1, roomId });
+const everywhere = [{ provider: 'claude', scope: 'bot', version: 1 }, { provider: 'claude', scope: 'service', version: 1 }];
+const callerOk = () => ({ authors: [2, 5, 7], callers: [2] }); // 부른 동료(2)는 허용함
+const byPeer = { authorId: 2, authorName: '동료' };
+
+test('주인이 이 채널의 봇 허용을 철회했으면 동료가 불러도 시작하지 않고, 부른 사람에게는 까닭 없는 실패로만 보여요', async () => {
+  const chain = { ...byPeer, authorIsAi: true, meta: { aiMentions: [7], botHop: 1, botChain: { root: 80, readers: [2, 5], floor: 0 } } };
+  for (const [name, mine, source, runs] of [
+    ['이 채널에서 철회', { revoked: [botRow(3)] }, byPeer, 0],
+    ['워크스페이스째 철회', { revoked: [{ provider: 'claude', scope: 'bot', version: 1, spaceId: 1, roomIds: [3] }] }, byPeer, 0],
+    ['모두 철회', { everywhere }, byPeer, 0],
+    ['봇이 이어 부름', { revoked: [botRow(3)] }, chain, 0],
+    ['허용도 철회도 하지 않음', { everywhere: [] }, byPeer, 1],
+    ['다른 채널에서만 철회', { revoked: [botRow(4)], everywhere: [] }, byPeer, 1],
+    ['다른 플랫폼만 철회', { revoked: [botRow(3, 'codex')], everywhere: [] }, byPeer, 1],
+    ['서비스 봇만 철회', { revoked: [{ ...botRow(3), scope: 'service' }], everywhere: everywhere.slice(1) }, byPeer, 1],
+    ['모두 철회한 뒤 이 채널만 다시 허용', { everywhere, grants: [botRow(3)] }, byPeer, 1],
+    ['모두 철회한 뒤 워크스페이스를 다시 허용', { everywhere, grants: [{ provider: 'claude', scope: 'bot', version: 1, spaceId: 1, roomIds: [3, 4] }] }, byPeer, 1],
+    ['모두 철회한 뒤 다른 채널만 다시 허용', { everywhere, grants: [botRow(4)] }, byPeer, 0],
+  ]) {
+    const h = withOwner(withConsent(harness({ source }), callerOk), mine);
+    await h.o.mentionTask(3, 90);
+    assert.deepEqual([h.prompts.length, posts(h.calls).length], [runs, runs], name);
+    assert.deepEqual(ended(h), runs ? [] : [''], name);
+    assert.deepEqual(h.notices, [], `${name}: 화면에 더 말하지 않음`);
+  }
+  // 부른 사람 자신이 거둔 것은 지금처럼 까닭을 알려요(주인의 것과 섞지 않음)
+  const both = withOwner(withConsent(harness({ source: byPeer }), () => ({ authors: [2, 7], callers: [] })), { revoked: [botRow(3)] });
+  await both.o.mentionTask(3, 90);
+  assert.deepEqual(ended(both), ['consent_off']);
+});
+
+test('동료가 부른 답을 하는 중에 주인이 철회하면 바로 멈추고 다시 답하지 않아요. 상관없는 것을 거뒀으면 그대로 답해요', async () => {
+  for (const [name, next, stops] of [
+    ['이 채널', { revoked: [botRow(3)], everywhere: [] }, true], ['모두 철회', { everywhere }, true],
+    ['다른 채널', { revoked: [botRow(4)], everywhere: [] }, false], ['다른 플랫폼', { revoked: [botRow(3, 'codex')], everywhere: [] }, false], ['기록 없음', { everywhere: [] }, false],
+  ]) {
+    const h = withOwner(withConsent(await runningCallOf({ source: byPeer, callerOk }), callerOk), { grants: [botRow(3)], everywhere: [] });
+    const { reads } = h.owner;
+    h.now({ grants: [{ ...botRow(3), scope: 'context' }], ...next }); // 함께 실린 내 글은 그대로 허용함
+    await h.until(() => h.owner.reads > reads);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(h.signals[0].aborted, stops, name);
+    if (!stops) { h.end('정리했어요.'); await h.done; assert.equal(posts(h.calls).length, 1, name); continue; }
+    await h.done;
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual([h.signals.length, posts(h.calls).length, ended(h)], [1, 0, ['']], name);
+  }
+});
+
+test('자리를 기다리는 사이 주인이 철회했으면 차례가 와도 보내지 않고, 다시 허용하면 다음 부름부터 바로 답해요', async () => {
+  const h = withOwner(withConsent(harness({ source: byPeer }), callerOk), { grants: [botRow(3)], everywhere: [] });
+  let open;
+  h.o.slots = { run: async (fn) => { await new Promise((ok) => { open = ok; }); return fn(); } };
+  h.o.withdraw = () => {}; // 멈추라는 알림보다 차례가 먼저 와도
+  const call = h.o.mentionTask(3, 90);
+  for (let i = 0; i < 200 && !open; i++) await new Promise((r) => setImmediate(r));
+  h.now({ revoked: [botRow(3)], everywhere: [] });
+  open();
+  await call;
+  assert.deepEqual([h.prompts.length, ended(h)], [0, ['']]);
+  h.o.slots = { run: (fn) => fn() };
+  h.now({ grants: [botRow(3)], everywhere: [] });
+  await h.o.mentionTask(3, 90); // ↻ 다시 하기
+  assert.deepEqual([h.prompts.length, posts(h.calls).length], [1, 1]);
+});
+
+test('주인의 철회를 확인하지 못하면 이 Mac 이 마지막으로 안 상태를 따라요', async () => {
+  const off = [{ provider: 'claude', scope: 'bot', version: 1, everywhere: true, except: [4] }];
+  for (const [aiOff, runs] of [[undefined, 1], [off, 0], [[{ ...off[0], except: [3] }], 1], [[botRow(3)], 0]]) {
+    for (const online of [() => false, () => true]) {
+      const h = withOwner(withConsent(harness({ source: byPeer }), callerOk), new Error('offline'), { online, prefs: aiOff ? { aiOff } : {} });
+      await h.o.mentionTask(3, 90);
+      assert.equal(h.prompts.length, runs, JSON.stringify([aiOff, online()]));
+    }
+  }
 });
 
 test('놓친 내용 요약은 동의한 작성자만 포함하고 질문 수신자 정보를 자동 첨부하지 않아요', async () => {

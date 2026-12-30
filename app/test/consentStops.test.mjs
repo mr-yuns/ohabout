@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRoomServer } from '../../server/src/server.js';
 import { appClient, PROTO_HEADER } from '../../server/test/support/client.js';
-import { hasGrant } from '../core/aiGrant.mjs';
+import { botOff, hasGrant } from '../core/aiGrant.mjs';
 import { clearedConsents, createSendConsent, workGrants } from '../electron/sendConsent.mjs';
 import { SvcRunner } from '../electron/serviceBots/runner.mjs';
 import { SoloStore } from '../electron/soloStore.mjs';
@@ -113,6 +113,14 @@ const CASES = [
     m.bot(p.rooms[0], 'claude', { saved: { data: { turn: 'x' } } }); // 답을 다 받아 올리기만 남음
   }],
   ['서비스 봇: 워크스페이스째 허용', { work: 2, jobs: 0, repeats: 0 }, async (p, m) => { await p.set('service', { spaceId: p.space }); for (const id of p.rooms) m.bot(id); m.bot(p.rooms[0], 'codex'); }],
+  ['동료가 부른 서비스 봇: 허용한 적 없는 채널·플랫폼의 것도 멈춤', { work: 3, jobs: 0, repeats: 0 }, async (p, m) => {
+    await p.set('service', p.rooms[0]);
+    const asked = (kind) => ({ item: { kind, roomId: p.rooms[1], runId: m.svc.jobs.size + 1, askerId: 2 } });
+    m.bot(p.rooms[0], 'claude', { item: { ...asked('mention').item, roomId: p.rooms[0] } });
+    m.bot(p.rooms[1], 'claude', asked('mention'));
+    m.bot(p.rooms[1], 'codex', asked('mention'));
+    m.bot(p.rooms[1], 'codex'); // 스스로 시작해 아직 허용을 기다리는 일
+  }],
   ['꺼진 채널: 이미 멈춘 곳은 세지 않고 켜진 채널의 것만', { work: 1, jobs: 0, repeats: 0 }, async (p, m) => { await p.set('workspace', p.rooms[0], false); await m.room(p.rooms[1]); await m.home('claude'); }],
   ['전에 거둔 홈의 허용: 그 뒤 도는 것이 있으면 그것도', { work: 2, jobs: 0, repeats: 0 }, async (p, m) => { await p.set('private', null); await p.set('private', null, false); await p.set('service', p.rooms[1]); await m.home('claude'); await m.room(p.rooms[0]); }],
 ];
@@ -135,6 +143,7 @@ test('모두 철회: 미리 만든 거둔 것이 서버가 알려 주는 것과 
   await p.set('service', p.rooms[0], false);
   await p.set('workspace', p.rooms[1]);
   await p.set('context', p.rooms[0]);
+  await p.set('bot', p.rooms[0]);
   await p.set('ask', null);
   const guess = clearedConsents(await p.read(), p.rooms);
   await p.put({ clear: true });
@@ -144,6 +153,63 @@ test('모두 철회: 미리 만든 거둔 것이 서버가 알려 주는 것과 
     const g = { provider, scope, roomId, version: 1 };
     assert.equal(hasGrant(guess.off, g), hasGrant(now.revoked, g), JSON.stringify(g));
   }
+  // 봇은 허용한 적 없는 채널에서도(앞으로 참여할 채널까지) 거둔 것이 돼요
+  const real = await seen(p);
+  for (const provider of ['claude', 'codex', 'cursor']) for (const scope of ['bot', 'service']) for (const roomId of [...p.rooms, 999]) {
+    const g = { provider, scope, roomId, version: 1 };
+    assert.deepEqual([botOff(guess.off, g), botOff(real.off, g)], [true, true], JSON.stringify(g));
+  }
+});
+
+/** 진짜 서버의 지금 기록을 앱이 읽은 꼴 { grants, off } */
+async function seen(p) {
+  let now;
+  const consent = createSendConsent({ store: { scopedPrefs: () => ({}), setScopedPrefs() {} }, consents: p.read, who: () => 'me', online: () => true, changed: (x) => { now = x; } });
+  consent.refresh();
+  await until(() => now, '읽음');
+  return now;
+}
+
+test('봇 홈의 철회와 모두 철회는 지금 허용한 채널만 빼고 막고, 채널 하나의 철회는 그 채널만 막음(진짜 서버)', async (t) => {
+  const p = await person(t);
+  const [a, b] = p.rooms;
+  const off = async (scope, provider = 'claude') => { const { off: rows } = await seen(p); return [a, b].map((roomId) => botOff(rows, { provider, scope, roomId, version: 1 })); };
+  assert.deepEqual([await off('bot'), await off('service')], [[false, false], [false, false]], '정한 적 없음');
+  for (const scope of ['bot', 'service']) {
+    await p.set(scope, a);
+    await p.set(scope, a, false);
+    assert.deepEqual(await off(scope), [true, false], `${scope}: 마지막 하나를 거둬도 그 채널만`);
+    await p.set(scope, a);
+    assert.deepEqual(await off(scope), [false, false], `${scope}: 다시 허용`);
+  }
+  await p.set('service', null);
+  await p.set('service', null, false);
+  assert.deepEqual([await off('service'), await off('service', 'codex'), await off('bot')], [[false, true], [false, false], [false, false]], '봇 홈: 그 플랫폼의 서비스 봇만, 허용이 살아 있는 채널은 빼고');
+  await p.set('service', null);
+  assert.deepEqual(await off('service'), [false, false]);
+  await p.put({ clear: true });
+  assert.deepEqual([await off('bot'), await off('service'), await off('bot', 'codex')], [[true, true], [true, true], [true, true]]);
+  await p.set('bot', b);
+  assert.deepEqual([await off('bot'), await off('service')], [[true, false], [true, true]], '한 채널만 다시 허용');
+  await p.set('bot', { spaceId: p.space });
+  assert.deepEqual(await off('bot'), [false, false], '워크스페이스째 다시 허용');
+  await p.set('service', null);
+  assert.deepEqual(await off('service'), [true, false], '봇 홈을 다시 허용하면 따로 거둔 채널만 남음');
+});
+
+test('모두 철회: 동료가 부른 채널 봇도 미리 센 것과 멈추는 것이 같고, 거둔 봇을 적지 않는 옛 서버면 세지 않음', async (t) => {
+  const p = await person(t), m = mac(p);
+  const stopped = [];
+  const called = (roomId, provider) => m.orch.whileSending([], () => stopped.push(`${roomId}/${provider}`), true, null, { provider, scope: 'bot', roomId, version: 1 });
+  await p.set('bot', p.rooms[0]);
+  called(p.rooms[0], 'claude'); called(p.rooms[1], 'codex');
+  const read = await p.read();
+  const count = (answer) => m.orch.hitBy(clearedConsents(answer, p.rooms)).rows.length;
+  assert.equal(count(read), 2);
+  const { everywhere, ...old } = read;
+  assert.equal(count(old), 0);
+  await m.clear();
+  assert.equal(stopped.length, 2);
 });
 
 test('모두 철회: 바뀐 것을 알리지 않는 옛 서버면 도는 일이 멈추지 않으니 세지 않고, 읽지 못하면 수를 말하지 않음', async (t) => {

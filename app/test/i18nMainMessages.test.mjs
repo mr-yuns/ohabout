@@ -126,6 +126,7 @@ const WORKTREE_CASES = [
   ['pushBehind', () => fakeWorktree({ pushFails: ' ! [rejected] a -> a (fetch first)' }), {}],
   ['pushError', () => fakeWorktree({ pushFails: '' }), {}],
   ['keptFolder', () => fakeWorktree({ stray: true }), { approve: async () => false }],
+  ['commitDeclined', () => fakeWorktree({ dirty: ' M a', commits: '0' }), { declined: true }],
   ['noForge', () => fakeWorktree({ remote: 'https://example.com/o/r.git' }), {}],
   ['noPrUrl', () => fakeWorktree(), { tool: async () => '' }],
   ['prToolMissing', () => fakeWorktree({ remote: 'https://gitlab.com/o/r.git' }), { tool: async () => { throw missing; } }],

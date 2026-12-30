@@ -872,6 +872,7 @@ const main = {
       pushBehind: '원격 저장소의 브랜치에 다른 커밋이 있어 올리지 않았어요. 고친 것은 이 Mac의 브랜치 {branch}에 있어요.',
       pushError: '브랜치 {branch}를 올리지 못했어요(인터넷 연결과 원격 저장소 주소를 확인해 주세요).',
       keptFolder: (p) => `커밋을 브랜치로 남기지 못해 봇 폴더의 ${p.kept}에 그대로 뒀어요. push 하지 않았어요.${p.files ? ` 확인할 파일: ${someFiles(p)}` : ''}`,
+      commitDeclined: (p) => `${p.kept ? `주인이 커밋을 허용하지 않아 커밋·push 하지 않고 고친 것을 봇 폴더의 ${p.kept}에 그대로 뒀어요.` : '주인이 커밋을 허용하지 않아 push 하지 않았어요.'}${p.left ? ` 이미 커밋한 것은 브랜치 ${p.left}에 있어요.` : ''}`,
       // 커밋에서 뺀 파일(filterLeft·filterKept)과 커밋에 걸린 파일(filterCommitted). 까닭마다: 암호화 도구, Lfs, 그 밖(Other)
       filterLeft: (p) => leftOut('암호화되지 않은 파일은', p),
       filterLeftLfs: (p) => leftOut('큰 파일(Git LFS)은', p),

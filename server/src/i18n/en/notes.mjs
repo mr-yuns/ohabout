@@ -167,6 +167,7 @@ const WT = {
   // nProblem is the problem code (main.worktree.note.blocked*); old cards carry a Korean problem sentence instead, which every pack shows as it is
   blocked: (p) => (typeof p.nProblem === 'string' && /^blocked[A-Z]\w*$/.test(p.nProblem) && Object.hasOwn(main.worktree.note, p.nProblem) ? main.worktree.note[p.nProblem] : /^blocked[A-Z]\w*$/.test(p.nProblem) ? p.note : `${p.nProblem || 'Found a problem in the changes'}. Didn't commit or push.`) + (p.nLeft ? ` Earlier commits are still on branch ${p.nLeft}.` : '') + (p.nKept ? ` The work wasn't deleted. It's in ${p.nKept} in the bot folder.` : ''),
   keptFolder: same(main.worktree.note.keptFolder),
+  commitDeclined: (p) => main.worktree.note.commitDeclined({ kept: p.nKept, left: p.nLeft }),
   filterLeft: same(main.worktree.note.filterLeft),
   filterLeftLfs: same(main.worktree.note.filterLeftLfs),
   filterLeftOther: same(main.worktree.note.filterLeftOther),

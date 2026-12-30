@@ -12,9 +12,15 @@ const ASK_REVOKED = 'ai-ask-revoked';
 // Withdrawing the last `service` grant of a provider also adds a personal row (roomId null, all: true) for bot runs outside any channel.
 // Leaving a channel or its deletion keeps that row and never adds one. Allowing that provider's service bot anywhere removes it.
 // `context` (my posts) is recorded too: calling a bot asks for `bot` and `context` together, so the apps must know who turned `context` off on purpose.
+// `bot` (the channel bot) is recorded so that a Mac can tell a member who turned their bot off from one who never chose: a colleague may call the latter's bot.
 const WORK_REVOKED = 'ai-work-revoked';
 const POSTS = 'context';
-const WORK = new Set(['private', 'images', 'files', 'rewrite', 'workspace', 'service', POSTS]);
+const WORK = new Set(['private', 'images', 'files', 'rewrite', 'workspace', 'service', 'bot', POSTS]);
+// Withdrawn for every channel at once: rows of { provider, scope, version, at }. Withdrawing the personal `service` grant (the bot home) adds one for that provider,
+// and withdrawing everything adds one for each provider and both kinds of bot. A channel the member still allows, or allows again, is not covered.
+// Kept apart from the personal row above, which also appears when the last channel was withdrawn on its own and must not reach other channels.
+const EVERYWHERE_REVOKED = 'ai-everywhere-revoked';
+const BOTS = ['bot', 'service'];
 // Work areas start sending without a question, so the apps show them as on until withdrawn.
 // Turning one off is therefore recorded even when it was never allowed here. The other purposes ask first.
 const OPEN = 'workspace';
@@ -122,8 +128,27 @@ export function createAiConsent({ db, q, now, HttpError, auth, visibleRoom, hit,
     if (Object.keys(next).length) q.putUserSetting.run(userId, ASK_REVOKED, JSON.stringify(next), now());
     else forget.run(userId, ASK_REVOKED);
   }
-  function workRevoked(userId) {
-    try { const rows = JSON.parse(q.userSetting.get(userId, WORK_REVOKED)?.value || '[]'); return Array.isArray(rows) ? rows : []; } catch { return []; }
+  const rowsIn = (userId, name) => { try { const rows = JSON.parse(q.userSetting.get(userId, name)?.value || '[]'); return Array.isArray(rows) ? rows : []; } catch { return []; } };
+  const workRevoked = (userId) => rowsIn(userId, WORK_REVOKED);
+  // Record bots withdrawn everywhere, and forget them once allowed everywhere again. True when the record changed.
+  function markEverywhere(userId, off, on) {
+    const old = rowsIn(userId, EVERYWHERE_REVOKED);
+    const same = (a, b) => a.provider === b.provider && a.scope === b.scope;
+    const next = old.filter((r) => !on.some((g) => same(r, g)));
+    for (const { provider, scope } of off) if (!next.some((r) => same(r, { provider, scope }))) next.push({ provider, scope, version: 1, at: now() });
+    if (JSON.stringify(next) === JSON.stringify(old)) return false;
+    if (next.length) q.putUserSetting.run(userId, EVERYWHERE_REVOKED, JSON.stringify(next), now());
+    else forget.run(userId, EVERYWHERE_REVOKED);
+    return true;
+  }
+  const isHome = (g) => g.scope === 'service' && g.roomId === null;
+  // A live personal grant always wins: a server without this record may have saved it. Before this record, only a personal row
+  // without `all` is known to come from the bot home itself.
+  function everywhereRows(userId, grants) {
+    const rows = rowsIn(userId, EVERYWHERE_REVOKED);
+    const older = workRevoked(userId).filter((g) => isHome(g) && !g.all && !rows.some((r) => r.scope === 'service' && r.provider === g.provider));
+    return [...rows, ...older.map(({ provider, scope, version, at }) => ({ provider, scope, version, at }))]
+      .filter((r) => r.scope !== 'service' || !grants.some((g) => isHome(g) && g.provider === r.provider));
   }
   const useKey = (g, roomId = g.spaceId === undefined ? g.roomId : 'space' + g.spaceId) => [g.provider, g.scope, roomId].join(':');
   const roomKeys = (grants) => new Set(grants.flatMap((g) => (g.roomIds || [g.roomId]).map((id) => useKey(g, id))));
@@ -194,7 +219,8 @@ export function createAiConsent({ db, q, now, HttpError, auth, visibleRoom, hit,
     // auto: this server keeps the mark on service grants. Without it an app cannot tell the two apart and treats every service grant as both.
     // together: one decision may allow `bot` and `context` at once, for a channel or a whole workspace.
     // allowAll: this server takes { allow: [providers] }.
-    return { grants, ...(revoked.length ? { revoked } : {}), tells: true, auto: true, together: true, allowAll: true };
+    // everywhere: bots withdrawn for every channel the member does not allow. Always present: without it (an older server) `bot` is never in `revoked` either.
+    return { grants, ...(revoked.length ? { revoked } : {}), everywhere: everywhereRows(userId, grants), tells: true, auto: true, together: true, allowAll: true };
   }
 
   // Notify a game only when its effective grant changes. The two scopes may overlap.
@@ -371,7 +397,8 @@ export function createAiConsent({ db, q, now, HttpError, auth, visibleRoom, hit,
       const work = grants.filter((g) => g.scope !== POSTS);
       // Everything off includes the work areas of every workspace and direct message, whether they were ever allowed or not.
       const open = mySpaces.all(id).flatMap((s) => CONSENT_PROVIDERS.map((provider) => ({ provider, scope: OPEN, version: 1, spaceId: s.space_id, dms: true })));
-      if (markWork(id, work, [], [...work, ...open]) || grants.length) tell(id);
+      const everywhere = markEverywhere(id, CONSENT_PROVIDERS.flatMap((provider) => BOTS.map((scope) => ({ provider, scope }))), []);
+      if (markWork(id, work, [], [...work, ...open]) || everywhere || grants.length) tell(id);
       for (const provider of new Set(games.map((g) => g.provider))) {
         for (const roomId of gameRooms(games, provider)) onGameConsent(id, roomId, provider, false);
       }
@@ -382,7 +409,10 @@ export function createAiConsent({ db, q, now, HttpError, auth, visibleRoom, hit,
     if (b?.allow === undefined) applyChanges(id, changes, current);
     const result = list(id);
     markAsk(id, current, result.grants);
-    if (markWork(id, current, result.grants, changes) || JSON.stringify(result.grants) !== JSON.stringify(current)) tell(id);
+    const home = changes.filter((g) => isHome(g) && !g.allowed && current.some((x) => isHome(x) && x.provider === g.provider));
+    const again = b?.allow === undefined ? changes.filter((g) => isHome(g) && g.allowed) : b.allow.flatMap((provider) => BOTS.map((scope) => ({ provider, scope })));
+    const everywhere = markEverywhere(id, home, again);
+    if (markWork(id, current, result.grants, changes) || everywhere || JSON.stringify(result.grants) !== JSON.stringify(current)) tell(id);
     for (const provider of new Set(changes.filter((g) => g.scope === 'game').map((g) => g.provider))) {
       const before = gameRooms(current, provider);
       const after = gameRooms(result.grants, provider);

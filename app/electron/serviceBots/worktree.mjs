@@ -548,6 +548,7 @@ export const ciPaths = (files = []) => files.filter((f) => CI_PATH_RE.test(f));
  * error: 커밋하거나 확인하지 못한 까닭(기록에만). approve(바뀐 파일 목록, { moved, unsure, secret, own, titles, ownUnsure, ownFiles, ownUnseen }): push 전에 부름. moved·unsure·secret: sentFiltered 의 것, own: 함께 올라가는 봇이 만들지 않은 커밋 수(있을 때만), titles: 그 제목 몇 개, ownUnsure: 누가 만들었는지 확인하지 못한 것이 있음, ownFiles: 그 가운데 목록에 없는 파일, ownUnseen: 그 파일을 다 보지 못함. false 면 push·PR 없이 브랜치에만 커밋해 둬요(held, 보안 리뷰 H1). 답을 기다리는 사이 목록이 달라지면 다시 물어요.
  * saw: 앱이 본 데까지를 적을 때 부름(seeTree). wt.seen: 앱이 꺼졌다 켜져 이어서 할 때, 앞에서 적어 둔 것
  * known: 이 봇이 같은 저장소의 다른 브랜치에 만들고 올리지 않은 커밋들(앱이 적어 둔 것). 봇의 것으로 세요.
+ * declined: 주인이 봇의 커밋을 거절함. 앱도 커밋·push·PR 을 하지 않고, 고친 것이 있으면 작업 폴더째 남겨요(keepDir).
  * trust: openWorktree 와 같아요. 실행 중에 설정이 바뀌었으면 무엇이 바뀌었는지 보여 주고, 주인이 허용하면 이어서 끝내요.
  * git·gh·glab 을 부를 때마다 바로 앞에서 설정을 다시 보고, 실행 전과 다르면 거기서 멈춰요(blocked).
  * @param {{ top, dir, branch, base }} wt
@@ -615,7 +616,7 @@ const PUSH_NOTE = {
   pushError: (b) => `브랜치 ${b}를 올리지 못했어요(인터넷 연결과 원격 저장소 주소를 확인해 주세요).`, // hangul-ok: run card note / reason posted to the room (Part A notes)
 };
 
-async function finishSteps(wt, { title, body, gitRun: rawGit = gitDefault, tool = runTool, env, approve = null, trust = null, known = [], saw = () => {}, steps = { did: {}, mark() {} }, filters = filtersOf(wt, { gitRun: rawGit, env }) }, at) {
+async function finishSteps(wt, { title, body, gitRun: rawGit = gitDefault, tool = runTool, env, approve = null, declined = false, trust = null, known = [], saw = () => {}, steps = { did: {}, mark() {} }, filters = filtersOf(wt, { gitRun: rawGit, env }) }, at) {
   const opts = { cwd: wt.dir, ...(env ? { env } : {}) };
   const subject = String(title || '').replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX) || `서비스 봇 작업 (${wt.branch})`; // hangul-ok: git commit author/subject/body (leaves the device)
   const again = !!steps.did.push; // 앞 시도가 올리기 시작함
@@ -632,6 +633,12 @@ async function finishSteps(wt, { title, body, gitRun: rawGit = gitDefault, tool 
     Object.assign(at, { commits: up.commits, files: up.files, changed: [], branch: wt.branch, pushed: true, kind });
   }
   else if (again && !existsSync(wt.dir)) return { commits: 0, files: 0, branch: wt.branch, pushed: false, pr: null, ...noteOf('pushFailed', { branch: wt.branch }) };
+  if (declined && !up) {
+    const left = (await workBranches(wt, rawGit, env)).join(', ');
+    const none = { commits: 0, files: 0, branch: '', pushed: false, pr: null, note: '' };
+    const kept = await workLeft(wt, rawGit, env) ? folderName(wt) : ''; // 다 커밋돼 있으면 폴더에 남길 것이 없어요(커밋은 브랜치에 남음)
+    return left || kept ? { ...none, ...(kept ? { keepDir: true } : {}), ...noteOf('commitDeclined', { ...(kept ? { kept } : {}), ...(left ? { left } : {}) }) } : none;
+  }
   // 설정을 묻거나 멈추기 전에 먼저: 봇이 앞의 커밋을 고쳐 썼거나 뺐으면(amend·rebase·reset) 시작한 끝 위에 다시 얹어요. 바꾼 내용은 작업 폴더에 그대로 있어 아래에서 커밋해요
   const unheld = up ? null : await holdStart(svcGit(rawGit), wt, { ...opts, cwd: wt.top }, { lay: true }).then(() => null, (e) => e);
   if (wt.seen) seeAgain(wt); // 꺼졌다 켜져 이어서 끝냄

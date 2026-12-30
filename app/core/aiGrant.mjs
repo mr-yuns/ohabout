@@ -21,3 +21,10 @@ export function hasGrant(grants, grant) {
     && Array.isArray(grants) && grants.some((g) => samePurpose(g, grant) && positive(g.spaceId) && g.roomId === undefined
       && Array.isArray(g.roomIds) && g.roomIds.includes(grant.roomId)));
 }
+
+/**
+ * Whether the owner turned this bot off in that channel, so it does not work there whoever calls it. off: the owner's withdrawn rows (electron/sendConsent.mjs).
+ * A row with everywhere (the bot home or everything withdrawn) covers every channel except those the owner still allows (except). No row means the owner never chose.
+ */
+export const botOff = (off, grant) => hasGrant(off, grant) || (positive(grant?.roomId) && Array.isArray(off)
+  && off.some((g) => g?.everywhere === true && samePurpose(g, grant) && !(g.except || []).includes(grant.roomId)));
