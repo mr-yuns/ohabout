@@ -13,6 +13,8 @@ import { BotMemory } from '../electron/botMemory.mjs';
 import { ChatStore } from '../electron/chatStore.mjs';
 import { MyStyle } from '../electron/myStyle.mjs';
 import { StyleCandidates } from '../electron/myStyleCandidates.mjs';
+import { savedAccounts } from '../electron/savedAccounts.mjs';
+import { seatOwners } from '../electron/seatOwners.mjs';
 import { GoogleStore } from '../electron/serviceBots/google/store.mjs';
 import { TrustStore } from '../electron/trustStore.mjs';
 import { Workspaces } from '../electron/workspace.mjs';
@@ -130,7 +132,7 @@ test('설정: 읽지 못한 채 다시 로그인하는데 디스크까지 가득
     const back = unreadable(file);
     try {
       const store = await started(), fixed = failing(name, code, bad);
-      try { assert.throws(() => store.set('token', 'new'), { code }, name); } finally { fixed(); }
+      try { assert.throws(() => store.setNow('token', 'new'), { code }, name); } finally { fixed(); }
       assert.ok(existsSync(file), name);
     } finally { back(); }
     assert.equal(readFileSync(file, 'utf8'), before, name);
@@ -161,6 +163,43 @@ test('설정: 옆으로 옮기지도 못한 채 로그인했다가 로그아웃�
     store.clearScope();
     assert.deepEqual(kept(), []);
   } finally { back(); }
+});
+
+test('설정: 읽지 못하는 동안에는 적었다고 하지 않고, 비밀번호 로그인은 막히지 않아요. 못 읽은 파일은 옆에 남아요', async () => {
+  const file = await config(), before = readFileSync(file, 'utf8'), store = await started(), back = unreadable(file), B = 'https://one.test';
+  try {
+    assert.deepEqual([store.set('deviceId', 'd2'), store.saved(), store.flush()], [false, false, false]);
+    // main.mjs startSession 의 차례: 자리 주인 → 계정 목록 → 토큰
+    seatOwners(store, dir.now).put(B, { id: 9, email: 'x@one.test' });
+    savedAccounts(store).put({ id: 'a9', userId: 9, base: B, serverUrl: B, token: 'tok-9' });
+    assert.deepEqual([statSync(file).size, kept()], [Buffer.byteLength(before), []], '토큰을 적기 전에는 그대로');
+    store.setNow('token', 'tok-9'); await store.settled();
+    assert.deepEqual([store.saved(), store.flush()], [true, true]);
+  } finally { back(); }
+  assert.deepEqual(kept().map((f) => readFileSync(join(dir.now, f), 'utf8')), [before]);
+  const next = await started();
+  assert.deepEqual([next.get('token'), next.get('accounts').map((a) => a.id), next.lostAccounts()], ['tok-9', ['a9'], true]);
+  assert.equal(seatOwners(next, dir.now).taken(B, { id: 9, email: 'y@one.test' }), true, '자리 주인도 적힘');
+});
+
+test('설정: 옆에 남긴 파일을 지워도 빠진 계정이 있을 수 있다는 것만은 껐다 켜도 남고, 이름이나 메일은 남지 않아요(정함 202)', async () => {
+  const file = await config(); writeFileSync(file, '{"accounts":[{"email":"gone@one.test"'); // 깨진 파일
+  let store = await started(); store.set('token', 'new'); await store.settled();
+  assert.deepEqual([kept().length, store.lostAccounts()], [1, true]);
+  chmodSync(dir.now, 0o500);
+  try { assert.deepEqual(store.dropAside(), kept().map((f) => join(dir.now, f)), '지우지 못한 것을 알려 줌'); } finally { chmodSync(dir.now, 0o700); }
+  assert.deepEqual([store.dropAside(), kept(), store.lostAccounts()], [[], [], true]);
+  store = await started();
+  assert.equal(store.lostAccounts(), true);
+  const saved = readFileSync(file, 'utf8'); assert.equal(JSON.parse(saved).accountsLost, true); assert.doesNotMatch(saved, /gone@/);
+  // 디스크가 가득 차 표시를 먼저 적지 못해도, 지우고 나면 다시 적음
+  const two = await config(); writeFileSync(two, '{'); store = await started(); store.get('token');
+  let full = 1; const fixed = failing('writeFileSync', 'ENOSPC', (p) => p.endsWith('.tmp') && full-- > 0);
+  try { assert.deepEqual(store.dropAside(), []); } finally { fixed(); }
+  assert.deepEqual([JSON.parse(readFileSync(two, 'utf8')).accountsLost, store.saved()], [true, true]);
+  // 남긴 것이 없으면 표시도 쓰기도 없음
+  const same = await config(), was = readFileSync(same, 'utf8'); store = await started();
+  assert.deepEqual([store.dropAside(), store.lostAccounts(), readFileSync(same, 'utf8')], [[], false, was]);
 });
 
 test('설정: 적는 함수는 덮지 못했으면 말없이 돌아가지 않고 던져요(부르는 쪽이 메모리에만 둠)', () => {

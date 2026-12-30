@@ -5,7 +5,6 @@
 import { roomNo, idNo } from './ipcGuard.mjs';
 import { t } from '../core/i18n/index.mjs';
 import { localError } from './localError.mjs';
-import { KeptWrite } from './keptWrite.mjs';
 
 const KEY = 'threadRefs';
 const MAX = 500; // 따라가는 스레드는 계정마다 이만큼. 앞이 최근 활동이라, 넘치면 뒤(가장 오래 활동이 없던 것)부터 버립니다.
@@ -37,10 +36,8 @@ export function relatedThreads(messages, userId) {
 }
 
 export class Threads {
-  // onLost: 목록에서 뺀 것을 적지 못함(디스크가 가득 참. 앱을 끌 때까지는 그대로 빠져 있음)
-  constructor({ store, session, onLost }) {
+  constructor({ store, session }) {
     Object.assign(this, { store, session });
-    this.kept = new KeptWrite({ store, key: KEY, onLost });
   }
 
   scope() {
@@ -84,7 +81,7 @@ export class Threads {
     const scope = this.scope();
     const refs = this.refs().filter((r) => r.roomId !== roomId || r.threadId !== threadId);
     refs.unshift({ roomId, threadId, off: true });
-    return this.#write(scope, refs, `${roomId}:${threadId}`);
+    return this.#write(scope, refs, `thread:${roomId}:${threadId}`);
   }
 
   /** 이 Mac 의 목록에서 숨긴 스레드(끊은 표시). 알림 목록은 방 서버의 새 답글 스레드(GET /api/my-threads/unread)에서 이것만 걸러 내요. */
@@ -112,7 +109,7 @@ export class Threads {
   // 따라가는 스레드와 끊은 표시를 따로 자릅니다(앞이 최근). 끊은 표시가 따라가는 스레드에 밀려 지워지지 않게.
   #write(scope, all, press) {
     const refs = [...all.filter((r) => !r.off).slice(0, MAX), ...all.filter((r) => r.off).slice(0, OFF_MAX)];
-    this.kept.set({ ...(this.store.get(KEY) || {}), [scope]: refs }, press);
+    this.store.set(KEY, { ...(this.store.get(KEY) || {}), [scope]: refs }, press);
     return refs.map((r) => ({ ...r }));
   }
 }

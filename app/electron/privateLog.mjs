@@ -9,6 +9,7 @@
 // 쓰기는 임시 파일 → fsync → 이름 바꾸기로 합니다(쓰는 중에 꺼져도 그 방의 기록이 반쯤 쓰인 파일로 남지 않게).
 // 파일이 있는데 지금 읽지 못한 방(열린 파일이 너무 많음, 디스크 오류 등)은 덮지도 옮기지도 않습니다: 그사이 받은 줄은 메모리에 두고(scope.late), 볼 때마다 다시 읽어 읽히면 뒤에 합칩니다.
 // 풀리지 않거나 모양이 다른 기록 파일은 덮어쓰지 않고 room-N.bin.broken-<시각> 으로 옆에 남긴 뒤 새로 시작합니다(방마다 세 개까지).
+// 디스크가 가득 차 쓰지 못해도 차례를 멈추지 않습니다: 메모리에 들고 이어 가며 스스로 다시 씁니다(keptSave.mjs).
 // 기록 열쇠 파일을 풀지 못하면 새 열쇠로 덮지 않습니다: 열쇠와 그 열쇠로 잠근 기록(아직 보내지 않은 파일·지시도, aside.mjs)을 broken-<시각>/ 폴더로 옮겨 두고 새 열쇠로 시작하며 알립니다(setProblemHandler).
 // 방마다 읽은 기록은 메모리에 몇 개 들고 있어(최근에 쓴 방), 한 줄을 더할 때마다 파일을 다시 풀지 않습니다.
 // 기록이 큰 방(마지막으로 쓴 파일이 LARGE_BYTES 넘음)은 바로 쓰지 않고 LARGE_DELAY_MS 동안 모아 한 번에 씁니다
@@ -23,6 +24,7 @@ import { decryptBytesAsync, encryptBytesAsync } from '../core/e2ee.mjs';
 import { UNSENT, asideDir, dropAllUnsent, hasUnsentIn, stamp, writeWhole } from './aside.mjs';
 import { safeBox } from './keyStore.mjs';
 import { readKept } from './readKept.mjs';
+import { kept } from './keptSave.mjs';
 
 const MAX = 400;
 const CACHE_ROOMS = 8; // 메모리에 들고 있는 방 기록 수(가장 최근에 쓴 방부터)
@@ -30,7 +32,7 @@ const LARGE_BYTES = 1024 * 1024;
 const LARGE_DELAY_MS = 1000;
 const BROKEN_KEEP = 3;
 const KIND = 'local.ailog'; // 잠글 때 함께 묶는 이름(방 열쇠로 잠근 글과 섞이지 않게)
-// 기록을 열지 못했을 때(파일·열쇠가 깨짐, 'read' 는 이번에 읽지 못해 그대로 둠) 알려 줄 곳: (kind: 'room'|'key'|'write'|'read', detail) → 메인 프로세스가 기록과 화면 안내에 씀
+// 기록을 열지 못했을 때(파일·열쇠가 깨짐, 'read' 는 이번에 읽지 못해 그대로 둠) 알려 줄 곳: (kind: 'room'|'key'|'read', detail) → 메인 프로세스가 기록과 화면 안내에 씀
 let onProblem = null;
 export function setProblemHandler(fn) {
   onProblem = fn;
@@ -59,9 +61,9 @@ export const hasUnsent = (serverUrl, userId) => !!root && hasUnsentIn(accountDir
 /** 이 계정들(keep: [{ base, serverUrl, userId }])이 아닌 계정이 보내지 않은 것을 모두 지웁니다(로그인이 끝난 계정을 두고 다른 계정이 로그인함). 내 AI 기록은 그대로입니다. */
 export function dropUnsentExcept(keep) {
   if (!root) return;
-  const kept = new Set(keep.flatMap((a) => [a.base, a.serverUrl].filter(Boolean).map((url) => accountDir(url, a.userId))));
+  const mine = new Set(keep.flatMap((a) => [a.base, a.serverUrl].filter(Boolean).map((url) => accountDir(url, a.userId))));
   const inside = (dir, name) => { try { return readdirSync(dir).filter((n) => name.test(n)).map((n) => join(dir, n)); } catch { return []; } };
-  for (const dir of inside(root, /^[0-9a-f]{10}$/).flatMap((server) => inside(server, /^\d+$/))) if (!kept.has(dir)) dropAllUnsent(dir);
+  for (const dir of inside(root, /^[0-9a-f]{10}$/).flatMap((server) => inside(server, /^\d+$/))) if (!mine.has(dir)) dropAllUnsent(dir);
 }
 
 /**
@@ -157,7 +159,8 @@ function movePlain(s, roomId) {
 }
 /** 파일의 기록. 파일이 있는데 지금 읽지 못하면 null(부른 쪽은 그 방에 쓰지 않습니다) */
 function readFile(s, roomId) {
-  const file = sealedFile(s.dir, roomId);
+  const file = sealedFile(s.dir, roomId), late = kept.value(file); // 아직 쓰지 못한 채 메모리에서 밀려났거나 계정을 바꿨다 돌아옴
+  if (late) return endAsks(s, roomId, late);
   let raw;
   try {
     if (!existsSync(file) && existsSync(plainFile(s.dir, roomId))) movePlain(s, roomId);
@@ -187,9 +190,10 @@ function endAsks(s, roomId, list) {
   const open = (p) => p?.kind === 'question' && p.later && p.state === 'asking';
   if (!list.some((e) => e?.parts?.some?.(open))) return list;
   const shut = list.map((e) => (e?.parts?.some?.(open) ? { ...e, parts: e.parts.map((p) => (open(p) ? { ...p, state: 'stopped' } : p)) } : e));
-  try { writeFile(s, roomId, shut); } catch { problem('write', roomId); }
+  put(s, roomId, shut);
   return shut;
 }
+const put = (s, roomId, list) => kept.keep(sealedFile(s.dir, roomId), () => writeFile(s, roomId, list), { value: list });
 // 임시 파일에 쓰고 fsync 한 뒤 이름을 바꿉니다(쓰는 중에 꺼져도 옛 기록 아니면 새 기록, 둘 중 하나가 온전히 남음).
 function writeFile(s, roomId, list) {
   mkdirSync(s.dir, { recursive: true, mode: 0o700 });
@@ -222,7 +226,7 @@ function cached(s, id, late = s.late.get(id) || []) {
     if (late.length) {
       const mine = new Map(late.map((x) => [x.id, x])); // 같은 번호가 파일에도 있으면(예전 평문에서 읽어 둔 줄) 그사이 고친 것이 새것
       const old = new Set(list.map((x) => x.id));
-      try { writeLog(id, [...list.map((x) => mine.get(x.id) || x), ...late.filter((x) => !old.has(x.id))]); } catch { problem('write', id); } // 쓰지 못해도 메모리에는 합쳐져 다음 쓰기에 함께 들어갑니다
+      writeLog(id, [...list.map((x) => mine.get(x.id) || x), ...late.filter((x) => !old.has(x.id))]);
       list = s.cache.get(id);
       s.cache.delete(id);
     }
@@ -249,8 +253,7 @@ function flushScope(s) {
   for (const id of [...s.dirty]) {
     s.dirty.delete(id);
     const list = s.cache.get(id);
-    if (!list || !s.key) continue;
-    try { writeFile(s, id, list); } catch { problem('write', id); }
+    if (list && s.key) put(s, id, list);
   }
 }
 /** 모아 둔 쓰기를 지금 마칩니다(앱을 끌 때). */
@@ -324,16 +327,16 @@ function writeLog(roomId, list) {
   const id = roomNo(roomId);
   if (scope.late.has(id)) { scope.late.set(id, list); return; } // 파일을 아직 읽지 못함: 덮지 않고 들고 있다가 읽히면 합칩니다
   const dropped = list.length > MAX ? list.slice(0, list.length - MAX) : [];
-  const kept = list.slice(-MAX);
+  const rows = list.slice(-MAX);
   if (scope.ready && scope.key) {
     scope.cache.delete(id);
-    scope.cache.set(id, kept);
+    scope.cache.set(id, rows);
     if ((scope.sizes.get(id) || 0) > LARGE_BYTES) later(scope, id);
     else {
       scope.dirty.delete(id);
-      writeFile(scope, id, kept);
+      put(scope, id, rows);
     }
-  } else scope.memory.set(id, kept);
+  } else scope.memory.set(id, rows);
   if (dropped.length) { try { onTrim?.(id, dropped); } catch {} }
 }
 
@@ -403,6 +406,7 @@ export function clearLog(roomId) {
 export function dropLog(roomId) {
   if (!scope) return;
   const id = roomNo(roomId);
+  kept.drop(sealedFile(scope.dir, id));
   for (const held of [scope.memory, scope.cache, scope.dirty, scope.sizes, scope.late]) held?.delete(id);
   for (const file of [sealedFile(scope.dir, id), `${sealedFile(scope.dir, id)}.tmp`, plainFile(scope.dir, id)]) {
     try { rmSync(file, { force: true }); } catch {}
@@ -414,6 +418,7 @@ export async function wipeLogs() {
   if (!scope) return true;
   const s = scope;
   let gone = true;
+  kept.drop(s.dir);
   try { rmSync(s.dir, { recursive: true, force: true }); } catch { gone = false; }
   s.memory.clear();
   s.cache.clear();

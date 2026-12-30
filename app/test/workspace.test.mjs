@@ -58,7 +58,7 @@ test('번호가 같은 앞사람의 작업 공간을 떼어 내도 커밋하지 
   try {
     const first = await t.ws.open(1, { folder: t.repo, title: 'x' });
     writeFileSync(join(first.dir, 'staged.txt'), '올려 둔 것'); g(first.dir, 'add', 'staged.txt'); writeFileSync(join(first.dir, 'new.txt'), '새 파일');
-    const data = {}, seats = seatOwners({ get: (k) => data[k], set: (k, v) => { data[k] = v; } }, join(t.base, 'app'));
+    const data = {}, seats = seatOwners({ get: (k) => data[k], set: (k, v) => { data[k] = v; }, setNow: (k, v) => { data[k] = v; } }, join(t.base, 'app'));
     seats.setAside('http://127.0.0.1:47361', 7); assert.equal(t.ws.read(1).state, 'none');
     let tree; assert.deepEqual([await seats.relink((rec) => { tree = rec; return t.ws.relink(rec); }), data.leftTrees], [[], []]);
     g(t.repo, 'worktree', 'prune');
@@ -75,7 +75,7 @@ test('앞사람의 작업 공간을 알리지 못한 사이 새 사람이 같은
     const t = setup();
     try {
       const first = await t.ws.open(1, { folder: t.repo, title: 'x' }); writeFileSync(join(first.dir, 'new.txt'), '새 파일');
-      const data = {}, seats = seatOwners({ get: (k) => data[k], set: (k, v) => { data[k] = v; } }, join(t.base, 'app'));
+      const data = {}, seats = seatOwners({ get: (k) => data[k], set: (k, v) => { data[k] = v; }, setNow: (k, v) => { data[k] = v; } }, join(t.base, 'app'));
       seats.setAside('http://127.0.0.1:47361', 7); const [tree] = data.leftTrees, relink = () => seats.relink((rec) => t.ws.relink(rec));
       if (early) t.ws.beforeOpen = relink;
       const open = () => t.ws.open(1, { folder: t.repo, title: 'x' });

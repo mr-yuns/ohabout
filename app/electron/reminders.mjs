@@ -3,7 +3,6 @@
 import { roomNo, idNo } from './ipcGuard.mjs';
 import { t } from '../core/i18n/index.mjs';
 import { localError } from './localError.mjs';
-import { KeptWrite } from './keptWrite.mjs';
 
 const KEY = 'reminderRefs';
 const MAX = 200;
@@ -14,10 +13,8 @@ const valid = (r) => r && Number.isSafeInteger(r.roomId) && r.roomId > 0 && Numb
   && Number.isFinite(Date.parse(r.at));
 
 export class Reminders {
-  // onLost: 걸거나 지운 것을 적지 못함(디스크가 가득 참. 앱을 끌 때까지는 그대로 알림)
-  constructor({ store, session, onLost }) {
+  constructor({ store, session }) {
     Object.assign(this, { store, session });
-    this.kept = new KeptWrite({ store, key: KEY, onLost });
   }
 
   scope() {
@@ -46,7 +43,7 @@ export class Reminders {
       refs.push({ roomId, messageId, threadId, at: new Date(ms).toISOString(), fired: false });
     }
     // 이미 알린 것은 내 차례에서 열 때 지워져요: 적지 못해도 다시 볼 것에 남을 뿐이라 조용히
-    return this.#write(scope, refs, at != null || all.some((r) => here(r) && !r.fired) ? `${roomId}:${messageId}` : '');
+    return this.#write(scope, refs, at != null || all.some((r) => here(r) && !r.fired) ? `remind:${roomId}:${messageId}` : '');
   }
 
   /** 아직 알리지 않은 것 가운데 가장 이른 시각(밀리초). 없으면 null. */
@@ -83,7 +80,7 @@ export class Reminders {
   }
 
   #write(scope, refs, press) {
-    this.kept.set({ ...(this.store.get(KEY) || {}), [scope]: refs }, press);
+    this.store.set(KEY, { ...(this.store.get(KEY) || {}), [scope]: refs }, press);
     return refs.map((r) => ({ ...r }));
   }
 }

@@ -45,6 +45,7 @@ async function mac({ breaks = false, live = ['tok-a', 'tok-b'], bKeys = true, bH
   const data = { token, serverUrl, lastEmail: A.email, accounts: bHeld ? [A] : [A, B] };
   const wrote = []; // 디스크에 적힌 순간마다의 주소와 토큰
   const store = { unread: () => false, lostAccounts: () => false, raw: (k) => data[k], get: (k) => (k === 'token' && isSealed(data.token) ? '' : k === 'accounts' ? data.accounts.map((a) => (isSealed(a.token) ? { ...a, token: '' } : a)) : data[k]), set: (k, v) => { data[k] = v; wrote.push([data.serverUrl, data.token]); } };
+  store.setNow = store.set;
   if (bHeld) heldLogins(store).put(B, true);
   const sent = [];
   const ask = async (at, tok, path) => {

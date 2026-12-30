@@ -1214,11 +1214,12 @@ export class Orchestrator extends EventEmitter {
   loadHandled() {
     return ((this.store.get('handled') || {})[this.handledKey()] || []).filter((k) => !k.startsWith('q'));
   }
-  markHandled(key) {
+  // press: 사람이 멈춘 것(적지 못하면 다시 켰을 때 스스로 다시 맡을 수 있어 알려요)
+  markHandled(key, press = '') {
     this.handled.add(key);
     const all = this.store.get('handled') || {};
     all[this.handledKey()] = [...this.handled].filter((k) => !k.startsWith('q')).slice(-2000);
-    this.store.set('handled', all);
+    this.store.set('handled', all, press);
   }
   unmarkHandled(key) {
     if (!this.handled.delete(key)) return;
@@ -3250,7 +3251,7 @@ export class Orchestrator extends EventEmitter {
     const all = this.refusedCalls(roomId);
     if (typeof this.store?.setRoom !== 'function' || (rev === null ? !(messageId in all) : all[messageId] === rev)) return;
     const { [messageId]: _was, ...rest } = all;
-    this.store.setRoom(roomId, { botRefused: rev === null ? rest : { ...rest, [messageId]: rev } });
+    this.store.setRoom(roomId, { botRefused: rev === null ? rest : { ...rest, [messageId]: rev } }, rev === null ? '' : `refuse:${roomId}:${messageId}`); // 거절을 적지 못하면 다시 켰을 때 답할 수 있어 알려요
   }
 
   /** 서버가 그 호출을 맡기지 않을 때(403·404): 글이 지워졌거나 더는 나를 부르지 않으면 적어 둔 거절도 지워요. 차단한 사람의 글이면 남겨 둬요(차단을 풀면 다시 대기로 와서) */
@@ -4179,7 +4180,7 @@ export class Orchestrator extends EventEmitter {
   /** 차례를 기다리는 조사를 줄에서 뺍니다(시작한 조사는 [멈추기]로 멈춤 → false). 멈춘 조사처럼 [다시 조사]를 누를 때까지 스스로 다시 맡지 않아요. 아직 맡지 않아 방에 안내 글은 올리지 않아요 */
   cancelQueuedQuestion(roomId, questionId) {
     if (!this.dropQueued(roomId, questionId)) return false;
-    this.markHandled(`f${questionId}`);
+    this.markHandled(`f${questionId}`, `stop:${questionId}`);
     this.emit('log', roomId, this.appendTurn(roomId, { type: 'error', stopped: true, text: t('notes.local.orch.taskStopped'), questionId, retry: true }));
     this.releaseQuestion(roomId, questionId);
     return true;
@@ -4222,7 +4223,7 @@ export class Orchestrator extends EventEmitter {
       const releasing = this.releases?.get(questionId);
       if (releasing) await Promise.race([releasing, new Promise((ok) => signal.addEventListener('abort', ok, { once: true }))]);
       if (!current()) return;
-      if (signal.aborted) { this.markHandled(`f${questionId}`); this.releaseQuestion(roomId, questionId); throw Object.assign(new Error('stopped'), { code: 'stopped' }); } // 기다리다 멈춤: 맡지 않고 멈춘 것만 적어요(한도로 푸는 중이었으면 아직 실패로 적히지 않아, 다른 Mac 이 되살릴 수 있어요)
+      if (signal.aborted) { this.markHandled(`f${questionId}`, signal.reason === 'user' ? `stop:${questionId}` : ''); this.releaseQuestion(roomId, questionId); throw Object.assign(new Error('stopped'), { code: 'stopped' }); } // 기다리다 멈춤: 맡지 않고 멈춘 것만 적어요(한도로 푸는 중이었으면 아직 실패로 적히지 않아, 다른 Mac 이 되살릴 수 있어요)
       try {
         try {
           // manual: 사람이 누른 조사. 취소하거나 멈춘 질문을 스스로 맡는 것은 서버가 거절해요
@@ -4254,7 +4255,7 @@ export class Orchestrator extends EventEmitter {
         this.releaseQuestion(roomId, questionId, TAKEN.has(e.code) ? '' : 'failed');
         const first = !this.handled.has(`n${questionId}`);
         if (this.me && !TAKEN.has(e.code)) {
-          this.markHandled(`f${questionId}`);
+          this.markHandled(`f${questionId}`, signal.reason === 'user' ? `stop:${questionId}` : '');
           this.markHandled(`n${questionId}`);
         }
         // 질문한 사람이 기다리지 않도록 방에 한 줄 남깁니다(질문마다 한 번만). 봇이 꺼진 방에는 봇 이름의 글을 올리지 않아요.

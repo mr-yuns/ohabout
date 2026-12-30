@@ -148,23 +148,24 @@ test('Mac 본체: 연결되면 맞추고, 다른 기기에서 바뀐 것을 화�
 
 test('디스크가 가득 차 적지 못해도 누른 표시는 그대로이고, 이어지면 스스로 올림. 올리지도 못한 것만 글마다 한 번 알림', async () => {
   const data = {}, posts = [], seen = [];
-  let full = true, online = false, room = true;
+  let full = true, late = false, online = false, room = true, posted = () => {};
   const settle = () => new Promise((r) => { setTimeout(r, 5); }), ids = () => b.refs().map((r) => r.messageId);
   const b = new Bookmarks({
-    store: { get: (k) => data[k], set: (k, v) => { data[k] = v; if (full) throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); } }, // store.mjs 처럼 메모리에는 남기고 던짐
-    session: () => ({ serverUrl: 'one', userId: 1 }), online: () => online, waits: [1e6], onLost: (e) => seen.push(e.code),
+    store: { get: (k) => data[k], set: (k, v) => { data[k] = v; late = full; return !full; }, saved: () => !late }, // store.mjs 처럼 메모리에는 남기고 적었는지를 답함
+    session: () => ({ serverUrl: 'one', userId: 1 }), online: () => online, waits: [1e6], onLost: () => seen.push('저장하지 못했어요.'),
     localMessage: (ref) => ({ ...ref, body: '받아 둔 본문' }),
     request: async (method, path, body) => {
       if (path.startsWith('/api/rooms/')) return { message: { id: 1, roomId: 2 } };
       if (method === 'GET') return { items: [] };
       posts.push(...body.items.map((x) => [x.messageId, x.on]));
+      posted();
       return { items: room ? body.items.map((x) => ({ roomId: x.roomId, messageId: x.messageId, on: x.on, at: 500 })) : [] };
     },
   });
   assert.deepEqual((await b.set(2, 3, true)).map((r) => r.messageId), [3]);
   seen.push('추가했어요'); await settle();
   await b.set(2, 3, false); await b.set(2, 3, true); await settle();
-  assert.deepEqual([ids(), seen], [[3], ['추가했어요', 'ENOSPC']]);
+  assert.deepEqual([ids(), seen], [[3], ['추가했어요', '저장하지 못했어요.']]);
   online = true; await b.connected(); await settle();
   await b.set(2, 4, true); await settle();
   assert.deepEqual([posts, ids(), seen.length], [[[3, true], [4, true]], [4, 3], 2], '올라갔으면 적지 못해도 알리지 않음');
@@ -172,6 +173,8 @@ test('디스크가 가득 차 적지 못해도 누른 표시는 그대로이고,
   assert.deepEqual([ids(), seen.length], [[5, 4, 3], 3], '서버에 자리가 없어 받지 않은 것도 알림');
   full = false; await b.set(2, 6, true); await settle();
   assert.deepEqual([ids(), seen.length], [[6, 5, 4, 3], 3], '적혔으면 알리지 않음');
+  full = true; posted = () => { late = false; throw Object.assign(new Error('끊김'), { code: 'offline' }); }; await b.set(2, 7, true); await settle(); // 올리는 사이 저장소가 스스로 다시 적음
+  assert.deepEqual([ids()[0], seen.length], [7, 3], '그 뒤에 올리지 못해도 이미 적혀 있어 알리지 않음');
 });
 
 test('넣은 때는 글을 확인한 때가 아니라 누른 때', () => onFakeTime(async () => {

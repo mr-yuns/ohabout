@@ -335,11 +335,11 @@ test('이 Mac 에서 내 자료 지우기: 지우지 못한 것이 있으면 성
   writeList(ud, BASE_A, 8, ['two']);
   const agentChats = new AgentChats(join(ud, 'agent-chats'));
   for (const sid of ['one', 'two']) agentChats.append(chatKey('cursor', sid), { type: 'me', text: 'x' });
-  let live = true;
+  let live = true, full = false;
   const deps = {
     app: { getPath: () => ud }, join, removeAll, wipes: wipeNotes({ get: () => [], set() {} }, ud), quitDecided: false, setAiStoreScope: async () => {}, botMemory: {}, myStyle: {}, appLog: { warn() {} }, agentChats, keepChatKeys, t: (k) => k,
     wipeLiveAccount: async () => { const mine = [ud, BASE_A, 7]; const out = { all: onlyMyChats(...mine), keys: soloChatKeys(...mine, chatKey), unsure: unsureChatKeys(...mine, chatKey) }; solo.wipe(); return { ...out, left: [], gone: live }; },
-    orchestrator: { me: { id: 7 }, sync: async () => {} }, search: { open() {} }, chats: { open: async () => {} }, conn: {}, searchFill: {}, store: { scopeBase: () => BASE_A, set() {} },
+    orchestrator: { me: { id: 7 }, sync: async () => {} }, search: { open() {} }, chats: { open: async () => {} }, conn: {}, searchFill: {}, store: { scopeBase: () => BASE_A, set() {}, flush: () => !full },
     send() {}, scheduleReminders() {}, onScheduled() {}, prefsNow: () => ({}), videoFits: { stopAll() {} },
   };
   const wipe = new Function(...Object.keys(deps), `${fn}; return wipeLocalData;`)(...Object.values(deps));
@@ -349,6 +349,7 @@ test('이 Mac 에서 내 자료 지우기: 지우지 못한 것이 있으면 성
   chmodSync(agentChats.dir, 0o700);
   assert.deepEqual(await wipe(), { wiped: true });
   assert.deepEqual(['one', 'two'].map((sid) => agentChats.read(chatKey('cursor', sid)).length), [0, 1]);
+  full = true; assert.equal((await wipe()).wiped, false, '설정에서 지운 것을 디스크에 적지 못함'); full = false;
   live = false;
   assert.equal((await wipe()).wiped, false, '앞 단계에서 지우지 못한 것');
   const live2 = src.slice(src.indexOf('async function wipeLiveAccount'), src.indexOf('// 내 방식에서 이 Mac 에만'));

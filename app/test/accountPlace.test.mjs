@@ -52,7 +52,7 @@ async function mac({ rows = [], held = [], token = '', base = HOME, me = null, a
   const m = { dir, base, up: true, ok: true, asked: [], ended: [], events: [], wiped: [], hold: null, live: new Map(), wrote: [], closed: 0, opened: [] };
   const data = { token, serverUrl: HOME, accounts: rows, held, left: [], ...Object.fromEntries(['seatOwners', 'leftPaths', 'leftTrees', 'googleGone', 'wipes'].filter((k) => after?.data[k]).map((k) => [k, after.data[k]])) }; // after: 앞 실행(설정 파일이 남아 있음)
   const open = (v) => (isSealed(v) ? '' : v);
-  const store = { unread: () => false, lostAccounts: () => false, raw: (k) => data[k], set: (k, v) => { data[k] = v; m.wrote.push(k); }, get: (k) => (k === 'token' ? open(data.token) : k === 'accounts' ? data.accounts.map((a) => ({ ...a, token: open(a.token) })) : data[k]), setScopeBase() {}, migrateLegacyPrefs() {}, consumeLegacyPrefs() {} };
+  const store = { unread: () => false, lostAccounts: () => false, dropAside: () => [], raw: (k) => data[k], set: (k, v) => { data[k] = v; m.wrote.push(k); return true; }, setNow: (k, v) => { if (m.full) throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC', syscall: 'write' }); store.set(k, v); }, flush: () => !m.full, get: (k) => (k === 'token' ? open(data.token) : k === 'accounts' ? data.accounts.map((a) => ({ ...a, token: open(a.token) })) : data[k]), setScopeBase() {}, migrateLegacyPrefs() {}, consumeLegacyPrefs() {} };
   const accountKeys = (id) => new KeyStore({ file: join(dir, `account-${createHash('sha256').update(id).digest('hex').slice(0, 24)}.key`), safeStorage });
   const keyStore = new KeyStore({ file: join(dir, 'session-key.bin'), safeStorage });
   const conn = { token: '', configure(o) { Object.assign(this, o); }, connect() {}, async api(_m, path) {
@@ -217,6 +217,15 @@ test('세워 둔 계정으로 바꾸다 거절되면(주인을 적지 못함) �
   }
 });
 
+test('디스크가 가득 차도 이미 적힌 로그인은 이어 가고, 새 로그인은 적지 못하면 들어가지 않음. 계정을 지울 때 설정에서 지운 것이 적히지 않았으면 끝난 것으로 보지 않음', async () => {
+  const m = await mac({ rows: [row(1)], token: 'tok-1' }); await m.signIn(mine, 'tok-1', { remember: false }); m.full = true; m.data.seatOwners = {}; // 주인 표시를 적기 전 판에서 올라온 Mac
+  await m.signIn(mine, 'tok-1', { remember: false }); await tick();
+  assert.deepEqual([m.orchestrator.me.id, m.data.token], [1, 'tok-1']);
+  await assert.rejects(m.signIn(mine, 'tok-new'), { code: 'ENOSPC' }); assert.deepEqual([m.data.token, m.data.accounts[0].token], ['tok-1', 'tok-1']);
+  await assert.rejects(m.in.wipeAccountDisk(HOME, 1), { code: 'deletion_cleanup' }); assert.equal(Object.keys(m.data.seatOwners).length, 1);
+  m.full = false; await m.in.wipeAccountDisk(HOME, 1); assert.deepEqual([m.data.seatOwners, m.data.accounts], [{}, []]);
+});
+
 test('적어 둔 경로가 상해도 떼어 낸 것 밖은 지우지 않음', async () => {
   const m = await mac(); m.fill(HOME, 1); writeFileSync(join(m.dir, 'config.json'), '{}'); mkdirSync(join(m.dir, 'chats', 'left-1-1'), { recursive: true });
   m.data.leftPaths = ['..', '.', '', 'chats', 'config.json', '/tmp/left-1-x', '../left-1-x', 'chats/left-1-1/../../private', 'chats/left-1-1/../..', null, { a: 1 }, 'chats/left-1-1'];
@@ -318,7 +327,7 @@ test('작업 공간을 옮기는 사이 어디에서 꺼져도, 옮긴 작업 �
     const disk = {}, live = {}; let n = 0;
     const off = { get: (k) => live[k], set(k, v) { n += 1; if (n >= stop) throw new Error('꺼짐'); live[k] = v; disk[k] = structuredClone(v); } };
     try { seatOwners(off, dir).setAside(HOME, 1); } catch { /* 꺼짐 */ }
-    const seats = seatOwners({ get: (k) => disk[k], set: (k, v) => { disk[k] = v; } }, dir), told = [];
+    const seats = seatOwners({ get: (k) => disk[k], set: (k, v) => { disk[k] = v; }, setNow: (k, v) => { disk[k] = v; } }, dir), told = [];
     await seats.relink(async (rec) => { told.push(rec.dir); }); seats.setAside(HOME, 1, [], Date.now() + 5); await seats.relink(async (rec) => { told.push(rec.dir); });
     assert.deepEqual([told.length, told.every((x) => existsSync(x)), disk.leftTrees], [2, true, []], `${stop}`);
   }
@@ -329,7 +338,7 @@ test('적어 둔 작업 폴더: 상한 것과 없어진 것은 알리지 않고 
   for (const n of [1, 2, 3]) mkdirSync(dir(n), { recursive: true });
   const tree = (n, own) => ({ dir: dir(n), top: '/src', common: '/src/.git', ...own });
   m.data.leftTrees = [null, 'x', {}, tree(1, { dir: m.dir }), tree(1, { dir: '/tmp/left-1-room-1/repo' }), tree(3, { top: 3 }), tree(9), tree(1), tree(2)];
-  const seats = seatOwners({ get: (k) => m.data[k], set: (k, v) => { m.data[k] = v; } }, m.dir), told = [];
+  const seats = seatOwners({ get: (k) => m.data[k], set: (k, v) => { m.data[k] = v; }, setNow: (k, v) => { m.data[k] = v; } }, m.dir), told = [];
   const failed = await seats.relink(async (rec) => { told.push(rec.dir); if (rec.dir === dir(1)) throw new Error('git'); });
   assert.deepEqual([told, failed.map((e) => e.message), m.data.leftTrees], [[dir(1), dir(2)], ['git'], [tree(1)]]);
 });
@@ -342,7 +351,7 @@ async function treePair() {
   mkdirSync(admin, { recursive: true }); mkdirSync(left, { recursive: true });
   writeFileSync(join(left, '.git'), `gitdir: ${admin}\n`); writeFileSync(join(admin, 'gitdir'), `${join(from, '.git')}\n`); writeFileSync(join(left, 'b.txt'), '커밋하지 않은 일');
   const x = { dir, top, common, root, from, left, admin, ran: [], tree: { dir: left, top, common }, at: () => readFileSync(join(admin, 'gitdir'), 'utf8').trim() };
-  x.data = { leftTrees: [x.tree] }; x.seats = seatOwners({ get: (k) => x.data[k], set: (k, v) => { x.data[k] = v; } }, dir);
+  x.data = { leftTrees: [x.tree] }; x.seats = seatOwners({ get: (k) => x.data[k], set: (k, v) => { x.data[k] = v; }, setNow: (k, v) => { x.data[k] = v; } }, dir);
   x.relink = () => x.seats.relink((rec) => x.ws.relink(rec));
   const gitRun = async (args, o) => {
     if (args.includes('--list')) return '';

@@ -7,10 +7,11 @@
 // Electron 을 쓰지 않아요(시험: test/wipeMine.test.mjs).
 import { lstatSync, readdirSync, rmdirSync, unlinkSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize, relative } from 'node:path';
+import { kept as keptSave } from './keptSave.mjs';
 
 const NONE = ['ENOENT', 'ENOTDIR'];
 
-/** 파일과 폴더들을 지워요. 잠긴 것이 있어도 나머지는 모두 지워요. 링크는 링크만 지워요. → 지우지 못한 파일들 */
+/** 파일과 폴더들을 지워요. 잠긴 것이 있어도 나머지는 모두 지워요. 링크는 링크만 지워요. 디스크가 가득 차 적지 못하고 들고 있던 것도 버려요(다시 적히면 지운 것이 되살아나요). → 지우지 못한 파일들 */
 export function removeAll(paths) {
   const left = [];
   const drop = (path) => {
@@ -22,7 +23,7 @@ export function removeAll(paths) {
       rmdirSync(path);
     } catch (e) { if (!NONE.includes(e.code) && !(dir && e.code === 'ENOTEMPTY')) left.push(path); } // 안에 남은 것은 위에서 셌어요
   };
-  for (const path of paths) drop(path);
+  for (const path of paths) { keptSave.drop(path); drop(path); }
   return left;
 }
 

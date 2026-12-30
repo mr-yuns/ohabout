@@ -15,10 +15,11 @@ export function savedAccounts(store, { left = () => {} } = {}) {
     kept,
     /** 아직 토큰을 풀지 못한 계정인지 */
     sealed: (id) => isSealed(kept().find((a) => a.id === id)?.token),
-    put: (a) => {
+    /** 로그인의 기록이라 못 적으면 던져요(로그인하지 않음). now: 이미 적혀 있던 로그인을 이어 가는 것이면 false(디스크가 가득 차도 앱을 쓰게) */
+    put: (a, now = true) => {
       const was = kept().find((x) => x.id === a.id);
       if (was?.token && was.token !== a.token) left(was);
-      store.set('accounts', [...kept().filter((x) => x.id !== a.id), a].slice(-MAX));
+      store[now ? 'setNow' : 'set']('accounts', [...kept().filter((x) => x.id !== a.id), a].slice(-MAX));
     },
     drop: (id) => store.set('accounts', kept().filter((a) => a.id !== id)),
   };

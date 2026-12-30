@@ -15,6 +15,7 @@ import { basename, dirname, join } from 'node:path';
 import { CHAT_PLATFORM_IDS, isAcpPlatform, platformCommands, platformOf, shortAiName } from './agentPlatforms.mjs';
 import { aiErrorL10n } from './aiError.mjs';
 import { makeCanary, runBounded, sandboxSelfCheck } from './ai/isolation.mjs';
+import { kept } from './keptSave.mjs';
 import { t } from '../core/i18n/index.mjs';
 import { localError } from './localError.mjs';
 import { cleanReason, reasonText } from '../core/isolationReason.mjs';
@@ -168,12 +169,15 @@ export class IsolationStatus {
   load() {
     try { this.records = cleanRecords(JSON.parse(readFileSync(this.file, 'utf8'))); } catch { this.records = {}; }
   }
-  save() {
+  /** press: 적지 못하면 사람에게 알릴 일의 이름(막은 것을 잃으면 다시 켰을 때 풀려 있어요) */
+  save(press) {
     if (!this.file) return;
-    mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 });
-    const tmp = `${this.file}.${randomBytes(4).toString('hex')}`;
-    writeFileSync(tmp, JSON.stringify(this.records, null, 2), { mode: 0o600 });
-    renameSync(tmp, this.file);
+    kept.keep(this.file, () => {
+      mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 });
+      const tmp = `${this.file}.tmp`; // 다시 적을 때마다 쌓이지 않게 이름은 하나
+      writeFileSync(tmp, JSON.stringify(this.records, null, 2), { mode: 0o600 });
+      renameSync(tmp, this.file);
+    }, { press });
   }
   async binOf(id) {
     for (const name of platformCommands(id)) {
@@ -377,7 +381,7 @@ export class IsolationStatus {
     const r = this.records[id];
     if (!r || value === true) return;
     this.records[id] = { ...r, liveBlocked: true, blockWhy: '', checks: { ...r.checks, tools: false } };
-    this.save();
+    this.save(`blocked:${id}`);
   }
   /** 실제 묻기에서 ohabout 도구 연결을 받지 않는 등 대신 해 주기가 안 되면(value false) 설명만 하는 묻기로 돌려요. 다시 확인하면 새 결과로 바뀌어요. */
   markMcp(id, value, why = 'refused') {

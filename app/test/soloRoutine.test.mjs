@@ -150,7 +150,7 @@ test('메인: 되풀이가 실패하거나 앱이 건너뛰면 Mac·폰에 알�
     const entries = [];
     const sent = [];
     const meta = { routine: { ...weekday9 } };
-    const soloStore = { file: 'a', get: () => meta, put: (_k, p) => Object.assign(meta, p) };
+    const soloStore = { file: 'a', get: () => meta, put: (_k, p) => Object.assign(meta, p), settle() {} };
     const orchestrator = { me: { id: 1 }, emit() {}, solo: { busyKeys: () => new Set(busy ? ['k'] : []), info: async () => ({ archived }), prepare, log: () => entries, chat: async (...a) => { sent.push(a); entries.push(...log); during({ soloStore, orchestrator }); } } };
     const run = new Function('soloStore', 'orchestrator', 'routineRuns', 'routineTell', 'runResult', 'notifyRoutine', 'agentPush', 't', 'soloTyped', `${body}\nreturn runRoutine;`)(
       soloStore, orchestrator, new Set(), routineTell, runResult, (_k, result) => told.push(`mac:${result}`), { routine: (_k, result) => told.push(`phone:${result}`) }, (k) => k, async () => typed);

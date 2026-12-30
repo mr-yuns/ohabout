@@ -91,6 +91,7 @@ import { wipeAccountFiles, dropAccountStore, dropWaits, googleKeyOf, keepChatKey
 import { seatOwners } from './seatOwners.mjs';
 import { removeAll, wipeNotes } from './wipeNotes.mjs';
 import { isLocalError, saidError } from './localError.mjs';
+import { kept } from './keptSave.mjs';
 import { verifyRelease, checkZip, findBundle, checkBundle, swapArgs, newerVersion, fetchCapped, downloadWithProgress, restartCountdown, friendlyUpdateError, localError, rollbackReason, installCommand, IDLE_TIMEOUT_MS, MAX_ZIP_BYTES } from './update.mjs';
 import { appPlace, bundleOf, updatePlan, pickInstalled, placePlan, openKey, moveBodyKey, moveConflict, openInstalledArgs } from './appPlace.mjs';
 import { prepareDataDir, DATA_DIR_NAME } from './dataDir.mjs';
@@ -867,7 +868,7 @@ const accountIdOf = (base, userId) => `${base}\n${userId}`;
 const accountKeys = (id) => new KeyStore({ file: join(app.getPath('userData'), `account-${createHash('sha256').update(id).digest('hex').slice(0, 24)}.key`), safeStorage });
 const accounts = savedAccounts(store, { left: (a) => void leftLogins.end(a) }); // 고쳐 쓸 때는 잠긴 토큰까지 그대로(savedAccounts.mjs)
 const accountList = accounts.list;
-const putAccount = accounts.put;
+const putAccount = accounts.put; // 못 적으면 던져요
 const held = heldLogins(store);
 function dropAccount(id) {
   if (!id) return;
@@ -1025,16 +1026,17 @@ const bookmarks = new Bookmarks({
   localMessage,
   roomOf: (roomId) => roomStates.get(roomId),
   onChange: (refs) => send('bookmarks:changed', refs),
-  onLost: (e) => sayLost('북마크를 올리지도 적지도 못했어요', e), // hangul-ok: log
+  onLost: (e) => sayLost(e),
 });
 // 사람이 누른 것을 이 Mac 에 적지 못했어요(디스크가 가득 참): 앱을 끄면 사라질 수 있어 알려요
-function sayLost(log, e) {
-  appLog.warn('config', log, e);
+function sayLost(e) {
+  appLog.warn('config', '사람이 한 일을 적지 못했어요', e); // hangul-ok: log
   send('ai:notice', { roomId: null, text: t('core.sealed.stale'), tone: 'error' });
 }
-const reminders = new Reminders({ store, session: accountScope, onLost: (e) => sayLost('다시 알림을 적지 못했어요', e) }); // hangul-ok: log
+kept.onLost = sayLost;
+const reminders = new Reminders({ store, session: accountScope });
 // 스레드 모아 보기(threads.mjs): 내가 관련된 스레드의 방·스레드 번호만 이 Mac 에 적고, 요약은 방 서버에서·미리보기는 이 Mac 의 사본에서 읽습니다.
-const threads = new Threads({ store, session: accountScope, onLost: (e) => sayLost('숨긴 스레드를 적지 못했어요', e) }); // hangul-ok: log
+const threads = new Threads({ store, session: accountScope });
 // 받은 글에서 내가 관련된 스레드를 찾아 적고, 새로 생기면 화면에 알립니다. live: 방금 올라온 글(끊은 스레드에 내가 답하거나 멘션되면 다시 따라감).
 function noteThreads(messages, live = false) {
   if (!orchestrator.me) return;
@@ -1185,6 +1187,7 @@ const soloApi = fakeSessions?.api || {
 // 홈 세션의 이 Mac 전용 정보(이름·폴더·마지막 사용). 대화 내용은 두지 않습니다(soloStore.mjs).
 const soloStore = new SoloStore(join(app.getPath('userData'), 'solo'), {
   keep: () => orchestrator.solo.keptKeys(),
+  onBack: () => { orchestrator.emit('soloList', { cached: true }); planRoutines(); }, // 읽지 못하던 목록에 있던 예약 작업의 시계도 걸어요
   // 수를 넘어 목록에서 빠진 ACP 대화는 다시 열 길이 없어, 기록과 파일 사본도 지워요(주인 없이 남으면 계정을 지울 때도 찾지 못함)
   onDrop: ({ ai, sessionId }) => { try { if (isAcpPlatform(ai)) agentChats.remove(chatKey(ai, sessionId)); } catch (e) { appLog.warn('ai', '목록에서 빠진 대화의 기록을 지우지 못했어요', e); } }, // hangul-ok: log
 });
@@ -1451,7 +1454,7 @@ const svcRunner = new SvcRunner({
   // 봇이 일하는 동안 바뀐 git 설정을 알아보는 저장소마다의 기준(값은 해시만, serviceBots/gitTrust.mjs). 저장소는 봇이 쓸 수 있어 앱 설정에 둬요.
   gitSeen: {
     get: (top) => { const all = svcGitSeenAll(), k = svcSeenKey(top); return Object.hasOwn(all, k) ? all[k] : undefined; },
-    set: (top, v) => { const { [svcSeenKey(top)]: _old, ...rest } = svcGitSeenAll(); store.set('svcGitSeen', Object.fromEntries([...Object.entries(rest), [svcSeenKey(top), v]].slice(-200))); },
+    set: (top, v, now = false) => { const { [svcSeenKey(top)]: _old, ...rest } = svcGitSeenAll(); store[now ? 'setNow' : 'set']('svcGitSeen', Object.fromEntries([...Object.entries(rest), [svcSeenKey(top), v]].slice(-200))); },
     entries: () => Object.entries(svcGitSeenAll()).filter(([k]) => k.startsWith(svcSeenKey())).map(([k, v]) => [k.slice(svcSeenKey().length), v]),
   },
   // 이 Mac 이 받아들인 봇의 권한 방식(넓어지면 실행 전에 물음, runner.mjs #permissionCheck). 봇 폴더는 실행이 쓸 수 있어 앱 설정에 둬요(서버·사용자·봇마다).
@@ -1574,6 +1577,8 @@ async function runRoutine(key, slot) {
   routineRuns.add(key);
   try {
     mark('running');
+    // 이 Mac 에 적지 못했으면 보내지 않아요: 적지 못한 채 앱이 꺼지면, 다시 켰을 때 같은 회차를 또 돌려요
+    try { soloStore.settle(); } catch (e) { return mark('failed', saidError(e) || t('core.sealed.stale')); }
     const info = await orchestrator.solo.info(key);
     if (moved()) return;
     if (info.archived) return mark('skipped', t('main.app.taskArchived'));
@@ -1810,7 +1815,7 @@ let keyAside = ''; // 기록 열쇠가 풀리지 않아 붙인 파일까지 옮�
 // 내 AI 기록을 열지 못했으면(파일·열쇠가 깨짐) 예전 것은 옆에 남겨 두고 새로 시작했다고 알립니다.
 setAiLogProblem((kind, detail) => {
   if (kind === 'read') return void appLog.warn('ailog', `작업 공간 기록을 지금 읽지 못해 그대로 둬요 (${detail})`); // hangul-ok: log
-  appLog.warn('ailog', `작업 공간 기록을 열지 못해 새로 시작해요 (${kind}${kind === 'room' || kind === 'write' ? ` 방 ${detail}` : ''})`); // hangul-ok: log
+  appLog.warn('ailog', `작업 공간 기록을 열지 못해 새로 시작해요 (${kind}${kind === 'room' ? ` 방 ${detail}` : ''})`); // hangul-ok: log
   if (kind === 'key') { keyAside = detail; send('ai:notice', { roomId: null, text: t('main.app.couldntOpenWorkArea') }); }
   else if (kind === 'room') send('ai:notice', { roomId: detail, text: t('main.app.workAreaReadFailed', { where: thisRoom(roomStates.get(detail), '의', t), kind: roomKind(roomStates.get(detail)) }) }); // hangul-ok: Korean-only josa argument of a dictionary sentence
 });
@@ -2148,7 +2153,7 @@ const remoteAi = new RemoteAi({
     wsContinueChannelWork: async (roomId, stopRepeats) => { needUser(); const id = roomNo(roomId); await orchestrator.continueChannelWork(id, { confirmRepeats: phoneRepeats(stopRepeats) }); return publicWorkspace(orchestrator.workspaceInfo(id)); },
     // 흐름 작업 [시작]·[지시 더하기](3a-2): Mac IPC 와 같은 검사(orchestrator 가 할 일·차례·작업 공간을 다시 봄). 폰에는 넘겨받기 확인 창을 주지 않아요.
     flowUnqueue: async (roomId, taskId) => { needUser(); orchestrator.flowUnqueue(roomNo(roomId), taskId); return {}; }, // [시작 취소]: 앞 일이 끝나기를 기다리는 [시작]을 거둠
-    flowAuto: async (roomId, on) => { needUser(); orchestrator.flowSetAuto(roomNo(roomId), on === true); return {}; }, // "내 에이전트가 할 일 제안" 스위치
+    flowAuto: async (roomId, on) => { needUser(); orchestrator.flowSetAuto(roomNo(roomId), on === true); kept.press(`flow:${roomId}`); return {}; }, // "내 에이전트가 할 일 제안" 스위치
     flowStart: async (roomId, taskId, carry, folder, stopRepeats) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.flowStart(id, idNo(taskId, 'taskNo'), { carry: flowCarry(carry), pickFolder: phonePick(id, folder), confirmRepeats: phoneRepeats(stopRepeats) }); return { cancelled: !!r?.cancelled }; },
     // 넘기기(3b): 폰의 [넘기기]는 Mac 이 처리해요(같은 길, 값은 Mac 이 다시 판단). 폰에는 넘겨받기 확인 창이 없어 다른 Mac 에 열린 작업 공간은 안내만.
     wsHandoff: async (roomId, messageId, carry, folder, stopRepeats) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.acceptHandoff(id, idNo(messageId, 'messageNo'), { carry: flowCarry(carry), pickFolder: phonePick(id, folder), confirmRepeats: phoneRepeats(stopRepeats) }); orchestrator.reportStatus(id); return { started: !!r?.started, cancelled: !!r?.cancelled }; },
@@ -2173,7 +2178,7 @@ const remoteAi = new RemoteAi({
         const own = { ...(scopeOwn(scope, ai) || {}) };
         for (const k of Object.keys(pick)) own[k] = merged[k];
         // 봇 칸은 기억한 값(다음 새 작업의 시작 값)에 옮기지 않아요(rememberOptions 는 내 에이전트의 작업에서 고른 것만).
-        store.setRoom(scope.roomId, roomOptionsPatch(store.room(scope.roomId), ai, own, 'bot'));
+        store.setRoom(scope.roomId, roomOptionsPatch(store.room(scope.roomId), ai, own, 'bot'), `bot:${scope.roomId}`);
       }
       const now = normalizeAiOptions(ai, currentOptions(ai, scope, models), models);
       return { model: now.model || '', effort: now.effort || '' };
@@ -2189,7 +2194,7 @@ const remoteAi = new RemoteAi({
     wsOptions: (roomId, rawAi, patch, confirmed) => { needUser(); const ai = optionAi(rawAi); return remoteScopeOptions(ai, { roomId: roomNo(roomId) }, patch, undefined, confirmed); },
     wsTaskChange: async (roomId, logId, action) => { needUser(); return orchestrator.taskChangeAct(roomNo(roomId), uuid(logId, 'entryNo'), action === 'undo' ? 'undo' : 'apply'); },
     wsHandoffRetry: async (roomId, logId, stopRepeats) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.retryHandoff(id, uuid(logId, 'entryNo'), { confirmRepeats: phoneRepeats(stopRepeats) }); orchestrator.reportStatus(id); return { started: !!r?.started, cancelled: !!r?.cancelled }; },
-    flowLeave: async (roomId) => { needUser(); orchestrator.flowSetAuto(roomNo(roomId), false); }, // 저절로 참여한 작업 흐름을 그만둠(끄기만)
+    flowLeave: async (roomId) => { needUser(); orchestrator.flowSetAuto(roomNo(roomId), false); kept.press(`flow:${roomId}`); }, // 저절로 참여한 작업 흐름을 그만둠(끄기만)
     flowNote: async (roomId, taskId, text, carry, folder, stopRepeats) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.flowNote(id, idNo(taskId, 'taskNo'), cleanText(text, 4000, 'extraInstruction'), { carry: flowCarry(carry), pickFolder: phonePick(id, folder), confirmRepeats: phoneRepeats(stopRepeats) }); return { how: String(r?.how || '') }; },
     liveSnapshot: (scope) => orchestrator.live.snapshot(scope),
     activity: (scope) => orchestrator.activity(scope),
@@ -2381,7 +2386,7 @@ function remoteRoomFolder(roomId, picked) {
   }
   if (same) return;
   if (asks.includes(cwd)) soloStore.markFolderOk(cwd);
-  store.setRoom(roomId, { folder: cwd });
+  store.setRoom(roomId, { folder: cwd }, `folder:${roomId}`);
   if (before.folder) orchestrator.folderChanged(roomId);
   orchestrator.reportStatus(roomId);
   orchestrator.emit('local', roomId);
@@ -2941,7 +2946,7 @@ async function startSession(token, user, keys, { remember = true, keep } = {}) {
   forgetMacLabel(); // 새 계정의 이름은 연결되면 다시 읽어요
   const id = accountIdOf(base, user.id), serverUrl = store.get('serverUrl');
   const was = accounts.kept().find((a) => a.id === id);
-  try { await takeSeat(base, user, was || held.find(id), () => { if (was?.token && was.token !== token) void leftLogins.end(was); }); } catch (e) {
+  try { await takeSeat(base, user, was || held.find(id), () => { if (was?.token && was.token !== token) void leftLogins.end(was); }, remember); } catch (e) {
     // 들어가지 못했으니 방금 만든 로그인이 서버와 기기 목록에 남지 않게. 디스크가 가득 차 적어 두지 못했으면 보내기만 해요
     // 목록에 있는 토큰은 계정을 바꾸던 것(전부터 쓰던 로그인)이라 두어요: 끝내면 다음에 고를 때 스스로 로그아웃한 것으로 보고 글을 지워요
     if (remember && !accounts.kept().some((a) => a.token === token)) void leftLogins.end({ serverUrl, token }).catch(() => leftLogins.post({ serverUrl, token })).catch(() => {});
@@ -2953,7 +2958,7 @@ async function startSession(token, user, keys, { remember = true, keep } = {}) {
     dropAccount(a.id);
   }
   const before = held.list();
-  putAccount({ id, base, serverUrl, userId: user.id, email: user.email || '', name: user.realName || user.name || '', title: user.title || '', tone: user.tone ?? null, token, keep: sessionKeep });
+  putAccount({ id, base, serverUrl, userId: user.id, email: user.email || '', name: user.realName || user.name || '', title: user.title || '', tone: user.tone ?? null, token, keep: sessionKeep }, remember);
   held.signedIn({ id, serverUrl, userId: user.id });
   if (!store.lostAccounts()) dropUnsentExcept([...accountList(), ...held.list()]); // 목록에 없던 다른 계정이 남겨 둔 파일과 지시: 화면이 그 계정의 글을 지우는 때(App.jsx dropStrayDrafts)와 같게
   before.filter((x) => x.id !== id && !held.find(x.id)).forEach(cleared.note); // 위와 화면이 지운 것을 서버에 알려요
@@ -2983,7 +2988,7 @@ async function startSession(token, user, keys, { remember = true, keep } = {}) {
       content.blockedAuthors = new Set(ids);
     }
   }
-  store.set('token', token);
+  store[remember ? 'setNow' : 'set']('token', token);
   keyAside = '';
   await setScope(base, user.id); // 내 AI 기록의 열쇠를 0600 파일에서 읽은 뒤에 내 AI를 켭니다.
   fileKeep.load(keyAside);
@@ -3012,12 +3017,13 @@ async function startSession(token, user, keys, { remember = true, keep } = {}) {
  * 이 자리(서버와 번호)의 주인을 지금 사람으로 적어요. 주인이 번호만 같은 다른 사람이었으면 앞사람의 예약·내 AI 기록·파일·대화 사본·작업 공간을
  * 하나도 잇지 않게 먼저 떼어 내요(seatOwners.mjs setAside, 쓰던 글은 화면의 claimDrafts). leaving: 앞사람의 줄이 없어지기 직전에 부름.
  * was: 계정 목록이나 만료 기록의 줄. 있으면 표시보다 이것을 믿어요(로그인마다 새로 적음). 로그아웃했으면 없어서 표시를 봐요.
+ * now: 이미 적혀 있던 로그인을 이어 가는 것이면 false(주인을 적지 못해도 이어 감).
  * 떼어 내지 못하면 던져서 로그인하지 않아요: 들어가면 앞사람의 것이 이 사람에게 보여요. 떼어 냈는데 지우지 못한 것은 다음에 켤 때 그것만 지워요(seats.sweep).
  */
-async function takeSeat(base, user, was, leaving) {
+async function takeSeat(base, user, was, leaving, now = true) {
   wipes.stop(base, user.id); // 이 자리의 자료는 이제 지울 것이 아니에요(앱이 도는 동안에는 남지 않는 표시)
   const known = !!was?.email && !!user.email;
-  if (!(known ? otherPerson(was, user) : seats.taken(base, user))) { seats.put(base, user); return; }
+  if (!(known ? otherPerson(was, user) : seats.taken(base, user))) { seats.put(base, user, now); return; }
   if (known) seats.put(base, { id: user.id, email: was.email }); // 줄은 곧 없어져요: 떼어 내다 꺼져도 다음에 알게
   const ud = app.getPath('userData');
   const chats = soloChatKeys(ud, base, user.id, chatKey).map((key) => agentChats.path(key));
@@ -3099,6 +3105,16 @@ function trustedSender(e) {
     return false;
   }
 }
+// 사람이 누른 것이 이 Mac 의 파일(설정·홈 대화 목록·예약 메시지·작업 공간 기록)에 남아야 하는 요청: 디스크가 가득 차 적지 못했으면 "저장하지 못했어요."를 한 번 알려요(keptSave.mjs).
+// 잃어도 다시 묻거나 저절로 돌아오는 것(본 안내, 초대 넣어 두기, 창과 글자 크기)과 내 AI 가 일하며 적는 것은 조용히 다시 적어요.
+const HAND_SAVES = new Set([
+  'auth:logout', 'auth:forget', 'account:remove',
+  'room:setFolder', 'room:setExtraFolders', 'room:applyDefaultFolder', 'room:setReview', 'room:setAutoAnswer', 'room:agentOn', 'room:clear', 'room:delete',
+  'ai:connectLocal', 'ai:disconnectLocal', 'ai:setOptions', 'ai:newSession', 'ai:adoptSession', 'ai:renameSession', 'ai:clearLog', 'ai:stopTask', 'ws:platform', 'prefs:set', 'svcBots:setMaxRuns',
+  'flow:setAuto', 'flow:stop', 'flow:resume', 'scheduled:add', 'scheduled:sendNow', 'scheduled:cancel',
+  'solo:new', 'solo:import', 'solo:fork', 'solo:pin', 'solo:rename', 'solo:routine', 'solo:manage', 'solo:manageScope', 'solo:forgetFolder', 'solo:stopTask',
+]);
+const handSaved = (channel, [what]) => `${channel}:${what && typeof what === 'object' ? Object.keys(what).join() : what ?? ''}`;
 // 우리가 직접 만든 안내(localError 로 쓴 글)만 local 표시를 달아요. 라이브러리·시스템 오류 글은 화면에 그대로 보이지 않아요(언어와 무관).
 function handle(channel, call, { sender = false, terminal = false } = {}) {
   const fn = SIGN_IN_CALLS.has(channel) ? (...args) => lateSignIn.during(() => call(...args)) : call;
@@ -3114,7 +3130,10 @@ function handle(channel, call, { sender = false, terminal = false } = {}) {
       mustBeSender(channel, by);
       await askConsent(channel, args);
       mustBeSender(channel, by); // 동의를 확인하는 사이 바뀌었을 수 있음
-      return { ok: true, data: await (sender ? fn(e, ...args) : fn(...args)) };
+      const { missed } = kept;
+      const data = await (sender ? fn(e, ...args) : fn(...args));
+      if (kept.missed !== missed && HAND_SAVES.has(channel)) kept.press(handSaved(channel, args));
+      return { ok: true, data };
     } catch (e) {
       const said = saidError(e);
       const own = isLocalError(e) || (!!said && said !== e.message); // 앱이 쓴 글(시스템 오류를 바꿔 말한 것 포함)
@@ -3852,7 +3871,7 @@ handle('account:switch', async (id, opts) => {
     open: async ({ user, keys }) => {
       await moveServer(target.serverUrl);
       conn.configure({ token: target.token });
-      store.set('token', target.token);
+      store.setNow('token', target.token);
       store.set('lastEmail', user.email);
       await startSession(target.token, user, keys, { keep: target.keep !== false });
     },
@@ -3908,12 +3927,13 @@ handle('auth:logout', () => askOnce('logout', async () => {
 // 삭제된 계정은 지금 로그인한 계정이 아니라 기록의 base·userId 로 가려내 그 계정 범위만 지웁니다(accountScope.mjs). 다른 계정의 자료는 건드리지 않습니다.
 let deletingKey = null; // 삭제를 서버에 보내는 중인 계정(accountKey)
 let deferredDeleted = null; // 보내는 중에 미뤄 둔 "계정 삭제됨" 알림이 온 계정
-/** 그 계정의 설정 칸·한도 기다림·계정 목록의 줄과 열쇠 */
+/** 그 계정의 설정 칸(옆에 남긴 설정 파일까지)·한도 기다림·계정 목록의 줄과 열쇠를 지워요. → 지우지 못한 설정 파일들 */
 function dropSeat(base, userId) {
   dropAccountStore(store, base, userId);
   orchestrator.limitWait?.forget(scopeKeyOf(base, userId));
   dropAccount(accountIdOf(base, userId));
   send('accounts:changed'); // 그 계정의 쓰던 글도 화면이 바로 지우게
+  return store.dropAside();
 }
 /** 지울 것을 먼저 적어 둬요(도중에 꺼지면 finishWipes 가 이어서 지움) → 이 계정의 되돌리기 보관 파일들. live: 지금 로그인한 계정이라 내 기록의 답 줄로도 가려요 */
 function noteWipe(base, userId, { live = false, ...more } = {}) {
@@ -3941,9 +3961,9 @@ async function wipeAccountDisk(base, userId, { chatKeys = soloChatKeys(app.getPa
   // 다른 계정의 것일 수도 있는 기록만 남았으면 끝난 것으로 봐요: 그 계정의 목록을 읽지 못하는 동안에는 다시 확인해도 같아서 삭제 요청이 끝나지 않아요
   if (wipeChats(base, userId, chatKeys, unsure).some((key) => chatKeys.includes(key))) failed.push('agent-chat');
   if (google) await googleStore.update(googleKeyOf(base, userId), () => null).catch((e) => { failed.push('google'); appLog.warn('account', '삭제된 계정의 Google 연결을 지우지 못했어요', e); }); // hangul-ok: log
-  dropSeat(base, userId);
-  const waits = leftWaits(app.getPath('userData'), base, userId); // 한도 기다림에서 이 계정의 줄을 빼지 못함
-  left.push(...waits); failed.push(...waits);
+  const rest = [...dropSeat(base, userId), ...leftWaits(app.getPath('userData'), base, userId)]; // 옆에 남긴 설정 파일과, 한도 기다림에서 이 계정의 줄을 빼지 못함
+  left.push(...rest); failed.push(...rest);
+  if (!store.flush()) failed.push('config'); // 메모리에서만 지워지고 파일에는 남음
   if (!failed.length) seats.clear(base, userId); // 남은 것이 있으면 주인 표시도 둬요
   wipes.end(base, userId, left);
   if (failed.length) throw Object.assign(localError(t('main.app.deviceStillHasData')), { code: 'deletion_cleanup' });
@@ -4160,6 +4180,7 @@ async function wipeLocalData() {
   send('prefs:changed', prefsNow());
   store.set('lastEmail', '');
   orchestrator.sync().catch(() => {});
+  if (!store.flush()) gone = false; // 메모리에서만 지워지고 파일에는 남음
   return gone ? { wiped: true } : { wiped: false, left: t('mobile.bridge.deleteCleanup') };
 }
 // 화면이 방 서버 API 를 부르는 통로: 정해진 메서드와 /api/ 로 시작하는 경로만 받습니다(다른 호스트로 토큰이 가지 않게).
@@ -5381,7 +5402,7 @@ handle('ai:setOptions', async (rawAi, raw, rawScope) => {
       if (!answer.ok) throw Object.assign(localError(t('main.app.settingWasntChanged')), { code: 'cancelled' });
       // 확인한 값을 남겨, 실행부가 쓰는 때 다시 볼 수 있게 합니다(allowRisky).
       const ok = store.get('acpRiskyOk') || {};
-      store.set('acpRiskyOk', { ...ok, [ai]: [...new Set([...(ok[ai] || []), ...risky.map((r) => `${r.id}=${r.value}`)])].slice(-50) });
+      store.setNow('acpRiskyOk', { ...ok, [ai]: [...new Set([...(ok[ai] || []), ...risky.map((r) => `${r.id}=${r.value}`)])].slice(-50) });
     }
   }
   const info = { models: isAcpPlatform(ai) ? (acpChoices(ai, scope).state === 'live' ? acpChoices(ai, scope).models : []) : await modelCatalog.models(ai) };
@@ -8059,6 +8080,7 @@ function finishQuit() {
   clearTempFiles(); // 풀어 둔 첨부·미리보기 임시 파일을 남기지 않습니다.
   stopCodex();
   killAll(); // 남은 AI 자식 프로세스(claude, codex app-server)를 묶음째 끝냅니다.
+  kept.flush(); // 디스크가 가득 차 적지 못한 것이 있으면 마지막으로 한 번 더 적어 봅니다.
 }
 // 정리를 마친 뒤 다시 끄기: 실제 ⌘Q 는 macOS 가 앱에 끝내도 되는지 묻는 중(applicationShouldTerminate)에 before-quit 을 부르고,
 // 그 호출이 돌아가기 전에 약속(Promise) 처리가 이어서 돕니다. 일하는 중이 아니면 묻지도 기다리지도 않아 그 안에서 바로 app.quit() 을 다시 부르게 되는데,

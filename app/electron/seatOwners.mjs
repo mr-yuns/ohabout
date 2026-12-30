@@ -10,6 +10,7 @@ import { basename, dirname, isAbsolute, join, normalize, relative } from 'node:p
 import { accountScopeFiles, workspacesOf } from './accountScope.mjs';
 import { cleanRecord } from './workspace.mjs';
 import { isEntryText } from './workspaceMemory.mjs';
+import { kept } from './keptSave.mjs';
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const there = (path) => { try { return lstatSync(path); } catch (e) { if (e?.code === 'ENOENT' || e?.code === 'ENOTDIR') return null; throw e; } };
@@ -33,8 +34,8 @@ export function seatOwners(store, userData) {
   const self = {
     /** 적힌 주인이 이 사람({ id, email })이 아닌지. 모르면 false */
     taken(base, user) { const was = read(base, user.id), me = markOf(base, user); return !!was && !!me && was !== me; },
-    /** 이 사람을 주인으로 적어요 */
-    put(base, user) { const mark = markOf(base, user); if (mark && read(base, user.id) !== mark) store.set('seatOwners', { ...marks(), [at(base, user.id)]: mark }); },
+    /** 이 사람을 주인으로 적어요. 못 적으면 던져요. now: 이미 적혀 있던 로그인을 이어 가는 것이면 false(디스크가 가득 차도 앱을 쓰게, savedAccounts.mjs put 과 같음) */
+    put(base, user, now = true) { const mark = markOf(base, user); if (mark && read(base, user.id) !== mark) store[now ? 'setNow' : 'set']('seatOwners', { ...marks(), [at(base, user.id)]: mark }); },
     clear(base, userId) { const { [at(base, userId)]: was, ...rest } = marks(); if (was) store.set('seatOwners', rest); },
     /**
      * 이 자리에 있던 앞사람의 것을 모두 옆 이름(left-<때>-…)으로 옮긴 뒤 지워요. 옮긴 뒤로는 새 사람의 자리가 비어 있어, 다 지우지 못했어도 읽히지 않고 새로 쓴 것과 섞이지도 않아요.
@@ -54,9 +55,10 @@ export function seatOwners(store, userData) {
         try { rec = cleanRecord(JSON.parse(readFileSync(join(from, 'workspace.json'), 'utf8')), name.slice(5)); } catch { /* 레코드가 없거나 깨짐 */ }
         if (rec?.mode === 'worktree' && there(join(from, 'repo'))?.isDirectory()) moved.push({ dir: join(to, 'repo'), top: rec.top, common: rec.common });
       }
-      if (moved.length) store.set('leftTrees', [...trees(), ...moved]);
-      if (gone.length) store.set('leftPaths', [...new Set([...left(), ...gone.map((path) => relative(userData, path))])]); // 먼저 적어, 옮기다 꺼져도 다음에 지우게
+      if (moved.length) store.setNow('leftTrees', [...trees(), ...moved]);
+      if (gone.length) store.setNow('leftPaths', [...new Set([...left(), ...gone.map((path) => relative(userData, path))])]); // 먼저 적어, 옮기다 꺼져도 다음에 지우게
       for (const [from, to] of moves) renameSync(from, to);
+      for (const path of [...accountScopeFiles(userData, base, userId), ...more, root]) kept.drop(path); // 디스크가 가득 차 적지 못하고 들고 있던 앞사람의 것도
       self.sweep();
     },
     /** 옮긴 작업 폴더를 원래 저장소에 알려요(tell, Workspaces.relink. from: 옮기기 전 자리). 알렸거나 옮기기 전에 꺼져 없는 것은 빼고, 알리지 못한 것은 다음에 다시 해요(원래 저장소가 빼 둔 디스크에 있을 수 있음). → 알리지 못한 까닭들 */
