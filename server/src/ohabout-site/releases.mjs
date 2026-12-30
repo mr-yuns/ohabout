@@ -70,7 +70,7 @@ export const releases = [
             },
             {
               "app": "Mac",
-              "text": "에이전트를 여러 개 연결할 때 연결된 것부터 하나씩 연결됨으로 보여요."
+              "text": "처음 설정에서 에이전트를 여러 개 연결하면 연결된 것부터 하나씩 연결됨으로 보여요."
             },
             {
               "app": "iPhone",
@@ -184,7 +184,7 @@ export const releases = [
             },
             {
               "app": "Mac",
-              "text": "Each agent now shows Connected as soon as it is ready when you connect several."
+              "text": "During setup, each agent now shows Connected as soon as it is ready."
             },
             {
               "app": "iPhone",

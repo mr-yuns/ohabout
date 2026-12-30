@@ -132,7 +132,7 @@ test('기다리는 동안 누른 자리가 처리 중으로 보임: 설정의 �
   const settings = readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8'), first = readFileSync(new URL('../src/components/Onboarding.jsx', import.meta.url), 'utf8');
   assert.match(settings, /if \(leaving\) return;[\s\S]{0,120}setLeaving\(true\);[^\n]*\n[^\n]*disconnectLocalAgent\(agent\.id\)[^\n]*finally \{ setLeaving\(false\); \}/);
   assert.match(settings, /aria-busy=\{leaving \|\| undefined\}[^\n]*\{leaving \? <i className="spin md"/);
-  assert.match(first, /wait\('cut'\);\n[^\n]*disconnectLocalAgent\(id\)[^\n]*\n\s*wait\(false\);/);
+  assert.match(first, /\[id\]: 'cut' \}[^\n]*\n[^\n]*\n[^\n]*disconnectLocalAgent\(id\)[^\n]*\n[^\n]*\n\s*patch\(\(c\) => \(\{ busy: \{ \.\.\.c\.busy, \[id\]: false \}/);
   assert.match(first, /if \(busy !== 'cut'\) disconnect\(a\.id\);/);
 });
 

@@ -1188,6 +1188,30 @@ test('[모두 연결]: 연결되는 대로 그 줄부터 연결됨으로 바뀌�
   assert.deepEqual([all3(), button().textContent], [Array(3).fill('연결됨'), '모두 연결했어요']);
 });
 
+test('연결 끊기: 다른 것을 연결하는 중이어도 끊은 줄이 연결됨으로 돌아오지 않고, 취소하면 그대로예요', async () => {
+  let looks = 0; let answer = true;
+  roomOf({
+    detectLocalAgents: async (ids) => { looks += 1; return looks === 1 ? { ...agentsOf({ codex: 'local' }, ids), claude: { connected: true, available: true, login: 'local' } } : new Promise(() => {}); },
+    disconnectLocalAgent: async () => answer,
+    connectLocalAgents: async (id) => ({ connected: [id] }),
+  });
+  await mount(setup({ step: 'agents' }));
+  await scanned();
+  const press = (el) => act(async () => { void props(el).onClick({ currentTarget: el }); for (let i = 0; i < 10; i += 1) await Promise.resolve(); }); // 끝나지 않는 살피기를 기다리지 않게
+  const slot = (id) => all('.ob-ag').find((x) => x.attrs['data-ag'] === id).querySelector('.ob-slot');
+  answer = false;
+  await press(slot('claude').querySelector('button'));
+  assert.deepEqual([slot('claude').textContent, looks], ['연결됨', 1], '취소');
+  answer = true;
+  await press(slot('claude').querySelector('button'));
+  assert.equal(slot('claude').textContent, '연결');
+  await press(slot('codex').querySelector('button'));
+  assert.deepEqual(['claude', 'codex'].map((id) => slot(id).textContent), ['연결', '연결됨']);
+  // 앞의 살피기가 끝나지 않은 채 다시 연결해도 그대로 이어져요
+  await press(slot('claude').querySelector('button'));
+  assert.equal(slot('claude').textContent, '연결됨');
+});
+
 test('D-24: 다시 확인하지 못한 것은 사용자가 눌렀을 때만 알려요', async () => {
   let fail = false;
   roomOf({ detectLocalAgents: async (ids) => { if (fail) throw new Error('끊김'); return agentsOf({ claude: 'local' }, ids); }, connectLocalAgents: async (id) => ({ connected: [id] }), disconnectLocalAgent: async () => true });

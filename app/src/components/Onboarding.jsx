@@ -215,21 +215,24 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
     try {
       const { connected } = await window.room.connectLocalAgents(id);
       // 연결되는 대로 그 줄부터 연결됨이에요: 전체를 다시 살피는 것은 느리고, 이어서 연결하면 앞의 결과를 버려서 기다리면 마지막에 한꺼번에 바뀌어요
-      if (connected.length) patch((c) => ({ busy: { ...c.busy, [id]: false }, check: { ...c.check, ...Object.fromEntries(connected.map((x) => [x, { ...c.check?.[x], connected: true, available: true }])) } }));
-      const found = await refreshCheck();
-      if (!connected.length) {
-        const missing = !!found?.[id] && !found[id].available;
-        patch((c) => ({ note: { ...c.note, [id]: t(missing ? 'onboarding.agents.noInstall' : 'onboarding.agents.noLogin', { label: localAgentOf(id)?.label || id }) }, away: { ...c.away, [id]: true }, ...(missing ? { open: { ...c.open, none: true } } : {}) }));
+      if (connected.length) {
+        patch((c) => ({ busy: { ...c.busy, [id]: false }, check: { ...c.check, ...Object.fromEntries(connected.map((x) => [x, { ...c.check?.[x], connected: true, available: true }])) } }));
+        await refreshCheck();
+        return; // 살피는 사이 끊거나 다시 연결했으면 그 표시를 건드리지 않아요
       }
+      const found = await refreshCheck();
+      const missing = !!found?.[id] && !found[id].available;
+      patch((c) => ({ note: { ...c.note, [id]: t(missing ? 'onboarding.agents.noInstall' : 'onboarding.agents.noLogin', { label: localAgentOf(id)?.label || id }) }, away: { ...c.away, [id]: true }, ...(missing ? { open: { ...c.open, none: true } } : {}) }));
     } catch (e) { patch((c) => ({ note: { ...c.note, [id]: e.message || t('onboarding.agents.connectFailed') } })); }
-    // 다시 살피는 사이 [연결 끊기]를 눌렀으면('cut') 그 표시는 그대로 둬요
-    patch((c) => (c.busy[id] === true ? { busy: { ...c.busy, [id]: false } } : {}));
+    patch((c) => ({ busy: { ...c.busy, [id]: false } }));
   };
   const disconnect = async (id) => {
-    const wait = (on) => patch((c) => ({ busy: { ...c.busy, [id]: on } }));
-    wait('cut');
-    try { await window.room.disconnectLocalAgent(id); await refreshCheck(); } catch (e) { onToast?.(e.message, null, 'error'); }
-    wait(false);
+    patch((c) => ({ busy: { ...c.busy, [id]: 'cut' } }));
+    let cut = false;
+    try { cut = await window.room.disconnectLocalAgent(id) !== false; } catch (e) { onToast?.(e.message, null, 'error'); } // false: 물었고 취소함
+    // 끊은 것도 그 줄부터 바꿔요(다른 것을 연결하는 중이면 이 뒤의 결과를 버릴 수 있어서)
+    patch((c) => ({ busy: { ...c.busy, [id]: false }, ...(cut ? { check: { ...c.check, [id]: { ...c.check?.[id], connected: false } } } : {}) }));
+    if (cut) await refreshCheck();
   };
   const login = async (id) => {
     patch((c) => ({ busy: { ...c.busy, [id]: 'login' } }));
