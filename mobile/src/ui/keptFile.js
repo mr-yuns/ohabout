@@ -5,7 +5,7 @@ import { e2ee } from '@core/index.mjs';
 import { newSeal } from '@core/content.mjs';
 import { imageDims } from '@core/imageBytes.mjs';
 import { cleanPlace, markClean, mayTellPlace } from '../bridge/placeWork.js';
-import { fitVideo, heldVideo, needsFit } from '../bridge/videoFit.js';
+import { fitFile, heldVideo, needsFit } from '../bridge/videoFit.js';
 import { sniffImageBytes } from './imagePreview.js';
 import { samePhoto } from './photoStore.js';
 
@@ -34,7 +34,7 @@ export const keptFiles = (store, list) => (Array.isArray(list) ? list : []).filt
 
 const keeping = new WeakMap(); // 남기는 중인 파일 → 그 약속(같은 파일을 두 번 묻거나 쓰지 않게)
 /**
- * 고른 파일(f)을 기기에 남기고 f 에 표시해요. 20MB 가 넘는 동영상은 먼저 줄여요(videoFit.js): 큰 원본은 남기지 않고, 줄인 것도 아래의 위치 빼기를 똑같이 거쳐요. 사진·동영상은 찍은 위치를 뺀 것만 남겨요. 다 빼지 못하면 남기지 않고 그 지문(ask)이 든 오류를 던져요(부른 쪽이 모아서 한 번에 묻고 다시 불러요, core/placeAsk.mjs).
+ * 고른 파일(f)을 기기에 남기고 f 에 표시해요. 큰 사진·동영상·파일은 먼저 줄여요(videoFit.js): 원본은 남기지 않고, 줄인 것도 아래의 위치 빼기를 똑같이 거쳐요. 사진·동영상은 찍은 위치를 뺀 것만 남겨요. 다 빼지 못하면 남기지 않고 그 지문(ask)이 든 오류를 던져요(부른 쪽이 모아서 한 번에 묻고 다시 불러요, core/placeAsk.mjs).
  * 그대로 두겠다고 한 내용의 지문(placeOk)을 함께 적어 다시 묻지 않아요. 아니라고 하면 아무것도 남기지 않고 오류(place)를 던져요.
  * 읽거나 빼지 못하면 원본도 남기지 않아요. 남길 자리가 없으면 까닭이 든 오류를 던져요(fileKeep.js). room: 방에 올릴 파일이면 그 열쇠도 정해 둠
  */
@@ -45,9 +45,11 @@ export async function keepFile(store, f, o = {}) {
 }
 async function keep(store, f, { room = false }) {
   if (needsFit(f.blob)) {
-    const small = await fitVideo(f.blob, f.key);
-    samePhoto(f.blob, small);
-    Object.assign(f, { blob: small, size: small.size, mime: small.type });
+    const small = await fitFile(f.blob, f.key);
+    if (small !== f.blob) {
+      samePhoto(f.blob, small);
+      Object.assign(f, { ...(await lookAt(small)), blob: small }); // 형식이 바뀌면 이름과 가로세로도
+    }
   }
   store?.files?.check(f.blob.size);
   let bytes = null;

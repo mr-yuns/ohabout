@@ -45,7 +45,7 @@ import { keepFile, lookAt } from './keptFile.js';
 import { imageAttachment } from './imagePreview.js';
 import { TileThumb } from './TileThumb.jsx';
 import { readBlob } from '../bridge/placeWork.js';
-import { canFit, fitVideo, heldVideo, letGo, needsFit, stopFit, useFit } from '../bridge/videoFit.js';
+import { canFit, fitFile, heldVideo, letGo, needsFit, stopFit, useFit } from '../bridge/videoFit.js';
 import PartRing from '@app/components/PartRing.jsx';
 import { samePhoto } from './photoStore.js';
 import { keepPicture } from './pictureCache.js';
@@ -160,11 +160,13 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
   const left = Math.max(0, 5 - files.length); // 입력칸에 더 담을 수 있는 수
   const attach = async (list) => {
     const epoch = room.epoch;
-    // 20MB 가 넘는 것은 줄일 수 있는 동영상만 받아요(bridge/videoFit.js)
-    const able = list.some(needsFit) ? await Promise.all(list.map((f) => !needsFit(f) || canFit(f))) : null;
+    // 큰 것은 줄여 보내고, 20MB 가 넘는데 줄일 수 없는 것만 받지 않아요(bridge/videoFit.js). 그런 것이 없으면 바로 담아요: 붙이자마자 보내도 빠지지 않게
+    const over = list.some(needsFit);
+    const seen = Promise.all(list.map(canFit));
+    const able = over ? await seen : list.map(() => true);
     if (room.epoch !== epoch) return;
     const slots = Math.max(0, 5 - draft.snapshot().files.length);
-    const candidates = able ? list.filter((_, i) => able[i]) : list;
+    const candidates = list.filter((_, i) => able[i]);
     if (candidates.length < list.length) toast(t('mobile.composer.fileTooBig', { name: list.filter((_, i) => !able[i]).map((f) => f.name).join(', ') }), 'bad');
     if (candidates.length > slots) toast(t('mobile.composer.tooManyFiles'), 'bad');
     const taken = candidates.slice(0, slots);
@@ -179,10 +181,10 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
     const change = (key, next) => setFiles((cur) => cur.flatMap((f) => (f.key !== key ? [f] : next ? [{ ...f, ...next }] : [])));
     const shrink = async (f) => {
       try {
-        const blob = await fitVideo(f.blob, f.key);
+        const blob = await fitFile(f.blob, f.key);
         if (!here(f.key)) return; // 이미 보냈거나 뺌
         samePhoto(f.blob, blob);
-        const next = { ...f, blob, mime: blob.type, size: blob.size, pending: true };
+        const next = { ...f, blob, name: blob.name, mime: blob.type, size: blob.size, pending: true };
         change(f.key, next);
         await upload([next], { epoch, here, change });
       } catch (e) {
@@ -192,8 +194,11 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         toast(errorText(e), 'bad');
       }
     };
-    for (const f of all) if (needsFit(f.blob)) void shrink(f);
-    await upload(all.filter((f) => f.pending), { epoch, here, change });
+    await seen;
+    const asIs = all.filter((f) => !needsFit(f.blob));
+    for (const f of all) if (!asIs.includes(f) && here(f.key)) void shrink(f);
+    for (const f of asIs) if (!f.pending && here(f.key)) change(f.key, { pending: f.pending = true });
+    await upload(asIs, { epoch, here, change });
   };
   const upload = async (uploads, { epoch, here, change }) => {
     if (!uploads.length) return;
@@ -367,7 +372,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
   const online = useSyncExternalStore(useCallback((fn) => { room.on('state', fn); return () => room.off('state', fn); }, [room]), linked, linked);
   const cut = offline && !online;
   // 끊긴 동안에도 일반 글은 보낼 수 있어요: 목록 끝에 시계로 줄을 섰다가 이어지면 저절로 가요(roomDraft.js flush). 질문은 서버가 받아야 해서 이어진 뒤에만(연결 띠가 뜬 뒤부터 막음).
-  const uploading = files.some((f) => f.pending || (asking && needsFit(f.blob))); // 질문에 붙인 큰 동영상은 다 줄인 뒤에(채널 글은 보낼 줄이 이어서 줄여요)
+  const uploading = files.some((f) => f.pending || (asking && needsFit(f.blob))); // 질문에 붙인 큰 파일은 다 줄인 뒤에(채널 글은 보낼 줄이 이어서 줄여요)
   const canSend = !busy && !waiting && (asking ? !cut && !!text.trim() : (text.trim() || files.length)) && !over;
   // 파일을 올리는 중에 누른 보내기: 다 오르면 한 번만 이어서 보내요(Mac 과 같은 useHeldSend.js). 그사이 글이나 답장 대상을 바꾸거나 파일이 늘고 줄면(올리지 못한 파일은 빠짐) 그만둬요.
   // 봇을 부르는 글은 보내기 전에 허용했는지 서버에 물어야 해서, 끊긴 동안 누르면 줄을 서지 않고 여기서 5분까지만 연결을 기다려요(Mac 과 같음).

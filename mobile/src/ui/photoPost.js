@@ -3,6 +3,7 @@
 import { newSeal } from '@core/content.mjs';
 import { outItem } from '@app/lib/outbox.js';
 import { readBlob } from '../bridge/placeWork.js';
+import { canFit } from '../bridge/videoFit.js';
 import { sameLogin } from '../bridge/sameLogin.js';
 import { lookAt, readFile, unreadable } from './keptFile.js';
 import { keepPicture, renamePicture, sendingPicture } from './pictureCache.js';
@@ -15,10 +16,10 @@ import { readLook, renameLook, videoAttachment } from './videoLook.js';
 export const uploadsOf = (files) => files.map(({ id, pending, ...f }) => ({ ...f, up: id ? { id } : null, shown: { id: shownId({ ...f, up: id && { id } }), name: f.name, size: f.size, image: !!f.image, w: f.w, h: f.h } }));
 export const shownId = (f) => (f.kept && !f.blob ? `kept-${f.key}` : f.up?.id || `new-${f.key}`);
 
-/** 고른 사진·동영상으로 보낼 줄 한 칸. request(fields) → 서버로 보낼 본문(RoomScreen 의 requestBody). 읽을 수 없는 파일은 빼고 onProblem(오류)으로 알려요. 남는 것이 없으면 null */
+/** 고른 사진·동영상으로 보낼 줄 한 칸. 큰 것은 보내면서 줄여요(canFit 이 적어 둠). request(fields) → 서버로 보낼 본문(RoomScreen 의 requestBody). 읽을 수 없는 파일은 빼고 onProblem(오류)으로 알려요. 남는 것이 없으면 null */
 export async function photoItem({ files, request, replyTo = null, also = null, onProblem = null, ...where }) {
   const cid = crypto.randomUUID();
-  const looked = await Promise.all(files.map((blob) => lookAt(blob).then((look) => ({ key: crypto.randomUUID(), blob, ...look }), (e) => { if (!onProblem) throw e; onProblem(e); return null; })));
+  const looked = await Promise.all(files.map((blob) => canFit(blob).then(() => lookAt(blob)).then((look) => ({ key: crypto.randomUUID(), blob, ...look }), (e) => { if (!onProblem) throw e; onProblem(e); return null; })));
   const uploads = uploadsOf(looked.filter(Boolean));
   if (!uploads.length) return null;
   const item = outItem({ ...where, cid, body: request({ text: '', files: [], replyTo, clientId: cid }), text: '', files: uploads.map((x) => x.shown), also: also && { ...also, body: '', files: uploads.length } });

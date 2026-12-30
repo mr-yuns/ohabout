@@ -5,7 +5,7 @@ import Capacitor
 
 // ＋ 판의 [파일]·[사진]이 바로 여는 iOS 고르기 창(src/bridge/pickFile.js). 웹 화면의 파일 칸은 "사진 보관함·찍기·파일 선택"을 한 번 더 물어서 써요.
 // 두 창 모두 iOS 가 따로 띄우는 것이라 사진 허용을 묻지 않고, 앱은 고른 것만 받아요. 앱 밖으로 보내는 것도, 기록에 남기는 것도 없어요.
-// 고른 것은 임시 폴더에 두고 웹 화면이 조각으로 읽어 가면(read) 지워요(release). 한도를 넘는 것은 읽지 않게 크기만 알려요: 동영상이면 줄여 보낼 수 있어 남겨 두고, 아니면 바로 지워요.
+// 고른 것은 임시 폴더에 두고 웹 화면이 조각으로 읽어 가면(read) 지워요(release). 한도를 넘는 것은 읽지 않게 크기만 알려요: 동영상이나 keepMax 안의 것이면 줄여 보낼 수 있어 남겨 두고(held), 아니면 바로 지워요.
 @objc(OhaboutPickPlugin)
 public final class OhaboutPickPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate, PHPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
     public let identifier = "OhaboutPickPlugin"
@@ -28,9 +28,9 @@ public final class OhaboutPickPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPic
         work.async { PickedFile.clear() } // 지난번에 앱이 꺼지며 남은 것
     }
 
-    // ---------- 창 열기. 두 창 모두 → { files: [{ id, name, mime, size } | { …, big: true, seconds?, poster? } | { name, failed: true }] }, 그만두면 빈 목록
+    // ---------- 창 열기. 두 창 모두 → { files: [{ id, name, mime, size } | { …, big: true, held?, seconds?, poster? } | { name, failed: true }] }, 그만두면 빈 목록
 
-    /// 파일 앱의 창. iCloud 에만 있는 것은 이 창이 받는 동안을 보여 주고, 다 받은 사본을 줘요. max: 이보다 크면 크기만 알림
+    /// 파일 앱의 창. iCloud 에만 있는 것은 이 창이 받는 동안을 보여 주고, 다 받은 사본을 줘요. max: 이보다 크면 크기만 알림 · keepMax: 그래도 이 크기까지는 남겨 둠
     @objc func files(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
@@ -79,7 +79,8 @@ public final class OhaboutPickPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPic
         }
         work.async {
             let limit = call.getInt("max") ?? Int.max
-            call.resolve(["files": urls.map { url in PickedFile.keep(url, as: url.lastPathComponent).told(limit) ?? Self.failed(url.lastPathComponent) }])
+            let keep = call.getInt("keepMax") ?? 0
+            call.resolve(["files": urls.map { url in PickedFile.keep(url, as: url.lastPathComponent).told(limit, keep: keep) ?? Self.failed(url.lastPathComponent) }])
         }
     }
 
@@ -88,6 +89,7 @@ public final class OhaboutPickPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPic
         guard !results.isEmpty else { done([]); return }
         guard let call = take(results.count) else { return }
         let limit = call.getInt("max") ?? Int.max
+        let keep = call.getInt("keepMax") ?? 0
         var out = [[String: Any]?](repeating: nil, count: results.count) // work 줄에서만 써요. 고른 차례 그대로
         let mine = intake.begin()
         fetching[call.callbackId] = call
@@ -101,7 +103,7 @@ public final class OhaboutPickPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPic
             intake.hold(source.loadFileRepresentation(forTypeIdentifier: (still ? UTType.image : UTType.movie).identifier) { url, _ in
                 let kept = url.flatMap { url in self.intake.take(mine) { still ? PickedFile.picture(url, name) : PickedFile.keep(url, as: "\(name).\(url.pathExtension)") } }
                 self.work.async {
-                    out[i] = kept.told(limit) ?? Self.failed(name)
+                    out[i] = kept.told(limit, keep: keep) ?? Self.failed(name)
                     all.leave()
                 }
             }, mine)

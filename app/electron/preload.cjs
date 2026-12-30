@@ -256,11 +256,12 @@ contextBridge.exposeInMainWorld('roomBridge', {
   fileVideo: (roomId, fileId) => call('file:video', roomId, fileId), // 보기 창에서 틀 동영상의 내용
   copyImage: (src, gif) => call('clipboard:image', src, gif || ''),
   clipboardGif: () => call('clipboard:gif'),
-  // 20MB 가 넘는 동영상 줄이기(lib/videoFit.js): 조각으로 넘기고, 줄인 내용을 받음
+  // 큰 동영상 줄이기(lib/videoFit.js): 조각으로 넘기고, 줄인 내용을 받음
   videoFitOpen: (id, file) => call('video:open', id, file),
   videoFitWrite: (id, bytes, name) => call('video:write', id, bytes, name),
   videoFit: (id, side, name) => call('video:fit', id, side, name),
   videoFitStop: (id) => call('video:stop', id),
+  heicPhoto: (bytes) => call('photo:heic', bytes), // 보낼 HEIC 사진 → 줄인 JPEG 의 내용
   onVideoFit: (fn) => on('video:progress', fn), // { id, part } | { id, look }
   saveFile: (roomId, fileId, name) => call('file:save', roomId, fileId, name),
   feedbackEnv: () => call('feedback:env'),

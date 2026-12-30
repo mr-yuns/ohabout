@@ -178,7 +178,7 @@ export const documentation = {
           '파일 이름을 눌러 내용을 확인하거나, 항목 옆의 메시지로 이동을 눌러 파일을 공유한 원본 메시지를 읽어요.',
         ]],
         ['photos', '사진과 동영상 보내기', [
-          '한 번에 5개까지, 하나에 20MB까지 보낼 수 있어요. 20MB가 넘는 동영상은 앱이 보내기 전에 줄여요.',
+          '한 번에 5개까지, 하나에 20MB까지 보낼 수 있어요. 큰 사진과 동영상은 앱이 보내기 전에 줄이고, 20MB가 넘는 다른 파일은 zip으로 묶어 20MB 안이면 보내요. 사진과 동영상을 그대로 보내려면 설정의 화면에서 사진·동영상 화질을 원본으로 바꾸세요. 20MB가 넘는 것은 원본이어도 줄여요.',
           '여러 장을 함께 보내면 한 묶음으로 보여요. 사진을 크게 연 뒤 Mac에서는 방향키로, iPhone에서는 옆으로 쓸어 다음 사진을 볼 수 있어요.',
           '앱은 사진과 동영상에서 촬영 위치를 빼고 보내요. 빼지 못한 위치가 있으면 보내기 전에 물어요.',
         ]],
@@ -673,7 +673,7 @@ export const documentation = {
           'Select the filename to open it. To read the message it came with, choose Go to message beside the file.',
         ]],
         ['photos', 'Send photos and videos', [
-          'You can send up to 5 files at a time, up to 20 MB each. The app makes videos over 20 MB smaller before sending them.',
+          'You can send up to 5 files at a time, up to 20 MB each. The app makes large photos and videos smaller before sending them, and zips other files over 20 MB and sends them if the zip fits. To send photos and videos as they are, open Appearance in Settings and set Photo and video quality to Original. Anything over 20 MB is still made smaller.',
           'Photos sent together appear as one group. Open one to view it larger, then use the arrow keys on Mac or swipe on iPhone to see the next one.',
           'The app removes the location where a photo or video was taken before sending it. If it can’t remove a location, it asks you first.',
         ]],

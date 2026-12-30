@@ -61,6 +61,9 @@ out["empty"] = PickedFile.keep(given("빈.txt", Data()), as: "빈.txt").told(100
 let big = PickedFile.keep(given("묶음.zip", Data(count: 200)), as: "묶음.zip")!
 out["big"] = big.told(100)
 out["bigGone"] = PickedFile.url(big.id) == nil
+let zipLater = PickedFile.keep(given("자료.csv", Data(count: 200)), as: "자료.csv")!
+out["held"] = zipLater.told(100, keep: 200)
+out["heldKept"] = [here(PickedFile.url(zipLater.id)), PickedFile.keep(given("b.csv", Data(count: 201)), as: "b.csv").told(100, keep: 200)?["held"] == nil]
 let movie = room.appendingPathComponent("IMG_1.mov")
 film(movie)
 let held = PickedFile.keep(movie, as: "IMG_1.mov")!

@@ -151,7 +151,7 @@ export const sameDraft = (a, b) => (a?.replyTo?.id ?? null) === (b?.replyTo?.id 
 const quit = (files) => { stopFit(files.map((f) => f.key)); for (const f of files) letGo(f.blob); };
 
 export function forgetRoomDrafts(room) {
-  stopFits(); // 줄이던 동영상과 고르기 창에서 받아 둔 원본은 다음 계정으로 이어지지 않아요
+  stopFits(); // 줄이던 파일과 고르기 창에서 받아 둔 원본은 다음 계정으로 이어지지 않아요
   clearHeld();
   sessions.delete(room);
   publishUnsent([]);
@@ -756,10 +756,10 @@ class Draft {
   /** 한 장 올릴 때마다: 그 줄의 첨부를 서버가 준 번호로(도중에 끊기거나 다시 들어와도 그림을 그 번호로 찾음) */
   shown(cid, files) { this.setOutbox(this.state.outbox.map((x) => (x.cid === cid ? { ...x, files } : x))); }
 
-  /** 줄인 동영상이면 줄에 보이는 크기도 줄인 크기로 */
+  /** 줄인 파일이면 줄에 보이는 이름·크기·가로세로도 줄인 것으로 */
   resized(cid, item, x) {
     if (x.shown.size === x.size) return;
-    x.shown = { ...x.shown, size: x.size };
+    x.shown = { ...x.shown, name: x.name, size: x.size, w: x.w, h: x.h };
     this.shown(cid, item.uploads.map((one) => one.shown));
   }
 
@@ -785,7 +785,7 @@ class Draft {
   /**
    * 줄 하나를 보내요. by(줄, still, auto) → 보내고 진짜 글을 목록에 넣는 Promise. auto: 사람이 누른 것이 아니라 줄에서 저절로(flush)
    * 끊겨 있으면 줄을 서요(queued). 같은 대화에서는 쓴 차례대로 하나씩 가요: 앞의 글이 가는 중이면 끝나기를 기다리고, 줄을 서 있으면 함께 서요.
-   * 막 보낸 사진·파일은 올리는 동안 뒤에 쓴 글을 막지 않아요(줄을 섰던 것은 막음). 줄이는 중인 큰 동영상은 아무도 막지 않아요(Mac 과 같음).
+   * 막 보낸 사진·파일은 올리는 동안 뒤에 쓴 글을 막지 않아요(줄을 섰던 것은 막음). 줄이는 중인 큰 파일은 아무도 막지 않아요(Mac 과 같음).
    */
   deliver(cid, by, auto = false) {
     const item = this.row(cid);

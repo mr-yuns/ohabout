@@ -51,6 +51,7 @@ const Onboarding = lazyScreen(() => import('./components/Onboarding.jsx'), { whe
 import { createSharedPrefs, isEditNote } from './lib/sharedPrefs.js';
 import { sendLine } from './lib/sendLine.js';
 import { setSender } from './lib/sender.js';
+import { setOriginal } from './lib/videoFit.js';
 import { leadWindow } from './lib/leadWindow.js';
 import { hideBlockedAuthor, hideDeletedAuthor } from '../core/content.mjs';
 import { openProfile } from './lib/profileCard.js';
@@ -1217,6 +1218,7 @@ export default function App() {
   const serverUrlRef = useRef('');
   serverUrlRef.current = config.serverUrl;
   setSender(user ? { serverUrl: config.serverUrl, userId: user.id } : null); // 부품이 보내기 전에 적게 그리면서(메인이 확인, lib/sender.js)
+  setOriginal(prefs.mediaOriginal === true); // 사진·동영상 화질(설정 › 화면): 다음에 붙이는 파일부터
   const clearRoomDrafts = (roomId) => { try { for (const k of roomDraftKeys(Object.keys(localStorage), serverUrlRef.current, userRef.current?.id, roomId)) localStorage.removeItem(k); } catch {} };
   // 그 방을 더 볼 수 없게 됨(나감·1:1 대화 나감): 화면이 기억해 둔 그 방의 모습과 입력칸 상태를 지웁니다.
   const forgetRoom = (roomId) => {

@@ -31,7 +31,7 @@ export const PAGES = [
     ['mobile.me.pushTestRow', (c) => pushRows(c) && c.push === 'registered' && !!c.prefs.enabled],
   ] },
   { go: 'settings.display', title: 'nav.rail.themeMenu', group: 'mobile.me.general', words: () => ['appearance'], rows: [
-    ['settings.appearance.mode', null, 'mode'], ['mobile.me.textSize', null, 'font'], ['settings.accent.label'], ['settings.tint.label'],
+    ['settings.appearance.mode', null, 'mode'], ['mobile.me.textSize', null, 'font'], ['settings.appearance.media', null, 'media'], ['settings.accent.label'], ['settings.tint.label'],
   ] },
   { go: 'settings.language', title: 'settings.language.title', group: 'mobile.me.general', words: () => ['language'] },
   { go: 'settings.mac', title: 'mobile.mac.title', group: 'settings.group.agents', words: () => ['macConnect'], rows: [['mobile.mac.howTitle']] },

@@ -131,6 +131,7 @@ import { memoryList, memoryPath } from './memoryFiles.mjs';
 import { watchPresence, IDLE_AWAY_SEC } from './presenceWatch.mjs';
 import { buildPreview, heicPicture } from './preview.mjs';
 import { VideoFits } from './videoFit.mjs';
+import { PHOTO } from '../core/sendFit.mjs';
 import { firstScene, videoLook } from './videoLook.mjs';
 import { claudeDocumentBytes } from './claudeDocumentPreview.mjs';
 import { folderFile } from './folderFile.mjs';
@@ -1822,7 +1823,7 @@ setTrimHandler((roomId, dropped) => {
 // PDF 미리보기를 만들 때만 잠깐 쓰는 임시 폴더. 앱을 켤 때 남은 것을 지웁니다.
 const previewTmp = join(app.getPath('userData'), 'preview-tmp');
 try { rmSync(previewTmp, { recursive: true, force: true }); } catch {}
-const videoFits = new VideoFits({ root: previewTmp }); // 20MB 가 넘는 동영상 줄이기
+const videoFits = new VideoFits({ root: previewTmp }); // 큰 동영상 줄이기
 // 에이전트 대화의 도구 결과 이미지·긴 출력 전체(ai/aiStore.mjs): 계정마다 잠가서 두고(로그인할 때 setAiStoreScope), 하루에 한 번 30일 넘게 안 쓴 것·500MB 넘는 몫을 지웁니다.
 try { configureAiStore(join(app.getPath('userData'), 'ai-store'), { safeStorage }); } catch {}
 setInterval(() => { try { pruneAiStore(); } catch {} }, 24 * 3600e3).unref?.();
@@ -5462,7 +5463,7 @@ handle('file:video', async (roomId, fileId) => {
   if (!videoFile({ name, mime })) throw localError(t('main.app.fileCantPreviewed'));
   return { bytes, mime };
 });
-// 20MB 가 넘는 동영상: 화면이 고른 파일을 조각으로 받아 줄인 내용을 돌려줘요(videoFit.mjs). 화면은 그것을 고른 파일 대신 붙여요(찍은 위치 확인·남기기·올리기는 그대로 거침).
+// 큰 동영상: 화면이 고른 파일을 조각으로 받아 줄인 내용을 돌려줘요(videoFit.mjs). 화면은 그것을 고른 파일 대신 붙여요(찍은 위치 확인·남기기·올리기는 그대로 거침).
 const FIT_PIECE = 8 * 1024 * 1024;
 const fitFailed = (e, name) => {
   if (e?.code === 'cancelled') return Object.assign(localError(t('core.content.cancelled')), { code: 'cancelled' });
@@ -5472,7 +5473,8 @@ const fitFailed = (e, name) => {
 handle('video:open', async (id, file) => {
   needUser();
   const name = fileLabel(file?.name);
-  try { await videoFits.open(uuid(id, 'uploadNo'), { name, size: Number(file?.size), max: FILE_MAX }); } catch (e) { throw fitFailed(e, name); }
+  const [max, target] = [file?.max, file?.target].map((n) => (Number.isSafeInteger(n) && n > 0 && n <= FILE_MAX ? n : undefined));
+  try { await videoFits.open(uuid(id, 'uploadNo'), { name, size: Number(file?.size), max: max || FILE_MAX, target }); } catch (e) { throw fitFailed(e, name); }
 });
 handle('video:write', async (id, bytes, rawName) => {
   if (!(bytes instanceof Uint8Array) || bytes.length > FIT_PIECE) throw localError(t('main.app.fileUploadIsntValid'));
@@ -5491,6 +5493,13 @@ handle('video:fit', async (e, id, side, rawName) => {
   } catch (err) { throw err?.code === 'session_changed' ? err : fitFailed(err, fileLabel(rawName)); }
 }, { sender: true });
 handle('video:stop', (id) => videoFits.stop(uuid(id, 'uploadNo')));
+// 보낼 아이폰 사진(HEIC): 화면이 풀 수 없어 다른 프로세스가 줄여 JPEG 로 바꿔요(preview.mjs heicPicture)
+handle('photo:heic', async (bytes) => {
+  needUser();
+  if (!(bytes instanceof Uint8Array)) throw localError(t('main.app.fileUploadIsntValid'));
+  const src = await heicPicture(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), previewTmp, PHOTO.edge);
+  return Buffer.from(src.slice(src.indexOf(',') + 1), 'base64');
+});
 
 // 크게 보기 창의 그림을 클립보드로 복사합니다(⌘C·복사 단추). 화면이 보이던 그림(data 주소)만 받습니다.
 // 다른 앱은 대개 정지 그림만 읽으므로 그림으로 넣습니다(GIF 는 첫 장면).

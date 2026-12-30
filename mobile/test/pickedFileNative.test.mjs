@@ -34,6 +34,7 @@ test('고른 파일: 옮겨 와 내용이 같고, 이름·종류·크기를 알�
 
 test('한도를 넘으면: 동영상은 줄일 수 있게 남기고 길이와 첫 장면을, 나머지는 크기만 알리고 지움', { skip }, () => {
   assert.deepEqual([told(all.big), all.bigGone], [{ name: '묶음.zip', mime: 'application/zip', size: 200, big: true }, true]);
+  assert.deepEqual([told(all.held), all.heldKept], [{ name: '자료.csv', mime: 'text/csv', size: 200, big: true, held: true }, [true, true]], '웹 화면이 묶어 볼 수 있는 크기까지는 남김');
   const { seconds, size, ...film } = told(all.movie);
   assert.deepEqual([film, all.movieKept], [{ name: 'IMG_1.mov', mime: 'video/quicktime', big: true, poster: true }, true]);
   assert.ok(seconds >= 1.9 && seconds <= 2.1 && size > 100, `${seconds} ${size}`);

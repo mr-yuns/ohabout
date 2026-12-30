@@ -7,7 +7,7 @@ import { load, phone } from './support/screen.mjs';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const { filePicker, phonePicker } = await load('bridge/pickFile.js');
-const { env, fitVideo, heldVideo, needsFit, stopFits } = await load('bridge/videoFit.js');
+const { env, fitFile, heldVideo, needsFit, stopFits } = await load('bridge/videoFit.js');
 const { default: PhotoSheet } = await load('ui/PhotoSheet.jsx');
 const { default: Composer } = await load('ui/Composer.jsx');
 const { AiAttachButton, useAiFiles } = await load('ui/AiParts.jsx');
@@ -67,11 +67,11 @@ test('들고 있던 큰 동영상: 원본을 화면으로 옮기지 않고 번�
   const [film] = (await filePicker(s.plugin).pick('photos', { many: 1, max: 20 * MB, fit: true })).files;
   hold = new Promise(() => {});
   const { stopFit } = await load('bridge/videoFit.js');
-  const going = fitVideo(film, 'k'); await rest(5); stopFit(['k']);
+  const going = fitFile(film, 'k'); await rest(5); stopFit(['k']);
   await assert.rejects(going, { code: 'cancelled' });
   assert.deepEqual(s.gone, []);
   hold = null;
-  const small = await fitVideo(film, 'k2');
+  const small = await fitFile(film, 'k2');
   assert.deepEqual([small.name, small.size, fits.at(-1).picked, 'photo' in fits.at(-1), s.gone], ['IMG_1.mov', 3, 'v', false, ['v']]);
 });
 

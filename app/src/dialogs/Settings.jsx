@@ -1465,6 +1465,10 @@ function Appearance({ prefs, onPrefs, user }) {
           <Toggle checked={prefs.linkPreview !== false} onChange={(v) => onPrefs({ linkPreview: v })} label={t('settings.appearance.linkPreview')} />
         </div>
         <div className="set-row">
+          <SetTitle title={t('settings.appearance.media')} />
+          <Seg cols={2} aria-label={t('settings.appearance.media')} value={prefs.mediaOriginal === true ? 'original' : 'normal'} onChange={(v) => onPrefs({ mediaOriginal: v === 'original' })} options={[{ value: 'normal', label: t('settings.appearance.mediaNormal') }, { value: 'original', label: t('settings.appearance.mediaOriginal') }]} />
+        </div>
+        <div className="set-row">
           <SetTitle title={t('settings.appearance.font')} />
           <span className="set-ctl">
             {fontSize !== CHAT_FONT.base && <button type="button" className="btn sm text" onClick={() => fontStep('chatFontReset')}>{t('settings.appearance.reset')}</button>}
@@ -2353,7 +2357,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
   const tabs = [
     { id: 'account', group: 'personal', label: t('settings.nav.account'), icon: <Icon.Person size={16} />, keys: `${t('settings.keys.account')} ${t('settings.keys.password')} ${t('settings.keys.devices')} ${t('settings.keys.signOut')} ${t('settings.keys.accountDelete')}` },
     { id: 'notify', group: 'personal', label: t('settings.nav.notify'), icon: <Icon.Bell size={16} />, keys: `${t('settings.keys.notify')} ${t('settings.keys.sound')} ${t('settings.keys.notifyMac')}` },
-    { id: 'appearance', group: 'personal', label: t('settings.nav.appearance'), icon: <Icon.Panel size={16} />, keys: `${t('settings.keys.appearance')} ${t('settings.keys.mode')} ${t('settings.keys.font')} ${t('settings.keys.appearanceMac')}` },
+    { id: 'appearance', group: 'personal', label: t('settings.nav.appearance'), icon: <Icon.Panel size={16} />, keys: `${t('settings.keys.appearance')} ${t('settings.keys.mode')} ${t('settings.keys.font')} ${t('settings.keys.media')} ${t('settings.keys.appearanceMac')}` },
     { id: 'language', group: 'personal', label: t('settings.nav.language'), icon: <Icon.Globe size={16} />, keys: t('settings.keys.language', { language: languageKeys() }) },
     { id: 'bot', group: 'agents', label: t('settings.nav.bot'), icon: <Icon.Bot size={16} />, keys: `${t('settings.keys.bot')} ${t('settings.keys.botMac')}` },
     { id: 'rules', group: 'agents', label: t('settings.nav.rules'), icon: <Icon.Sparkle size={16} />, keys: `${t('settings.keys.rules')} ${t('settings.keys.rulesAdmin')}` },
