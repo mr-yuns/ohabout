@@ -555,7 +555,7 @@ function LocalAgentRow({ agent, info, isDefault, tools, onReload, onSetDefault, 
     setMenu(null);
     setProblem('');
     setLeaving(true); // 메인이 멈추는 일을 세고 묻는 동안 메뉴 단추가 기다리는 중으로 보여요
-    try { if (await window.room.disconnectLocalAgent(agent.id) === false) return; } catch (e) { setProblem(e.message); return; } finally { setLeaving(false); } // false: 끊기는 일이 있어 물었고 취소함
+    try { if (await window.room.disconnectLocalAgent(agent.id) === false) return; } catch (e) { setProblem(e.message); onReload(); return; } finally { setLeaving(false); } // false: 끊기는 일이 있어 물었고 취소함
     onReload();
     onToast?.(t('settings.agents.disconnected', { name: agent.label }), null, 'info', { label: t('settings.users.undo'), run: async () => {
       try {

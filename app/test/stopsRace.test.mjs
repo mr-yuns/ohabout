@@ -114,6 +114,18 @@ test('[연결 끊기]: 기다리는 사이 다시 눌러도 한 번만 묻고 �
   assert.deepEqual([await soon(a), await soon(b), await soon(c), log.sort()], [true, false, true, ['claude', 'codex']]);
 });
 
+test('[연결 끊기]: 뒷정리 하나가 잘못돼도 나머지를 마치고 화면에 알림(끊었는데 연결됨으로 남지 않게)', async () => {
+  const log = [], warned = [], sent = [], handlers = {}; let saved = ['codex', 'claude'];
+  const boom = (name) => () => { log.push(name); throw new Error(name); };
+  const orch = { epoch: 1, platformStops: async () => ({ jobs: 0, repeats: 0 }), platformWorks: () => false, disconnectPlatform: boom('일'), solo: { source: { reset: boom('목록') }, content: { clear: () => log.push('기억') } }, emit: (n) => sent.push(n), defaultAgentChanged: async () => {} };
+  const env = { handle: (n, f) => { handlers[n] = f; }, needUser() {}, LOCAL_AGENTS: ['codex', 'claude'], localError: (m) => new Error(m), t, orchestrator: orch, svcRunner: { worksOn: () => false, disconnect: () => log.push('서비스 봇') }, askRuns: new Map(), platformName: (id) => id,
+    confirmStops: () => async () => true, store: { scopedPrefs: () => ({ localAgents: saved }), setScopedPrefs: (p) => { saved = p.localAgents; } }, localAgentIds: (x) => x, codexToolList: { forget: () => log.push('도구') }, acpPool: { closeAgent: () => log.push('세션') },
+    checkAi: async () => { throw new Error('확인'); }, aiCheckCache: {}, send: (n) => sent.push(n), prefsNow: () => ({}), appLog: { warn: (_a, _b, e) => warned.push(e.message) } };
+  new Function(...Object.keys(env), `${cut('async function leavingWork()', '// 업데이트하기 전에')}\n${cut("handle('ai:disconnectLocal'", "handle('ai:stop'")}`)(...Object.values(env));
+  assert.equal(await soon(handlers['ai:disconnectLocal']('codex')), true);
+  assert.deepEqual([saved, log, warned, sent], [['claude'], ['일', '서비스 봇', '도구', '세션', '목록', '기억'], ['일', '목록', '확인'], ['soloList', 'prefs:changed', 'ai:changed']]);
+});
+
 test('기다리는 동안 누른 자리가 처리 중으로 보임: 계정 단추(메뉴는 닫힘)', async (tt) => {
   const g = gate(); let calls = 0;
   const v = await mac(tt, screens, { room: { savedAccounts: async () => [] } });

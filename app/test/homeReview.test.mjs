@@ -1212,6 +1212,21 @@ test('연결 끊기: 다른 것을 연결하는 중이어도 끊은 줄이 연�
   assert.equal(slot('claude').textContent, '연결됨');
 });
 
+test('연결 끊기가 오류로 끝나면 알리고 다시 살펴서, 실제로 끊겼으면 끊긴 것으로 보여요', async () => {
+  let on = true; const toasts = [];
+  roomOf({
+    detectLocalAgents: async () => ({ claude: { connected: on, available: true, login: 'local' } }),
+    disconnectLocalAgent: async () => { on = toasts.length === 0; throw new Error('문제가 생겼어요.'); },
+  });
+  await mount(setup({ step: 'agents', onToast: (x) => toasts.push(x) }));
+  await scanned();
+  const slot = () => all('.ob-ag').find((x) => x.attrs['data-ag'] === 'claude').querySelector('.ob-slot');
+  await click(slot().querySelector('button'));
+  assert.deepEqual([slot().textContent, toasts.length], ['연결됨', 1], '끊기지 않았으면 그대로');
+  await click(slot().querySelector('button'));
+  assert.deepEqual([slot().textContent, toasts.length], ['연결', 2]);
+});
+
 test('D-24: 다시 확인하지 못한 것은 사용자가 눌렀을 때만 알려요', async () => {
   let fail = false;
   roomOf({ detectLocalAgents: async (ids) => { if (fail) throw new Error('끊김'); return agentsOf({ claude: 'local' }, ids); }, connectLocalAgents: async (id) => ({ connected: [id] }), disconnectLocalAgent: async () => true });

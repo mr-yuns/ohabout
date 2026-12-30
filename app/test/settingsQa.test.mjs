@@ -51,13 +51,15 @@ test('에이전트: 끊기는 일이 있어 물었고 취소했으면 연결을 
 });
 
 test('MA7-04 에이전트: 연결 끊기가 실패하면 그 줄에 까닭이 보인다', async (t) => {
-  const page = await mac(t, mods, { room: agentsRoom({ disconnectLocalAgent: async () => { throw new Error('지금은 바꿀 수 없어요.'); } }) });
+  let looks = 0;
+  const page = await mac(t, mods, { room: agentsRoom({ checkAi: async () => { looks += 1; return agentsRoom().checkAi(); }, disconnectLocalAgent: async () => { looks = 0; throw new Error('지금은 바꿀 수 없어요.'); } }) });
   const said = toasts();
   await open(page, { initialTab: 'ai', onToast: said.onToast });
   await page.press(/Gemini.* 메뉴/);
   await page.press(/^연결 끊기$/);
   assert.match(page.text(), /지금은 바꿀 수 없어요/);
   assert.equal(said.list.length, 0);
+  assert.equal(looks, 1, '실제로 끊겼을 수도 있어 다시 확인해요');
 });
 
 test('MA7-07 작업 공간 한도: 범위를 보여 주고, 벗어난 값은 말없이 되돌리지 않고 알린다', async (t) => {

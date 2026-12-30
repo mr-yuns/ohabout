@@ -228,11 +228,11 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
   };
   const disconnect = async (id) => {
     patch((c) => ({ busy: { ...c.busy, [id]: 'cut' } }));
-    let cut = false;
-    try { cut = await window.room.disconnectLocalAgent(id) !== false; } catch (e) { onToast?.(e.message, null, 'error'); } // false: 물었고 취소함
+    let cut = null; // true: 끊음 · false: 물었고 취소함 · null: 오류라 모름(다시 살펴봐요)
+    try { cut = await window.room.disconnectLocalAgent(id) !== false; } catch (e) { onToast?.(e.message, null, 'error'); }
     // 끊은 것도 그 줄부터 바꿔요(다른 것을 연결하는 중이면 이 뒤의 결과를 버릴 수 있어서)
     patch((c) => ({ busy: { ...c.busy, [id]: false }, ...(cut ? { check: { ...c.check, [id]: { ...c.check?.[id], connected: false } } } : {}) }));
-    if (cut) await refreshCheck();
+    if (cut !== false) await refreshCheck();
   };
   const login = async (id) => {
     patch((c) => ({ busy: { ...c.busy, [id]: 'login' } }));
