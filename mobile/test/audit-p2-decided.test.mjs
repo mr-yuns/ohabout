@@ -52,7 +52,7 @@ test('PH-018 새 작업 승인 방식 칩: Mac 과 같은 이름·아이콘, 위
 test('PH-018 새 작업 시트: 입력창 카드 아랫줄에 [그림 붙이기]·승인 방식 칩 ……… 모델 칩, 그림은 첫 요청에 붙이고 작업 입력칸과 같은 부품', () => {
   const home = read('../src/ui/HomeAi.jsx');
   const box = home.slice(home.indexOf('function StartBox('), home.indexOf('/** 홈 대화 하나 */'));
-  assert.match(box, /<AiAttachButton disabled=\{busy\}[^\n]*\n\s*\{mode\.on \? <StartModeChip ai=\{kind\} mode=\{mode\.shown\}[^\n]*\n\s*<span className="grow" \/>/, '왼쪽 [＋]·승인 방식, 가운데 빈 칸, 오른쪽 모델 칩');
+  assert.match(box, /<AiAttachButton ask=\{picking\} disabled=\{busy\}[^\n]*\n\s*\{mode\.on \? <StartModeChip ai=\{kind\} mode=\{mode\.shown\}[^\n]*\n\s*<span className="grow" \/>/, '왼쪽 [＋]·승인 방식, 가운데 빈 칸, 오른쪽 모델 칩');
   assert.match(box, /<div className="composer-card" \{\.\.\.writeArea\}>\n\s*<AiFileTiles files=\{attach\.files\} busy=\{busy\} onRemove=\{attach\.remove\} \/>\n\s*<AiImageChip image=\{image\} onRemove=\{\(\) => setImage\(null\)\} \/>/, '새 Mac 은 파일 타일, 옛 Mac 은 그림 칩: 입력창 카드 맨 위(작업 화면과 같은 자리)');
   assert.match(box, /if \(!fileLimits\) return image \? \{ image: \{ name: image\.name, bytes: image\.bytes, placeOk: image\.placeOk \} \} : undefined;/, '옛 Mac 은 그림 한 장 그대로');
   assert.match(box, /files: attached, c: \{ body, typed: text, list: attach\.files, img: image \}/);
@@ -213,7 +213,7 @@ test('PH-018 여러 파일(순수): 새 Mac 이 알려 준 한도로 첨부, 큰
   });
   const home = read('../src/ui/HomeAi.jsx');
   const box = home.slice(home.indexOf('function StartBox('), home.indexOf('/** 홈 대화 하나 */'));
-  assert.match(box, /<AiAttachButton disabled=\{busy\} \{\.\.\.\(fileLimits \? \{ onFiles:/, '새 Mac 은 여러 파일 고르개');
+  assert.match(box, /<AiAttachButton ask=\{picking\} disabled=\{busy\} \{\.\.\.\(fileLimits \? \{ onFiles:/, '새 Mac 은 여러 파일 고르개');
   assert.match(box, /\{filing \? <p className="sheet-note" role="status">\{t\('mobile\.aiParts\.fileSending', filing\)\}<\/p> : null\}/, '진행 안내');
   assert.match(box, /e\?\.file \? t\('mobile\.aiParts\.fileSendFailed', \{ name: e\.file, reason: errorText\(e\) \}\)/, '실패한 파일 이름');
   // 다시 시도(감사 P2-4): 그 작업에 Mac 이 받아 준 번호를 파일마다 기억해 다시 올리지 않고, 묶음 번호는 작업이 바뀌거나 시트를 새로 열면 새로

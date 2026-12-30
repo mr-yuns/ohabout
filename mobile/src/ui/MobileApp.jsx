@@ -1,4 +1,4 @@
-// 폰 앱의 최상위 화면(데스크톱 App.jsx 와 따로): 로그인 → 아래 탭(홈 · 채널 · DM · 에이전트 · 설정, Tabs.jsx) → 방 → 스레드로 한 화면씩 쌓입니다.
+// 폰 앱의 최상위 화면(데스크톱 App.jsx 와 따로): 로그인 → 아래 탭(채널 · DM · 에이전트 · 서비스 봇, Tabs.jsx) → 방 → 스레드로 한 화면씩 쌓입니다.
 // 화면 이름과 화면은 routes.jsx 에서 정합니다.
 import { watchDeletion } from '@app/lib/deletionWatch.js';
 import { BRAND_NAME } from '@core/brand.mjs';
@@ -32,7 +32,7 @@ import { clearEdits } from '@app/lib/editDrafts.js';
 import { forgetAiDrafts } from './aiDraft.js';
 import { forgetReviewNotes } from './reviewNotes.js';
 import { forgetAiImages } from './aiImages.js';
-import { forgetSvcBots } from './SvcBots.jsx';
+import { BotWaits, forgetSvcBots, svcOn } from './SvcBots.jsx';
 import Nav from './Nav.jsx';
 import { leaveThen } from './leaveThen.js';
 import { followKeyboard } from './keyboard.js';
@@ -44,7 +44,7 @@ import { useTasks } from './Home.jsx';
 import { notificationToast } from '@core/notificationPreview.mjs';
 import { shouldTellMain } from '../../../app/electron/notifyRules.mjs';
 import { UpdateNeed } from './UpdateNeed.jsx';
-import { LayerStatus, RoomContext, clearPhotos, errorText, photoNow, useToast } from './parts.jsx';
+import { RoomContext, clearPhotos, errorText, photoNow, useToast } from './parts.jsx';
 import { keepFace } from '@app/lib/accountFaces.js';
 import { clearInviteUrls } from '@app/lib/inviteLinks.js';
 import { clearReads, readsHeard } from '@app/lib/roomReads.js';
@@ -54,8 +54,11 @@ import { turnAsks } from '@app/lib/navLists.js';
 import { withRoomAsks } from '@app/lib/homeBoard.js';
 import { connText, noteConn, noticeOf, onPullFail, retryFails, useAutoReconnect, useFailNotice, useScreenFail } from '@app/lib/appNotice.js';
 import { refreshVisibleJobs } from '@app/lib/usePullRefresh.js';
-import { ApprovalContext, ApprovalSheet, ApprovalStrip, useApprovals } from './Approvals.jsx';
-import { askScreen, dockScope, namedAsks, stackTo, stripApprovals, waitingTotal } from './aiState.js';
+import { ApprovalContext, ApprovalSheet, useApprovals } from './Approvals.jsx';
+import { askScreen, namedAsks, stackTo, taskAsks, waitingTotal } from './aiState.js';
+import { HOME, TABBED, dropRoomTabs, mapStacks, openIn, pickTab, settleDm, shownTab, startNav, withStack } from './tabStacks.js';
+import { TabBar } from './Tabs.jsx';
+import SideShell from './SideMenu.jsx';
 import { forgetAllAsks } from './askDraft.js';
 import { useConnNotice } from './connNotice.js';
 import { useMacsReady } from './macWhy.js';
@@ -82,6 +85,7 @@ import { createRoomFeed } from '@app/lib/roomFeed.js';
 import { OrgHomeGate } from './OrgHome.jsx';
 import { alertTurn, approvalRow, readRecent, rememberRecent, seenKey, seenStore, tabCounts, writeRecent } from './navLists.js';
 import { newAsks, readAskSeen, turnIsNew, withAskSeen, writeAskSeen } from '@app/lib/readAlerts.js';
+import { lentMacs } from './lentMac.js';
 import { pushRoute } from './pushRoute.js';
 import { useDeviceAsks } from '@app/lib/useDeviceAsks.js';
 import NewDeviceSheet from './NewDeviceSheet.jsx';
@@ -92,10 +96,6 @@ import ImageViewer from './ImageViewer.jsx';
 const Setup = lazyScreen(() => import('./Setup.jsx'), { where: 'setup' });
 import { PHONE_FLOWS, accountAfter, cleanSetupPhone, decideSetup } from '@core/onboarding.mjs';
 const SETUP_WAIT_MS = 1500; // 처음 설정이 내 Mac 목록을 기다리는 가장 긴 시간
-
-// 승인 띠를 머리줄 아래에 두는 쌓인 화면(PR-02). 에이전트 작업·채널 작업 공간·서비스 봇 화면에서는 다른 곳의 요청만 띠로 알려요:
-// 그곳의 요청은 입력칸 위 승인 카드가 보여요(stripApprovals 가 뺌, 2026-12-23 확정 5번).
-const STRIP_KINDS = new Set(['room', 'thread', 'channelAi.room', 'homeAi.chat', 'svcBot.chat']);
 
 // 값은 사전 키예요(화면에 그릴 때 t 로 읽음, 상태에 글이 아니라 키를 담아 언어를 바꿔도 따라감).
 const EXPIRED = {
@@ -118,7 +118,6 @@ const DELETION_NOTICE = {
 };
 const NO_TURN = { status: 'loading', list: { decisions: [], questions: [] }, decisions: new Set(), questions: new Set() };
 const READING = { rooms: [], spaces: [], space: null, turn: NO_TURN, listState: { loading: true, problem: '' } }; // 아직 아무것도 받지 않은 홈
-const HOME = { key: 'home', kind: 'home', params: {} };
 let seq = 0;
 const entry = (kind, params = {}) => ({ key: `${kind}:${++seq}`, kind, params });
 
@@ -132,7 +131,10 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const invite = useMemo(() => createInviteFlow(room, setInviteState), [room]);
   useEffect(() => { invite.restore(); }, [invite]);
   useEffect(() => listenInviteUrls(App, invite.open), [App, invite]);
-  const [stack, setStack] = useState([HOME]);
+  // 아래 탭과 그 탭들의 화면 묶음(tabStacks.js). setStack 은 보이는 묶음만 바꿔요
+  const [nav, setNav] = useState(startNav);
+  const { stack } = nav;
+  const setStack = useCallback((next) => setNav((n) => withStack(n, next)), []);
   const [spaces, setSpaces] = useState([]);
   // 방 목록은 30개씩 쪽으로 받아요(설계 H4c, Mac 과 같은 @app/lib/roomFeed.js). rooms 는 받은 줄, roomsPage 는 끝까지 받았는지·다음 쪽 받는 중·실패.
   // 줄을 고칠 때는 setRooms(fn) 을 써요: 받는 동안 온 고침은 받은 결과 위에 다시 얹어요(예전 사건 기록 다시 적용과 같은 일, Mac 과 같은 규칙).
@@ -165,6 +167,8 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const [mdImage, setMdImage] = useState(null);
   const openImage = useCallback((src, name) => setMdImage({ src, name: name || t('chat.markdown.image') }), [t]);
   const closeImage = useCallback(() => setMdImage(null), []);
+  const topKey = stack.at(-1).key;
+  useEffect(() => { setMdImage(null); }, [topKey, phase]); // 알림을 눌러 다른 화면이 열리면 그림도 닫아요
   const turnRequest = useRef(0);
   const turnShown = useRef(0); // 화면에 쓴 답의 번호: 더 앞선 답만 버려요(마지막 답만 쓰면 알림이 이어지는 동안 내 차례가 바뀌지 않아요)
   const [asks, setAsks] = useState([]);
@@ -181,7 +185,14 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   useEffect(() => onLocaleLoadError(() => toast(tNow('settings.language.loadFailed'), 'bad')), [toast]);
   const stackRef = useRef(stack);
   stackRef.current = stack;
-  // 내 Mac의 AI가 보낸 승인 요청: 앱 어디서든 아래 시트로 보이고, 닫아 두면 위쪽 알림 줄과 활동 탭 숫자로 남습니다.
+  const navRef = useRef(nav);
+  navRef.current = nav;
+  const sideRef = useRef(false);
+  const [side, setSide] = useState(false); // 왼쪽 목록(SideMenu.jsx)이 열려 있음
+  sideRef.current = side;
+  useEffect(() => { if (side && (stack.length > 1 || phase !== 'main')) setSide(false); }, [side, stack.length, phase]); // 연 채 알림으로 다른 화면이 열리거나 로그아웃됨: 돌아왔을 때 저절로 열리지 않게
+  const parkedLayers = useMemo(() => Object.values(nav.parked).flatMap((s) => s.slice(1)), [nav.parked]);
+  // 내 Mac의 AI가 보낸 승인 요청: 앱 어디서든 아래 시트로 보이고, 닫아 두면 위쪽 알림 줄과 아래 탭 숫자로 남습니다.
   const asked = useApprovals({ room, toast, enabled: phase === 'main' && !!user });
   // Mac 과 함께 쓰는 설정(즐겨찾는 사람·대화 그룹·작업(베타)): 서버가 기준(sharedSettings.js)
   // 보고 있는 즐겨찾는 그룹 칩(채널 탭·DM 탭마다 따로, 기기마다 따로, 폰에만 기억). 채널 탭은 예전 대화 탭의 값을 이어 씀
@@ -193,7 +204,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   // 최근에 본 것: 이 폰에서 연 방의 순서. 계정마다 이 폰에만 기억하고 서버에 올리지 않아요(navLists.js).
   const [recent, setRecent] = useState([]);
   useEffect(() => { setRecent(readRecent(room.prefs, user?.id)); }, [room, user?.id]);
-  // 알림 화면에서 읽은 내 차례 줄(점과 알림 단추의 수에서만 빠지고 줄은 답할 때까지 남아요, Mac 과 같음)
+  // 알림 화면에서 읽은 내 차례 줄(점과 알림 화면의 수에서만 빠지고 줄은 답할 때까지 남아요, Mac 과 같음)
   const readKey = seenKey(user?.id);
   const [askRead, setAskRead] = useState({ key: '', seen: [] });
   if (askRead.key !== readKey) setAskRead({ key: readKey, seen: readAskSeen(readKey, seenStore(room.prefs)) });
@@ -320,7 +331,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       if (u) { setNotice(''); setDeletionStatus(''); setPhase('main'); return; }
       setPhase('auth');
       room.prefs?.set?.(LAST_SPACE_NAME, '');
-      setStack([HOME]);
+      setNav(startNav());
       roomFeed.current?.close(); // 다른 계정의 늦은 답이 목록을 바꾸지 않게
       roomFeed.current = null;
       resetRoster(); // 멘션 명단도(방 번호가 겹칠 수 있어요)
@@ -523,10 +534,10 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       const gone = roomsGone(m, room.user?.id, roomsRef.current);
       forgetGoneEdits(gone);
       if (gone?.why === 'space') pauseRooms(room, gone.roomIds);
+      if (gone) setNav((n) => mapStacks(n, (s) => withoutRooms(s, gone.roomIds))); // 다른 탭에 둔 것도
       if (gone && withoutRooms(stackRef.current, gone.roomIds) !== stackRef.current) {
         const open = gone.roomIds.find((id) => stackRef.current.some((e) => Number(e.params?.roomId) === id));
         const text = goneText(gone, roomsRef.current.find((r) => r.id === open) || null, tNow);
-        setStack((s) => withoutRooms(s, gone.roomIds));
         if (text) toast(text, 'info');
       }
       // 채널 관리자가 나를 내보냈어요: 목록은 위에서 다시 받고(그 채널이 빠짐), Mac 과 같은 글로 알려요.
@@ -569,7 +580,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   }, [phase, room, refreshAll, loadList, loadTurn, loadOrg, toast, setRooms]);
 
   // 관리자에서 내려왔으면 열어 둔 관리 화면을 걷어요(Mac 설정의 관리 탭이 닫히는 것과 같음)
-  useEffect(() => { if (user) setStack((s) => withoutAdmin(s, user)); }, [user]);
+  useEffect(() => { if (user) setNav((n) => mapStacks(n, (s) => withoutAdmin(s, user))); }, [user]);
 
   // ---------- 이동
   // replace: 지금 화면을 새 화면으로 바꿔 끼움(새 홈 대화를 시작하면 고르기 화면 대신 그 대화가 남게)
@@ -577,9 +588,23 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     if (!ROUTES[kind]) return;
     setStack((s) => (replace && s.length > 1 ? [...s.slice(0, -1), entry(kind, params)] : [...s, entry(kind, params)]));
   }, []);
-  // 설정 안쪽 화면의 아래 탭 막대: 탭을 누르면 쌓인 화면을 걷고 그 탭으로 가요.
-  const showTab = useCallback((tab) => leaveThen(() => { setStack([HOME]); setTabReq((q) => ({ tab, n: (q?.n || 0) + 1 })); }), []);
-  // 새 기기 로그인 요청(소유자 결정 61번): 보던 화면 위에 시트로 물어요(NewDeviceSheet). 글을 쓰는 중이거나 다른 시트가 열려 있으면 알림 줄과 설정 탭 배지로만 알려요.
+  const isDm = useCallback((id) => !!roomsRef.current.find((r) => r.id === id)?.dm, []);
+  useEffect(() => { setNav((n) => settleDm(n, isDm)); }, [rooms, isDm]); // 방 목록보다 먼저 연 다이렉트 메시지(앱이 꺼진 채 알림을 누름)
+  /** 그 탭에서 이 화면을 새로 엶(왼쪽 목록의 최근 줄): 밀지 않고 바로 */
+  const openAt = useCallback((tab, kind, params) => leaveThen(() => setNav((n) => openIn(n, tab, [entry(kind, params)], { slide: false }))), []);
+  /** 그 탭의 목록으로 */
+  const showTab = useCallback((tab) => leaveThen(() => setNav((n) => openIn(n, tab, []))), []);
+  /** 새 작업 시트를 엶(왼쪽 목록·시작 목록). 켜진 Mac 이 없으면 에이전트 목록이 그 말을 해요 */
+  const [taskAsk, setTaskAsk] = useState(0);
+  const newTask = useCallback(() => { showTab('ai'); setTaskAsk((n) => n + 1); }, [showTab]);
+  // 아래 탭을 누름: 다른 탭이면 거기서 보던 화면으로, 보는 탭이면 목록으로, 이미 목록이면 맨 위로(ListRoot 가 reselect 를 봐요)
+  const [reselect, setReselect] = useState(0);
+  const onTab = useCallback((id) => {
+    const now = navRef.current;
+    if (pickTab(now, id, isDm) === now) { setReselect((n) => n + 1); return; }
+    leaveThen(() => setNav((n) => pickTab(n, id, isDm)));
+  }, [isDm]);
+  // 새 기기 로그인 요청(소유자 결정 61번): 보던 화면 위에 시트로 물어요(NewDeviceSheet). 글을 쓰는 중이거나 다른 시트가 열려 있으면 알림 줄과 ☰ 점·설정 톱니 배지로만 알려요.
   // 알림 줄의 [보기]나 푸시를 누른 때 그사이 끝났으면 끝났다고 말해요.
   const showDevice = useCallback(() => room.deviceAsk.show().then((shown) => { if (!shown) toast(tNow('core.account.requestGone'), 'info'); }).catch((e) => toast(errorText(e), 'bad')), [room, toast]);
   const deviceLine = useCallback(() => toast(tNow('nav.app.newDevice'), 'info', { ms: 10e3, action: { label: tNow('nav.app.view'), onClick: showDevice } }), [toast, showDevice]);
@@ -594,10 +619,10 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     loadList();
   }), [loadList]);
   // 나가거나 지운 방의 화면을 걷어요(서버 알림이 먼저 와서 이미 걷었으면 그대로)
-  const closeRoom = useCallback((roomId) => { setStack((s) => withoutRooms(s, [Number(roomId)])); void refreshAll(); }, [refreshAll]);
-  /** 방을 엽니다. 알림에서 열면 탭 → 방(→ 스레드)으로 새로 쌓고, 목록에서 열면 지금 화면 위에 쌓습니다. */
+  const closeRoom = useCallback((roomId) => { setNav((n) => mapStacks(n, (s) => withoutRooms(s, [Number(roomId)]))); void refreshAll(); }, [refreshAll]);
+  /** 방을 엽니다. 알림·왼쪽 목록에서 열면(fresh) 그 종류의 탭 → 방(→ 스레드)으로 새로 쌓고, 목록에서 열면 지금 화면 위에 쌓습니다. swap: 밀지 않고 바로 */
   // stage: 열면서 진행 단계 시트를 띄움(단계 담당자 지목 알림을 눌렀을 때) · invite: 열면서 초대 시트를 띄움(시작 목록의 동료 초대)
-  const openRoom = useCallback((roomId, { threadId = null, focusId = null, answering = false, fresh = false, spaceId = null, stage = false, invite = false, only = false } = {}) => {
+  const openRoom = useCallback((roomId, { threadId = null, focusId = null, answering = false, fresh = false, spaceId = null, stage = false, invite = false, only = false, swap = false } = {}) => {
     const id = Number(roomId);
     if (!id) return;
     // 다른 워크스페이스의 방이어도 막지 않고 엽니다. Mac 처럼 목록은 그 방이 속한 워크스페이스로 맞춥니다(DM 은 전체 워크스페이스, 회사 전용 계정은 상대가 있는 워크스페이스).
@@ -612,12 +637,13 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     else if (roomFeed.current?.partial) {
       // 쪽으로 받는 중이라 아직 받지 않은 방(설계 H4c): 그 방 줄(1:1 대화면 dm.spaceIds 포함)을 물어 워크스페이스를 맞춰요
       const feed = roomFeed.current;
-      feed.lookup([id]).then((got) => { const row = got.get(id); if (row && roomFeed.current === feed) fit(row); }, () => {});
+      feed.lookup([id]).then((got) => { const row = got.get(id); if (row && roomFeed.current === feed) { fit(row); if (fresh && row.dm) setNav((n) => settleDm(n, (x) => x === id)); } }, () => {});
     }
     const add = [entry('room', { roomId: id, focusId: threadId || focusId, ...(stage ? { stage: true } : {}), ...(invite ? { invite: true } : {}) })];
     if (only && threadId) add.pop(); // 스레드 목록에서 연 스레드: 뒤로 가면 그 목록으로
     if (threadId) add.push(entry('thread', { roomId: id, threadId: Number(threadId), focusId, answering, ...(only ? { alone: true } : {}) }));
-    setStack((s) => (fresh ? [HOME, ...add] : [...s, ...add]));
+    if (fresh) setNav((n) => openIn(n, target?.dm ? 'dm' : 'channel', add, { slide: !swap }));
+    else setStack((s) => [...s, ...add]);
   }, [setSpace]);
   // 초대 링크로 참여했으면 그 채널을 열어요. 로그인 화면에서 바로 들어간다고 알린 초대는 로그인이 끝나자마자 참여해요(inviteFlow.js enter).
   const inviteJoined = useCallback(({ roomId, spaceId }) => {
@@ -649,8 +675,6 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   }, [room, phase, topRoom]);
 
   // 알림을 눌러 열린 경우: 로그인이 끝난 뒤 그 방(서비스 봇의 확인·실행 알림은 그 봇 화면)으로 갑니다(ui/pushRoute.js).
-  // tabReq: 첫 화면(ListRoot)에 "이 탭을 보여 줘"를 보내는 값(n 이 바뀔 때마다 한 번)
-  const [tabReq, setTabReq] = useState(null);
   useEffect(() => {
     if (phase !== 'main') return undefined;
     opener.listen((t) => {
@@ -663,19 +687,32 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
         // 알린 Mac 이 지금 고른 Mac 과 다르고 켜져 있으면 그 Mac 으로 바꿔 열어요(세션은 그 Mac 에 있음).
         const remote = room.remote;
         if (r.mac && remote?.mac?.sid !== r.mac && remote?.macs?.some((m) => m.sid === r.mac && m.online)) remote.pickMac(r.mac, { keep: false });
-        setStack([HOME, entry('homeAi.chat', { key: r.key, ai: r.ai, name: '', cwd: '', mac: r.mac, push: true })]);
+        setNav((n) => openIn(n, 'ai', [entry('homeAi.chat', { key: r.key, ai: r.ai, name: '', cwd: '', mac: r.mac, push: true })]));
         return undefined;
       }
-      if (r.to === 'svcBot') { setStack([HOME, entry('svcBot.chat', { botId: r.botId, name: '', push: { runId: r.runId, mac: r.mac, autos: r.autos } })]); return undefined; }
-      setStack([HOME]);
-      setTabReq((q) => ({ tab: 'home', n: (q?.n || 0) + 1 }));
+      if (r.to === 'svcBot') { setNav((n) => openIn(n, 'svc', [entry('svcBot.chat', { botId: r.botId, name: '', push: { runId: r.runId, mac: r.mac, autos: r.autos } })])); return undefined; }
+      setNav((n) => openIn(n, n.tab, []));
     });
     return () => { opener.listen(null); };
   }, [phase, opener, openRoom, room, showDevice]);
 
   // 알림이 바꾼 Mac 은 그 작업·서비스 봇을 보는 동안만: 나오면 고른 Mac 으로 돌아가요(새 작업이 다른 Mac 에서 시작되지 않게)
-  const inTask = stack.some((v) => v.kind === 'homeAi.chat' || v.kind === 'svcBot.chat');
-  useEffect(() => { if (!inTask) room.remote?.returnMac?.(); }, [inTask, room]);
+  // (다른 탭에 둔 작업은 세지 않고, 그 탭으로 돌아오면 다시 그 Mac 으로)
+  const doing = stack.findLast((v) => v.kind === 'homeAi.chat' || v.kind === 'svcBot.chat');
+  const inTask = !!doing;
+  const taskKey = doing?.key || '';
+  const taskMac = doing?.params?.mac || doing?.params?.push?.mac || '';
+  const lentFor = useRef('');
+  const [lend] = useState(lentMacs);
+  const inBot = doing?.kind === 'svcBot.chat';
+  useEffect(() => {
+    const { remote } = room;
+    const was = lentFor.current;
+    lentFor.current = taskMac;
+    if (!taskMac) { if (!inTask || was) remote?.returnMac?.(); return undefined; }
+    lend.enter(remote, taskKey, taskMac);
+    return () => { if (inBot) lend.leave(remote, taskKey, taskMac); };
+  }, [taskKey, taskMac, inTask, inBot, lend, room]);
 
   // 폰에 붙인 키보드의 Esc: 쌓인 화면은 머리의 < 처럼 하나 뒤로(PA2-07). 열린 시트·찾기 덮개·글 칸이 먼저 받아 처리한 것은 건드리지 않아요.
   useEffect(() => {
@@ -699,6 +736,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     App.addListener('backButton', () => {
       const modal = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter((el) => !el.closest('[inert]')).at(-1);
       if (modal) { closeModal(modal); return; }
+      if (sideRef.current) { setSide(false); return; } // 왼쪽 목록
       const searchCancel = visibleSearchCancel(document); // 홈 위 찾기 덮개는 뒤로 가기로 먼저 닫아요
       if (searchCancel) { searchCancel.click(); return; }
       // 로그인 전 단계(Auth.jsx Scr)·처음 설정(Setup.jsx)의 뒤로 단추: 둘 다 .m-auth 화면이에요(첫 단계엔 단추가 없어 아래 앱 종료 규칙으로)
@@ -713,7 +751,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     return () => subs.forEach((s) => s.remove());
   }, [App, room, back, refreshAll, boot]);
 
-  // 알림 화면과 알림 단추의 수가 함께 쓰는 자료(같은 것을 세게): 새 답글 스레드(방 서버)·새 답변이 있는 작업(내 Mac)
+  // 알림 화면과 그 수가 함께 쓰는 자료(같은 것을 세게): 새 답글 스레드(방 서버)·새 답변이 있는 작업(내 Mac)
   const { items: alertThreads, failed: threadsFailed, load: loadThreads } = useUnreadThreads(room, phase === 'main', roomsRef);
   const [tasksFail, setTasksFail] = useState(null); // 작업 목록을 한 번도 못 받음(오늘 끝난 작업 화면이 다시 시도를 보여 줌)
   const taskRows = useTasks(room, phase === 'main', setTasksFail);
@@ -729,15 +767,16 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   };
   const alertAgents = useMemo(() => alertTasks.filter((r) => r.unread && !r.archived), [alertTasks]);
   // 탭 숫자(navLists.js tabCounts): 홈·채널·DM = 알림을 끄지 않은 방의 안 읽은 글, 에이전트 = 답을 기다리는 작업,
-  // 알림 단추 = 알림 화면의 안 읽은 것(읽지 않은 답을 기다리는 작업·판정·질문·메시지 보기 요청 + 새 답글 스레드 + 새 답변 작업). 한 작업이 여러 번 물어도 하나예요
+  // activity = 알림 화면의 안 읽은 것(읽지 않은 답을 기다리는 작업·판정·질문·메시지 보기 요청 + 새 답글 스레드 + 새 답변 작업). 한 작업이 여러 번 물어도 하나예요
   // 쪽으로 받는 중(아직 끝까지 받지 않음)이면 홈·채널·DM 숫자는 받은 줄이 아니라 서버 counts + 이 폰이 바꾼 차이로 세요(@app/lib/roomFeed.js live, 설계 6장).
   const live = roomsPage.partial ? roomFeed.current?.live(spaces.find((x) => x.isDefault)?.id) : null;
   const liveKey = live?.unread ? `${live.unread.channel}:${live.unread.dm}:${live.mentions ?? ''}` : '';
+  const [botWaits, setBotWaits] = useState(0);
   const counts = useMemo(() => tabCounts({
-    rooms, tasks: waitingTotal(approvals.list), decisions: turn.list.decisions.length, questions: turn.list.questions.length,
+    rooms, tasks: waitingTotal(approvals.list), agentWaits: waitingTotal(taskAsks(approvals.list)), botWaits, decisions: turn.list.decisions.length, questions: turn.list.questions.length,
     threads: alertThreads?.length || 0, agents: alertAgents.length, asks: asks.length, devices: deviceAsks.asks.length,
     unread: waitingTotal(approvals.list.filter((a) => turnIsNew(approvalRow(a), askRead.seen))) + newAsks({ turn: alertTurn({ ...turn.list, asks }), askSeen: askRead.seen }).length, live: live?.unread ? live : null,
-  }), [rooms, turn, asks, approvals.list, alertThreads, alertAgents, deviceAsks.asks.length, askRead.seen, liveKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [rooms, turn, asks, approvals.list, alertThreads, alertAgents, deviceAsks.asks.length, askRead.seen, liveKey, botWaits]); // eslint-disable-line react-hooks/exhaustive-deps
   // 열쇠 맞추기를 멈춤(보안 검토 LOW-C, Mac 과 같음): 맨 위 띠, [다시 시도]는 다시 맞추기. '그래도 계속' 단추는 두지 않아요.
   useScreenFail(keysHeld ? tNow('core.e2ee.syncHeld') : '', () => room.keyResync?.());
   // 끊긴 동안 불러오지 못한 자리는 단추 대신 "연결되면 보여 드려요", 다시 붙으면 스스로 다시 읽어요(@app/lib/appNotice.js noteConn, Mac 과 같음).
@@ -766,17 +805,11 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const ctx = {
     room, push, user, org, spaces, rooms, listState, roomsMore: roomsPage.partial ? { loading: roomsPage.loading, failed: roomsPage.failed, onMore: moreRooms } : null, turn, asks, alertThreads, alertTasks, tasksFail, alertAgents, askSeen: askRead.seen, seeAsk, counts, threadsFailed, loadThreads, conn: { ...conn, notice: connNote.shown }, toast,
     me: { id: user.id, name: user.name, moderationReports: user.moderationReports, features: user.features },
-    go, back, showTab, openRoom, closeRoom, askContext: () => askViewedRoom(stackRef.current), refreshAll, pullAll, loadTurn, setUser,
-    shared: shared.values, setShared: shared.set, replaySetup, groupSel, setGroupSel, recent, space, setSpace, spaceNote, tabReq,
+    go, back, showTab, newTask, taskAsk, openAt, openRoom, closeRoom, askContext: () => askViewedRoom(stackRef.current), refreshAll, pullAll, loadTurn, setUser,
+    shared: shared.values, setShared: shared.set, replaySetup, groupSel, setGroupSel, recent, space, setSpace: (id) => { setSpace(id); setNav(dropRoomTabs); }, spaceNote, tab: nav.tab, reselect, openSide: () => setSide(true),
     ...(setupDue ? READING : null),
   };
   // 잠깐 끊겼다 붙는 것(앱 전환·짧은 네트워크 끊김)은 띠를 보이지 않습니다. 오래 붙지 못하면 차분한 띠, 더 길어지면 끊겼다고 알립니다.
-  // 지금 보는 작업 화면에 그 작업의 승인 카드가 이미 있으면 그 요청은 띠에서 빼요(카드에서 바로 답함).
-  const seen = dockScope(stack.at(-1));
-  // 승인 띠는 승인과 이어지는 쌓인 화면(방·스레드·작업 공간·세션)에만(소유자 결정 PR-02). 만들기·설정 같은 화면에는 두지 않아요(홈·알림·종에 남음).
-  const topKind = stack.at(-1)?.kind || '';
-  // 시트가 저절로 열리지 않으므로 다른 작업의 요청도 띠로 알려요(DP-46). 지금 보는 작업의 요청은 입력칸 위 카드가 있어 빼요.
-  const stripList = stripApprovals(approvals.list, seen);
   // 앱 맨 위 안내 띠 하나(@app/components/AppNotice.jsx, Mac 과 같음): 끊김(잠깐은 차분하게, 오래면 까닭 한 줄, 단추 없음)과 화면 전체에 걸린 실패(글자 단추 [다시 시도]).
   // 읽기 실패는 그 자리의 LoadFail·FailRow 가 알려요. [다시 시도] = 띠에 오른 실패 다시 읽기 + 지금 보이는 칸 새로 읽기.
   const appNotice = noticeOf({ conn: connNote.shown ? (connStuck ? 'long' : 'soft') : '', note: connText(conn), fail: refreshFail });
@@ -786,11 +819,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     jobs.push(retryFails());
     return Promise.allSettled(jobs);
   };
-  const headerStatus = <>
-    {!approvals.current && STRIP_KINDS.has(topKind) && stripList.length ? (
-      <ApprovalStrip list={stripList} elsewhere={!!seen} rooms={rooms} onOpen={() => (stripList.length > 1 ? go('approvals', { tab: 'ai' }) : approvals.open(stripList[0].id))} />
-    ) : null}
-  </>;
+  const tabbed = TABBED.has(stack.at(-1)?.kind);
   // 회사 기본 워크스페이스(OrgHome.jsx): 대표 회사 관리자가 아직 정하지 않았으면 꼭 정하게 해요(닫는 길 없음). 처음 설정 중에는 끝난 뒤에 떠요.
   const needHome = !setupDue && !setupOpen && org?.me?.orgRole === 'main' && org.isPublic !== true && 'homeSpace' in org && !org.homeSpace;
   return (
@@ -799,11 +828,12 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
         <ImageOpener.Provider value={openImage}>
         <div className="app">
           <AppNotice notice={appNotice} onRefresh={noticeRefresh} />
-          <Nav stack={stack} onBack={back} covered={!!setupOpen || needHome} render={(e, active) => (
-            <LayerStatus active={active} status={headerStatus}>
-              {ROUTES[e.kind]({ ...e.params, active }, ctx)}
-            </LayerStatus>
-          )} />
+          <SideShell c={ctx} open={side && stack.length === 1} setOpen={setSide} root={stack.length === 1} covered={!!setupOpen || needHome}>
+            <Nav stack={stack} parked={parkedLayers} onBack={back} covered={!!setupOpen || needHome} render={(e, active) => ROUTES[e.kind]({ ...e.params, active }, ctx)} />
+            {/* 다른 작업의 승인·답은 여기 숫자로 알려요(2026-12-30 확정: 대화 위 띠 대신) */}
+            {svcOn(room) ? <BotWaits room={room} asks={approvals.list} onCount={setBotWaits} /> : null}
+            <TabBar tab={shownTab(nav, isDm)} counts={counts} svc={svcOn(room)} hidden={!tabbed || !!setupOpen || needHome} onTab={onTab} />
+          </SideShell>
           {/* 뒤에 남은 수: 승인 요청 화면과 같은 묶음(서비스 봇 요청도 함께)에서 세요. */}
           <AiConsentPrompt room={room} userId={user.id} rooms={rooms} spaces={spaces} toast={toast} />
           <PlacePrompt room={room} />

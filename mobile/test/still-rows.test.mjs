@@ -24,7 +24,7 @@ async function board(t, { bar = 0 } = {}) {
     const el = make(tag);
     Object.defineProperty(el, 'firstElementChild', { get: () => el.children[0] || null });
     el.getBoundingClientRect = () => {
-      if (el.classList.contains('side-parts')) return { top: 0, bottom: bar };
+      if (el.classList.contains('side-head')) return { top: 0, bottom: bar };
       if (el === scroll()) return { top: 0, bottom: 300 };
       const first = el.classList.contains('line') || el.classList.contains('name') ? el : el.querySelectorAll('.name, .line')[0];
       const last = el.querySelectorAll('.name, .line').at(-1) || first;
@@ -33,7 +33,7 @@ async function board(t, { bar = 0 } = {}) {
     return el;
   };
   const show = async (unread, recent) => {
-    await m.render(h('div', { className: 'screen list-root' }, bar ? h('div', { className: 'side-parts' }) : null, h('div', { className: 'scroll' }, h('div', { className: 'head' }),
+    await m.render(h('div', { className: 'screen list-root' }, bar ? h('div', { className: 'side-head' }) : null, h('div', { className: 'scroll' }, h('div', { className: 'head' }),
       h(StillRows, { sig: `${unread}|${recent}`, line: '.line' }, [['u', unread], ['r', recent]].map(([key, list]) => h('section', { key, className: 'group' }, h('h2', { className: 'name' }, key), h('ul', null, list.map((x) => h('li', { key: x, className: 'row' }, h('button', { className: 'line' }, x))))))))));
     if (Object.getOwnPropertyDescriptor(scroll(), 'scrollTop')?.get) return;
     Object.defineProperty(scroll(), 'scrollTop', { configurable: true, get: () => at, set: (v) => { at = Math.max(0, v); } });

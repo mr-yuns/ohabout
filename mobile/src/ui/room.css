@@ -283,8 +283,6 @@
 /* 멘션은 @ 와 이름이 줄에서 갈라지지 않게 */
 .room-screen .msg-body .mention { white-space: nowrap; }
 .large-text .room-screen .msg-body .mention { white-space: normal; overflow-wrap: anywhere; text-align: start; } /* 한 줄보다 긴 "@이동료님의 봇"이 말풍선·화면 밖으로 나가지 않게 */
-/* 뒤로 단추 옆 안 읽은 수: 빨간 숫자(시안) */
-.room-screen .bar-side .bar-back-n { background: var(--badge); color: var(--badge-ink); box-shadow: 0 0 0 2px var(--rim-solid); }
 /* 시트 항목(+ 시트 등)은 아래에서 차례로 떠올라요(20ms 간격). 시트가 다 올라오는 때(--dur-slow)에 함께 끝나요. 움직임 줄이기면 바로 보임 */
 .sheet-item { animation: g-rise calc(var(--dur-slow) - 120ms) var(--ease-out) both; }
 .sheet-item:nth-child(2) { animation-delay: 20ms; } .sheet-item:nth-child(3) { animation-delay: 40ms; } .sheet-item:nth-child(4) { animation-delay: 60ms; }

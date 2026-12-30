@@ -15,7 +15,8 @@ import { preloadImage } from './imagePreview.js';
 import { useQuietRetry } from '@app/lib/appNotice.js';
 import { useT } from '@app/lib/i18n.jsx';
 import FileName from '@app/ui/FileName.jsx';
-import { IconButton, Spinner, haptic } from './parts.jsx';
+import { IconButton, Spinner, haptic, useCloseUnseen } from './parts.jsx';
+import { softFocus } from './softFocus.js';
 import { prefersReducedMotion } from './motion.js';
 import { useDarkBars } from './theme.js';
 import { ShareButton, ShareFailed, useShareOut } from './shareOut.jsx';
@@ -108,6 +109,7 @@ export default function ImageViewer({ src, alt, title, subtitle, loadFull = null
 
   const closeRef = useRef(onClose); // 부르는 쪽이 그릴 때마다 새 함수를 줘도 열린 동안의 준비(포커스·키)를 다시 하지 않게
   closeRef.current = onClose;
+  useCloseUnseen(onClose);
   const fromRef = useRef(from);
   fromRef.current = from;
   const intro = useRef(true); // 아직 처음 그림이 자리 잡지 않음
@@ -303,7 +305,7 @@ export default function ImageViewer({ src, alt, title, subtitle, loadFull = null
   useEffect(() => {
     const before = document.activeElement;
     const opener = fromRef.current?.();
-    root.current?.querySelector('.iv-close')?.focus({ preventScroll: true });
+    softFocus(root.current?.querySelector('.iv-close'));
     const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') step(e.key === 'ArrowRight' ? 1 : -1); };
     const stop = (e) => e.preventDefault();
     const unlockZoom = lockPageZoom();
@@ -318,7 +320,7 @@ export default function ImageViewer({ src, alt, title, subtitle, loadFull = null
       unlockZoom();
       for (const el of outside) el.inert = false;
       const back = opener?.matches?.('[data-shot]') || !before || before === document.body ? opener : before; // 어디까지 넘겨 봤든 연 자리로(화면 읽기의 자리도 함께). 손가락으로 누른 칸은 초점을 받지 않아 before 가 아니에요
-      if (back?.isConnected) back.focus?.({ preventScroll: true });
+      if (back?.isConnected) softFocus(back);
     };
   }, [close, step]);
 
@@ -330,7 +332,7 @@ export default function ImageViewer({ src, alt, title, subtitle, loadFull = null
   useLayoutEffect(() => {
     if (lastEnds.current === ends) return;
     lastEnds.current = ends;
-    if (!root.current?.contains(document.activeElement)) root.current?.querySelector('.iv-close')?.focus({ preventScroll: true });
+    if (!root.current?.contains(document.activeElement)) softFocus(root.current?.querySelector('.iv-close'));
   }, [ends]);
 
   // 칸 가운데 기준 좌표

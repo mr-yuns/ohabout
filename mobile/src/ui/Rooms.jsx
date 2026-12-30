@@ -60,7 +60,7 @@ function RowBody({ r, onOpen, onLong = null, enter = null, swipe = null }) {
   if (slim) return (
     <Row className={enter?.className} style={enter?.style} {...rowProps}>
       <SlimLine strong={!!unread} name={r.title} aria-label={label} {...(onLong ? press : { onClick: open })}
-        mark={r.dm ? <Avatar id={r.dm.userId} name={r.title} tone={r.dm.tone} photoV={r.dm.photoV} size="lg" /> : <Icon.Hash size={20} />} tile={!r.dm}
+        mark={r.dm ? <Avatar id={r.dm.userId} name={r.title} tone={r.dm.tone} photoV={r.dm.photoV} size="lg" /> : <Icon.Hash size={20} />} plain={!r.dm}
         flags={r.muted ? <Icon.BellOff size={14} className="room-flag" /> : null}
         when={shortWhen(when(r))} note={unsent.n > 0 ? { kind: 'failed', text: t(unsent.thread ? 'mobile.rooms.replyFailed' : 'mobile.rooms.failed').replace(/:$/, '') } : null} sub={unsent.n > 0 ? unsentText : preview(r, t)}
         tail={r.mentions > 0 ? <CountBadge n={r.mentions} max={9} className="at" /> : r.dm && unread > 0 ? <CountBadge n={unread} max={99} className={r.muted ? 'quiet' : 'at'} /> : unread > 0 ? <NewDot className={r.muted ? 'quiet' : ''} /> : null} />

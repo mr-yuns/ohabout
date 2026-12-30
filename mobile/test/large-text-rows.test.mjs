@@ -39,7 +39,6 @@ test('머리글 글자는 화면 폭에 견줘 한도가 있고, 채널 이름�
   assert.match(m, /\.large-text \.bar-title h1 \{ font-size: min\(var\(--fs-lg\), 8\.8vw\); \}/);
   assert.match(rule(m, '.large-text .bar-title p'), /font-size: min\(var\(--fs-xs\), 7vw\)/);
   assert.match(rule(m, '.large-text .bar-title .room-details-trigger-sub'), /font-size: min\(var\(--fs-xs\), 7vw\)/);
-  assert.match(rule(m, '.large-text .bar-side .bar-back-n'), /--h-count: min\(1\.125rem, 8vw\); font-size: min\(var\(--fs-caption\), 5\.5vw\)/, '뒤로 단추 옆 수도');
   assert.match(rule(m, '.large-text .room-screen > .bar .bar-title h1'), /display: block/, '여러 줄 상자 안에 단추가 있으면 아이폰이 줄임표 없이 잘라요');
 });
 
@@ -178,18 +177,20 @@ test('강조색 이름은 두 줄이 되어도 동그라미 아래 가운데예�
   assert.match(rule(css('ui/setupm.css'), '.m-swatch :is(button, label)'), /text-align: center/);
 });
 
-test('강조색은 보통 글자에서 한 줄에 다섯이고, 글자가 커져 이름이 들어가지 않으면 칸 수가 줄어요', async () => {
+test('강조색은 보통 글자에서 한 줄에 넷이고(16칸이 네 줄로 꽉 참), 글자가 커져 이름이 들어가지 않으면 칸 수가 줄어요', async () => {
   const { longestWord } = await import('../src/ui/textSize.js');
-  const names = async (lang) => { const a = (await import(`../../app/core/i18n/${lang}/settings.mjs`)).default.accent; return ['blue', 'indigo', 'violet', 'pink', 'red', 'orange', 'green', 'teal', 'mono', 'custom'].map((k) => a[k]); };
+  const { ACCENT_PRESETS } = await import('../../app/core/accent.mjs');
+  assert.equal((ACCENT_PRESETS.length + 1) % 4, 0, '마지막 줄이 비지 않게');
+  const names = async (lang) => { const a = (await import(`../../app/core/i18n/${lang}/settings.mjs`)).default.accent; return [...ACCENT_PRESETS.map((p) => p.value), 'custom'].map((k) => a[k]); };
   const en = longestWord(await names('en')), ko = longestWord(await names('ko'));
-  assert.deepEqual([en, ko], [4, 2]);
+  assert.deepEqual([en, ko], [4, 3]);
   const sub = Number(/--fs-sub: ([\d.]+)rem/.exec(css('mobile.css'))[1]);
   // 폭에서 화면 여백 20 + 카드 안쪽 12(양쪽)를 뺀 줄에 들어가는 칸 수
-  const cols = (vw, fs, word) => Math.floor((vw - 64) / Math.max((vw - 64) * 0.18, word * sub * fs));
-  for (const vw of [375, 390, 402, 430]) for (const word of [en, ko]) assert.equal(cols(vw, 17, word), 5, `${vw}`);
+  const cols = (vw, fs, word) => Math.floor((vw - 64) / Math.max((vw - 64) * 0.23, word * sub * fs));
+  for (const vw of [375, 390, 402, 430]) for (const word of [en, ko]) assert.equal(cols(vw, 17, word), 4, `${vw}`);
   for (const vw of [320, 375, 390, 430]) for (let fs = 17; fs <= 34; fs += 1) assert.ok((vw - 64) / cols(vw, fs, en) >= en * sub * fs, `${vw} ${fs}`);
-  assert.equal(cols(390, 30, ko), 5, '두 글자 이름은 큰 글자에서도 다섯');
-  for (const [file, sel] of [['ui/setupm.css', '.m-swatch'], ['mobile.css', '.accent-picker']]) assert.match(rule(css(file), sel), /grid-template-columns: repeat\(auto-fill, minmax\(max\(18%, calc\(var\(--word\) \* var\(--fs-sm\)\)\), 1fr\)\);/, sel);
+  assert.equal(cols(390, 30, ko), 4, '한국어 이름은 큰 글자에서도 넷');
+  for (const [file, sel] of [['ui/setupm.css', '.m-swatch'], ['mobile.css', '.accent-picker']]) assert.match(rule(css(file), sel), /grid-template-columns: repeat\(auto-fill, minmax\(max\(23%, calc\(var\(--word\) \* var\(--fs-sm\)\)\), 1fr\)\);/, sel);
   assert.doesNotMatch(rule(css('ui/setupm.css'), '.m-swatch :is(button, label)'), /max-width/, '칸이 넓어지면 이름도 그만큼');
   for (const f of ['ui/Setup.jsx', 'ui/Me.jsx']) assert.match(css(f), /'--word': longestWord\(/, f);
 });

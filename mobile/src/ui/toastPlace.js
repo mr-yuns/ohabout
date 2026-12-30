@@ -3,7 +3,7 @@
 // 띠가 없는 화면은 mobile.css 의 --toast-top 그대로예요. 띠의 높이와 겹치는 줄 수가 화면마다 달라 실제 자리를 재요.
 import { useLayoutEffect } from 'react';
 
-const BANDS = '.ap-strip, .mac-banner, .mac-row, .ai-limit, .room-chips, .ms-bar, .side-parts, .activity-chips, .tab-pane:not(.tab-pane-hidden) .settings-search, .ms-actions > li:first-child, .room-find-filters, .room-search-hits > li:first-child, .sheet-heading';
+const BANDS = '.ap-strip, .mac-banner, .ai-limit, .room-chips, .ms-bar, .side-title, .activity-chips, .settings-search, .ms-actions > li:first-child, .room-find-filters, .room-search-hits > li:first-child, .sheet-heading';
 const GAP = 8;
 
 /** 처음 자리(top)와 알림 줄 높이, 보이는 띠들의 { top, bottom } → 어느 띠와도 겹치지 않는 자리 */

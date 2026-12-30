@@ -25,7 +25,7 @@ export class StillRows extends React.Component {
     const view = scroll?.getBoundingClientRect();
     if (!view || view.bottom <= view.top) return null; // 숨은 화면
     const lines = places(this.box.current, this.props.line);
-    const eye = Math.max(view.top, scroll.closest('.list-root')?.querySelector('.side-parts')?.getBoundingClientRect().bottom || 0); // 첫 화면의 머리는 목록 위에 떠 있어 그 아래부터 보여요
+    const eye = Math.max(view.top, scroll.closest('.list-root')?.querySelector('.side-head')?.getBoundingClientRect().bottom || 0); // 첫 화면의 머리는 목록 위에 떠 있어 그 아래부터 보여요
     if (!(lines[0]?.at.top < eye)) return null;
     return { scroll, lines: lines.map((x) => ({ ...x, seen: (x.at.top + x.at.bottom) / 2 > eye && x.at.top < view.bottom })) }; // 반 넘게 보이는 줄부터
   }

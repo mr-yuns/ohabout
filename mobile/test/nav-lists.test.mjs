@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { newAsks, readAskSeen, withAskSeen, writeAskSeen } from '../../app/src/lib/readAlerts.js';
 import {
   alertTurn, byRecent, groupsForKind, readRecent, recentKey, recentRooms, rememberRecent, removeKindFromGroup, roomsOfKind, seenKey, seenStore,
-  setKindRooms, tabCounts, unreadRooms, waitingTasks, writeRecent, RECENT_MAX,
+  setKindRooms, tabCounts, waitingTasks, writeRecent, RECENT_MAX,
 } from '../src/ui/navLists.js';
 
 const rooms = [
@@ -52,10 +52,6 @@ test('그 탭에서 그룹 지우기: 다른 종류의 방이 있으면 이 종�
   assert.equal(removeKindFromGroup(groups, 'nope', rooms, 'channel'), groups);
 });
 
-test('홈의 안 읽은 것: 참여한·보관하지 않은·알림을 켠 방 가운데 안 읽은 것, 종류를 가리지 않고 최근 순', () => {
-  assert.deepEqual(unreadRooms(rooms).map((r) => r.id), [2, 1]);
-});
-
 test('최근에 본 것: 연 방을 맨 앞에, 같은 방은 한 번만, 최대 개수까지, 참여한 방만 보이고 위 묶음의 방은 빼요', () => {
   let list = [];
   for (const id of [1, 2, 1, 4]) list = rememberRecent(list, id);
@@ -96,7 +92,7 @@ test('에이전트가 기다려요: 새 답이 와 내 차례인 작업만(일�
 });
 
 test('탭 숫자: 채널·DM = 그 종류의 안 읽은 수(알림을 끈 방·보관·안 들어간 방은 뺌), 알림 단추 = 예전 활동 탭 숫자', () => {
-  assert.deepEqual(tabCounts({ rooms, tasks: 2, decisions: 1, questions: 3, threads: 2, agents: 1, asks: 1 }), { channels: 3, dms: 1, tasks: 2, activity: 10, mentions: 0 });
+  assert.deepEqual(tabCounts({ rooms, tasks: 2, decisions: 1, questions: 3, threads: 2, agents: 1, asks: 1 }), { channels: 3, dms: 1, tasks: 2, agentNews: 1, activity: 10, mentions: 0 });
   // 읽은 내 차례는 알림 단추에서만 빠지고 에이전트 탭의 수는 답할 때까지 그대로예요
   const read = tabCounts({ rooms, tasks: 2, decisions: 1, questions: 3, threads: 2, agents: 1, asks: 1, unread: 0 });
   assert.deepEqual([read.activity, read.tasks], [3, 2]);

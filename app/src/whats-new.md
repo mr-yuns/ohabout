@@ -36,12 +36,14 @@
   - en Home is now a calendar and a notepad, everything an agent writes is readable without expanding it, and bots draw on the web for their replies.
 
 ### 주요 변경
-- **달력과 메모장.** Mac의 홈과 iPhone의 내 메모에서 날짜를 골라 메모를 적고, 크게 보기로 한 달의 메모를 한눈에 볼 수 있어요.
-  - en **Calendar and notepad.** Pick a day in Home on your Mac or My notes on your iPhone and write, and Large view shows the notes for the whole month.
+- **달력과 메모장.** Mac의 홈과 iPhone의 달력에서 날짜를 골라 메모를 적고, 크게 보기로 한 달의 메모를 한눈에 볼 수 있어요.
+  - en **Calendar and notepad.** Pick a day in Home on your Mac or Calendar on your iPhone and write, and Large view shows the notes for the whole month.
 - **접히지 않는 답.** 에이전트가 쓴 글은 언제나 모두 보이고, 글 사이에 한 일만 한 줄로 접어요.
   - en **Answers stay open.** Everything an agent writes stays visible, and only the steps in between fold into one line.
 - **지금 하는 일 보기.** 일하는 중에 보이는 상태 줄을 누르면 실행 중인 명령과 읽은 파일을 볼 수 있어요.
   - en **See what it is doing.** Press the status line while an agent works to see the commands it is running and the files it has read.
+- **iPhone 아래 탭 넷.** (phone) 채널, 다이렉트 메시지, 에이전트, 서비스 봇을 어느 화면에서든 아래 탭으로 바로 오가고, 왼쪽 위 단추로 연 목록에서 달력과 메모, 최근에 본 곳을 찾을 수 있어요.
+  - en **Four tabs on iPhone.** Move between channels, direct messages, agents and service bots from the bottom tabs on any screen, and open the list at the top left for your calendar, notes and recents.
 - **내 정보 공개 정하기.** 이름과 직함, 이메일은 회사 워크스페이스에서는 모두에게 보이고, 그 밖에서는 설정에서 공개해야 보이며 이름을 공개하지 않으면 졸린 수달 같은 임시 이름으로 보여요.
   - en **Choose what others see.** Your name, job title and email are visible to everyone in a company workspace, and anywhere else they stay private until you make them public in Settings, with a stand-in like Sleepy Otter shown for a private name.
 - **웹을 찾아보는 봇.** 채널과 다이렉트 메시지에서 부른 봇과 AI에게 묻기가 최신 정보를 웹에서 찾아보고 답해요.
@@ -64,6 +66,8 @@
   - en Catch up on channels with many unread messages with a summary.
 - (phone) 에이전트 입력창에서 @를 치면 작업 폴더의 파일을 골라 넣을 수 있어요.
   - en Type @ in an agent message to pick a file from the task's folder.
+- 강조색에 자주, 장미, 갈색, 겨자, 올리브, 하늘을 더해 열다섯 가지에서 고를 수 있어요.
+  - en Pick from fifteen accent colors, now with purple, rose, brown, mustard, olive and sky.
 - 에이전트 작업의 보기 방식을 간단히와 자세히 둘로 정리했어요.
   - en The agent task view now has two choices, Compact and Verbose.
 - (phone) 처음 쓰는 폴더의 작업에 보내면 iPhone에서 바로 물어보고, 승인하면 보내던 메시지가 이어서 가요.

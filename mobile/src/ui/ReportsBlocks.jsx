@@ -4,6 +4,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Avatar, Busy, Choice, ConfirmSheet, ErrorState, FailRow, HelpFold, Icon, IconButton, MoreRow, Sheet, SheetFooter, errorText, haptic } from './parts.jsx';
+import { softFocus } from './softFocus.js';
 import { SwipeRow } from './SwipeRow.jsx';
 import LoadingText from '@app/components/LoadingText.jsx';
 import { REPORT_NOTE_MAX, REPORT_REASONS, REPORT_STATES, canSuspend, movedText, refused, reportMoved, reporterText, saveReview, suspended } from '@app/lib/reports.js';
@@ -65,7 +66,7 @@ export function ReportReview({ item, api, me, drafts = NO_DRAFTS, busy = false, 
     if (!theirs && !error) return;
     const picked = states.current?.querySelector('input:checked');
     if (theirs) picked?.closest('label')?.scrollIntoView?.({ block: 'nearest' });
-    if (document.activeElement === document.body) picked?.focus({ preventScroll: true });
+    if (document.activeElement === document.body) softFocus(picked);
   }, [theirs, error]);
   const inFlight = useRef(false); // 화면이 다시 그려지기 전에 두 번 눌러도 한 번만
   const save = async () => {

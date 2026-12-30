@@ -39,9 +39,9 @@ test('알림: 확인 기다림·끝내지 못한 일·멈춘 되풀이는 그 �
   assert.equal(pushTarget({ kind: 'other', ...base }), null, '방도 없고 서비스 봇 알림도 아니면 버려요');
   const app = read('../src/ui/MobileApp.jsx');
   assert.match(app, /if \(r\.to === 'room'\) return openRoom\(r\.roomId, /);
-  assert.match(app, /if \(r\.to === 'svcBot'\) \{ setStack\(\[HOME, entry\('svcBot\.chat', \{ botId: r\.botId, name: '', push: \{ runId: r\.runId, mac: r\.mac, autos: r\.autos \} \}\)\]\); return undefined; \}/);
-  assert.match(app, /const inTask = stack\.some\(\(v\) => v\.kind === 'homeAi\.chat' \|\| v\.kind === 'svcBot\.chat'\);/, '봇 화면을 나가면 알림이 잠깐 바꾼 Mac 을 되돌려요');
-  assert.match(app, /setStack\(\[HOME\]\);\n\s*setTabReq\(\(q\) => \(\{ tab: 'home', /);
+  assert.match(app, /if \(r\.to === 'svcBot'\) \{ setNav\(\(n\) => openIn\(n, 'svc', \[entry\('svcBot\.chat', \{ botId: r\.botId, name: '', push: \{ runId: r\.runId, mac: r\.mac, autos: r\.autos \} \}\)\]\)\); return undefined; \}/);
+  assert.match(app, /const doing = stack\.findLast\(\(v\) => v\.kind === 'homeAi\.chat' \|\| v\.kind === 'svcBot\.chat'\);/, '봇 화면을 나가면 알림이 잠깐 바꾼 Mac 을 되돌려요');
+  assert.match(app, /setNav\(\(n\) => openIn\(n, n\.tab, \[\]\)\);/, '홈 = 지금 탭의 목록');
 });
 
 test('폰에는 서비스 봇을 만들거나 바꾸는 화면·요청이 없어요: 봇 화면 하나(보기·시키기)뿐', () => {

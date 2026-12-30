@@ -101,7 +101,7 @@ function offsetAt(el, x, y) {
 }
 
 /** 메모장의 글 하나. 적으면 잠깐 뒤 저장하고, 모두 지우고 나가면 메모도 지워요 */
-function Leaf({ m, focus = false, lit = false, saver, api, ui, onAt }) {
+function Leaf({ m, focus = false, lit = false, acts = true, saver, api, ui, onAt }) {
   const { t } = useT();
   const { Icon, IconButton } = ui;
   const held = saver.get(m.id);
@@ -145,7 +145,7 @@ function Leaf({ m, focus = false, lit = false, saver, api, ui, onAt }) {
   };
   const label = m.rev ? t('home.memo.edit') : t('home.memo.new');
   if (m.locked) return <div className="leaf locked" data-memo={m.id}>{t('home.memo.lockedOne')}
-    <span className="leaf-acts"><IconButton label={t('home.memo.remove')} onClick={() => api.remove(m)}><Icon.Trash size={14} /></IconButton></span></div>;
+    {acts && <span className="leaf-acts"><IconButton label={t('home.memo.remove')} onClick={() => api.remove(m)}><Icon.Trash size={14} /></IconButton></span>}</div>;
   const latest = saver.row(m.id);
   return (
     <div className={`leaf${lit ? ' lit' : ''}`} data-memo={m.id} onFocus={() => onAt(m.id)}>
@@ -162,7 +162,7 @@ function Leaf({ m, focus = false, lit = false, saver, api, ui, onAt }) {
         <p>{api.why(held.error)}</p>
         {held.error?.code !== 'too_long' && <div className="memo-conflict-acts"><RetryButton onClick={() => saver.again(m.id)} /></div>}
       </div>}
-      {m.rev > 0 && !m.removed && <span className="leaf-acts">
+      {acts && m.rev > 0 && !m.removed && <span className="leaf-acts">
         <IconButton label={m.pinned ? t('home.memo.unpin') : t('home.memo.pin')} active={m.pinned} onClick={() => api.pin(m)}><Icon.Pin size={14} /></IconButton>
         <IconButton label={t('home.memo.remove')} onClick={() => api.remove(m)}><Icon.Trash size={14} /></IconButton>
       </span>}
@@ -171,8 +171,8 @@ function Leaf({ m, focus = false, lit = false, saver, api, ui, onAt }) {
 }
 
 /** 고른 날의 메모장. loose: 날짜 없는 메모 하나({ id })를 열었을 때 */
-// note: 목록을 받지 못했을 때의 한 줄. 그래도 새 글은 적을 수 있어요
-export function DayPad({ day, loose, list, days, lit, onAt, saver, api, ui, note = null }) {
+// note: 목록을 받지 못했을 때의 한 줄. 그래도 새 글은 적을 수 있어요 · bare: 메모 하나가 화면을 차지할 때(폰의 메모). 제목과 고정·삭제는 화면 머리가 맡아요
+export function DayPad({ day, loose, list, days, lit, onAt, saver, api, ui, note = null, bare = false }) {
   const { t } = useT();
   const { Icon, IconButton } = ui;
   const rows = loose ? list.filter((m) => m.id === loose.id) : days.get(day) || NONE;
@@ -189,10 +189,10 @@ export function DayPad({ day, loose, list, days, lit, onAt, saver, api, ui, note
   };
   return (
     <section className="pad" aria-label={title}>
-      <header className="pad-h">
+      {!bare && <header className="pad-h">
         <h1>{title}</h1>
         {!loose && rows.length > 0 && <IconButton label={t('home.memo.new')} onClick={add}><Icon.Plus size={18} /></IconButton>}
-      </header>
+      </header>}
       <div className="pad-body" ref={body} onMouseDown={(e) => { // 빈 자리를 누르면 마지막 글 끝에서 이어 써요
         if (e.target !== e.currentTarget) return;
         e.preventDefault();
@@ -202,7 +202,7 @@ export function DayPad({ day, loose, list, days, lit, onAt, saver, api, ui, note
       }}>
         {note}
         {/* 저장 전의 새 글도 같은 목록에 두어요: 저장돼도 같은 칸이에요 */}
-        {(blank ? [...rows, { id: fresh.id, day: loose ? '' : day, text: '', rev: 0 }] : rows).map((m) => <Leaf key={m.id} m={m} lit={lit === m.id && rows.length > 1} focus={m.id === fresh.id && fresh.focus} saver={saver} api={api} ui={ui} onAt={onAt} />)}
+        {(blank ? [...rows, { id: fresh.id, day: loose ? '' : day, text: '', rev: 0 }] : rows).map((m) => <Leaf key={m.id} m={m} lit={lit === m.id && rows.length > 1} focus={m.id === fresh.id && fresh.focus} acts={!bare} saver={saver} api={api} ui={ui} onAt={onAt} />)}
       </div>
     </section>
   );
@@ -221,7 +221,7 @@ const MemoRow = memo(function MemoRow({ m, on, today, onOpen, ui }) {
   );
 });
 
-/** 메모 목록: 고정한 것 먼저, 새것부터. 누르면 그날의 메모장으로. 이 기기에서 열 수 없는 메모는 끝에 한 줄로 모으고, 누르면 펼쳐요. head: 당겨서 새로고침 표시(Mac) */
+/** 메모 목록: 고정한 것 먼저, 새것부터. 누르면 그날의 메모장으로. 이 기기에서 열 수 없는 메모는 끝에 한 줄로 모으고, 누르면 펼쳐요. head: 당겨서 새로고침 표시(Mac). onNew 를 주지 않으면 머리 없이 줄만 그려요(폰: 제목과 [+]는 화면 머리에) */
 export const MemoIndex = memo(function MemoIndex({ list, days, day, today, loose, at, onOpen, onNew, ui, head = null }) {
   const { t } = useT();
   const { Icon, IconButton } = ui;
@@ -232,7 +232,7 @@ export const MemoIndex = memo(function MemoIndex({ list, days, day, today, loose
   const row = (m) => <MemoRow key={m.id} m={m} on={m.id === on} today={today} onOpen={onOpen} ui={ui} />;
   return (
     <section className="memos" aria-label={t('home.memo.title')}>
-      <header className="memos-h"><h2>{t('home.memo.title')}</h2><IconButton label={t('home.memo.new')} onClick={onNew}><Icon.Plus size={16} /></IconButton></header>
+      {onNew && <header className="memos-h"><h2>{t('home.memo.title')}</h2><IconButton label={t('home.memo.new')} onClick={onNew}><Icon.Plus size={16} /></IconButton></header>}
       <div className="memos-list">
         {head}
         {rows.map(row)}

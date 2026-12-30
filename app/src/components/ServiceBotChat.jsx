@@ -9,7 +9,7 @@ import { copyLabel, useCopy } from '../lib/copy.js';
 import { useKept } from '../lib/keptDraft.js';
 import { PickRoomMenu } from './ServiceBotStart.jsx';
 import { useScrollFollow } from '../lib/scrollFollow.js';
-import { askKindName, canRetryRun, runWhy, setupCardsOf, starterAsks, svcRunBlock } from '../lib/serviceBots.js';
+import { askKindName, canRetryRun, runWhy, setupCardsOf, starterAsks, svcRunBlock, talkOrder } from '../lib/serviceBots.js';
 import { RunOutput, RunText } from './ServiceBotRuns.jsx';
 import { failText, hostMac, stopText, svcQueued, svcWaitText } from '../lib/svcText.js';
 import { useGithubBot } from './ServiceBotGithub.jsx';
@@ -89,7 +89,7 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
   };
   const runs = svc.runs[bot.id] || [];
   const state = { bot, settings: bot.settings, triggers: svc.triggers[bot.id] || [], connectors: conns.list };
-  const chat = useMemo(() => runs.filter((r) => r.kind === 'chat' || r.kind === 'manual').slice().reverse(), [runs]);
+  const chat = useMemo(() => talkOrder(runs.filter((r) => r.kind === 'chat' || r.kind === 'manual')), [runs]);
   const active = svc.active.filter((a) => a.botId === bot.id);
   // 답이 오기 전에는 보낸 글이 요약에 없어요: 다른 Mac 에서 보낸 것은 기다리는 요청에서 읽어 보여 줘요
   const blank = chat.filter((r) => r.kind === 'chat' && ['waiting_mac', 'running', 'needs_owner'].includes(r.state) && !r.summary?.ask && !sent[r.id] && !active.find((x) => x.runId === r.id)?.ask).map((r) => r.id).join(',');
@@ -183,8 +183,8 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
         {chat.map((r) => {
           const s = r.summary || null;
           const at = r.createdAt;
-          const day = at && (!lastDay || !sameDay(lastDay, at)) ? dayLabel(at) : null;
-          if (at) lastDay = at;
+          const day = at && (!lastDay || (new Date(at) > new Date(lastDay) && !sameDay(lastDay, at))) ? dayLabel(at) : null; // 오래 걸린 일이 아래로 와도 날짜가 거꾸로 가지 않게
+          if (day) lastDay = at;
           const live = ['running', 'needs_owner'].includes(r.state);
           const a = active.find((x) => x.runId === r.id);
           const asked = s?.ask || sent[r.id] || a?.ask || '';

@@ -109,7 +109,7 @@ test('작업 정보: 기록 길이에 토큰 수까지, 되풀이는 때와 다�
   });
 });
 
-test('첫 화면의 작업 줄: 실패·기다림은 둘째 줄 맨 앞에 한 번만, 기다리는 동안은 도는 표시가 없고, 일하는 중은 오른쪽에 지난 시간', async () => {
+test('첫 화면의 작업 줄: 실패·기다림은 둘째 줄 맨 앞에 한 번만, 기다리는 동안은 도는 표시가 없고, 일하는 중은 지난 시간과 오른쪽의 도는 표시', async () => {
   await screens(async (load) => {
     const { setLocale } = await load('@core/i18n/index.mjs');
     setLocale('ko');
@@ -123,7 +123,9 @@ test('첫 화면의 작업 줄: 실패·기다림은 둘째 줄 맨 앞에 한 �
     const waits = line({ busy: true, busyAt: now - 5 * 60e3 }, 'approval');
     assert.match(waits, /<span class="side-sub"><b class="wait">승인 기다림<\/b> · shop<\/span>/);
     assert.doesNotMatch(waits, /spin|진행 중|5분/, '기다리는 중에는 일하는 표시가 없음');
-    assert.match(line({ busy: true, busyAt: now - 5 * 60e3 }), /<span class="side-sub">shop<\/span><span class="side-tail">[\s\S]*spin md work[\s\S]*5분/);
-    assert.match(line({ unread: true }), /class="side-row unread"[^>]*새 답변/);
+    assert.match(line({ busy: true, busyAt: now - 5 * 60e3 }), /<span class="side-sub"><b class="busy">5분<\/b> · shop<\/span>[\s\S]*<span class="side-state run"[^>]*><span class="spin md/);
+    assert.match(waits, /class="side-state wait"/);
+    assert.match(failed, /class="side-state failed"/);
+    assert.match(line({ unread: true }), /class="side-row unread"[^>]*새 답변[\s\S]*class="side-state new"/);
   });
 });

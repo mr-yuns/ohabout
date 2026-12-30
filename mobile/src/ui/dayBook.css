@@ -20,13 +20,21 @@
 .memo-screen .leaf { padding: 6px 0; }
 .memo-screen .leaf > :is(textarea, .leaf-text) { min-height: 1.625em; font-size: var(--fs-base); line-height: 1.625; }
 .memo-screen .leaf-acts { position: static; opacity: 1; justify-content: flex-end; margin: 4px -12px -8px 0; color: var(--muted); }
-.memo-screen .memos-h { padding: 6px 8px 0 20px; }
-.memo-screen .memos-h h2 { font-size: var(--fs-base); }
-.memo-screen .memos-list { overflow: visible; }
-.memo-screen .memos-none { font-size: var(--fs-md); padding-bottom: 14px; }
-.memo-screen .memos-row { min-height: 44px; padding: 10px 12px; }
-.memo-screen .memos-row b { font-size: var(--fs-base); line-height: 1.4; }
-.memo-screen .memos-sub { font-size: var(--fs-sm); line-height: 1.3; }
+/* 메모: 화면 전체가 목록이고, 누르면 그 메모 하나가 화면을 차지해요 */
+.memo-screen .memos { background: none; border-radius: 0; overflow: visible; }
+.memo-screen .memos-list { overflow: visible; padding: 0; }
+.memo-screen .memos-row { min-height: 60px; padding: 10px 12px; margin: 0 -12px; width: calc(100% + 24px); }
+.memo-screen .memos-row:active { background: var(--press); }
+.memo-screen .memos-list > .memos-row { contain-intrinsic-size: auto 60px; }
+.memo-screen .memos-row b { font-size: var(--fs-lg); line-height: 1.4; }
+.memo-screen .memos-sub { font-size: var(--fs-md); line-height: 1.4; }
+.memo-page > .scroll { display: flex; flex-direction: column; }
+.memo-one, .memo-screen .memo-one .pad, .memo-screen .memo-one .pad-body { flex: 1 0 auto; display: flex; flex-direction: column; }
+.memo-screen .memo-one .pad { background: none; border-radius: 0; }
+.memo-screen .memo-one .pad-body { padding: 0 4px 24px; }
+.memo-screen .memo-one .leaf { padding-top: 0; }
+.memo-screen .memo-one .leaf > :is(textarea, .leaf-text) { font-size: var(--fs-lg); }
+.memo-page .bar .icon-btn.on { color: var(--accent-ink); }
 /* 크게 보기: 화면을 가득 채우고, 좁은 칸이라 제목은 작은 글씨로. 칸 전체가 그날로 가는 단추라 제목은 따로 누르지 않아요 */
 .memo-screen .cal.big { flex: 1; min-height: 480px; padding: 14px 8px 8px; }
 .memo-screen .cal.big .cal-week > span { padding-left: 0; text-align: center; }

@@ -52,6 +52,7 @@
 .ob .fld-row:first-child { border-top: 0; } .ob .fld-row > div:first-child { min-width: 0; flex: 1 1 200px; } .ob .fld-row b { font-weight: 500; display: block; } .ob .fld-row small { color: var(--sub); font-size: var(--fs-meta); }
 .ob .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .ob .two.ob-one { grid-template-columns: 1fr; } /* 공개 스위치가 칸 이름과 한 줄에 들어가게(영어 글이 길어요) */
+.ob .accent-picker { padding: 4px; gap: 12px 0; justify-content: space-between; } .ob .accent-swatch { width: 28px; height: 28px; } /* 견본 8×2 는 밝기 칸과 같은 너비로 채워요 */
 .ob .swatches { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .ob .sw { width: 30px; height: 30px; border-radius: var(--r-chrome); border: 0; padding: 0; position: relative; display: grid; place-items: center; font: 600 var(--fs-meta)/1 var(--font); transition: transform var(--dur) var(--ease-out); cursor: default; }
 .ob .sw::after { content: ""; position: absolute; inset: -4px; border-radius: var(--r-chrome); border: 2px solid var(--accent); opacity: 0; transform: scale(.8); transition: opacity var(--dur-fast), transform var(--dur) var(--ease-out); }

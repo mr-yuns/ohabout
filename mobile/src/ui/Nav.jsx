@@ -7,6 +7,8 @@ import { leaveAsks } from './leaveThen.js';
 import { keyboardFollows } from './keyboard.js';
 import { prefersReducedMotion } from './motion.js';
 import { glide, gliding, letGo, motionToken, pin, seen } from './glide.js';
+import { TABBED, isSwap } from './tabStacks.js';
+import { LayerShown } from './parts.jsx';
 
 const EDGE = 24; // 끌기를 시작할 수 있는 왼쪽 가장자리 폭(px)
 const UNDER = '-28%'; // 아래 화면이 물러나 있는 자리(mobile.css .layer.under)
@@ -78,8 +80,9 @@ function releaseCover(s, cancelled) {
   }
 }
 
+// parked: 다른 아래 탭에 둔 화면들. 보이지 않게 그대로 살려 둬, 그 탭으로 돌아오면 읽던 자리와 쓰던 글이 그대로예요
 // covered: 앱 위 한 화면(처음 설정 등)이 이 쌓임을 통째로 덮음. 뒤에 가려진 것이 화면 읽기에 나오거나 초점을 받지 않게 해요
-export default function Nav({ stack, render, onBack, covered = false }) {
+export default function Nav({ stack, parked = [], render, onBack, covered = false }) {
   const root = useRef(null);
   const prev = useRef(stack);
   const swiped = useRef(false);
@@ -90,6 +93,7 @@ export default function Nav({ stack, render, onBack, covered = false }) {
   // 뒤로 가며 빠지는 화면. 쌓인 줄(stack)이 바뀐 바로 그 그림에서 정해야 해요(그리는 중에 상태를 고침).
   // 예전에는 그린 뒤(useLayoutEffect)에 정해서, 빠지는 화면이 한 번 사라졌다가 다른 자리에 새로 만들어졌어요.
   // 그 한 프레임 동안 대화방이 빈 뼈대로 비치는 깜빡임이 있었어요(고정 화면 영상에서 확인).
+  const born = useRef(new Map()); // 층 key → 처음 생긴 차례
   const [pop, setPop] = useState({ stack, leaving: null });
   let leaving = pop.leaving;
   if (pop.stack !== stack) {
@@ -97,7 +101,7 @@ export default function Nav({ stack, render, onBack, covered = false }) {
     const top = stack.at(-1);
     const wasTop = before.at(-1);
     const back = !!top && !!wasTop && top.key !== wasTop.key && before.some((e) => e.key === top.key) && !stack.some((e) => e.key === wasTop.key);
-    leaving = back ? (swiped.current ? null : wasTop) // 끌어서 이미 내보냈으면 바로 지움
+    leaving = isSwap(stack) ? null : back ? (swiped.current ? null : wasTop) // 끌어서 이미 내보냈으면 바로 지움
       : stack.some((e) => e.key === leaving?.key) ? null : leaving; // 빠지는 중에 다른 화면을 열어도 끝까지 빠져요
     setPop({ stack, leaving });
   }
@@ -114,6 +118,15 @@ export default function Nav({ stack, render, onBack, covered = false }) {
     run.current?.stop();
     run.current = null;
     const el = layers();
+    if (isSwap(stack)) { // 아래 탭을 바꿈: 밀지 않고 그 자리에서
+      afterBack.current = null;
+      swiped.current = false;
+      if (!swipe.current?.slide) swipe.current = null;
+      for (const l of root.current.querySelectorAll(':scope > .layer')) l.classList.remove('dragging', 'settling');
+      letGo(el.top, el.under, el.dim, el.cover, ...root.current.querySelectorAll(':scope > .layer'));
+      setEntering(null);
+      return;
+    }
     const held = el.under?.style.transform ? seen(el.under).x : 0; // 뒤로 끌리던 화면 위에 새 화면이 쌓이면 보이던 자리에서 물러나요
     // 손가락이 옮기던 층의 인라인 위치·투명도는 새 쌓임이 그려진 뒤에 지워요(먼저 지우면 아래 화면이 -28% 로 한 프레임 비쳐요).
     afterBack.current?.(el);
@@ -272,23 +285,29 @@ export default function Nav({ stack, render, onBack, covered = false }) {
   };
 
   const n = stack.length;
+  // 층은 처음 생긴 차례 그대로 그려요: 탭을 바꿀 때 순서가 바뀌면 브라우저가 층을 옮겨 심으면서 보던 스크롤 자리를 잃어요. 위아래는 class 가 정해요
+  const layersNow = [...stack.map((e, i) => ({ e, depth: n - 1 - i })), ...parked.map((e) => ({ e, depth: n + 1 })), ...(leaving && !stack.some((x) => x.key === leaving.key) ? [{ e: leaving, leave: true }] : [])];
+  const turns = born.current;
+  for (const { e } of layersNow) if (!turns.has(e.key)) turns.set(e.key, turns.size ? Math.max(...turns.values()) + 1 : 0);
+  for (const key of turns.keys()) if (!layersNow.some((x) => x.e.key === key)) turns.delete(key);
+  layersNow.sort((a, b) => turns.get(a.e.key) - turns.get(b.e.key));
   return (
     <div className="nav" ref={root} inert={covered || undefined} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}>
       {/* 빠지는 화면도 같은 목록 안에 같은 key 로 두어야 React 가 그 화면을 그대로 이어 써요(다시 만들거나 다시 불러오지 않음). */}
-      {[...stack.map((e, i) => ({ e, depth: n - 1 - i })), ...(leaving && !stack.some((x) => x.key === leaving.key) ? [{ e: leaving, leave: true }] : [])].map(({ e, depth, leave }) => {
+      {layersNow.map(({ e, depth, leave }) => {
         if (leave) {
           return (
-            <section key={e.key} className="layer leave" inert aria-hidden="true">
-              {render(e, false)}
+            <section key={e.key} className={`layer leave${TABBED.has(e.kind) ? ' tabbed' : ''}`} inert aria-hidden="true">
+              <LayerShown.Provider value>{render(e, false)}</LayerShown.Provider>
               <i className="layer-dim" aria-hidden="true" />
             </section>
           );
         }
         const state = depth === 0 ? 'top' : depth === 1 ? 'under' : 'buried';
-        const cls = `layer ${state}${depth === 0 && entering === e.key ? ' enter' : ''}${depth === 0 && leaving ? ' reveal' : ''}`;
+        const cls = `layer ${state}${TABBED.has(e.kind) ? ' tabbed' : ''}${depth === 0 && entering === e.key ? ' enter' : ''}${depth === 0 && leaving ? ' reveal' : ''}`;
         return (
           <section key={e.key} className={cls} inert={depth !== 0 ? true : undefined} aria-hidden={depth !== 0 ? 'true' : undefined}>
-            {render(e, depth === 0)}
+            <LayerShown.Provider value={depth === 0}>{render(e, depth === 0)}</LayerShown.Provider>
             {/* 아래 화면을 살짝 어둡게 덮는 판(예전 .layer.under::after). 뒤로 끌 때 이 판의 투명도만 바꿔요. */}
             <i className="layer-dim" aria-hidden="true" />
           </section>

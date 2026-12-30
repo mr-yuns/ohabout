@@ -1,4 +1,4 @@
-// 설정 탭(나): 계정(이름·직함), 비밀번호 바꾸기, 폰 알림, 내 기기 목록과 끝내기, 회사 정보와 가입 승인(회사 관리자),
+// 설정 화면(나): 계정(이름·직함), 비밀번호 바꾸기, 폰 알림, 내 기기 목록과 끝내기, 회사 정보와 가입 승인(회사 관리자),
 // 앱 정보, 로그아웃. 설정 첫 화면은 묶음 목록이고 줄을 누르면 한 화면씩 들어갑니다.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BRAND_NAME, PUBLIC_SITE_ORIGIN } from '@core/brand.mjs';
@@ -12,7 +12,7 @@ import { shortWhen, whenText } from '@app/lib/format.js';
 import { botOwnerName, nameMissing, ownName, profileBody, profileChanges, profileFields, useFollowProfile, useProfilePrivacy } from '@app/lib/profileEdit.js';
 import { useReread } from '@app/lib/useReread.js';
 import { keepDevices, lastDevices } from '@app/lib/lastDevices.js';
-import { BigHead, BigTitle, SearchField } from './tabParts.jsx';
+import { SearchField } from './tabParts.jsx';
 import { findSettings } from './settingsFind.js';
 import { resolveMode, useSystemDark } from './theme.js';
 import pkg from '../../package.json';
@@ -65,19 +65,10 @@ const ISOLATION_STATE_KEY = { ok: 'stateOk', stale: 'stateStale', failed: 'state
 // onPull: 서버에서 읽어 보여 주는 화면은 당겨서 새로 고침(실패하면 짧은 알림 줄, 보이던 값은 그대로). 입력 화면은 주지 않아요.
 // guard: 줄이 사라지는 목록의 이어 누름 막기(@app/lib/rowGuard.js useRowGuard 가 준 값)
 // dirty: 저장하지 않은 것이 있으면 떠나기 전에 한 번 물어요(leaveAsk.jsx)
-export function Page({ title, onBack, children, right, tab = false, onPull, guard, dirty = false }) {
+export function Page({ title, onBack, children, right, onPull, guard, dirty = false }) {
   const pull = usePull(onPull);
   const bind = onPull ? pull.bind : undefined;
   const top = onPull ? pull.indicator : null;
-  // 설정 탭의 첫 화면: 큰 제목, 뒤로 가기 없음(탭 막대로 오고 감). 안쪽 화면(계정·비밀번호 등)은 한 장씩 쌓입니다.
-  if (tab) {
-    return (
-      <div className="screen tab-screen settings-tab">
-        <BigHead title={title} />
-        <div className="scroll grouped" {...bind}>{top}<BigTitle title={title} />{children}</div>
-      </div>
-    );
-  }
   return (
     <div className="screen">
       <Header title={title} onBack={onBack} right={right} />
@@ -305,7 +296,7 @@ export function BotAliasPage({ room, user, toast, onBack }) {
   );
 }
 
-// 화면 테마(맥 설정 › 화면과 같은 값, 계정에 저장해 함께 씀). 미리보기는 글씨 크기 아래 하나, 칸마다 설명은 두지 않아요. 밝기 세 가지, 강조색 아홉 가지와 직접 선택(docs/design/principles.md 2장). 색 계산은 @core/accent.mjs(맥과 같은 함수).
+// 화면 테마(맥 설정 › 화면과 같은 값, 계정에 저장해 함께 씀). 미리보기는 글씨 크기 아래 하나, 칸마다 설명은 두지 않아요. 밝기 세 가지, 강조색 열다섯 가지와 직접 선택(docs/design/principles.md 2장). 색 계산은 @core/accent.mjs(맥과 같은 함수).
 const THEME_MODES = ['system', 'light', 'dark'];
 const ACCENTS = [...ACCENT_PRESETS.map((a) => a.value), 'custom'];
 // 시스템을 따를 때도 지금 보이는 것을 먼저 말해요: '어둡게(시스템) · 파랑'(DP-98)
@@ -458,14 +449,14 @@ export function usePushState(push) {
 
 const NO_MAC = { on() {}, off() {}, mac: null, macs: [] }; // Mac 과 이어지지 않는 곳
 
-export default function Settings({ room, push, user, org, onGo, onBack, toast, tab = false, active = true, reselect = 0, theme = null, language = 'auto', onReplaySetup = null, connLost = false }) {
+export default function Settings({ room, push, user, org, onGo, onBack, toast, active = true, theme = null, language = 'auto', onReplaySetup = null, connLost = false }) {
   const { t, locale } = useT();
   const [out, setOut] = useState(false);
   const [loses, setLoses] = useState({}); // 로그아웃하면 사라지는, 이 폰에만 있는 것
   const state = usePushState(push);
   const systemDark = useSystemDark();
   const [now, setNow] = useState({ push: null, alias: '' }); // 줄 오른쪽에 보일 지금 값(계정에 저장된 것). 읽지 못하면 비워 둬요
-  // 사용자 관리 줄의 배지: 내가 승인할 가입 신청 수(설정 탭을 열 때 읽음). 앱 관리자와 회사 관리자가 받은 신청은 그 화면의 목록처럼 합쳐서 세요(같은 사람은 한 번)
+  // 사용자 관리 줄의 배지: 내가 승인할 가입 신청 수(설정을 열 때 읽음). 앱 관리자와 회사 관리자가 받은 신청은 그 화면의 목록처럼 합쳐서 세요(같은 사람은 한 번)
   const [signups, setSignups] = useState({ app: [], org: [] });
   const [accountsKey, setAccountsKey] = useState(0);
   // 앱 관리자: 새 의견·새 신고 수도 줄 배지로(Mac 설정과 같음)
@@ -480,14 +471,13 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
     if (org?.me?.orgAdmin) jobs.push(room.api('GET', '/api/org/pending').then((r) => setSignups((v) => ({ ...v, org: r.users || [] }))));
     await Promise.all(jobs);
   }, [room, user.isAdmin, user.moderationReports, user.features?.personalBot, org?.me?.orgAdmin]);
-  useEffect(() => { if (active) loadCounts().catch(() => {}); }, [loadCounts, active]); // 설정 탭을 열 때마다(탭은 숨겨 둔 채 유지돼요)
+  useEffect(() => { if (active) loadCounts().catch(() => {}); }, [loadCounts, active]); // 설정을 열 때마다
   const refresh = async () => { setAccountsKey((n) => n + 1); await loadCounts(); };
   const company = org && !org.isPublic ? org.domain : '';
   const orgAdmin = !!company && org?.me?.orgAdmin === true;
   const waiting = signupRequests(user.isAdmin ? signups.app : [], orgAdmin ? signups.org : []).filter((u) => !u.byOrg).length;
   // 설정 검색(iOS 설정처럼 맨 위): 찾는 동안 묶음 대신 결과만 보여요. 줄을 눌러 갔다가 돌아오면 찾던 말과 결과가 그대로예요(이 화면은 아래에 남아 있어요).
   const [query, setQuery] = useState('');
-  useEffect(() => { if (reselect) setQuery(''); }, [reselect]); // 맨 위에서 설정 탭을 다시 누르면 첫 화면으로(U-114)
   const { mac, off } = useMacs(room?.remote || NO_MAC);
   const [canDelete, setCanDelete] = useState(false); // 계정 삭제를 받는 서버인지(계정 화면의 줄과 같은 조건). 찾기 시작할 때 한 번 물어요
   const finding = !!query.trim();
@@ -516,7 +506,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
   const find = (value) => { setQuery(value); const scroll = field.current?.closest?.('.scroll'); if (scroll) scroll.scrollTop = 0; };
   const open = (r) => { globalThis.document?.activeElement?.blur?.(); if (r.run) run[r.run](); else onGo(r.go, r.at ? { at: r.at } : undefined); };
   return (
-    <Page title={t('settings.title')} onBack={onBack} tab={tab} onPull={refresh}>
+    <Page title={t('settings.title')} onBack={onBack} onPull={refresh}>
       <div ref={field} className={`settings-search${finding ? ' on' : ''}`}><SearchField value={query} onChange={find} label={t('settings.search')} /></div>
       {found ? (found.length ? <Section className="settings-found">{found.map((r) => <NavRow key={r.key} title={r.title} sub={r.place} danger={r.run === 'signOut'} chevron={!r.run} onClick={() => open(r)} />)}</Section>
         : <p className="settings-none" role="status">{t('mobile.me.findNone')}</p>) : <>
@@ -591,7 +581,7 @@ function ReplacementRequests({ room, toast, active = true }) {
   const load = useCallback(() => room.keyReplacementRequests?.().then((out) => { setList({ requests: out?.requests || [], approved: out?.approved || [] }); setFailed(0); })
     .catch(() => setFailed((n) => n + 1)), [room]);
   useEffect(() => {
-    if (!active) return undefined; // 설정 탭이 숨은 동안은 묻지 않아요
+    if (!active) return undefined; // 설정이 가려진 동안은 묻지 않아요
     load();
     const interval = setInterval(() => { if (!document.hidden) load(); }, 6000); // 앱이 뒤로 가 있으면 건너뜀(AiLimits 와 같음)
     const onEvent = (m) => { if (asksChanged(m)) load(); }; // 새 요청·끝난 요청은 6초를 기다리지 않아요
@@ -884,9 +874,6 @@ export function AccountDeletionPage({ room, onBack, onGo, active = true }) {
                 : <div key={item.spaceId || `${item.kind}:${index}`} className="nav-row info-row"><span className="nav-text"><span className="nav-title">{handoffText(t, item)}</span><span className="nav-sub">{t('mobile.me.delOnMac')}</span></span></div>;
             })}
           </Section>
-          <div className="page-actions">
-            <Busy className="btn wide" onClick={recheck} onError={(error) => setProblem(errorText(error))}>{t('mobile.me.delCheckAgain')}</Busy>
-          </div>
         </>
       ) : (
         <form onSubmit={submit} aria-busy={busy}>

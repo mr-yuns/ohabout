@@ -12,6 +12,7 @@ import { useRowGuard } from '@app/lib/rowGuard.js';
 import { useSaid } from '@app/lib/useSaid.jsx';
 import { keepPeople } from '@app/lib/profiles.js';
 import { Avatar, Busy, Choice, ConfirmSheet, ErrorState, FailRow, Icon, MoreRow, NavRow, NotLoadedRow, PushedScreen, RetryButton, Section, Sheet, SheetAction, SheetFooter, Skeleton, SlideGroup, Switch, errorText, haptic } from './parts.jsx';
+import { softFocus } from './softFocus.js';
 import { Page } from './Me.jsx';
 import { SearchField } from './tabParts.jsx';
 import { actionsOf, canHide, canShow, joinNow, keepSame, matches, peopleOf, rolesOf, staffOf } from './usersAdmin.js';
@@ -302,7 +303,7 @@ export function UsersAdminPage({ room, me, toast, onBack, onProfile }) {
   const auditPull = useRef(null);
   const box = useRef(null);
   // 안쪽 화면에서 돌아오면 들어갔던 줄로 초점을 돌려요(화면 읽기도 그 자리에서 이어 읽게)
-  const leave = () => { const i = links.findIndex(([key]) => key === page); setPage(''); requestAnimationFrame(() => box.current?.querySelectorAll('.nav-row')[i]?.focus({ preventScroll: true })); };
+  const leave = () => { const i = links.findIndex(([key]) => key === page); setPage(''); requestAnimationFrame(() => softFocus(box.current?.querySelectorAll('.nav-row')[i])); };
   const at = (key) => page === key && links.some(([k]) => k === key); // 권한이 바뀌어 줄이 없어지면 안쪽 화면도 닫혀요
   const inner = { onBack: leave, onPull: fetchAll, className: 'ua-page' };
   const reuse = (u) => <Busy className="btn sm" {...by(u)} onClick={() => update(u, { status: 'active' })} onError={fail}>{t('settings.users.reactivate')}</Busy>;

@@ -146,7 +146,7 @@ test('입력칸 연결: 작업·채널 내 AI 입력칸이 Mac 정보로 범위�
   const composer = parts.slice(parts.indexOf('export function AiComposer('), parts.indexOf('// ---------- 대화 화면'));
   // 같은 부품: 파일 고르기(그림 칩이 있으면 한 자리 덜)·타일(채널 입력칸과 같은 자리, 카드 안 글 칸 위)·진행 줄
   assert.match(composer, /const attach = useAiFiles\(fileRoom\(limits, !!image\) \|\| NO_FILES, /);
-  assert.match(composer, /<div className="composer-card" \{\.\.\.writeArea\}>\n\s*<AiFileTiles files=\{attach\.files\} busy=\{sending\} onRemove=\{attach\.remove\} \/>\n\s*<div className=\{`composer-text \$\{slash\.className\}`\}>\{slash\.layer\}/);
+  assert.match(composer, /<div ref=\{card\} className=\{`composer-card\$\{rest \? \' rest\' : \'\'\}`\} \{\.\.\.writeArea\}>\n\s*<AiFileTiles files=\{attach\.files\} busy=\{sending\} onRemove=\{attach\.remove\} \/>\n\s*<div className=\{`composer-text \$\{slash\.className\}`\}>\{slash\.layer\}/);
   assert.match(composer, /\{filing \? <p ref=\{fades\} className="ai-queued" role="status">\{t\('mobile\.aiParts\.fileSending', filing\)\}<\/p> : null\}/);
   assert.match(composer, /const why = e\?\.file \? t\('mobile\.aiParts\.fileSendFailed', \{ name: e\.file, reason: errorText\(e\) \}\) : errorText\(e\);\n\s*const at = draft\.bounced\(tag, [^\n]*\n\s*if \(at !== 'sent' && at !== 'wait' && !leftLogin\(e\)\) \{ haptic\('bad'\); onFailText\(why\); \}/, '실패한 파일 이름. 답만 받지 못한 글(sent·wait)은 보내지 못했다고 알리지 않음');
   assert.equal(composer.match(/onFailText\(/g).length, 1);

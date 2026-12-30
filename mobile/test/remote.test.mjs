@@ -122,7 +122,40 @@ test('알림이 잠깐 바꾼 Mac 은 작업을 나오면 앞서 고른 Mac 으�
   assert.deepEqual([r.mac.sid, r.macGen], [MAC1, gen + 2]);
   r.pickMac(MAC2, { keep: false }); r.pickMac(MAC2); r.returnMac();
   assert.equal(r.mac.sid, MAC2, '직접 고른 Mac');
-  assert.match(readFileSync(new URL('../src/ui/MobileApp.jsx', import.meta.url), 'utf8'), /const inTask = stack\.some\(\(v\) => v\.kind === 'homeAi\.chat' \|\| v\.kind === 'svcBot\.chat'\);\n\s*useEffect\(\(\) => \{ if \(!inTask\) room\.remote\?\.returnMac\?\.\(\);/);
+  // 보이는 묶음의 작업만 봐요: 다른 탭에 둔 작업은 그 Mac 을 붙들지 않고, 돌아오면 다시 그 Mac 으로
+  const app = readFileSync(new URL('../src/ui/MobileApp.jsx', import.meta.url), 'utf8');
+  assert.match(app, /if \(!taskMac\) \{ if \(!inTask \|\| was\) remote\?\.returnMac\?\.\(\); return undefined; \}/);
+  assert.match(app, /lend\.enter\(remote, taskKey, taskMac\);/);
+  assert.match(app, /if \(inBot\) lend\.leave\(remote, taskKey, taskMac\);/);
+});
+
+test('알림의 Mac 은 다른 탭에 다녀와도 이어 보고, 다른 Mac 으로 쓰던 봇은 나중에 그 Mac 이 켜져도 바꾸지 않아요', async () => {
+  const { lentMacs } = await import('../src/ui/lentMac.js');
+  const start = (second) => {
+    const r = new RemoteAi({ send: () => {}, me: () => ME });
+    const say = (online) => r.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: '맥 하나', online: true, activeAt: 9 }, { sid: MAC2, device: '맥 둘', online, activeAt: 1 }] });
+    say(second);
+    return { r, say, lend: lentMacs() };
+  };
+  const a = start(true);
+  a.lend.enter(a.r, 'bot', MAC2); assert.equal(a.r.mac.sid, MAC2);
+  a.lend.leave(a.r, 'bot', MAC2); a.r.returnMac(); assert.equal(a.r.mac.sid, MAC1, '다른 탭');
+  a.lend.enter(a.r, 'bot', MAC2); assert.equal(a.r.mac.sid, MAC2, '돌아오면 다시');
+  a.lend.leave(a.r, 'bot', MAC2); a.r.returnMac(); a.r.pickMac(MAC1);
+  a.lend.enter(a.r, 'bot', MAC2); assert.equal(a.r.mac.sid, MAC1, '직접 고른 뒤');
+  const b = start(false);
+  b.lend.enter(b.r, 'bot', MAC2); assert.equal(b.r.mac.sid, MAC1, '꺼져 있어 고른 Mac 으로');
+  b.lend.leave(b.r, 'bot', MAC2); b.say(true);
+  b.lend.enter(b.r, 'bot', MAC2); assert.equal(b.r.mac.sid, MAC1, '쓰던 Mac 그대로');
+  for (const [name, cut, on] of [['떠날 때 꺼져 있었음', [1, 0], true], ['돌아올 때 꺼져 있음', [0, 1], false]]) {
+    const c = start(true);
+    c.lend.enter(c.r, 'bot', MAC2);
+    if (cut[0]) c.say(false);
+    c.lend.leave(c.r, 'bot', MAC2); c.r.returnMac();
+    c.say(on);
+    c.lend.enter(c.r, 'bot', MAC2); c.say(true);
+    assert.equal(c.r.mac.sid, MAC2, name);
+  }
 });
 
 test('이름이 같은 다른 Mac(함께 켜져 있던 것)으로는 말없이 바꾸지 않음', () => {

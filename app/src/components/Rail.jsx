@@ -184,8 +184,8 @@ function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
       </RailButton>
       {anchor && (
         <Menu anchor={anchor} up side="right" onClose={() => setAnchor(null)} width={308} label={t('nav.rail.themeMenu')} className="rpop theme-pop">
-          <div className="menu-label rpop-head">{t('nav.rail.brightness')}</div>
           <div className="theme-pop-row">
+            <span className="theme-pop-title">{t('nav.rail.brightness')}</span>
             <LiquidSeg block value={theme.mode} onChange={(m) => setTheme({ mode: m })} options={THEME_MODE_OPTIONS} aria-label={t('nav.rail.brightness')} />
           </div>
           <div className="theme-pop-row">

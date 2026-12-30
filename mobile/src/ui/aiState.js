@@ -472,19 +472,6 @@ export function approvalPreview(a) {
 /** 작업 줄을 누르면 가는 화면 [이름, 값]: 채널 작업 공간으로 옮긴 작업은 그 채널의 작업 공간, 그 밖은 작업 화면 */
 export const taskPlace = (r) => (r.channel?.roomId ? ['channelAi.room', { roomId: r.channel.roomId }] : ['homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd, mac: r.mac }]);
 
-/** 입력칸 위 승인 칸이 있는 화면(쌓인 화면 한 칸 { kind, params })이 보는 곳: 에이전트 작업·채널 작업 공간·서비스 봇. 그 밖의 화면은 null */
-export function dockScope(top) {
-  const p = top?.params || {};
-  if (top?.kind === 'homeAi.chat') return p.key ? soloScope(p.key) : null;
-  if (top?.kind === 'channelAi.room') return p.roomId ? roomScope(p.roomId) : null;
-  return top?.kind === 'svcBot.chat' && p.botId ? { kind: 'svc', botId: p.botId } : null;
-}
-/** 위쪽 승인 띠가 알릴 요청: 지금 보는 곳(scope, dockScope)의 것은 입력칸 위 카드가 보여 주므로 빼고 모두. 비면 띠를 숨겨요. */
-export function stripApprovals(list, scope = null) {
-  const here = new Set(scope ? asksOf(list, scope) : []);
-  return (list || []).filter((a) => !here.has(a));
-}
-
 /** 카드 요약: 줄이 12줄을 넘는 요청은 Mac 이 준 요약 대신 고정 글(카드에 보이지 않는 부분이 있어 내용 시트에서 확인) */
 export const CARD_LINES = 12;
 export const approvalCardSummary = (a) => (approvalLines(a) > CARD_LINES ? tNow('mobile.aiState.longCard', { n: approvalLines(a) }) : approvalSummary(a));

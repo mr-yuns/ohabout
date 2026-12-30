@@ -13,17 +13,21 @@ async function open(t, room) {
   return page;
 }
 
-test('다시 확인하지 못하면 까닭만, 확인했는데 남아 있으면 그 한 줄만 말함', async (t) => {
+test('당겨서 다시 확인했는데 남아 있으면 그 한 줄을 말하고, 확인하지 못하면 그 말을 거둠(까닭은 당기기의 알림 줄)', async (t) => {
   let down = false;
   const page = await open(t, { api: async () => { if (down) throw Object.assign(new Error('서버에 연결할 수 없어요.'), { code: 'offline' }); return LEFT; } });
   const again = async () => {
-    for (let i = 0; i < 100 && page.all('button').some((b) => b.getAttribute('aria-busy') === 'true'); i++) await page.run(() => new Promise((r) => setTimeout(r, 10)));
-    await page.on(page.all('button').find((b) => /다시 확인/.test(b.textContent)), 'onClick'); await page.settle();
+    // 화면 틀(Page)에 넘긴 당기기를 그대로 불러요
+    const el = page.all('.account-deletion-details')[0];
+    let at = el[Object.keys(el).find((k) => k.startsWith('__reactFiber'))];
+    while (at && typeof at.memoizedProps?.onPull !== 'function') at = at.return;
+    await page.run(() => at.memoizedProps.onPull().catch(() => {})); await page.settle();
   };
   assert.deepEqual(lines(page), [0, false]);
+  assert.ok(!page.all('button').some((b) => /다시 확인/.test(b.textContent)), '당겨서 확인하니 단추를 또 두지 않아요');
   await again(); assert.deepEqual(lines(page), [0, true]);
   down = true;
-  await again(); assert.deepEqual(lines(page), [1, false]);
+  await again(); assert.deepEqual(lines(page), [0, false]);
 });
 
 test('지우려는 사이 넘길 권한이 생겼으면 그 목록만 보임(Mac 과 같음)', async (t) => {

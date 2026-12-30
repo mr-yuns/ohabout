@@ -1,46 +1,50 @@
-// 아래 탭 셋(채팅 · 에이전트 · 설정)과 그 옆의 찾기. 채널·DM, 에이전트·서비스 봇은 탭 안의 위쪽 단추로 나눠요(ListRoot.jsx).
-// 탭 화면 위로 대화·설정 안쪽 화면이 한 장씩 쌓이고, 탭 막대는 첫 화면에서만 보여요.
+// 아래 탭 넷(채널 · DM · 에이전트 · 서비스 봇). 목록과 대화 어디서나 같은 자리에 있고, 설정·찾기처럼 잠깐 들르는 화면과 키보드가 떠 있는 동안에는 숨어요.
+// 그림만 두고(소유자 결정 2026-12-29), 고른 탭은 채운 그림과 옅은 알약이에요. 화면 이동 규칙은 tabStacks.js.
 import React from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { Icon, haptic, useTick } from './parts.jsx';
+import './sidePanel.css';
 
 // label·name 은 사전 키예요(그릴 때 t 로 읽음, 언어를 바꾸면 따라 바뀜).
 export const TABS = [
-  { id: 'chat', label: 'mobile.tabs.chat', icon: 'Dm' },
+  { id: 'channel', label: 'nav.lists.channel', icon: 'Channels' },
+  { id: 'dm', label: 'nav.lists.dm', icon: 'Dm' },
   { id: 'ai', label: 'nav.lists.agent', icon: 'Bot' },
-  { id: 'settings', label: 'settings.title', icon: 'Gear' },
+  { id: 'svc', label: 'nav.lists.svcbot', icon: 'ServiceBot' },
 ];
 
-// 빨간 숫자 = 나를 부름·내 답 대기, 회색 점 = 새 글만
+// 빨간 숫자 = 나를 부름·내 답 대기, 점 = 새 글·새 답변만
 export function tabMark(id, counts = {}) {
-  if (id === 'chat') return counts.mentions ? { kind: 'count', what: 'mentions', n: counts.mentions } : counts.channels || counts.dms ? { kind: 'dot' } : null;
-  if (id === 'ai') return counts.tasks ? { kind: 'count', what: 'tasks', n: counts.tasks } : null;
-  if (id === 'settings') return counts.devices ? { kind: 'count', what: 'devices', n: counts.devices } : null;
+  if (id === 'channel') return counts.mentions ? { kind: 'count', what: 'mentions', n: counts.mentions } : counts.channels ? { kind: 'dot' } : null;
+  if (id === 'dm') return counts.dms ? { kind: 'dot' } : null;
+  if (id === 'ai') return counts.agentWaits ? { kind: 'count', what: 'tasks', n: counts.agentWaits } : counts.agentNews ? { kind: 'dot', what: 'answer' } : null;
+  if (id === 'svc') return counts.botWaits ? { kind: 'count', what: 'tasks', n: counts.botWaits } : null;
   return null;
 }
 
-// 화면 읽기 이름은 보이는 배지(tabMark)와 같은 것을 말해요: 숫자면 무엇의 수인지(채널 = 나를 멘션한 메시지, 에이전트 = 답을 기다리는 작업), 회색 점이면 새 메시지, 홈의 빨간 점이면 내 차례.
+// 화면 읽기 이름은 보이는 배지(tabMark)와 같은 것을 말해요: 숫자면 무엇의 수인지(채널 = 나를 멘션한 메시지, 에이전트·서비스 봇 = 답을 기다리는 작업), 점이면 새 메시지
 export function tabAria(t, name, mark) {
-  if (mark?.kind === 'count') return t(mark.what === 'tasks' ? 'mobile.tabs.taskCount' : mark.what === 'devices' ? 'mobile.tabs.deviceCount' : 'mobile.tabs.mentionCount', { name, n: mark.n });
-  if (mark?.kind === 'dot') return t('mobile.tabs.newDot', { name });
+  if (mark?.kind === 'count') return t(mark.what === 'tasks' ? 'mobile.tabs.taskCount' : 'mobile.tabs.mentionCount', { name, n: mark.n });
+  if (mark?.kind === 'dot') return t(mark.what === 'answer' ? 'mobile.tabs.newAnswer' : 'mobile.tabs.newDot', { name });
   return name;
 }
 
-export function TabBar({ tab, counts, onTab }) {
+/** hidden: 탭이 없는 화면. svc: 서비스 봇을 쓰는 계정(아니면 탭 셋) */
+export function TabBar({ tab, counts, onTab, svc = true, hidden = false }) {
   const { t } = useT();
-  const at = Math.max(0, TABS.findIndex((tb) => tb.id === tab));
+  const tabs = svc ? TABS : TABS.filter((x) => x.id !== 'svc');
+  const at = Math.max(0, tabs.findIndex((tb) => tb.id === tab));
   return (
-    <nav className="tabbar" aria-label={t('mobile.tabs.bar')} style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))`, '--tab-n': TABS.length, '--tab-i': at }}>
-      {/* 고른 탭 뒤 유리 알약 하나가 스프링으로 미끄러지고, 위에서 옅은 빛이 비춰요(움직임 줄이기면 바로 옮김) */}
+    <nav className={`tabbar${hidden ? ' away' : ''}`} inert={hidden || undefined} aria-label={t('mobile.tabs.bar')} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))`, '--tab-n': tabs.length, '--tab-i': at }}>
       <span className="tab-pill" aria-hidden="true"><i /></span>
-      {TABS.map((tb) => {
+      {tabs.map((tb) => {
         const on = tab === tb.id;
         const mark = tabMark(tb.id, counts);
         const Glyph = (on && Icon[`${tb.icon}Fill`]) || Icon[tb.icon]; // 고른 탭은 채운 아이콘
         return (
           <button key={tb.id} type="button" className={`tab${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined} aria-label={tabAria(t, t(tb.label), mark)} onClick={() => { haptic('select'); onTab(tb.id); }}>
             <span className="tab-icon" aria-hidden="true">
-              <Glyph size={26} sw={1.7} />
+              <Glyph size={25} sw={1.6} />
               {mark?.kind === 'count' ? <TabBadge n={mark.n} /> : mark ? <span className="tab-dot" /> : null}
             </span>
           </button>

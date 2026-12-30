@@ -224,18 +224,6 @@ test('접기·펼치기: 처음부터 펼쳐진 것은 움직이지 않음', asy
   assert.equal(again.moves.length, 0);
 });
 
-test('빠지는 화면의 승인 띠: 맨 위가 아니게 되어도 마지막 모습을 그대로 둬 글이 튀지 않음', async (t) => {
-  const { LayerStatus } = await server.ssrLoadModule('/src/ui/parts.jsx');
-  let props = { active: true, status: '승인 4건' };
-  let node = null;
-  const draw = await mount(t, () => { node = LayerStatus(props); return null; });
-  assert.equal(node.props.value, '승인 4건');
-  props = { active: false, status: null }; await draw();
-  assert.equal(node.props.value, '승인 4건', '빠지는 중');
-  props = { active: true, status: null }; await draw();
-  assert.equal(node.props.value, null, '다시 맨 위면 지금 값');
-});
-
 test('길이와 곡선은 한곳에서(MO-22): 폰 CSS 의 움직임은 초·곡선을 직접 적지 않음', () => {
   const dir = new URL('../src/', import.meta.url);
   const allowed = /linear|\bfound\b|bubble-found|m-pushdemo|row-in|var\(--k\)|1ms !important|ap-glow|cubic-bezier\(\.34, 1\.56, \.64, 1\)|calc\(var\(--dur-slow\) - |width \.5s|m-drop \.5s/; // 남은 시간·강조가 옅어지는 시간·시안 연출처럼 부품 하나만의 값

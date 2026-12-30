@@ -185,5 +185,5 @@ test('승인 시트와 승인 목록도 키보드가 옮긴 직후의 누름을 
   const src = read('Approvals.jsx');
   assert.match(src, /function SheetOf\([^\n]*\n[^\n]*\n  useKeyboardHold\(usePressGate\(\)\);/);
   assert.match(src, /const \{ bind, gate \} = usePressGuard\(list\.map[^\n]*\n  useKeyboardHold\(gate\);/);
-  assert.match(read('permit.css'), /\nhtml\.kb-fit \.ai-screen:has\(> \.ai-dock > \.pm-card\) > :is\(\.ap-strip, \.mac-row, \.limit-note\) \{ display: none; \}/);
+  assert.match(read('permit.css'), /\nhtml\.kb-fit \.ai-screen:has\(> \.ai-dock > \.pm-card\) > :is\(\.ap-strip, \.limit-note\) \{ display: none; \}/);
 });

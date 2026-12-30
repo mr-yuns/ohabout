@@ -56,6 +56,7 @@ import { prefersReducedMotion } from './motion.js';
 import { messageActions } from '@app/lib/msgActions.js';
 import { HeadMenu, TabUsage } from './TabUsage.jsx';
 import { Avatar, Busy, ConfirmSheet, EMOJI_QUICK_MAX, Empty, ErrorState, FailRow, Header, Icon, IconButton, LoadFail, LoadingLine, Sheet, SheetAction, Skeleton, Spinner, errorText, haptic, usePull } from './parts.jsx';
+import { softFocus } from './softFocus.js';
 import { useRoomActions } from './RowActions.jsx';
 import { canArchiveRoom } from '@app/lib/roomExit.js';
 import { useStableCallback } from '@app/lib/useStableCallback.js';
@@ -150,7 +151,7 @@ const QUICK_IDS = { '👍': 'thumbsUp', '✅': 'check', '👀': 'eyes', '🙏': 
 // 채널 봇 상태를 읽는 길(폰): 방 서버 요청과 서버 알림(@app/lib/useRoomBot.js)
 const roomBotWays = (room) => ({ api: (...a) => room.api(...a), listen: (fn) => { room.on('event', fn); return () => room.off('event', fn); } });
 
-export default function RoomScreen({ onShowRoom = null, backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, openStage = false, openInvite = false, answering = false, active = true, me: account, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, onSvcBot = null, toast, botPlatform = '', onMemory = null, onBookmarks = null, onLeft = null, onSettings = null, onOpenRequest = null, offline = false, app = null, titleHint = '' }) {
+export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = null, threadId = null, focusId = null, openStage = false, openInvite = false, answering = false, active = true, me: account, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, onSvcBot = null, toast, botPlatform = '', onMemory = null, onBookmarks = null, onLeft = null, onSettings = null, onOpenRequest = null, offline = false, app = null, titleHint = '' }) {
   const { t, list } = useT();
   const quickName = (emoji) => (QUICK_IDS[emoji] ? t(`mobile.room.quickEmoji.${QUICK_IDS[emoji]}`) : t('chat.emoji.label', { emoji }));
   const tRef = useRef(t); // 볼 수 없게 된 때(clearAccess)에 그때의 언어로 글을 만들어요(언어가 바뀌어도 다시 불러오지 않게 deps 에는 넣지 않음)
@@ -186,7 +187,7 @@ export default function RoomScreen({ onShowRoom = null, backBadge = 0, room, roo
     if (searchOpen) { searched.current = true; return; }
     if (!searched.current || !active) return;
     searched.current = false;
-    screenRef.current?.querySelector('.bar .head-more')?.focus({ preventScroll: true });
+    softFocus(screenRef.current?.querySelector('.bar .head-more'));
   }, [searchOpen, active]);
   const [menuId, setMenuId] = useState(null);
   const [moreReact, setMoreReact] = useState(null); // [+] 로 연 전체 이모지 시트가 반응을 달 글
@@ -1573,7 +1574,6 @@ export default function RoomScreen({ onShowRoom = null, backBadge = 0, room, roo
     <>
     <div ref={screenRef} className="screen room-screen" inert={active && searchOpen ? true : undefined}>
       <Header
-        backBadge={backBadge}
         wide={archived && lead}
         title={threadId ? title : <RoomDetailsButton info={headInfo} sub={sub} open={detailsOpen} waiting={!lead} onClick={() => setDetailsOpen(true)} />}
         sub={threadId ? sub : null}
@@ -1756,9 +1756,9 @@ export default function RoomScreen({ onShowRoom = null, backBadge = 0, room, roo
         <>
         {!threadId ? <div className="status-line" aria-hidden="true" /> : null}
         <div className="composer composer-wait" aria-hidden="true">
-          <div className="composer-card">
+          <div className="composer-card rest">
             <span className="composer-wait-text">{threadId ? t('composer.ph.reply') : t('composer.ph.message')}</span>
-            <div className="composer-tools"><span className="icon-btn"><Icon.Plus size={20} /></span></div>
+            <div className="composer-tools"><span className="icon-btn composer-plus"><Icon.Plus size={20} /></span><span className="composer-send"><Icon.Up size={17} sw={2.4} /></span></div>
           </div>
         </div>
         </>

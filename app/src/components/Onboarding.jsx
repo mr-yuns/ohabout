@@ -12,6 +12,7 @@ import { cropPhoto, loadPhoto, usePhoto } from '../lib/profiles.js';
 import { ownName, ownTitle, profileBody, profileChanges, profileFields, useFollowProfile, useProfilePrivacy } from '../lib/profileEdit.js';
 import { chatAgents, localAgentOf, terminalAgents } from '../lib/agentCatalog.js';
 import { ACCENT_PRESETS } from '../../core/accent.mjs';
+import { AccentPicker } from './ThemePicker.jsx';
 import { MAC_FLOWS } from '../../core/onboarding.mjs';
 import { seenName } from '../../core/nameRule.mjs';
 import { botPlatformOk } from '../../core/settings.mjs';
@@ -43,7 +44,7 @@ export function initialState({ flow = 'full', step = '', user, prefs, resumed = 
   return {
     flow, i: Math.max(0, list.indexOf(step)), dir: 'next', resumed,
     name: ownName(user), title: ownTitle(user), tone: Number.isInteger(user?.tone) ? user.tone : null, hasPhoto: (user?.photoV || 0) > 0, photo: undefined, err: '', saving: {},
-    mode: theme.mode || 'system', accent: theme.accent || 'blue', dense: prefs?.compactChat === true,
+    mode: theme.mode || 'system', accent: theme.accent || 'blue', custom: theme.custom || '', dense: prefs?.compactChat === true,
     scan: 'idle', scanN: 0, found: 0, check: null, scanFail: false, q: '', open: {}, busy: {}, ready: {}, note: {}, away: {},
     alias: '', aliasSaved: null, aliasSeen: false, aliasFail: false, plat: null, linked: null, linkFail: false, // aliasSaved·linked: 저장된 별칭·연결한 에이전트(null 이면 아직 모름). aliasSeen: 저장된 별칭을 칸에 보였는지
     notify: replay && prefs?.notifications !== false, perm: '', banner: 0, hours: hours.mode || 'off', start: hours.start || '09:00', end: hours.end || '18:00', dock: prefs?.dockBadge !== false,
@@ -164,8 +165,10 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
   // ---- 화면: 고르는 즉시 저장해 뒤의 앱까지 바뀝니다.
   const setLook = (p) => {
     patch(p);
-    if ('mode' in p || 'accent' in p) onPrefs?.({ theme: { ...(prefs?.theme || {}), ...(p.mode ? { mode: p.mode } : {}), ...(p.accent ? { accent: p.accent } : {}) } });
+    let saved; // 저장하지 못했으면 false(강조색 부품이 고른 색을 다시 저장할 수 있게)
+    if ('mode' in p || 'accent' in p) saved = onPrefs?.({ theme: { ...(prefs?.theme || {}), ...(p.mode ? { mode: p.mode } : {}), ...(p.accent ? { accent: p.accent } : {}), ...(p.custom ? { custom: p.custom } : {}) } });
     if ('dense' in p) onPrefs?.({ compactChat: p.dense });
+    return saved;
   };
 
   // ---- 에이전트: 찾기와 연결
@@ -417,7 +420,7 @@ function LookStep({ st, setLook }) {
         <SlideGroup className="ttiles" variant="ring">{MODES.map((v) => <button key={v} type="button" className={`ttile${st.mode === v ? ' on' : ''}`} onClick={() => setLook({ mode: v })}><span className="tthumb">{v === 'system' ? <><Thumb m="light" /><Thumb m="dark" /></> : <Thumb m={v} />}</span>{t(`onboarding.look.mode.${v}`)}</button>)}</SlideGroup>
       </div>
       <div className="fld"><span className="lbl">{t('settings.accent.label')} <small>{accName(t, st.accent)}</small></span>
-        <div className="swatches" role="radiogroup" aria-label={t('settings.accent.label')}>{ACCENT_PRESETS.map((a) => <button key={a.value} type="button" role="radio" aria-checked={st.accent === a.value} className={`sw${st.accent === a.value ? ' on' : ''}`} style={{ background: `var(--sw-${a.value})` }} title={accName(t, a.value)} aria-label={accName(t, a.value)} onClick={() => setLook({ accent: a.value })} />)}</div>
+        <AccentPicker value={st.accent} custom={st.custom} onChange={setLook} />
       </div>
       <div className="fld"><span className="lbl">{t('onboarding.look.spacing')}</span>
         <SlideGroup className="seg" variant="seat" role="radiogroup">{[[false, t('onboarding.look.roomy')], [true, t('onboarding.look.compact')]].map(([v, l]) => <button key={String(v)} type="button" role="radio" aria-checked={st.dense === v} className={`seg-item${st.dense === v ? ' on' : ''}`} onClick={() => setLook({ dense: v })}>{l}</button>)}</SlideGroup>

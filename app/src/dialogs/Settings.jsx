@@ -1060,10 +1060,10 @@ function IsolationTable({ onToast }) {
 // 설정 줄의 제목. help 는 이름만으로 드러나지 않는 줄에만 넘깁니다(제목 옆 ? 말풍선, ui.jsx 의 HelpTip).
 // desc: 이름 아래 늘 보이는 한 줄 설명(켜고 끄면 무엇이 달라지는지). 긴 설명만 help(? 말풍선)에 둡니다(점검: 설명이 ? 에만 있어 차이를 알기 어려웠음).
 // warn: 설명 줄을 주의 색으로(켜 두면 위험한 것을 늘 보이게).
-function SetTitle({ title, help, desc, warn = false }) {
+function SetTitle({ title, value, help, desc, warn = false }) {
   const { line, more } = splitDesc(desc);
   const tip = [more, help].filter(Boolean).join('\n\n');
-  const head = <div className="set-title"><b>{title}</b>{tip && <HelpTip label={title} text={tip} />}</div>;
+  const head = <div className="set-title"><b>{title}</b>{value ? <small className="set-title-value">{value}</small> : null}{tip && <HelpTip label={title} text={tip} />}</div>;
   return line ? <div className="set-title-wrap">{head}<p className={`set-row-desc one${warn ? ' warn' : ''}`} title={typeof line === 'string' ? line : undefined}>{line}</p></div> : head;
 }
 
@@ -1452,8 +1452,8 @@ function Appearance({ prefs, onPrefs, user }) {
           </SlideGroup>
         </div>
         <div className="set-row stack">
-          <SetTitle title={t('settings.accent.label')} />
-          <div className="set-accrow"><span className="set-accname">{ACCENT_OPTIONS.find((o) => o.value === theme.accent)?.label}</span><AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} /></div>
+          <SetTitle title={t('settings.accent.label')} value={ACCENT_OPTIONS.find((o) => o.value === theme.accent)?.label} />
+          <div className="set-accrow"><AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} /></div>
         </div>
         <div className="set-row stack">
           <SetTitle title={t('settings.tint.label')} />

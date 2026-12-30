@@ -45,15 +45,23 @@ const ctx = (p, over = {}) => ({
   go: noop, back: noop, openRoom: noop, refreshAll: async () => {}, loadTurn: noop, setUser: noop, markSeen: noop, ...over,
 });
 
-test('첫 화면(ListRoot): en 은 영어 제목에 한글이 없고(글 표시줄 기준), ko 는 원래 글 그대로', async () => {
+test('첫 화면(ListRoot·아래 탭·왼쪽 목록): en 은 영어 제목에 한글이 없고(글 표시줄 기준), ko 는 원래 글 그대로', async () => {
   await withScreens(async (server, draw) => {
     const { default: ListRoot } = await server.ssrLoadModule('/src/ui/ListRoot.jsx');
+    const { TabBar } = await server.ssrLoadModule('/src/ui/Tabs.jsx');
+    const { default: SideShell } = await server.ssrLoadModule('/src/ui/SideMenu.jsx');
+    const home = (p) => {
+      const c = ctx(p, { tab: 'channel', openSide: noop });
+      return React.createElement(SideShell, { c, open: true, setOpen: noop, root: true },
+        React.createElement(ListRoot, { c, active: true }),
+        React.createElement(TabBar, { tab: 'channel', counts: { dms: 1, agentWaits: 2 }, onTab: noop }));
+    };
     const all = (html) => `${textOf(html)} ${attrs(html)}`;
-    const en = all(draw('en', React.createElement(ListRoot, { c: ctx(people.en), active: true })));
-    for (const s of ['Chats', 'Channels', 'Direct messages, new messages', 'Agents, 2 tasks waiting on you', 'Settings', 'Search', 'Notifications', 'More', 'New channel', 'All channels', 'product-dev']) assert.ok(en.includes(s), s);
+    const en = all(draw('en', home(people.en)));
+    for (const s of ['Channels', 'Direct messages, new messages', 'Agents, 2 tasks waiting on you', 'Settings', 'Search', 'Browse channels', 'Open list', 'New channel', 'product-dev']) assert.ok(en.includes(s), s);
     assert.doesNotMatch(en, hangul);
-    const ko = all(draw('ko', React.createElement(ListRoot, { c: ctx(people.ko), active: true })));
-    for (const s of ['채팅', '채널', '다이렉트 메시지, 새 메시지 있음', '에이전트, 답을 기다리는 작업 2개', '설정', '검색', '알림', '더 보기', '새 채널', '모든 채널', '제품-개발']) assert.ok(ko.includes(s), s);
+    const ko = all(draw('ko', home(people.ko)));
+    for (const s of ['채널', '다이렉트 메시지, 새 메시지 있음', '에이전트, 답을 기다리는 작업 2개', '설정', '검색', '채널 둘러보기', '목록 열기', '새 채널', '제품-개발']) assert.ok(ko.includes(s), s);
   });
 });
 

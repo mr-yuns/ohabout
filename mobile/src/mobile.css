@@ -23,12 +23,13 @@
   --gut: 16px; /* 화면 좌우 여백(4px 격자, 414pt 이상은 20px) */
   --bar-row: 44px; /* 머리줄 한 줄 */
   --tab-row: 49px; /* 탭바(안전 영역 제외) */
-  /* 떠 있는 탭 막대(.tabbar): 높이와 화면 아래에서 띄운 거리. 목록 끝 여백(--tabbar-clear)은 이 두 값에서 나와요.
-     막대 높이가 바뀌어도 마지막 줄('모두 철회' 등)이 막대 뒤에 숨지 않게 여백을 따로 적지 않아요. */
-  --tabbar-h: 62px;
-  --tabbar-lift: max(calc(var(--bottom) - 6px), 12px);
-  --tabbar-clear: calc(var(--tabbar-h) + var(--tabbar-lift) + var(--sp-6));
+  /* 아래 탭(.tabbar): 높이와 화면 아래에서 띄운 거리. 탭이 있는 화면은 아래 안전 영역(--bottom)을 탭 위까지(--tabs-bottom)로 셈해, 입력칸과 목록 끝이 저절로 탭 위에 서요. */
+  --tabbar-h: 52px;
+  --tabbar-lift: max(calc(var(--bottom) - 14px), 10px);
+  --safe-bottom: var(--bottom);
+  --tabs-bottom: calc(var(--tabbar-h) + var(--tabbar-lift) - 3px);
   --tap: min(2.75rem, 56px); /* 누르는 칸 44. 큰 글씨에서는 56까지만 커져요(iOS 도 단추는 조금만 키움): 글은 min-height 안에서 그대로 커지고, 아이콘 단추가 화면을 채우지 않아요 */
+  --r-screen: 34px; /* 옆으로 비켜난 화면(왼쪽 목록이 열릴 때)의 모서리 */
   --r-composer: 28px; /* 떠 있는 입력창과 그 위 승인 카드 */
   --r-band: min(calc(var(--tap) / 2), 24px); /* 머리 아래 띠(승인·Mac 꺼짐): 한 줄이면 알약, 줄이 늘면 카드 */
   --h-big: 50px; /* 화면 폭 주 단추·로그인 단추 높이(SPEC 2.1 big) */
@@ -153,6 +154,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 textarea { resize: none; }
 .rem-probe { position: absolute; top: 0; left: 0; width: 1rem; height: 0; visibility: hidden; pointer-events: none; }
 .kb-probe { position: fixed; left: 0; bottom: 0; width: 0; height: var(--bottom); visibility: hidden; pointer-events: none; }
+.kb-probe.tabs { height: var(--tabs-bottom); }
+html:not(.kb-fit) .layer.tabbed { --bottom: var(--tabs-bottom); }
+.layer.tabbed :is(.screen.pushed, [aria-modal="true"]) { --bottom: var(--safe-bottom); } /* 화면을 덮는 창에는 탭이 없어요 */
 /* 긴 주소·영문은 어디서든 줄을 바꾸되, 한글 낱말은 띄어쓰기에서만 나눕니다("봤어/요"처럼 낱말 중간에서 끊기지 않게). */
 .msg-body, .viewer-text, .file-name, .note-sub { word-break: keep-all; overflow-wrap: anywhere; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -188,7 +192,6 @@ textarea { resize: none; }
 /* 화면 안에서 밀려 들어오는 화면(PushedScreen, B6): 부른 화면을 덮고 화면 층과 같은 바탕·같은 움직임 */
 .screen.pushed { position: absolute; inset: 0; z-index: 30; background: var(--tray-img), var(--tray); box-shadow: -6px 0 24px rgba(0, 0, 0, .1); }
 .screen.pushed:focus { outline: none; }
-.layer:has(> .tabbar) > .screen.pushed { z-index: 10; } /* 설정 안에서 한 번 더 들어간 화면에도 아래 탭 막대를 그대로 둬요(routes.jsx 와 같은 규칙) */
 .screen.pushed > .scroll { padding: var(--sp-2) calc(var(--gut) + var(--right)) calc(var(--sp-6) + var(--bottom)) calc(var(--gut) + var(--left)); }
 
 /* ---------- 머리줄 */
@@ -238,9 +241,9 @@ button.fail-row:not(:disabled, .busy, .off):active { background: var(--active); 
 :root { --note-h: 0px; --note-drop: 0px; --head-two: max(var(--bar-row), 8px + min(2.7rem, 20vw)); } /* --head-two: 이름·부제 두 줄인 대화 머리의 높이 */
 :root:has(.app > .app-notice) { --note-h: 40px; } /* 알약 32 + 아래 8. 여러 줄로 늘어나면 MobileApp.jsx 가 실제 높이를 html 의 --note-h 로 덮어써요(PH-003) */
 :root:has(.app > .app-notice):has(.layer.top .screen > :is(.ap-strip, .room-chips, .mac-banner)) { --note-drop: calc(var(--tap) + 8px); }
-:root:has(.app > .app-notice):has(.layer.top .side-parts) { --note-drop: 64px; }
+:root:has(.app > .app-notice):has(.layer.top .side-title) { --note-drop: 64px; }
 :root:has(.app > .app-notice):has(.layer.top .activity-chips) { --note-drop: 56px; }
-:root:has(.app > .app-notice):has(.layer.top .tab-pane:not(.tab-pane-hidden) .settings-search) { --note-drop: -36px; } /* 설정 첫 화면은 제목 줄 오른쪽 빈자리에 */
+:root:has(.app > .app-notice):has(.layer.top .settings-search) { --note-drop: 72px; } /* 설정 첫 화면은 찾기 칸 아래로 */
 :root:has(.app > .app-notice):has(.layer.top .screen > :is(.ap-strip, .room-chips) + :is(.room-chips, .mac-banner)) { --note-drop: calc(2 * var(--tap) + 16px); }
 :is(.app, .m-auth) > .app-notice {
   position: fixed; z-index: 40; top: calc(var(--top) + var(--bar-row) + 4px + var(--note-drop)); left: var(--left); right: var(--right);
@@ -248,7 +251,6 @@ button.fail-row:not(:disabled, .busy, .off):active { background: var(--active); 
   border-radius: var(--r-card); box-shadow: 0 0 0 .5px var(--line-strong), var(--shadow-float); font-size: var(--fs-md); pointer-events: none;
 }
 :root:has(.layer.top :is(.room-screen, .ai-screen)) .app > .app-notice { top: calc(var(--top) + var(--head-two) + 4px + var(--note-drop)); }
-:root:has(.layer.top .tab-pane:not(.tab-pane-hidden) .settings-search) .app > .app-notice { max-width: calc(100% - 9rem); margin-inline: auto var(--gut); }
 :is(.app, .m-auth) > .app-notice.soft { background: var(--surface); } /* 글 위에 떠 있어 바탕이 비치거나 회색 칸으로 보이지 않게 */
 :is(.app, .m-auth) > .app-notice:has(.app-notice-refresh) { padding-right: 0; }
 .app-notice .app-notice-refresh { position: relative; min-height: 32px; height: 32px; pointer-events: auto; }
@@ -835,6 +837,9 @@ span.composer-ask-who { line-height: 2.25rem; } /* 한 명뿐이라 단추가 �
 .sheet { width: 100%; max-width: 34rem; max-height: 92%; overflow: hidden; display: flex; flex-direction: column; padding: 0 calc(var(--gut) + var(--right)) calc(12px + var(--bottom)) calc(var(--gut) + var(--left)); border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--surface); box-shadow: 0 -8px 30px rgba(0, 0, 0, .12); outline: none; } /* 시트(3-12): 위 둥글기 20·손잡이 36×5·제목 20/600·닫기 28 회색 원(누름 자리 44) */
 .sheet-grip { flex: none; display: flex; justify-content: center; padding: 8px 0 8px; touch-action: none; }
 .sheet-grip span { width: 36px; height: 5px; border-radius: var(--r-pill); background: var(--line-strong); }
+button.sheet-grip { position: relative; width: 100%; min-height: 0; border: 0; background: none; } /* 작게 여는 시트(peek): 손잡이를 눌러도 커지고 작아져요 */
+button.sheet-grip::after { content: ''; position: absolute; inset: 0 0 -23px; } /* 누름 자리 44 */
+.sheet.small, .sheet.small > .sheet-items { overflow: hidden; touch-action: none; }
 .sheet-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex: none; }
 .sheet-heading > :first-child { min-width: 0; flex: 1; }
 .sheet-title { margin: 0; text-align: start; font-size: var(--fs-xl); line-height: var(--lh-tight); letter-spacing: -.012em; font-weight: 600; text-wrap: balance; }
@@ -975,11 +980,6 @@ span.composer-ask-who { line-height: 2.25rem; } /* 한 명뿐이라 단추가 �
 .large-text .mac-banner { flex-wrap: wrap; }
 .large-text .mac-banner-text { flex-basis: 7rem; }
 .large-text .mac-banner .btn { margin-left: auto; }
-.mac-row { flex: none; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 2.5rem; padding: 8px calc(var(--gut) + var(--right)) 8px calc(var(--gut) + var(--left)); border: 0; border-bottom: .5px solid var(--line); background: transparent; color: var(--ink); font-size: var(--fs-md); text-align: left; }
-.mac-row:active { background: var(--press); }
-.mac-row-label { color: var(--sub); flex: none; }
-.mac-row-name { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mac-row svg { color: var(--muted); flex: none; }
 .mac-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--muted); flex: none; }
 .mac-dot.on { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
 
@@ -1321,8 +1321,6 @@ button.ai-auto-note:active { background: var(--press); }
 .ap-strip-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-ctl); background: color-mix(in srgb, var(--warn) 22%, transparent); }
 .ap-strip-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* Mac 띠와 같은 글, 길면 한 줄 말줄임 */
 .ap-strip.inline { margin-top: 6px; margin-bottom: 2px; }
-.ap-strip:has(+ .mac-row) { margin-bottom: 0; } /* '실행할 Mac' 줄은 안쪽 여백이 있어요 */
-.mac-row + .ap-strip { margin-top: 8px; } /* 그 줄 아래 금과 붙지 않게(봇의 '확인할 것') */
 html.kb-fit .ai-screen > :is(.ap-strip, .mac-banner):has(+ .msg-area) { margin-bottom: 0; } /* 키보드가 떠 있는 낮은 화면에서 승인 카드가 줄어 [이번만 승인]이 [끝까지 보기]로 바뀌지 않게 */
 .ap-strip .ap-left { flex: none; color: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 
@@ -1344,7 +1342,6 @@ html.kb-fit .ai-screen > :is(.ap-strip, .mac-banner):has(+ .msg-area) { margin-b
 /* 머리글 글자는 접근성 크기 첫 단계(28px)쯤까지만 커져요(iOS 의 머리글도 커지지 않아요): 제목이 두 글자만 남거나 화면의 3분의 1을 차지하지 않게 */
 .large-text .bar-title h1 { font-size: min(var(--fs-lg), 8.8vw); }
 .large-text .bar-title p { font-size: min(var(--fs-xs), 7vw); }
-.large-text .bar-side .bar-back-n { --h-count: min(1.125rem, 8vw); font-size: min(var(--fs-caption), 5.5vw); } /* 뒤로 단추 옆 수: 이름이 들어갈 자리를 남겨요 */
 .large-text .bar-title .room-details-trigger-sub { font-size: min(var(--fs-xs), 7vw); }
 /* 채널 머리의 이름은 한 줄(누르는 단추): 여러 줄 상자로 두면 아이폰에서 줄임표 없이 글자 가운데가 잘려요 */
 .large-text .room-screen > .bar .bar-title h1 { display: block; }
@@ -1397,54 +1394,36 @@ html.kb-fit .ai-screen > :is(.ap-strip, .mac-banner):has(+ .msg-area) { margin-b
 .large-text .msg .avatar.md { width: 2rem; height: 2rem; }
 
 /* ---------- 아래 탭(대화 · 사람 · 작업 · 활동)과 탭 화면. 모든 줄은 폭에 맞추고 가로로 밀리지 않습니다. */
-.tabs { background: transparent; }
 .tab-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.tabs .tab-screen .scroll { padding-bottom: var(--tabbar-clear); scroll-padding-bottom: var(--tabbar-clear); } /* 떠 있는 탭 막대 아래까지 스크롤 */
-.layer:has(> .tabbar) > .screen > .scroll { padding-bottom: var(--tabbar-clear); } /* 설정 안쪽 화면도 마지막 줄이 막대에 가리지 않게 */
 .tab-pane { min-height: 0; flex: 1; display: flex; flex-direction: column; }
 .tab-pane-hidden { display: none; }
-.tabs { position: relative; }
 .tabbar {
-  position: absolute; z-index: 20; left: calc(16px + var(--left)); right: calc(16px + var(--right)); bottom: var(--tabbar-lift);
-  display: grid; isolation: isolate; overflow: hidden;
+  position: absolute; z-index: 20; left: calc(28px + var(--left)); right: calc(28px + var(--right)); bottom: var(--tabbar-lift);
+  display: grid; isolation: isolate; height: var(--tabbar-h);
   grid-template-columns: repeat(4, minmax(0, 1fr)); /* 탭 수에 맞춰 Tabs.jsx 가 덮어씀 */
-  height: var(--tabbar-h); padding: 4px;
-  border-radius: var(--r-pill); /* 떠 있는 유리 알약(탭 52 + 안쪽 4 + 테두리 1) */
-  /* 불투명 판(2026-12 흰 바탕): 반투명 유리는 흰 바탕에서 뒤 줄 글('비밀번호 바꾸기' 등)이 탭 글자 사이로 비쳐 읽혔어요(점검 P-13 과 같은 결함).
-     판 색(--glass-strong-solid) 위에 윗면 광택만 얹고, 흰 바탕과는 가는 선(--rim)과 그림자로 나뉘어요. */
-  background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid);
-  border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-glass-pop);
+  transition: opacity var(--dur) var(--ease-out), visibility var(--dur) var(--ease-out);
 }
-.kb .tabbar { display: none; }
-/* 고른 탭 뒤 알약: 옅은 강조색 유리 + 빛 테두리, 위에서 비추는 옅은 빛. 칸 폭만큼 transform 으로 미끄러져요(스프링). */
+/* 탭이 없는 화면·키보드·화면을 덮는 창: 옅어지며 숨어요 */
+.tabbar.away, .kb .tabbar, .side-shell:has(.layer.top :is(.screen.pushed:not([inert]), [aria-modal="true"]:not([inert]))) > .tabbar { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-out), visibility var(--dur-fast) var(--ease-out); }
+/* 고른 탭 뒤 옅은 알약: 칸 폭만큼 미끄러져요 */
 .tab-pill {
-  position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / var(--tab-n, 5));
-  border-radius: var(--r-pill); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--rim);
-  transform: translateX(calc(100% * var(--tab-i, 0))); transition: transform var(--dur-pill) var(--spring);
-  overflow: hidden; pointer-events: none;
+  position: absolute; z-index: -1; inset: 3px auto 3px 0; width: calc(100% / var(--tab-n, 4));
+  transform: translateX(calc(100% * var(--tab-i, 0))); transition: transform var(--dur-pill) var(--spring); pointer-events: none;
 }
-.tab-pill > i { position: absolute; inset: 0; background: linear-gradient(180deg, var(--accent-glow), transparent 85%); opacity: .34; } /* 위에서 비추는 옅은 빛을 알약 전체 폭에 고르게(원뿔 모양은 위 양 모서리가 비어 보였음, 2026-12-16 소유자) */
+.tab-pill > i { display: block; height: 100%; margin: 0 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--ink) 7%, transparent); }
 :where(html[data-reduced-motion]) .tab-pill { transition: none; }
 @media (prefers-reduced-motion: reduce) { .tab-pill { transition: none; } }
-/* 탭: 고른 탭은 알약 위 강조 글자색 + 채운 아이콘 */
-.tab {
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 4px; min-width: 0; min-height: 52px; padding: 0;
-  color: var(--sub); border: 0; background: transparent; border-radius: var(--r-pill);
-}
-.tab.on { color: var(--accent-ink); }
+.tab { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: var(--tap); padding: 0; color: var(--sub); border: 0; background: transparent; border-radius: var(--r-pill); }
+.tab.on { color: var(--ink); }
 .tab-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 26px; }
-/* 탭 글자는 칸 폭에 맞는 데서 멈춰요: 큰 글자·글씨 크기 '크게'·320 폭에서 '에이전...'으로 잘리지 않게(PA2-04, DP-115, iOS 탭 막대와 같은 방식) */
-.tabbar { -webkit-text-size-adjust: 100%; }
 /* 빨간 숫자(나를 부름·내 답 대기)와 점(회색 = 새 글만, 빨강 = 홈의 내 차례) */
 .tab-badge {
-  position: absolute; top: -6px; left: 18px; min-width: 20px; height: 20px; padding: 0 4px;
-  border-radius: var(--r-pill); box-shadow: 0 0 0 2px var(--rim-solid);
+  position: absolute; top: -6px; left: 20px; min-width: 18px; height: 18px; padding: 0 4px;
+  border-radius: var(--r-pill);
   background: var(--badge); color: var(--badge-ink);
-  font-size: min(var(--fs-xs), 13px); font-variant-numeric: tabular-nums; font-weight: 600; line-height: 20px; text-align: center;
+  font-size: min(var(--fs-xs), 13px); font-variant-numeric: tabular-nums; font-weight: 600; line-height: 18px; text-align: center;
 }
-.tab-dot { position: absolute; top: -2px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 2px var(--rim-solid); }
-.tab-dot.red { background: var(--badge); }
+.tab-dot { position: absolute; top: 0; right: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 /* 탭 화면 머리줄(tabParts.jsx BigHead): 위 한 줄 + 스크롤 안 큰 제목. 접히면 가운데 작은 제목·가는 선·반투명 재질 */
 .tab-top {
   position: relative; z-index: 3; flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2);
@@ -1661,11 +1640,12 @@ ul.picked { margin: 0; list-style: none; }
 .emoji-btn.on { border-color: var(--accent); }
 
 /* 설정 › 화면 › 강조색: 색 동그라미와 이름을 한 칸에. 고른 색은 바깥 고리(맥 설정 › 화면과 같은 모양). 글자가 커져 이름이 들어가지 않으면 칸 수를 줄여요(처음 설정의 .m-swatch 와 같음). */
-.accent-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(18%, calc(var(--word) * var(--fs-sm))), 1fr)); gap: 4px; padding: 12px 8px; }
+.accent-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(23%, calc(var(--word) * var(--fs-sm))), 1fr)); gap: 4px 0; padding: 12px 8px; }
 .accent-swatch { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; min-height: var(--tap); padding: 4px 0; border: 0; background: transparent; color: var(--sub); font-size: var(--fs-sm); border-radius: var(--r-sm); }
 .accent-dot { width: 2rem; height: 2rem; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line-strong); }
 .accent-swatch:is([aria-checked="true"], .on) { color: var(--ink); font-weight: 600; }
 .accent-swatch:is([aria-checked="true"], .on) .accent-dot { box-shadow: 0 0 0 2px var(--ink); }
+.accent-purple .accent-dot { background: var(--sw-purple); } .accent-rose .accent-dot { background: var(--sw-rose); } .accent-brown .accent-dot { background: var(--sw-brown); } .accent-mustard .accent-dot { background: var(--sw-mustard); } .accent-olive .accent-dot { background: var(--sw-olive); } .accent-sky .accent-dot { background: var(--sw-sky); }
 .accent-blue .accent-dot { background: var(--sw-blue); } .accent-indigo .accent-dot { background: var(--sw-indigo); } .accent-violet .accent-dot { background: var(--sw-violet); } .accent-pink .accent-dot { background: var(--sw-pink); } .accent-red .accent-dot { background: var(--sw-red); } .accent-orange .accent-dot { background: var(--sw-orange); }
 .accent-green .accent-dot { background: var(--sw-green); } .accent-teal .accent-dot { background: var(--sw-teal); } .accent-mono .accent-dot { background: var(--sw-mono); }
 /* 직접 고르기: 고르기 전에는 무지개, 고르면 그 색(--c). 아래 편집 줄: 16진 값(틀리면 그 아래 까닭) */
@@ -1727,7 +1707,7 @@ label:has(> .color-well:focus-visible) { outline: 2px solid var(--accent); outli
 .composer { --composer-control: clamp(44px, 2.75rem, 56px); padding: 8px calc(12px + var(--right)) calc(8px + var(--bottom)) calc(12px + var(--left)); background: var(--bar-bg); -webkit-backdrop-filter: var(--material); backdrop-filter: var(--material); border-top: .5px solid var(--sep); }
 html.kb-fit .composer { padding-bottom: 8px; }
 /* 키보드가 올라와 대화가 세 줄도 안 보이면(kbRoom.js) 접는 차례: 머리 아래 띠 → 큰 글씨면 머리의 둘째 줄 → 승인 띠. 키보드를 내리면 돌아와요 */
-.screen[data-kb-fold] > :is(.mac-row, .room-chips, .limit-note), .screen[data-kb-fold="3"]:not([data-kb-ask]) > .ap-strip { display: none; }
+.screen[data-kb-fold] > :is(.room-chips, .limit-note), .screen[data-kb-fold="3"]:not([data-kb-ask]) > .ap-strip { display: none; }
 /* 키보드가 떠 있는 동안 새로 온 승인(data-kb-ask)의 띠를 접을 때: 자리를 차지하지 않고 방패만 머리 바로 아래에 남아요(뒤로 단추를 덮지 않게). 누르면 띠처럼 열려요 */
 .screen[data-kb-fold="3"][data-kb-ask] > button.ap-strip { position: relative; z-index: 4; top: 2px; left: 4px; align-items: flex-start; justify-content: center; width: 44px; height: 40px; min-height: 0; margin-block: 0 -40px; padding: 0; background: none; }
 .screen[data-kb-fold="3"][data-kb-ask] > .ap-strip > :not(.ap-strip-icon) { display: none; }
@@ -1880,8 +1860,6 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .ai-sent { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 86%; margin-top: 4px; }
 .ai-sent .ai-image { width: 5.5rem; height: 5.5rem; border: 0; border-radius: var(--r-sm); }
 .ai-sent.one .ai-image { width: 11rem; height: 8.25rem; }
-/* 설정 안쪽 화면(routes.jsx)에도 떠 있는 탭 막대가 있어, 목록이 그 아래까지 스크롤돼요 */
-.layer:has(> .tabbar) .scroll { padding-bottom: var(--tabbar-clear); scroll-padding-bottom: var(--tabbar-clear); }
 /* 알림 줄의 단추(북마크한 뒤 [보기]) */
 .toast-action { margin: 0 -4px 0 4px; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; min-height: 32px; flex: none; white-space: nowrap; } /* 글이 두 줄이어도 단추 글자는 갈라지지 않게 */
 
@@ -1901,7 +1879,7 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .ap-path { position: relative; }
 .ap-path::after { content: ''; position: absolute; inset: -12px -2px; }
 /* 글 줄 높이 그대로는 너무 작은 단추: 높이를 44 로(보이는 모양은 같은 글·같은 테두리) */
-.seg button, .ai-todo-head, .mac-row { min-height: var(--tap); }
+.seg button, .ai-todo-head { min-height: var(--tap); }
 
 /* 목록·찾기 미리보기: 낱말 중간(특히 '@이름' 의 @ 뒤)에서 줄을 바꾸지 않아요. 아주 긴 낱말만 아무 데서나(점검 PX-021) */
 .room-preview { word-break: keep-all; }
@@ -1920,8 +1898,6 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .mention-picks .macro-pick-mode { flex: none; max-width: 40%; text-align: right; line-height: var(--lh-tight); }
 
 /* WP5 (U-108·U-110) */
-/* 화면 키보드가 떠 있는 동안 아래 탭 막대를 숨겨 찾기 결과·입력칸을 가리지 않게 해요 */
-html.kb-fit .tabbar { display: none; }
 /* 누름 자리 44: 보이는 크기는 그대로, 칩(36)은 위아래로 넓혀요(시트 ×·지우기·검토 단추는 위 규칙이 이미 44) */
 .chat-chip::before { content: ''; position: absolute; inset: -4px 0; }
 

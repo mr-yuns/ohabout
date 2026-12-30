@@ -518,8 +518,7 @@ test('화면 라우트: 에이전트 최근 작업·홈 대화·대화의 작업
     const html = (k, p, ctx = c) => renderToStaticMarkup(React.createElement(() => ROUTES[k](p, ctx)));
     const chat = html('homeAi.chat', { key: 'claude:k1', ai: 'claude', name: '1+1은?', cwd: '/Users/me/work/shop' });
     assert.match(chat, /1\+1은\?/);
-    // 에이전트 이름은 Mac 의 agentLabel("Claude Code"), 입력칸은 Mac 말 "○○에게 물어보기"(최종 검토 G10)
-    assert.match(chat, /Claude Code · shop/);
+    // 머리에는 작업 이름만: 에이전트·폴더는 ⋯ 정보 시트에(task-mac-screen.test.mjs 가 열어 봐요). 입력칸은 Mac 말 "○○에게 물어보기"(최종 검토 G10)
     assert.doesNotMatch(chat, /내 Mac이 꺼져 있어요/);
     assert.match(chat, /placeholder="Claude Code에게 물어보기"/);
     assert.doesNotMatch(chat, /<textarea[^>]*disabled/);
@@ -528,7 +527,7 @@ test('화면 라우트: 에이전트 최근 작업·홈 대화·대화의 작업
     assert.doesNotMatch(tab, /role="tablist" aria-label="AI 종류"/);
     // B7: 칩 줄·정렬 글자 단추 대신 거르기 단추 하나(누르면 에이전트 · 정렬 시트), 목록 첫 줄에 Mac 한 줄
     assert.doesNotMatch(tab, /<select|chat-chip|task-sort/);
-    assert.match(tab, /<span class="side-row side-device"><span class="side-mark tile" aria-hidden="true"><svg[^]*?<i class="side-on"><\/i><\/span><span class="side-name">MacBook<\/span><\/span>/, '하나뿐인 Mac 이 켜져 있으면 고를 것이 없어 단추가 아님');
+    assert.match(tab, /<span class="side-row side-device"><span class="side-mark plain" aria-hidden="true"><svg[^]*?<i class="side-on"><\/i><\/span><span class="side-name">MacBook<\/span><\/span>/, '하나뿐인 Mac 이 켜져 있으면 고를 것이 없어 단추가 아님');
     const { MacLine } = await load('/src/ui/AiParts.jsx');
     const macs = [{ sid: 'm1', device: 'MacBook', online: true }, { sid: 'm2', device: 'MacBook', online: false, lastSeen: new Date(Date.now() - 36e5).toISOString() }];
     const two = renderToStaticMarkup(React.createElement(MacLine, { remote: { picked: null, pickMac() {} }, macs, mac: macs[0] }));
@@ -678,11 +677,17 @@ test('Mac 꺼짐: Mac이 없거나 꺼져 있으면 띠와 비활성 입력, 고
     // 말씨 기준(docs/glossary.md): '고르다' → '선택'
     assert.match(picked, /mac-banner[^]*Mac 꺼짐/); // 이름은 위의 "실행할 Mac" 줄에(D-39)
     assert.match(picked, />다른 Mac</);
-    assert.match(picked, /보낼 Mac/);
+    // 여러 대면 보낼 Mac 줄은 ⋯ 정보 시트 안에(누르면 고르는 시트, task-mac-screen.test.mjs). 그 줄로 가는 ⋯ 이 있고 줄의 값은 macPicked
+    assert.match(picked, /aria-label="작업 정보"/);
+    const { MacPick, macPicked } = await load('/src/ui/AiParts.jsx');
+    assert.equal(MacPick, undefined, '머리 아래에 늘 떠 있던 줄은 없음');
+    const { createI18n } = await import('../../app/core/i18n/index.mjs');
+    const value = (remote) => macPicked(createI18n('ko').t, { remote, macs: remote.macs, mac: remote.mac });
+    assert.equal(value(two), 'MacBook', '고른 Mac 이 꺼져도 어느 Mac 인지');
     two.picked = null;
     const auto = html('homeAi.chat', { key: 'claude:k1', ai: 'claude' }, two);
     assert.doesNotMatch(auto, /꺼져 있어요/);
-    assert.match(auto, /iMac · 자동/);
+    assert.equal(value(two), 'iMac · 자동');
   });
 });
 
@@ -1158,9 +1163,9 @@ test('폰 누름 영역: 단계 줄·기다리는 줄은 44px, 넘기기 단추�
   assert.match(css, /\.ai-dock-step \{[^}]*width: var\(--tap\); height: var\(--tap\); margin: -8px -10px;/); // 아이콘 단추 44·12(SPEC 2.2), 머리 줄 높이·넘김 칸 폭은 음수 바깥 여백으로 그대로
 });
 
-test('대화 화면의 사용 한도 줄은 Mac 처럼 경고 구간일 때만(평소에는 정보 시트, 최종 검토 S15)', () => {
+test('대화 화면의 사용 한도 줄은 다 썼을 때만(경고 구간은 머리의 고리 색으로, 평소에는 정보 시트)', () => {
   const src = readFileSync(fileURLToPath(new URL('../src/ui/AiParts.jsx', import.meta.url)), 'utf8');
-  assert.match(src, /<LimitNote warnOnly data=\{limits\} ai=\{ai\} ringed=\{limits\?\.platform === ai\} className="ai-limit" onRefresh=\{refreshLimits\} \/>/);
+  assert.match(src, /<LimitNote warnOnly data=\{limits\} ai=\{ai\} ringed className="ai-limit" onRefresh=\{refreshLimits\} \/>/);
 });
 
 // ---------- WP6: 당겨서 새로고침(U-119)·한도 한 줄(U-120)·답 길게 누르기(U-121)·Mac 꺼짐 안내(U-123)·작업 공간 머리(U-124)·승인 방식 이름(U-125)

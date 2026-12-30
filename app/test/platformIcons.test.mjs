@@ -32,14 +32,14 @@ test('Mac: 플랫폼 이름이 보이는 자리마다 아이콘', () => {
   has('app/src/components/SecretGames.jsx', /<BotRows choices=\{refereeChoices\(members, meId\)\} label=\{name\}/, '진행자 고르기(심판 고르기와 같은 줄 부품이라 아이콘도 같음)');
 });
 
-test('폰: 봇 글의 플랫폼·알림·승인·@ 목록·작업 머리·내 봇 플랫폼에 아이콘', () => {
+test('폰: 봇 글의 플랫폼·알림·승인·@ 목록·작업 목록 줄·내 봇 플랫폼에 아이콘', () => {
   const has = (file, re, why) => assert.match(read(file), re, `${file}: ${why}`);
   has('mobile/src/ui/Message.jsx', /<span className="msg-role msg-platform"><PlatformIcon id=\{m\.meta\.botPlatform\}/, '채널 봇 글');
   has('mobile/src/ui/Activity.jsx', /face=\{r\.ai \? <PlatformIcon id=\{r\.ai\}/, '알림의 에이전트 작업 줄');
   has('mobile/src/ui/Activity.jsx', /\{approvalRows\[0\]\.ai \? <PlatformIcon id=\{approvalRows\[0\]\.ai\}/, '알림의 승인 요약 줄(B9: 한 줄 요약의 첫 요청)');
   has('mobile/src/ui/Approvals.jsx', /<PlatValue id=\{a\.ai\} label=\{aiName\(a\.ai\)\} \/>/, '승인 시트의 플랫폼 칸');
   has('mobile/src/ui/Composer.jsx', /<PlatformIcon id=\{m\.ai\} label=\{aiLabelOf\(m\.ai\) \|\| m\.ai\} size=\{12\} \/>/, '@ 목록 봇 줄');
-  has('mobile/src/ui/HomeAi.jsx', /sub=\{<span className="plat-inline"><AgentIcon icon=\{agentIconOf\(ai\)\}/, '작업 화면 머리');
+  has('mobile/src/ui/HomeAi.jsx', /lead=\{<AgentIcon icon=\{agentIconOf\(r\.ai\)\} label=\{aiName\(r\.ai\)\}/, '작업 목록의 줄(작업 화면 머리는 제목 한 줄)');
   has('mobile/src/ui/Me.jsx', /<AgentIcon icon=\{agentIconOf\(platform\)\} label=\{platformName\(platform\)\} size=\{14\} \/>/, '설정 › 내 봇 기본 플랫폼');
   has('mobile/src/ui/AiLimits.jsx', /<div className="limit-group-head"><AgentIcon icon=\{agentIconOf\(p\.id\)\}/, '사용 한도 시트는 플랫폼마다 아이콘 머리');
 });

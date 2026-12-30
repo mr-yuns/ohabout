@@ -2,7 +2,7 @@
 //   useMacs        내 Mac 목록과 지금 보낼 Mac(켜짐·꺼짐이 바뀌면 다시 그림)
 //   useAiScope     한 범위(홈 대화·채널의 내 AI)의 기록·진행·도구 활동(aiFeed.js 의 ScopeFeed: 'stale' 이면 다시 watch,
 //                  앱이 앞에 오거나 Mac이 다시 켜지면 다시 구독, 오래 열어 두면 Mac이 잊기 전에 다시 지켜봄)
-//   MacBanner      "내 Mac이 꺼져 있어요" 띠 · MacPick: Mac이 여러 대면 고르기
+//   MacBanner      "내 Mac이 꺼져 있어요" 띠 · MacSheet: Mac이 여러 대면 고르기
 //   AiChat         대화 화면(내 말 말풍선·AI 답 카드·접은 일 한 줄·실시간 단계 줄·입력칸 위 승인·할 일 칸·멈추기·지난 대화 위로 불러오기·작은 그림 첨부)
 //   (단계 줄·접은 일·승인 칸은 AiSteps.jsx)
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
@@ -72,6 +72,7 @@ import { askSummary } from './catchUp.js';
 import { SaidText } from '@app/components/ComposerToken.jsx';
 import './composer.css';
 import { TileThumb } from './TileThumb.jsx';
+import { useRest } from './composerRest.js';
 import { macWhy, macsComing } from './macWhy.js';
 import { Fence } from './Fence.jsx';
 import './conversations.css'; // 첨부 타일의 미리보기(.up-preview), 새 작업 시트가 채널 화면보다 먼저 열려도
@@ -143,7 +144,7 @@ export function MacBanner({ remote, macs, mac, off = false }) {
 // 꺼진 Mac 은 마지막으로 쓴 때도: 이름이 같은 Mac 이 여럿이어도 가려져요
 const macHint = (t, m) => (m.online ? t('chat.fmt.aiOnline') : m.lastSeen ? t('mobile.aiParts.macLastUsed', { when: shortWhen(m.lastSeen) }) : t('chat.fmt.aiOffline'));
 
-function MacSheet({ open, remote, macs, onClose }) {
+export function MacSheet({ open, remote, macs, onClose }) {
   const { t } = useT();
   const choose = (sid) => { remote.pickMac(sid); onClose(); };
   return (
@@ -158,24 +159,11 @@ function MacSheet({ open, remote, macs, onClose }) {
   );
 }
 
-/** 머리줄 바로 아래 한 줄: Mac이 두 대 이상이면 지금 보낼 Mac 이름을 누르고 고릅니다. */
-export function MacPick({ remote, macs, mac }) {
-  const { t } = useT();
-  const [open, setOpen] = useState(false);
-  if (macs.length < 2) return null;
-  const name = mac?.device || remote.aim || macs.find((m) => m.sid === remote.picked)?.device || ''; // 꺼져 있어도 어느 Mac 인지(꺼졌다는 말은 아래 띠에)
-  return (
-    <>
-      <button type="button" className="mac-row" onClick={() => { haptic('tap'); setOpen(true); }} aria-label={t('mobile.aiParts.sendMacAria', { name: name || t('mobile.aiParts.none') })}>
-        <span className={`mac-dot${mac ? ' on' : ''}`} aria-hidden="true" />
-        <span className="mac-row-label">{t('mobile.aiParts.runMac')}</span>
-        <span className="mac-row-name">{name || t(macs.some((m) => m.online) ? macWhy(remote) : 'mobile.aiParts.noMacOn')}{!remote.picked && mac ? ` · ${t('account.profile.auto')}` : ''}</span>
-        <Icon.Down size={14} />
-      </button>
-      <MacSheet open={open} remote={remote} macs={macs} onClose={() => setOpen(false)} />
-    </>
-  );
-}
+/** 이 대화의 일을 할 Mac 의 이름(⋯ 안의 줄에). 꺼져 있어도 어느 Mac 인지(꺼졌다는 말은 머리 아래 띠에) */
+export const macPicked = (t, { remote, macs, mac }) => {
+  const name = mac?.device || remote.aim || macs.find((m) => m.sid === remote.picked)?.device || t(macs.some((m) => m.online) ? macWhy(remote) : 'mobile.aiParts.noMacOn');
+  return !remote.picked && mac ? `${name} · ${t('account.profile.auto')}` : name;
+};
 
 /**
  * 에이전트 목록의 첫 줄(B7): 기기 그림에 연결 점과 이름, 오른쪽 끝에 고르기 표시. Mac 알약·가운데 빈 상자 대신 이 줄 하나예요.
@@ -197,8 +185,8 @@ export function MacLine({ remote, macs, mac, off = false, lost = false, onGuide 
   const close = () => setOpen(false);
   const choose = (sid) => { remote.pickMac(sid); close(); };
   const many = macs.length > 1 || pickedOff;
-  const face = <><span className="side-mark tile" aria-hidden="true"><Icon.Laptop size={20} />{on ? <i className="side-on" /> : null}</span><span className="side-name">{name}</span>{many || !on ? <Icon.UpDown size={18} className="side-updown" /> : null}</>;
-  if (lost) return <span className="side-row side-device"><span className="side-mark tile" aria-hidden="true"><Icon.Laptop size={20} /></span><span className="side-name">{seen.current || t('mobile.mac.unknown')}</span></span>;
+  const face = <><span className="side-mark plain" aria-hidden="true"><Icon.Laptop size={21} />{on ? <i className="side-on" /> : null}</span><span className="side-name">{name}</span>{many || !on ? <Icon.UpDown size={18} className="side-updown" /> : null}</>;
+  if (lost) return <span className="side-row side-device"><span className="side-mark plain" aria-hidden="true"><Icon.Laptop size={21} /></span><span className="side-name">{seen.current || t('mobile.mac.unknown')}</span></span>;
   if (on && !many) return <span className="side-row side-device">{face}</span>;
   return (
     <>
@@ -699,10 +687,12 @@ export function useAiImage(onProblem, draft = null) {
  * [＋] 단추. onFiles 를 주면 채널과 같은 사진 판(PhotoSheet.jsx, D-13): 최근 사진을 고르고 [추가]로 입력칸에 담아요. limits: 이 Mac 의 한도, added: 이미 담은 것(판에서 다시 누르면 onRemove 로 빠짐)
  * 없으면(옛 Mac) 그림 한 장만 고르는 숨은 고르개
  */
-export function AiAttachButton({ disabled = false, onFile, onFiles = null, limits = NO_FILES, added = [], onRemove, toast }) {
+// ask: 바뀌면 고르기 시트를 열어요(에이전트 목록의 입력창에서 + 를 누르고 왔을 때)
+export function AiAttachButton({ ask = 0, disabled = false, onFile, onFiles = null, limits = NO_FILES, added = [], onRemove, toast }) {
   const { t } = useT();
   const picker = useRef(null);
   const [open, setOpen] = useState(false);
+  useEffect(() => { if (ask) setOpen(true); }, [ask]);
   return (
     <>
       <button type="button" className="icon-btn composer-attach-tool" disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={() => { haptic('tap'); if (onFiles) setOpen(true); else picker.current?.click(); }} aria-label={t(onFiles ? 'mobile.aiParts.attachFiles' : 'mobile.aiParts.attach')} aria-haspopup={onFiles ? 'dialog' : undefined}><Icon.Plus size={22} /></button>
@@ -946,6 +936,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
     if (r.text) setText((now) => (now.trim() ? `${r.text}\n\n${now}` : r.text));
     if (limits) await attach.back(r);
   };
+  const { card, rest } = useRest(!!text || attach.files.length > 0 || !!image);
   const typed = !!text.trim() || (bare && !sending); // 보낼 것이 있음(글 없이 붙인 것만도). 보내는 동안 남은 타일은 치지 않아요
   return (
     <div className={`composer ai-composer${disabled ? ' off' : ''}`}>
@@ -956,7 +947,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
       <AiImageChip image={image} onRemove={() => setImage(null)} />
       {slash.list}
       {/* Mac 작업 화면 입력칸과 같은 카드: 위에 (첨부한 파일 타일, 채널 입력칸과 같은 자리) 글 칸, 아래 도구 줄 [첨부] · (승인 방식 칩, foot) ……… (플랫폼 칩, chip) · 보내기/멈추기(ui/composer.css) */}
-      <div className="composer-card" {...writeArea}>
+      <div ref={card} className={`composer-card${rest ? ' rest' : ''}`} {...writeArea}>
         <AiFileTiles files={attach.files} busy={sending} onRemove={attach.remove} />
         <div className={`composer-text ${slash.className}`}>{slash.layer}
         <textarea
@@ -1012,6 +1003,8 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
   const [review, setReview] = useState(null); // 변경 사항 시트 열림 { scope, paths, n }(Review.jsx)
   const openReview = useCallback((r) => { setInfoOpen(false); setReview({ scope: 'uncommitted', ...r, n: Date.now() }); }, []);
   const { macs, mac, asking, off } = useMacs(remote);
+  const manyMacs = macs.length > 1;
+  const [macOpen, setMacOpen] = useState(false);
   const picked = useMacs(room.remote); // 사용 한도는 고른 Mac 의 것(작업의 Mac 과 다를 수 있어요)
   const attach = useAttachLimits(remote, mac, scope.kind); // 이 Mac 이 이 입력칸에 여러 파일을 받는지(옛 Mac 은 그림 한 장)
   const composerRetry = useRef(null); // 입력칸이 이어 둔 실패 줄을 다시 보내는 함수(AiComposer resend)
@@ -1250,12 +1243,14 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
     <BoardList.Provider value={s.extra.tasks}>
     <div className="screen ai-screen">
       <Header title={title} sub={sub} onBack={onBack} right={<>
-        <UsageRing room={room} data={limits} onRefresh={refreshLimits} />
-        {onlyReview && !canReview ? null : <IconButton icon="More" label={infoTitle || t('session.info.title')} onClick={openInfo} />}
+        <UsageRing room={room} data={limits} ai={ai} onRefresh={refreshLimits} />
+        {onlyReview && !canReview && !manyMacs ? null : <IconButton icon="More" label={infoTitle || t('session.info.title')} onClick={openInfo} />}
       </>} />
       <Sheet open={infoOpen} onClose={() => setInfoOpen(false)} title={infoTitle || t('session.info.title')}>
         {/* 위: 이 작업이 무엇인지(카드로 묶은 사실), 아래: 할 수 있는 일. 사실 줄이 동작 줄 밑에 구분 없이 붙어 있던 것(2026-12-14 소유자 지적) */}
         {info ? info(() => setInfoOpen(false)) : null}
+        {/* Mac 이 여럿이면 이 일을 할 Mac(머리 아래 줄로 늘 떠 있던 것, 2026-12-30) */}
+        {manyMacs ? <Section className="task-facts"><NavRow icon="Laptop" tone="mono" title={t('mobile.aiParts.runMac')} value={macPicked(t, { remote, macs, mac })} onClick={() => { haptic('tap'); setInfoOpen(false); setMacOpen(true); }} /></Section> : null}
         {/* 변경 사항 검토는 문서 아이콘(이름 바꾸기의 연필과 겹치지 않게) */}
         <SheetAction icon="Doc" onClick={() => openReview({ scope: 'uncommitted' })}>{t('review.open')}</SheetAction>
         {infoActions ? <><hr className="sheet-sep" />{infoActions(() => setInfoOpen(false), infoOpen)}</> : null}
@@ -1264,10 +1259,10 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
       <WorkSheet ctl={work} remote={remote} scope={scope} me={me} toast={toast}
         snap={{ entries: s.entries, parts: s.live.parts, steps: quiet, board, skew: s.skew, dismissed: gone, stopTask: canStopTask ? s.stopTask : null, send: sendReview, checking: s.checking, ready: !offline }} />
       <HeldAnswer held={heldAnswer} onClose={closeHeld} me={me} toast={toast} />
-      <MacPick remote={remote} macs={macs} mac={mac} />
+      <MacSheet open={macOpen} remote={remote} macs={macs} onClose={() => setMacOpen(false)} />
       <MacBanner remote={remote} macs={macs} mac={mac} off={off} />
-      {/* 사용 한도 줄은 Mac 처럼 경고 구간에 들었을 때만(평소에는 정보 시트에서 봄). 대화 위 띠가 늘 두 줄로 붙어 있던 것(최종 검토 S15) */}
-      <LimitNote warnOnly data={limits} ai={ai} ringed={limits?.platform === ai} className="ai-limit" onRefresh={refreshLimits} />
+      {/* 경고 구간은 머리의 고리 색으로 알리고, 줄은 다 썼을 때만(2026-12-30) */}
+      <LimitNote warnOnly data={limits} ai={ai} ringed className="ai-limit" onRefresh={refreshLimits} />
       {typeof head === 'function' ? head({ hasLog: s.entries.length > 0 }) : head}
       <div className="msg-area">
         <p className="sr-only" aria-live="polite">{liveNote}</p>
