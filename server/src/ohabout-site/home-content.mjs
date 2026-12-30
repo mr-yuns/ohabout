@@ -80,14 +80,14 @@ export const homeScenes = [
     scene('game','doc-games',['주사위','채널에서 주사위 게임을 열고 다섯 명의 결과를 확인해요.'],['Roll the dice','Start a dice game in a channel and see the results for five players.']),
   ] },
   { id: 'home', icon: 'layout', ko: '시작하기', en: 'Getting started', scenes: [
-    scene('connect-agent','doc-agents',['AI 연결','설정에서 Claude Code를 연결하고 사용할 수 있는지 확인해요.'],['Connect an agent','Connect Claude Code in Settings and confirm it is ready.']),
+    scene('connect-agent','doc-agents',['AI 연결','설정에서 Claude Code를 연결하고 기본 플랫폼으로 정해진 것을 확인해요.'],['Connect an agent','Connect Claude Code in Settings and see it become your default platform.']),
     scene('first-steps','doc-start',['회원가입','이메일 인증과 비밀번호 확인을 거쳐 처음 설정을 열어요. 계정에 따라 승인이 필요해요.'],['Create an account','Verify your email, confirm the password and open setup. Some accounts require approval.']),
     scene('team-workspace','doc-workspaces',['팀원 확인','워크스페이스 설정에서 팀원과 각자 맡은 역할을 확인해요.'],['View members','Open the workspace settings to see your teammates and their roles.']),
     scene('channel-create','doc-channels',['채널 만들기','함께 일할 사람을 초대하고 새 채널을 만들어요.'],['Create a channel','Choose your teammates and open a new channel together.']),
     scene('home-next','doc-channels',['동료 초대','출시 채널에 Emma를 초대하고 참여 메시지를 확인해요.'],['Invite someone','Invite Emma and see her join the release channel.']),
   ] },
   { id: 'iphone', icon: 'send', ko: 'iPhone', en: 'iPhone', scenes: [
-    scene('home','doc-home',['한눈에 보기','채널과 다이렉트 메시지, 에이전트와 서비스 봇을 오가며 새 메시지와 진행 중인 작업을 확인해요.'],['See what’s new','Move between channels, direct messages, agents and service bots to see new messages and tasks in progress.']),
+    scene('home','doc-home',['한눈에 보기','채널, 다이렉트 메시지, 에이전트, 서비스 봇을 오가며 새 메시지와 진행 중인 작업을 확인하고, 왼쪽 목록에서 달력과 메모를 찾아요.'],['See what’s new','Move between channels, direct messages, agents and service bots to see new messages and tasks in progress. Open the list on the left to find your calendar and notes.']),
     scene('phone-thread','doc-messages',['답글 보내기','출시 채널에서 스레드를 열고 오후 4시 배포 일정에 답해요.'],['Reply on iPhone','Open a release thread and reply about the 4 PM deployment.']),
     scene('orbit-phone-task','doc-agent-workspace',['작업 승인','Mac이 요청한 변경을 검토하고 이번만 승인한 뒤 결과를 확인해요.'],['Review a change','Check a change requested by your Mac, approve it once and read the result.']),
   ] },
