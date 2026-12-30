@@ -69,6 +69,10 @@ export const releases = [
               "text": "접속자 목록에서 이름, 직함, 이메일로 사람을 찾을 수 있어요."
             },
             {
+              "app": "Mac",
+              "text": "에이전트를 여러 개 연결할 때 연결된 것부터 하나씩 연결됨으로 보여요."
+            },
+            {
               "app": "iPhone",
               "text": "안 읽은 메시지가 많은 채널을 열면 놓친 내용을 요약해 볼 수 있어요."
             },
@@ -177,6 +181,10 @@ export const releases = [
             {
               "app": "Mac",
               "text": "Search the online list by name, title, or email."
+            },
+            {
+              "app": "Mac",
+              "text": "Each agent now shows Connected as soon as it is ready when you connect several."
             },
             {
               "app": "iPhone",

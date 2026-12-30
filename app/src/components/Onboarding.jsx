@@ -214,15 +214,16 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
     patch((c) => ({ busy: { ...c.busy, [id]: true }, note: { ...c.note, [id]: '' } }));
     try {
       const { connected } = await window.room.connectLocalAgents(id);
+      // 연결되는 대로 그 줄부터 연결됨이에요: 전체를 다시 살피는 것은 느리고, 이어서 연결하면 앞의 결과를 버려서 기다리면 마지막에 한꺼번에 바뀌어요
+      if (connected.length) patch((c) => ({ busy: { ...c.busy, [id]: false }, check: { ...c.check, ...Object.fromEntries(connected.map((x) => [x, { ...c.check?.[x], connected: true, available: true }])) } }));
       const found = await refreshCheck();
-      // 연결한 뒤 다시 살펴보지 못해도 방금 연결한 것은 연결됨이에요
-      if (!found && connected.length) patch((c) => ({ check: { ...c.check, ...Object.fromEntries(connected.map((x) => [x, { ...c.check?.[x], connected: true, available: true }])) } }));
       if (!connected.length) {
         const missing = !!found?.[id] && !found[id].available;
         patch((c) => ({ note: { ...c.note, [id]: t(missing ? 'onboarding.agents.noInstall' : 'onboarding.agents.noLogin', { label: localAgentOf(id)?.label || id }) }, away: { ...c.away, [id]: true }, ...(missing ? { open: { ...c.open, none: true } } : {}) }));
       }
     } catch (e) { patch((c) => ({ note: { ...c.note, [id]: e.message || t('onboarding.agents.connectFailed') } })); }
-    patch((c) => ({ busy: { ...c.busy, [id]: false } }));
+    // 다시 살피는 사이 [연결 끊기]를 눌렀으면('cut') 그 표시는 그대로 둬요
+    patch((c) => (c.busy[id] === true ? { busy: { ...c.busy, [id]: false } } : {}));
   };
   const disconnect = async (id) => {
     const wait = (on) => patch((c) => ({ busy: { ...c.busy, [id]: on } }));
@@ -268,7 +269,11 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
     return () => { window.removeEventListener('focus', back); clearTimeout(timer); };
   }, [lookFor, patch, refreshCheck]);
   const canAll = catalog.filter((a) => ['off'].includes(statusOf(a)));
-  const connectAll = () => canAll.forEach((a, i) => setTimeout(() => connect(a.id), i * 140));
+  const connectAll = () => {
+    const ids = canAll.filter((a) => st.busy[a.id] !== true).map((a) => a.id);
+    patch((c) => ({ busy: { ...c.busy, ...Object.fromEntries(ids.map((id) => [id, true])) } })); // 차례를 기다리는 줄도 연결하는 중으로
+    ids.forEach((id, i) => setTimeout(() => connect(id), i * 140));
+  };
   // 에이전트 단계를 거치지 않고 봇·준비 끝에 와도, 찾기가 일부만 답해도(처음 찾기가 실패한 뒤 등) 연결한 것이 보이게
   const links = st.check || st.linked ? { ...st.linked, ...st.check } : null;
   // 다 읽기 전에 아는 것은 이 Mac 의 기본 AI 뿐이에요(메인이 연결이 없는 기본 AI 는 'none' 으로 줘요). 못 읽었으면 그것만 연결된 것으로 보여요.
@@ -481,6 +486,8 @@ function AgentsStep({ st, patch, catalog, terms, statusOf, canAll, connect, disc
   const none = catalog.filter((a) => statusOf(a) === 'none' && match(a));
   const term = terms.filter(match);
   const haveAll = catalog.filter((a) => statusOf(a) !== 'none').length;
+  const left = canAll.filter((a) => st.busy[a.id] !== true).length; // 아직 누르지 않은 것
+  const allOn = haveAll > 0 && catalog.every((a) => ['on', 'none'].includes(statusOf(a))); // 로그인할 것이 남았으면 모두 연결한 것이 아니에요
   let k = 0;
   const rows = (list) => list.map((a) => <AgentRow key={a.id} a={a} status={statusOf(a)} st={st} connect={connect} disconnect={disconnect} login={login} patch={patch} k={k++} />);
   const group = (id, label, list, fold) => {
@@ -497,7 +504,7 @@ function AgentsStep({ st, patch, catalog, terms, statusOf, canAll, connect, disc
         <label className="ob-find"><Icon.Search size={14} /><input className="input" data-o="q" value={st.q} placeholder={t('onboarding.agents.findLabel')} aria-label={t('onboarding.agents.findLabel')} spellCheck="false" onChange={(e) => patch({ q: e.target.value })} />{st.q && <button type="button" className="icon-btn" title={t('onboarding.agents.clear')} aria-label={t('onboarding.agents.clearSearch')} onClick={() => patch({ q: '' })}><Icon.Close size={12} /></button>}</label>
         {/* 하나도 없으면 아래 안내의 [다시 확인] 하나로 충분해요 */}
         {(haveAll || q) && <RefreshButton label={t('onboarding.agents.rescan')} onClick={onRescan} />}
-        <button type="button" className="btn sm ob-all" disabled={!canAll.length} onClick={connectAll}>{canAll.length ? t('onboarding.agents.connectAllN', { n: canAll.length }) : haveAll ? <><Icon.Check size={13} />{t('onboarding.agents.allConnected')}</> : t('onboarding.agents.connectAll')}</button>
+        <button type="button" className="btn sm ob-all" disabled={!left} onClick={connectAll}>{left ? t('onboarding.agents.connectAllN', { n: left }) : canAll.length ? <><span className="spin sm" />{t('onboarding.agents.connecting')}</> : allOn ? <><Icon.Check size={13} />{t('onboarding.agents.allConnected')}</> : t('onboarding.agents.connectAll')}</button>
       </div>
       {st.scanFail && <div className="ob-note warn" role="alert"><Icon.Alert size={15} /><span>{t('onboarding.agents.rescanFail')}</span></div>}
       <div className="ob-ags">

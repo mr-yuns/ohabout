@@ -723,3 +723,23 @@ test('S2B-16 채널 기억(작업 공간의 좁은 칸): 글이 칸 폭을 다 �
   assert.match(css, /\.bot-memory\.compact \.bot-memory-line \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto auto;/);
   assert.match(css, /\.bot-memory\.compact \.bot-memory-line > :is\(\.grow, form\) \{ grid-column: 1 \/ -1; \}/);
 });
+
+test('에이전트 연결: 연결하면 다시 확인하는 동안에도 [연결] 단추로 돌아가지 않는다', async (t) => {
+  const off = { connected: false, available: false, login: 'disconnected' };
+  for (const [name, how] of [['한 줄의 [연결]', 'row'], ['[모두 연결]', 'all']]) await t.test(name, async (t) => {
+    let looks = 0;
+    const page = await mac(t, mods, { room: agentsRoom({
+      checkAi: () => { looks += 1; return looks === 1 ? Promise.resolve({ claude: { connected: true, available: true, login: 'ok' }, gemini: off }) : new Promise(() => {}); },
+      connectLocalAgents: async () => ({ connected: ['gemini'], missing: [] }),
+    }) });
+    await open(page, { initialTab: 'ai' });
+    const row = () => page.all('.agent-row').find((x) => /Gemini/.test(x.textContent));
+    if (!row()) await page.press(/^다른 에이전트 \d+개 보기$/);
+    assert.match(row().textContent, /연결 안 됨/);
+    if (how === 'all') await page.press(/^모두 연결$/);
+    else await page.on([...row().querySelectorAll('button')].find((b) => /^연결$/.test(b.textContent)), 'onClick');
+    await page.settle();
+    assert.equal(looks, 2, '뒤에서 다시 확인해요');
+    assert.doesNotMatch(row().textContent, /연결/);
+  });
+});

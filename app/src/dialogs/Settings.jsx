@@ -534,7 +534,7 @@ function LocalAgentRow({ agent, info, isDefault, tools, onReload, onSetDefault, 
     try {
       const { connected: done, missing = [] } = await window.room.connectLocalAgents(agent.id);
       setNeed(done.length ? '' : missing.includes(agent.id) ? 'install' : 'login');
-      onReload();
+      onReload(done);
     } catch (e) { setProblem(e.message); }
   }
   // 설치하거나 로그인하고 앱으로 돌아오면 조용히 다시 봐요(찾기만 해요. 연결은 [연결]을 눌러야). 못 찾은 동안만.
@@ -562,8 +562,8 @@ function LocalAgentRow({ agent, info, isDefault, tools, onReload, onSetDefault, 
         const { connected: done, missing = [] } = await window.room.connectLocalAgents(agent.id);
         if (!done.length) onToast?.(t(missing.includes(agent.id) ? 'settings.agents.notInstalled' : 'settings.agents.loginNotFound', { name: agent.label }), null, 'note');
         else if (isDefault) onSetDefault(agent.id);
-      } catch (e) { onToast?.(e.message, null, 'error'); }
-      onReload();
+        onReload(done);
+      } catch (e) { onToast?.(e.message, null, 'error'); onReload(); }
     } });
   }
   return (
@@ -691,11 +691,17 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
     window.room.api('PUT', '/api/me/bot', { platform: id === 'none' ? 'none' : id }).catch((e) => onToast?.(e.message || t('settings.bot.platformFailed'), null, 'error'));
   };
   const agMatch = (a) => !agq.trim() || `${a.label} ${a.id} ${a.cmd || ''} ${a.maker || ''}`.toLowerCase().includes(agq.trim().toLowerCase());
+  // ids: 방금 연결한 것. 다시 확인하는 동안 [연결] 단추로 돌아가 보이지 않게 그 줄부터 연결된 것으로 바꿔요
+  const reload = (ids) => {
+    if (Array.isArray(ids) && ids.length) setCheck((c) => (c && !c.failed ? { ...c, ...Object.fromEntries(ids.map((id) => [id, { ...c[id], connected: true, available: true, login: 'ok' }])) } : c));
+    return load(true);
+  };
   const connectAll = async () => {
+    let done = [];
     try {
-      const { connected } = await window.room.connectLocalAgents('all');
-      if (!connected.length) onToast?.(t('settings.agents.noLogins'), null, 'note');
-    } finally { load(true); }
+      done = (await window.room.connectLocalAgents('all')).connected;
+      if (!done.length) onToast?.(t('settings.agents.noLogins'), null, 'note');
+    } finally { reload(done); }
   };
   return (
     <>
@@ -727,10 +733,10 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
       {agq.trim() && !chatAgents().some(agMatch) && !terminalAgents().some(agMatch) ? <div className="set-rows agent-none"><div className="set-row"><span className="hint">{t('settings.agents.noMatch', { query: agq.trim() })}</span></div></div> : <>
       {/* 2. 대화로 쓰는 에이전트: Claude·Codex 와 ACP 로 붙는 CLI(Orca 의 목록). 설치·로그인한 것만 연결돼요. */}
       <AgentGroup title={t('settings.agents.chatTitle')} hint={t('settings.agents.chatHint')} action={<BusyButton className="btn sm text agent-group-action" onClick={connectAll}>{t('settings.agents.connectAll')}</BusyButton>}
-        agents={chatAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} onReload={() => load(true)} onSetDefault={setDefault} onToast={onToast} />
+        agents={chatAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} onReload={reload} onSetDefault={setDefault} onToast={onToast} />
       {/* 3. 터미널로 여는 에이전트: ACP 를 내지 않는 CLI. 새 대화에서 고르면 그 폴더의 터미널 탭으로 열려요. */}
       <AgentGroup title={t('settings.agents.termTitle')} collapsed
-        agents={terminalAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} onReload={() => load(true)} onSetDefault={setDefault} onToast={onToast} />
+        agents={terminalAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} onReload={reload} onSetDefault={setDefault} onToast={onToast} />
       </>}
       {/* 4. 에이전트 작업: 에이전트가 일하는 방식(작업 공간 탭에서 옮김, U-075). 한도가 풀리면 자동으로 이어서 하기(소유자 결정 2: 기본 켬) · 보조 에이전트 진행 요약(소유자 결정 1: 기본 켬), 설계 agent-visibility */}
       <div className="set-group agent-group">

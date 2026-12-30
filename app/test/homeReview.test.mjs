@@ -1160,6 +1160,34 @@ test('D-24: 연결하지 못했을 때 설치가 안 된 것과 로그인이 안
   assert.equal(row('codex').querySelector('.ob-agnote').textContent, 'Codex 설치가 필요해요.');
 });
 
+test('[모두 연결]: 연결되는 대로 그 줄부터 연결됨으로 바뀌고, 모두 끝나야 모두 연결했다고 해요', async () => {
+  const waits = {}; let looks = 0;
+  roomOf({
+    // 처음 찾기만 답하고, 연결한 뒤 전체를 다시 살피는 것은 끝나지 않아요(느린 Mac)
+    detectLocalAgents: async (ids) => { looks += 1; return looks === 1 ? agentsOf({ claude: 'local', codex: 'local', gemini: 'local' }, ids) : new Promise(() => {}); },
+    connectLocalAgents: (id) => new Promise((ok, no) => { waits[id] = { ok: () => ok({ connected: [id] }), no: () => no(new Error('연결하지 못했어요.')) }; }),
+  });
+  await mount(setup({ step: 'agents' }));
+  await scanned();
+  const all3 = () => ['claude', 'codex', 'gemini'].map((id) => all('.ob-ag').find((x) => x.attrs['data-ag'] === id).querySelector('.ob-slot').textContent);
+  const button = () => all('.ob-all')[0];
+  const answer = (id, how = 'ok') => act(async () => { waits[id][how](); for (let i = 0; i < 10; i += 1) await Promise.resolve(); });
+  assert.equal(button().textContent, '3개 모두 연결');
+  await click(button());
+  assert.deepEqual([all3(), button().textContent], [Array(3).fill('연결하는 중'), '연결하는 중'], '차례를 기다리는 줄도');
+  for (let i = 0; i < 100 && Object.keys(waits).length < 3; i += 1) await wait(20);
+  await answer('codex');
+  assert.deepEqual([all3(), button().textContent], [['연결하는 중', '연결됨', '연결하는 중'], '연결하는 중']);
+  await answer('claude');
+  assert.deepEqual(all3(), ['연결됨', '연결됨', '연결하는 중']);
+  await answer('gemini', 'no');
+  assert.deepEqual([all3(), button().textContent], [['연결됨', '연결됨', '연결'], '1개 모두 연결'], '실패한 것만 다시 누를 수 있어요');
+  await click(button());
+  await wait(20);
+  await answer('gemini');
+  assert.deepEqual([all3(), button().textContent], [Array(3).fill('연결됨'), '모두 연결했어요']);
+});
+
 test('D-24: 다시 확인하지 못한 것은 사용자가 눌렀을 때만 알려요', async () => {
   let fail = false;
   roomOf({ detectLocalAgents: async (ids) => { if (fail) throw new Error('끊김'); return agentsOf({ claude: 'local' }, ids); }, connectLocalAgents: async (id) => ({ connected: [id] }), disconnectLocalAgent: async () => true });

@@ -66,6 +66,8 @@
   - en See how many people are online above Channels and Direct messages, tap to browse or search them, and spot who is online by their faces.
 - (mac) 접속자 목록에서 이름, 직함, 이메일로 사람을 찾을 수 있어요.
   - en Search the online list by name, title, or email.
+- (mac) 에이전트를 여러 개 연결할 때 연결된 것부터 하나씩 연결됨으로 보여요.
+  - en Each agent now shows Connected as soon as it is ready when you connect several.
 - (phone) 안 읽은 메시지가 많은 채널을 열면 놓친 내용을 요약해 볼 수 있어요.
   - en Catch up on channels with many unread messages with a summary.
 - (phone) 에이전트 입력창에서 @를 치면 작업 폴더의 파일을 골라 넣을 수 있어요.
