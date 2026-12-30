@@ -144,18 +144,18 @@ test('어느 플랫폼이 연결됐는지 확인하지 못했을 때 마지막 �
 test('실패 글은 바꾼 스위치 묶음 아래의 늘 있는 칸에 나와, 스위치 앞에 아무것도 끼어들지 않음', async (t) => {
   const net = { grants: [{ ...bot, roomIds: [8] }, ask], put: () => { throw Object.assign(new Error('x'), { status: 503 }); } };
   const page = await open(t, net);
-  assert.deepEqual(page.slots(), ['', ''], '글이 없어도 칸은 있음(스위치 묶음, 따로 둔 허용)');
+  assert.deepEqual(page.slots(), ['', '', ''], '글이 없어도 칸은 있음(모든 플랫폼, 스위치 묶음, 내가 직접 시킬 때)');
   const n = page.switches().length;
   await page.flip(0);
-  assert.deepEqual(page.slots(), ['바꾸지 못했어요.', '']);
+  assert.deepEqual(page.slots(), ['', '바꾸지 못했어요.', '']);
   await page.press('철회');
-  assert.deepEqual(page.slots(), ['', '바꾸지 못했어요.']);
+  assert.deepEqual(page.slots(), ['', '', '바꾸지 못했어요.']);
   // 채널을 펼쳐 바꾼 것은 그 채널의 스위치 아래에
   await page.tap('.consent-rest');
   await page.tap('.consent-room');
   assert.deepEqual(page.ends(), [''], '펼친 채널 끝에도 늘 있음');
   await page.flip(n);
-  assert.deepEqual([page.slots(), page.ends()], [['', ''], ['바꾸지 못했어요.']]);
+  assert.deepEqual([page.slots(), page.ends()], [['', '', ''], ['바꾸지 못했어요.']]);
   await page.close();
 });
 
@@ -169,7 +169,7 @@ for (const [name, shut] of [['채널 묶음', '.consent-rest'], ['그 채널', '
     await page.flip(n);
     assert.match(page.ends()[0], /확인하지 못했어요/);
     await page.tap(shut);
-    assert.match(page.slots()[0], /확인하지 못했어요/, '접으면 위 묶음 아래 칸에');
+    assert.match(page.slots()[1], /확인하지 못했어요/, '접으면 위 묶음 아래 칸에');
     assert.equal(page.text().split('확인하지 못했어요').length, 2, '한 곳에만');
     await act(async () => { noteConn(false); });
     net.get = null;

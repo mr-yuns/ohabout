@@ -313,6 +313,7 @@
 
 /* Share the settings row rhythm with onboarding and channel dialogs. */
 :is(.set-body, .modal-body) > .workspace-consent { display: contents; }
+.page.settings .set-body > .workspace-consent > * { order: 2; } /* 묶음을 풀어 놓아(contents) 위의 차례 규칙이 닿지 않아요: 앞뒤 줄과 같은 차례로 */
 .set-permissions { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .set-permissions > h3 { font-size: var(--fs-body); font-weight: 600; }
 .page.settings .set-body .set-permissions > h3 { margin: 0; } /* 묶음 안 제목은 음수 여백 없이 카드와 8px(gap): 위 설명 줄·카드와 겹치지 않게(소유자 31) */

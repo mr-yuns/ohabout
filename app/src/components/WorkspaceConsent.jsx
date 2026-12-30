@@ -95,8 +95,9 @@ export function consentGroups(t, { differs, others, dms }) {
 // failed: 바꾸지 못했을 때 스위치 가까이에 둘 한 줄(부르는 쪽의 부품). 저절로 사라지지 않고 다음에 바꿀 때 사라져요.
 // together: 내가 쓴 글도 워크스페이스 전체로 저장하는 서버(readConsents)
 // dms: 다이렉트 메시지도 채널과 같은 줄로 보이고 끌 수 있게(설정 화면). 채널 하나나 처음 설정에서는 두지 않아요.
+// mine: (플랫폼) → 그 플랫폼에 내가 직접 시킬 때의 허용 줄들(설정 화면). 스위치 묶음들 아래에 둬요.
 // emptyNote: 연결한 플랫폼을 아직 확인하지 못했고 허용해 둔 것도 없을 때의 한 줄("연결한 에이전트가 없어요"라고 단정하지 않게). 허용해 둔 것이 있으면 그것만 보이고 부르는 쪽이 조용히 다시 확인해요.
-export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, revoked, onChange, roomId, spaceId, busy, ids = CHAT_PLATFORM_IDS, emptyNote = '', failed = null, dms: withDms = false, together = false }) {
+export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, revoked, onChange, roomId, spaceId, busy, ids = CHAT_PLATFORM_IDS, emptyNote = '', failed = null, dms: withDms = false, together = false, mine = null }) {
   const { t } = useT();
   const { Section, Board } = ui;
   const [picked, setPicked] = useState(null); // 고른 워크스페이스
@@ -175,7 +176,7 @@ export default function WorkspaceConsent({ ui, rooms = [], spaces = [], grants, 
   const direct = dms.map((r, i) => { const uses = usesOf(perDm[i], common); return { key: r.id, dm: true, title: r.title || t('composer.consent.leftRoom'), uses, value: valueOf(uses), differs: uses.some((u) => u.differs) }; });
   return <div className="workspace-consent" aria-busy={disabled}>
     <Board dms={direct.length ? { differs: direct.filter((l) => l.differs), others: direct.filter((l) => !l.differs), value: valueOf(uses.map((scope) => ({ scope, checked: common.has(scope) }))) } : null}
-      disabled={disabled} failed={failed} failedAt={spot} ids={ids} picked={one} onPick={pick} reach={reach}
+      mine={mine?.(one)} disabled={disabled} failed={failed} failedAt={spot} ids={ids} picked={one} onPick={pick} reach={reach}
       space={!active && options.length > 1 ? { value: id, options: options.map((s) => ({ value: s.id, label: s.isDefault ? t('nav.allWorkspaces') : s.name || t('composer.consent.leftSpace') })), onChange: (value) => setPicked(Number(value)) } : null}
       spaceName={workspace?.isDefault ? t('nav.allWorkspaces') : workspace?.name || t('composer.consent.leftSpace')} whole={wholeUses} differs={lines.filter((l) => l.differs)} others={lines.filter((l) => !l.differs)} />
   </div>;

@@ -31,3 +31,10 @@
 .consent-slot .fail-row { position: relative; padding-block: 2px; }
 .consent-slot button.fail-row::after { content: ""; position: absolute; inset: min(0px, calc((100% - var(--tap)) / 2)) 0; }
 .consent-slot > .inline-error { padding: 0 var(--fail-x); }
+/* 모든 플랫폼: 이름과 단추 둘을 한 줄에. 큰 글씨에서는 단추가 이름 아래 줄로(하나가 사라져도 줄 높이는 같아요) */
+.large-text .consent-all { flex-wrap: wrap; row-gap: 8px; }
+.large-text .consent-all .nav-text { flex-basis: 100%; }
+.consent-all > .nav-text { order: -2; }
+.consent-all > .consent-gap { order: -1; visibility: hidden; }
+.consent-all > .consent-gap::before { content: attr(data-label); }
+.consent-all-slot { margin-bottom: -14px; } /* 아래 묶음과의 사이가 다른 묶음 사이만큼만 되게 */
