@@ -81,13 +81,13 @@ export function OnlineLine({ c }) {
   );
 }
 
-/** 채널·다이렉트 메시지 목록 머리의 단추: 지금 접속 중인 사람 수(끊기면 그림만), 누르면 구성원 시트 */
+/** 채널·다이렉트 메시지 목록 머리의 단추: 지금 접속 중인 사람 수(천 명부터 999+, 끊기면 그림만), 누르면 정확한 수와 구성원 시트 */
 export function OnlineKey() {
   const { t } = useT();
   const { open, setOpen, n } = useContext(OnlineContext);
   return (
     <button type="button" className="icon-btn online-key" aria-haspopup="dialog" aria-expanded={open} aria-label={n == null ? t('nav.rail.onlineMenu') : t('nav.rail.online', { n })} onClick={() => { haptic('tap'); setOpen(true); }}>
-      <span className="online-key-icon"><Icon.People size={22} />{n == null ? null : <i className="presence" />}</span>{n == null ? null : <b>{n > 99 ? '99+' : n}</b>}
+      <span className="online-key-icon"><Icon.People size={22} />{n == null ? null : <i className="presence" />}</span>{n == null ? null : <b>{n > 999 ? '999+' : n}</b>}
     </button>
   );
 }
