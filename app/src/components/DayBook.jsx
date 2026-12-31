@@ -143,9 +143,9 @@ function CalPicker({ pages, month, today, days, onPages, onMonth }) {
     to?.focus();
   };
   return <div className="cal-pick" ref={box} role="group" aria-label={t('home.cal.pick')} onKeyDown={onKey}>
-    {list.map((v) => {
+    {list.map((v, i) => { // 자리 번호로 이어 그려요: 글쇠로 열두 해를 넘겨도 초점이 그 자리에 남게
       const key = keyOf(v), n = count.get(key) || 0, name = months ? monthName(`${key}-01`) : t('time.year', { y: v });
-      return <button type="button" key={v} tabIndex={v === here ? 0 : -1} aria-current={key === today.slice(0, size) ? 'date' : undefined} aria-pressed={key === month.slice(0, size)} aria-label={n ? t('home.cal.dayMemos', { day: months ? `${pages.year} ${name}` : name, n }) : months ? `${pages.year} ${name}` : name}
+      return <button type="button" key={i} tabIndex={v === here ? 0 : -1} aria-current={key === today.slice(0, size) ? 'date' : undefined} aria-pressed={key === month.slice(0, size)} aria-label={n ? t('home.cal.dayMemos', { day: months ? `${pages.year} ${name}` : name, n }) : months ? `${pages.year} ${name}` : name}
         className={`cal-cell${key === today.slice(0, size) ? ' today' : ''}${key === month.slice(0, size) ? ' on' : ''}${n ? ' has' : ''}`} onClick={() => choose(v)}><span>{months ? monthName(`${key}-01`, 'short') : v}</span></button>;
     })}
   </div>;

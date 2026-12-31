@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { FakeServer, fakeDisk, sleep, until } from './support/flowHarness.mjs';
 import { SoloStore } from '../electron/soloStore.mjs';
 import { setLocation } from '../electron/ai/locate.mjs';
-import { codexGoal, codexShell, overScope, runCodex, setCodexTimeouts, stopCodex } from '../electron/ai/codex.mjs';
+import { codexGoal, codexOwnDefaults, codexShell, overScope, runCodex, setCodexTimeouts, stopCodex } from '../electron/ai/codex.mjs';
 import { configureCodexGoals, GoalTurns, goalHeld, noteGoal } from '../electron/ai/codexGoals.mjs';
 
 const { Orchestrator } = await import('../electron/orchestrator.mjs');
@@ -88,6 +88,19 @@ function place(name = `t${++seq}`) {
   p.wire = (method) => readFileSync(wireFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.method === method).map((x) => x.params);
   return p;
 }
+
+test('폴더에 따로 둔 설정만 읽지 못하면 승인 방식은 그대로 알려 주고, 강도·요약·길이는 앞서 읽은 값(없으면 내 설정)을 쓴다', async () => {
+  const p = place();
+  p.set(Object.keys(TRUST)[0], { sandbox_mode: 'read-only', approval_policy: 'on-request', model_reasoning_effort: 'high' });
+  const good = await codexOwnDefaults(p.work);
+  assert.deepEqual([good.mode, good.effort], ['read-only', 'high']);
+  p.fail({ 'config/read': 'layer' });
+  assert.deepEqual([(await codexOwnDefaults(p.work)).mode, (await codexOwnDefaults(p.work)).effort], ['read-only', 'high']);
+  const other = join(p.dir, 'other');
+  assert.deepEqual([(await codexOwnDefaults(other)).mode, (await codexOwnDefaults(other)).effort], ['read-only', 'high'], '처음 보는 폴더');
+  p.set(Object.keys(TRUST)[0], { sandbox_mode: 'read-only', approval_policy: 'on-request', model_reasoning_effort: 'low' });
+  assert.equal((await codexOwnDefaults(p.work)).effort, 'high', '앞서 읽은 값');
+});
 
 test('표: 다른 곳에서 쓰던 범위 × 채널 방식 × 폴더 신뢰 × 내 설정. 같은 작업으로 이어지고, 그 채널에서 새로 만든 작업보다 어느 칸도 넓지 않으며, 괜히 더 좁히지도 않음(둘째 말도)', { timeout: 900e3 }, async () => {
   const p = place(), bad = [];

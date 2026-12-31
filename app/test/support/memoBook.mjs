@@ -347,6 +347,13 @@ export function bookCases(test, name, open) {
     assert.match(title().textContent, new RegExp(String(year + 1)));
     await press(title()); // 연도를 누르면 열두 해
     assert.equal(cells().length, 12);
+    cells()[4].focus();
+    const from = cells()[4].textContent;
+    for (const [key, by] of [['PageDown', 12], ['PageUp', 0]]) {
+      await w.screen.on(w.screen.all('.cal-pick')[0], 'onKeyDown', { key }); await w.screen.settle();
+      assert.equal(cells()[4].textContent, String(Number(from) + by));
+      assert.equal(w.doc.activeElement, cells()[4], '글쇠로 열두 해를 넘겨도 초점이 남음');
+    }
     while (!cell('2031')) await w.screen.press(2031 > Number(cells()[11].textContent) ? '다음 12년' : '이전 12년');
     assert.match(cell('2031').className, /has/, '메모가 있는 해');
     await press(cell('2031'));

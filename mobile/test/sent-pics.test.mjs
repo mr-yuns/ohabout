@@ -55,7 +55,7 @@ test('로그아웃하거나 계정이 바뀌면 받아 둔 그림을 비움(검�
   assert.deepEqual([smallImageNow(remote, 'ref1'), smallImageNow(remote, mine)], ['', '']);
   await fullImage(remote, mine);
   assert.equal(asked, 5);
-  assert.match(readFileSync(new URL('../src/ui/MobileApp.jsx', import.meta.url), 'utf8'), /if \(u\) \{[^\n]*return; \}[\s\S]*?forgetAiDrafts\(room\);\n\s*forgetReviewNotes\(\);\n\s*forgetAiImages\(\);\n\s*\};/);
+  assert.match(readFileSync(new URL('../src/ui/MobileApp.jsx', import.meta.url), 'utf8'), /if \(u\) \{[\s\S]*?\n\s*return;\n\s*\}[\s\S]*?forgetAiDrafts\(room\);\n\s*forgetReviewNotes\(\);\n\s*forgetAiImages\(\);\n\s*\};/);
 });
 
 test('Mac 이 둘이면 같은 참조라도 그 Mac 의 그림만 씀. Mac 이 잠깐 끊긴 동안은 받아 둔 것을 그대로(검토 3의 낮음 8)', async () => {

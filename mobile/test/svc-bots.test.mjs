@@ -198,7 +198,7 @@ test('로그아웃하면 봇 목록·대화·사진을 메모리에서 지워요
   assert.match(read('../src/ui/SvcBots.jsx'), /export function forgetSvcBots\(\) \{ lists\.clear\(\); opened\.clear\(\); going\.clear\(\); forgetSvcPhotos\(\); \}/);
   assert.match(read('../src/ui/SvcMessage.jsx'), /forgetSvcPhotos = \(\) => photos\.clear\(\)/);
   assert.match(read('../src/ui/SvcMessage.jsx'), /if \(photos\.has\(key\)\) photos\.set\(key, s\)/);
-  assert.match(read('../src/ui/MobileApp.jsx'), /if \(u\) \{[^\n]*return; \}[\s\S]*?forgetSvcBots\(\);\n\s*forgetRoomDrafts\(room\);/);
+  assert.match(read('../src/ui/MobileApp.jsx'), /if \(u\) \{[\s\S]*?\n\s*return;\n\s*\}[\s\S]*?forgetSvcBots\(\);\n\s*forgetRoomDrafts\(room\);/);
 });
 
 // ---------- 승인
