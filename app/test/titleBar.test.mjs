@@ -2,6 +2,7 @@
 // 메인: macOS "제목 막대를 이중 클릭하면" 설정대로 · 화면: 누른 곳이 끌기 영역(app-region: drag)일 때만 알림
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { titleDoubleClickAction, applyTitleDoubleClick } from '../electron/titleBar.mjs';
 import { inDragRegion } from '../src/lib/titleDrag.js';
 
@@ -30,4 +31,24 @@ test('끌기 영역 판단: 가장 가까운 조상의 drag/no-drag 를 따름',
   assert.equal(inDragRegion(empty, style), true, '탭 줄의 빈 곳');
   assert.equal(inDragRegion(icon, style), false, '탭·단추 위');
   assert.equal(inDragRegion(node('', node('')), style), false, '끌기 영역 밖');
+});
+
+// 끌기 영역은 화면에 보이는 위아래와 상관없이 나중에 그린 것이 이겨요. 위에 덮은 층이 no-drag 가 아니면, 아래 화면의 끌기 자리에 겹친 단추는 눌러도 창만 끌려요
+// (설정의 [모두 허용]이 뒤에 열린 에이전트 작업의 머리글에 겹쳐 눌리지 않던 것, 2026-12-31).
+test('앱 화면을 덮는 층은 모두 창 끌기를 막는다(그 안에서 끄는 자리만 따로 엶)', () => {
+  const root = new URL('../src/', import.meta.url);
+  const files = readdirSync(root, { recursive: true }).filter((f) => f.endsWith('.css'));
+  const css = files.map((f) => readFileSync(new URL(f, root), 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, sel, body]) => ({ sels: sel.split(/,(?![^(]*\))/).map((x) => x.trim().split(/\) > /).at(-1)), body }));
+  const noDrag = new Set(rules.filter((r) => /-webkit-app-region: no-drag/.test(r.body)).flatMap((r) => r.sels));
+  // 누를 것이 없는 층: 끄는 중인 것·나가는 화면의 잔상·글자 크기 표시·미리 그리는 자리·풍선 도움말, 멈춘 화면(창을 옮길 수 있게 drag)
+  const still = new Set(['.session-drag-ghost', '.tip', '.chat-font-status', '.ghost-page', '.draw-ahead', '.app-crash']);
+  const layers = rules.filter((r) => /position: fixed/.test(r.body) && !/pointer-events: none/.test(r.body)).flatMap((r) => r.sels).filter((x) => !still.has(x));
+  assert.ok(layers.includes('.page') && layers.includes('.overlay') && layers.includes('.menu'), layers.join(' '));
+  assert.deepEqual(layers.filter((x) => !noDrag.has(x)), []);
+  // 앱 위에 여는 계정 화면은 화면 전체가 끌기 자리(drag)이고 카드만 no-drag 라, 덮는 층의 no-drag 가 그것을 이기면 안 돼요
+  assert.ok(!noDrag.has('.au-over'));
+  assert.match(readFileSync(new URL('components/Auth.jsx', root), 'utf8'), /auth au-shell drag/);
+  // 처음 설정·설정 화면은 맨 위 띠로 창을 옮겨요
+  for (const top of ['.ob::after', '.page.settings::before']) assert.ok(rules.some((r) => r.sels.includes(top) && /-webkit-app-region: drag/.test(r.body)), top);
 });

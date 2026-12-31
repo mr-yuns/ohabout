@@ -102,7 +102,7 @@ test('MA1-05·DM-42: 계정 삭제는 비밀번호만 비우고 확인란은 두
   const dlg = read('src/dialogs/AccountDelete.jsx');
   assert.doesNotMatch(dlg, /setConfirmed\(false\)/);
   assert.match(dlg, /item\.kind === 'workspace' && item\.spaceId && onOpenSpace \? \(\) => onOpenSpace\(item\.spaceId\)/);
-  assert.match(read('src/App.jsx'), /onOpenSpace=\{\(spaceId\) => setOverlay\(\{ type: 'spaceSettings', spaceId \}\)\}/);
+  assert.match(read('src/App.jsx'), /onOpenSpace=\{\(spaceId\) => setOverlay\(\{ type: 'spaceSettings', spaceId, from: 'account' \}\)\}/);
   assert.doesNotMatch(read('src/accountDelete.css').match(/\.account-delete-block \{[^}]*\}/)[0], /danger/);
 });
 

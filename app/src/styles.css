@@ -1360,6 +1360,10 @@ button.ai-auto-note:hover { background: var(--hover); color: var(--ink-2); }
 .overlay ~ .page { z-index: 50; } /* 사진 같은 창을 보는 중에 연 설정은 그 창 위로(뒤에 붙은 것이 위). 설정에서 연 창은 그 뒤에 붙어요 */
 .page.settings .set-nav { width: 248px; padding: 48px 12px 16px; background: var(--side-bg); border-right: 1px solid var(--side-line); -webkit-app-region: drag; }
 .page.settings .set-nav > * { -webkit-app-region: no-drag; }
+/* 설정에서 창을 끄는 자리: 창 맨 위 띠와 화면 제목. 본문 판은 띠 위에 놓여 단추가 그대로 눌려요 */
+.page.settings::before { content: ''; position: absolute; inset: 0 0 auto; z-index: -1; height: var(--top-h); -webkit-app-region: drag; }
+.page.settings .set-main { -webkit-app-region: no-drag; }
+.page.settings :is(.set-body, .set-pane) > h2 { -webkit-app-region: drag; }
 .set-back { display: flex; align-items: center; gap: 8px; height: var(--h-md); padding: 0 10px; margin-bottom: 18px; border-radius: var(--r-ctl); color: var(--sub); font-size: var(--fs-ui); font-weight: 500; transition: background var(--dur-fast), color var(--dur-fast); }
 .set-back:hover { background: var(--side-hover); color: var(--ink); }
 .set-back svg { transition: transform var(--dur-fast) var(--ease-soft); }
@@ -1470,7 +1474,7 @@ button.ai-auto-note:hover { background: var(--hover); color: var(--ink-2); }
 /* 알림 줄(토스트)의 자리·모양은 ui/toast.css 한 곳(폰과 같음) */
 /* 떠 있는 층(알림 줄·메뉴·창·핀볼 창)은 아래 머리 줄의 창 끌기 영역(app-region: drag) 위에 뜰 수 있어요. 끌기 영역은 위에 그린 요소가
    no-drag 로 덮지 않으면 그대로 남아, 실제 마우스로는 그 자리(알림의 [메시지 보기], 위쪽 메뉴 항목 등)가 눌리지 않고 창 끌기가 돼요. */
-.toast, .menu, .overlay, .marble-win { -webkit-app-region: no-drag; }
+.toast, .menu, .overlay, .page, .marble-win, .ob, .alerts-pop, .app-notice { -webkit-app-region: no-drag; }
 .toast-body { flex: 1; min-width: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; line-height: var(--lh-body); padding: 0; }
 .toast-x { flex: none; width: var(--h-xs); height: var(--h-xs); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-chip); color: inherit; opacity: .7; }
 .toast-x:hover { opacity: 1; background: color-mix(in srgb, currentColor 16%, transparent); }

@@ -1,6 +1,78 @@
 // Generated from app/src/whats-new.md. Do not edit: change the notes there, then run `node app/scripts/release-notes.mjs --site`.
 export const releases = [
   {
+    "version": "1.0.2",
+    "date": "2026-12-31",
+    "ko": {
+      "intro": "눌리지 않던 설정 단추를 고치고, 에이전트의 추론 강도가 처음부터 골라져 보여요.",
+      "groups": [
+        {
+          "title": "개선",
+          "items": [
+            {
+              "text": "추론 강도가 처음에는 보통으로 골라져 있고, 바꾸면 마지막에 고른 값을 기억해요. (#24)"
+            },
+            {
+              "app": "Mac",
+              "text": "Codex의 추론 요약과 답 길이도 지금 쓰는 값이 골라져 보여요. (#24)"
+            },
+            {
+              "app": "Mac",
+              "text": "설정에서 새로운 기능이나 처음 설정을 보고 닫으면 보던 설정으로 돌아와요. (#24)"
+            }
+          ]
+        },
+        {
+          "title": "수정",
+          "items": [
+            {
+              "app": "Mac",
+              "text": "채널이나 에이전트 작업을 연 채 설정을 열면 모두 허용 같은 위쪽 단추가 눌리지 않던 문제를 고쳤어요. (#24)"
+            },
+            {
+              "app": "Mac",
+              "text": "알림 목록 위쪽의 단추와 알림이 눌리지 않을 때가 있던 문제를 고쳤어요. (#24)"
+            }
+          ]
+        }
+      ]
+    },
+    "en": {
+      "intro": "Buttons in Settings that ignored clicks now work, and reasoning effort is set from the start.",
+      "groups": [
+        {
+          "title": "Improvements",
+          "items": [
+            {
+              "text": "Reasoning effort starts at Medium, and your last choice is remembered. (#24)"
+            },
+            {
+              "app": "Mac",
+              "text": "Codex reasoning summary and answer length now show the value in use. (#24)"
+            },
+            {
+              "app": "Mac",
+              "text": "Closing What's new or the setup guide takes you back to Settings. (#24)"
+            }
+          ]
+        },
+        {
+          "title": "Fixes",
+          "items": [
+            {
+              "app": "Mac",
+              "text": "Buttons near the top of Settings, such as Allow all, now respond when a channel or agent task is open behind it. (#24)"
+            },
+            {
+              "app": "Mac",
+              "text": "Buttons and items near the top of the notification list no longer miss clicks. (#24)"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
     "version": "1.0.1",
     "date": "2026-12-31",
     "ko": {

@@ -524,13 +524,13 @@ export function StartPlatformPane({ available, ais, connection, sel, withEffort,
 }
 
 /**
- * 새 작업 시트가 처음 고른 값(순수): 새 작업에 추론 강도를 받는 Mac(info.startEffort)이면 그 플랫폼에서 마지막으로 고른 모델·추론 강도(ais[].last, D20),
+ * 새 작업 시트가 처음 고른 값(순수): 새 작업에 추론 강도를 받는 Mac(info.startEffort)이면 그 플랫폼에서 마지막으로 고른 모델·추론 강도(ais[].last, D20. lastEffort: 고른 모델에 단계가 없어도 기억한 강도),
  * 시트에서 고른 것이 있으면 그것. 옛 Mac 이면 모델만(처음 '', 맨 위 모델로 보임). → { withEffort, sel: { model, effort } }
  */
 export function startPick(info, kind, picks = {}) {
   const withEffort = !!info?.startEffort;
   const last = withEffort ? info?.ais?.find((x) => x.id === kind)?.last : null;
-  const base = { model: typeof last?.model === 'string' ? last.model : '', effort: typeof last?.effort === 'string' ? last.effort : '' };
+  const base = { model: typeof last?.model === 'string' ? last.model : '', effort: [last?.lastEffort, last?.effort].find((v) => typeof v === 'string' && v) || '' };
   return { withEffort, base, sel: picks[kind] || base };
 }
 

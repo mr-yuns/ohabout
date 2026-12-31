@@ -5,7 +5,7 @@
 //   도구 종류(toolCall.kind)와 경로로 판단하고, 비밀 파일·보호 파일(workGuard)은 어느 방식이든 사람에게 물어요.
 import { lstatSync, readlinkSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { ACP_ID, ACP_VALUE } from '../aiOptions.mjs';
+import { ACP_ID, ACP_VALUE, usualSetting } from '../aiOptions.mjs';
 import { isSensitivePath, isSensitivePattern } from './sensitive.mjs';
 import { guardedPath } from './workGuard.mjs';
 import { acpMemoryWrite } from './memoryFile.mjs';
@@ -104,14 +104,14 @@ export function acpWrites(settings, { model = '', config = {} } = {}) {
 }
 
 /**
- * 고르지 않은 설정('')에 쓸 목록 맨 위 값만 모은 wanted(순수 함수, 2026-12-18 소유자 결정: "기본 설정" 없이 화면이 맨 위를 골라 보여 주는 것과 같게 실행).
+ * 고르지 않은 설정('')에 쓸 목록 맨 위 값(생각 수준은 보통)만 모은 wanted(순수 함수, 2026-12-18 소유자 결정: "기본 설정" 없이 화면이 맨 위를 골라 보여 주는 것과 같게 실행).
  * 고른 값은 넣지 않아요(이미 앞에서 썼거나 거절된 값을 다시 쓰지 않게). withConfig 가 false 면 모델만(남의 글을 다루는 안전 실행은 safeRunPlan 이 정함).
  */
 export function acpTopWanted(settings, { model = '', config = {} } = {}, { withConfig = true } = {}) {
   const chosen = config && typeof config === 'object' ? config : {};
   const out = { model: '', config: {} };
   for (const s of settings || []) {
-    const top = s?.options?.[0]?.value;
+    const top = usualSetting(s);
     if (!top) continue;
     if (isModelSetting(s)) { if (!model) out.model = top; } else if (withConfig && !chosen[s.id]) out.config[s.id] = top;
   }

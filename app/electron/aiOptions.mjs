@@ -3,7 +3,7 @@
 //   Claude: supportedModels() 의 supportedEffortLevels·supportsFastMode·supportsThinkingOff
 //   Codex: model/list 의 supportedReasoningEfforts·defaultReasoningEffort·serviceTiers
 // - 빈 값('')은 "고르지 않음"이에요. Claude·Codex 앱처럼 "기본 설정"이라는 것은 없고(2026-12-18 소유자 결정), 실제로 쓰는 값이 골라져 보여요.
-//   모델(ACP 는 설정도)은 맨 위 값으로 실행하고(topAiOptions), 추론 강도·Codex 승인 방식·요약·답 길이는 보내지 않아 플랫폼이 자기 값을 써요.
+//   모델(ACP 는 설정도)은 맨 위 값, 추론 강도와 Codex 답 길이는 보통, 추론 요약은 자동으로 실행하고(topAiOptions), Codex 승인 방식은 보내지 않아 플랫폼이 자기 값을 써요.
 //   화면은 그 값을 알 때 보여 주고(shownAiOptions·claudeMode·codexOwnMode), 모르면 지어내지 않아요. 켜고 끄는 칸의 ''는 실제 상태(보통·생각하며 답하기)예요.
 import { ACP_PLATFORM_IDS, isAcpPlatform, platformName } from './agentPlatforms.mjs';
 import { t } from '../core/i18n/index.mjs';
@@ -348,6 +348,8 @@ export const MODE_KEY = { claude: 'permission', codex: 'approval', ...Object.fro
 export function rememberedAfterSave(prefs, ai, options, riskyConfig = []) {
   const before = storedAiOptions(prefs, ai);
   const next = { ...options };
+  // 단계가 없는 모델로 바꿔 비워진 추론 강도는 마지막에 고른 값을 둬요(사람이 비우는 자리는 없음)
+  if (Object.hasOwn(before, 'effort') && !next.effort) next.effort = before.effort;
   const [key, wide] = WIDE_MODE[ai] || [];
   if (key && next[key] === wide) next[key] = before[key];
   if (next.config && typeof next.config === 'object') {
@@ -423,10 +425,41 @@ export function modelInfo(models, id) {
  * 고른 모델에서 고를 수 있는 값들. "기본 설정" 줄은 없어요(2026-12-18 소유자 결정). 고르지 않았으면('') shownAiOptions 가 보여 줄 실제 값이 골라진 것이에요.
  * 다만 ''가 실제 상태인 켜고 끄는 칸은 그 이름으로 첫 줄에 둬요(고를 수 있는 상태를 잃지 않게):
  * - speed '' = 보통(빠르게 아님) · thinking '' = 생각하며 답하기(Claude 가 생각을 켬)
- * - 추론 강도·Codex 추론 요약·답 길이는 ''를 빼고 실제 값만 둬요. 고르지 않으면 앱은 값을 보내지 않고 플랫폼이 정해요(내 설정, 없으면 모델의 기본값).
- *   화면은 그 값을 알 때만 체크해요(shownAiOptions). 모르면 아무 줄에도 체크하지 않아요(값을 지어내지 않음).
+ * - 추론 강도·Codex 추론 요약·답 길이는 ''를 빼고 실제 값만 둬요. 고르지 않은 추론 강도와 답 길이는 보통(usualEffort),
+ *   추론 요약은 자동이에요. 화면에 골라져 보이는 값으로 실행해요(topAiOptions).
  * @returns {Record<string, Array<{ value: string, label: string }>>} 고를 것이 없는 항목은 빠집니다.
  */
+// 고르지 않은 추론 강도로 쓰는 단계(2026-12-31 소유자 결정): 보통. 보통이 없는 모델은 가운데(짝수면 낮은 쪽), 단계가 없으면 ''.
+export const usualEffort = (efforts) => { const list = (Array.isArray(efforts) ? efforts : []).filter((e) => WORD.test(e)); return list.includes('medium') ? 'medium' : list[(list.length - 1) >> 1] || ''; };
+/**
+ * 모델마다 고르지 않은 추론 강도로 쓸 단계를 defaultEffort 에 적어요(화면·폰·실행이 모두 이 값을 봐요).
+ * ownOf(모델 id): 내 Claude·Codex 설정에 직접 적어 둔 단계(없으면 '', 설정을 읽지 못했으면 null: 정하지 않고 플랫폼에 맡김). 그 모델에 있으면 그것, 없으면 보통. 플랫폼이 알려 준 모델 기본값은 쓰지 않아요.
+ * own(Codex): 내 Codex 설정에 적어 둔 추론 요약·답 길이. 고르지 않은 칸이 따르게 defaultSummary·defaultVerbosity 로 적어요.
+ */
+export function withUsualEffort(models, ownOf = () => '', own = null) {
+  return (Array.isArray(models) ? models : []).map((m) => {
+    if (!m || typeof m !== 'object') return m;
+    const level = ownOf(m.id);
+    if (level === null) return { ...m, defaultEffort: '' };
+    return { ...m, defaultEffort: level && Array.isArray(m.efforts) && m.efforts.includes(level) ? level : usualEffort(m.efforts), ...(own ? { defaultSummary: own.summary || '', defaultVerbosity: own.verbosity || '' } : {}) };
+  });
+}
+/**
+ * ACP 설정에서 고르지 않았을 때 쓸 값: 생각 수준은 보통(값이나 이름이 medium), 그 밖과 보통이 없는 것은 목록 맨 위.
+ * usual: 화면에 넘기는 목록은 이름을 한국어로 바꾸므로, 바꾸기 전에 정한 값을 적어 보내요(main.mjs acpView).
+ */
+export function usualSetting(s) {
+  const list = Array.isArray(s?.options) ? s.options : [];
+  if (s?.usual && list.some((o) => o?.value === s.usual)) return s.usual;
+  const usual = s?.category === 'thought_level' ? list.find((o) => [o?.value, o?.name].some((v) => /^medium$/i.test(v || ''))) : null;
+  return (usual || list[0])?.value || '';
+}
+/**
+ * 저장할 값: 그 자리(own: 작업·채널·봇 칸)에 고른 추론 강도는 단계가 없는 모델로 바꿔도 지우지 않아요. 다시 그 단계가 있는 모델로 바꾸면 그대로 살아나요.
+ * 보이는 값과 실행하는 값은 normalizeAiOptions·topAiOptions 가 그때의 모델에 맞춰요. 다른 작업에서 고른 값은 가져오지 않아요.
+ */
+export const keptEffort = (options, own) => (Object.hasOwn(options, 'effort') && !options.effort && typeof own?.effort === 'string' && own.effort ? { ...options, effort: own.effort } : options);
+
 const isFast = (tier) => tier.id === 'priority' || /^fast$/i.test(tier.name);
 export function optionChoices(ai, models, model) {
   if (isAcpPlatform(ai)) return {}; // ACP 의 생각 수준 등은 에이전트가 준 설정(config)으로 고릅니다
@@ -452,8 +485,10 @@ const acpModelSetting = (s) => s?.category === 'model' || (!s?.category && s?.id
 /**
  * 고르지 않은 칸('') 가운데 앱이 정하는 것을 목록 맨 위 값으로 채웁니다(2026-12-18 소유자 결정: "기본 설정·기본 모델" 없이 맨 위가 골라진 것).
  * 실행(runAiOptions, ACP 는 ai/acp.mjs 의 acpTopWanted)과 화면(shownAiOptions)이 같은 규칙이라 보이는 모델로 실행해요.
- * - 모델: pickerModels 의 첫째 · ACP: 에이전트 설정(settings 를 줄 때) 각각 첫 값
- * - 추론 강도·Codex 승인 방식·추론 요약·답 길이는 채우지 않아요: 고르지 않으면 플랫폼이 자기 값(내 설정, 없으면 모델 기본값)을 써요.
+ * - 모델: pickerModels 의 첫째 · ACP: 에이전트 설정(settings 를 줄 때) 각각 첫 값(생각 수준은 보통, usualSetting)
+ * - 추론 강도: 모델에 적힌 defaultEffort(withUsualEffort), 없으면 보통
+ * - Codex 추론 요약은 자동, 답 길이는 보통(내 Codex 설정에 적어 둔 값이 있으면 그것)
+ * - Codex 승인 방식은 채우지 않아요: 고르지 않으면 플랫폼이 자기 값(내 설정, 없으면 폴더 신뢰)을 써요.
  * - 목록을 모르면(아직 못 읽음) '' 그대로(값을 지어내지 않음). 저장된 값은 바꾸지 않아요(부른 쪽이 표시·실행에만 씀).
  */
 export function topAiOptions(ai, opts = {}, models = [], settings = []) {
@@ -463,31 +498,25 @@ export function topAiOptions(ai, opts = {}, models = [], settings = []) {
   if (isAcpPlatform(ai)) {
     const config = { ...(out.config && typeof out.config === 'object' ? out.config : {}) };
     for (const s of Array.isArray(settings) ? settings : []) {
-      const top = s?.options?.[0]?.value;
+      const top = usualSetting(s);
       if (!top || acpModelSetting(s) || config[s.id]) continue;
       config[s.id] = top;
     }
     out.config = config;
+    return out;
+  }
+  const m = out.model ? modelInfo(models, out.model) : null;
+  if (!m) return out;
+  if (!out.effort || !(m.efforts || []).includes(out.effort)) out.effort = (m.efforts || []).includes(m.defaultEffort) ? m.defaultEffort : m.defaultEffort === '' ? '' : usualEffort(m.efforts);
+  if (ai === 'codex') {
+    if (!out.summary) out.summary = CODEX_SUMMARY[m.defaultSummary] ? m.defaultSummary : 'auto';
+    if (!out.verbosity) out.verbosity = CODEX_VERBOSITY[m.defaultVerbosity] ? m.defaultVerbosity : 'medium';
   }
   return out;
 }
 
-/**
- * 화면에 보일 값: topAiOptions 에 더해, 고르지 않아 플랫폼이 정하는 칸을 그 플랫폼이 실제로 쓰는 값으로 채워요(보이기만 하고 보내지 않음).
- * - 추론 강도: 그 모델의 defaultEffort(ai:info 가 채움: Claude 는 실행 때 받은 값·내 Claude 설정, Codex 는 내 설정의 model_reasoning_effort·모델 기본값)
- *   모르면 ''(단계에 체크 없음, 'low' 같은 값을 지어내지 않음)
- * - Codex 추론 요약·답 길이: own(ai:info ownOptions, 내 Codex 설정의 값)이 있을 때만
- * - ''가 실제 상태인 칸(speed 보통·thinking 생각하기)은 그대로. 승인 방식은 claudeMode·codexModeNow 가 보여 줘요.
- */
-export function shownAiOptions(ai, opts = {}, models = [], settings = [], own = {}) {
-  const out = topAiOptions(ai, opts, models, settings);
-  if (isAcpPlatform(ai) || !out.model) return out;
-  const choices = optionChoices(ai, models, out.model);
-  const has = (k, v) => !!v && (choices[k] || []).some((c) => c.value === v);
-  if (!out.effort && has('effort', modelInfo(models, out.model)?.defaultEffort)) out.effort = modelInfo(models, out.model).defaultEffort;
-  if (ai === 'codex') for (const k of ['summary', 'verbosity']) if (!out[k] && has(k, own?.[k])) out[k] = own[k];
-  return out;
-}
+/** 화면에 보일 값: 실행하는 값과 같아요. ''가 실제 상태인 칸(speed 보통·thinking 생각하기)은 그대로, 승인 방식은 claudeMode·codexModeNow 가 보여 줘요. */
+export const shownAiOptions = topAiOptions;
 
 /**
  * 모델에 맞지 않는 값은 고르지 않음('')으로 돌립니다(모델을 바꿔 지원하지 않게 된 값 포함. 그러면 맨 위 값이 쓰여요).
@@ -508,7 +537,7 @@ export function normalizeAiOptions(ai, opts, models) {
 
 /**
  * 실행할 때 넘길 값: 저장된 값을 지금 모델 목록에 맞추고, 고르지 않은 모델(ACP 는 설정도)은 화면처럼 맨 위 값으로 채웁니다(topAiOptions).
- * 고르지 않은 추론 강도·승인 방식·요약·답 길이는 '' 그대로 둬서 보내지 않아요(플랫폼이 자기 값을 씀).
+ * 고르지 않은 추론 강도·요약·답 길이는 화면에 보이는 값으로 보내고, 승인 방식은 '' 그대로 둬서 보내지 않아요(플랫폼이 자기 값을 씀).
  * 모델 목록을 일시적으로 읽지 못해도 사용자가 저장한 값은 유지합니다. 실행부가 모델의 실제 지원 여부를 최종 판단하므로 목록 조회 실패가
  * 대화의 추론 강도·속도·생각하기 설정을 조용히 바꾸지 않습니다(목록을 모르면 고르지 않은 칸은 '' 그대로).
  */
@@ -518,7 +547,7 @@ export function runAiOptions(ai, opts, models) {
 }
 
 /**
- * 모델 칸의 값을 조각으로: model 모델 이름(고르지 않았으면 맨 위 모델, 목록을 모르면 '') · effort 추론 강도 이름(고르지 않았으면 플랫폼이 쓰는 단계, 모르면 '') ·
+ * 모델 칸의 값을 조각으로: model 모델 이름(고르지 않았으면 맨 위 모델, 목록을 모르면 '') · effort 추론 강도 이름(고르지 않았으면 보통, 단계가 없는 모델이면 '') ·
  * extras 고른 그 밖의 값(빠르게·생각 없이·요약·답 길이). 입력칸의 칩은 한 줄 요약(optionsSummary)으로, 내 봇 선택 창은 줄마다(모델·추론 강도) 나눠 보여요.
  */
 export function optionsParts(ai, opts, models) {

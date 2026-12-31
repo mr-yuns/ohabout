@@ -672,7 +672,7 @@ export function ReplyFiles({ e, parts, sid, api, working, onToast }) {
   return <ChangedFiles parts={all} changed={e.changed} sid={sid} bg={e.bgEdits} bgUndo={e.bgEdits ? (x) => <UndoButton e={x} api={api} working={working} onToast={onToast} /> : null} undo={{ button: undo.button, note, armed: undo.armed, kept: undo.armed || e.undo?.done ? undo.kept : null }} />;
 }
 
-// 내 AI 가 쓸 모델과 세부 설정(추론 강도·속도 등)을 고르고, 남은 사용 한도를 봅니다. 고르지 않은 모델은 목록 맨 위 모델이 골라져 보이고 그 모델로 실행해요(topAiOptions). 고르지 않은 추론 강도 등은 보내지 않고, 플랫폼이 실제 쓰는 값을 알면 보여 줘요(shownAiOptions).
+// 내 AI 가 쓸 모델과 세부 설정(추론 강도·속도 등)을 고르고, 남은 사용 한도를 봅니다. 고르지 않은 모델은 목록 맨 위 모델이 골라져 보이고 그 모델로 실행해요(topAiOptions). 고르지 않은 추론 강도 등도 골라져 보이는 값(보통)으로 실행해요(shownAiOptions).
 // 입력칸 도구 줄의 컨텍스트 링(16px, 보내기 단추 바로 왼쪽): 마지막으로 알려진 대화 길이. 누르면 사용량 창(Claude·Codex 앱의 사용량 화면 모양).
 // 창: 머리 "사용량" + 오른쪽 끝 ↻ 아이콘(다시 받는 동안 돌아요) · 기록 길이 칸(이름 · 퍼센트 / 막대 / 토큰 수) · 이 플랫폼 머리(아이콘 · 이름) 아래 5시간·주간 한도 칸.
 // ctx: lib/aiUsage.js 의 contextRing 값. onRefresh(Promise)가 없으면 ↻ 를 두지 않습니다. ai·name: 지금 플랫폼(한도 묶음의 머리).
@@ -880,9 +880,9 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, modelO
   // 모델에 맞지 않는 값을 지울 때 쓰는 목록: ACP 는 열린 세션의 목록일 때만(마지막에 받은 목록은 지난 것이라 고른 값을 지우지 않음)
   const fitModels = acp && info?.state !== 'live' ? [] : allModels;
   const opts = info?.options || Object.fromEntries(((Object.hasOwn(AI_KEYS, ai) && AI_KEYS[ai]) || []).map((k) => [k, k === 'model' ? info?.model || '' : k === 'config' ? {} : '']));
-  // 보일 값: "기본 설정"은 없어요(2026-12-18 소유자 결정). 고르지 않은 모델은 맨 위 모델(그 모델로 실행), 고르지 않은 추론 강도·요약·답 길이는
-  // 플랫폼이 실제 쓰는 값(ai:info 가 알려 줌, 보내지는 않음)이고 모르면 아무 단계에도 체크하지 않아요(shownAiOptions).
-  const shown = ai && info ? shownAiOptions(ai, opts, allModels, info.settings || [], info.ownOptions || {}) : opts;
+  // 보일 값: "기본 설정"은 없어요(2026-12-18 소유자 결정). 고르지 않은 모델은 맨 위 모델(그 모델로 실행), 고르지 않은 추론 강도와
+  // 답 길이는 보통, 추론 요약은 자동(내 Codex 설정에 적어 둔 값이 있으면 그것)이고 그 값으로 실행해요(shownAiOptions).
+  const shown = ai && info ? shownAiOptions(ai, opts, allModels, info.settings || []) : opts;
   const agentName = acp ? platformName(ai) : aiLabelOf(ai);
   const setConfig = (id, value) => {
     const next = { ...(optsRef.current.config || {}) };

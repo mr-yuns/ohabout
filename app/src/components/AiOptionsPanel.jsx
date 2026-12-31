@@ -144,7 +144,7 @@ export default function AiOptionsPanel({ anchor, ai, info, notReady = '', onConn
             </div>
           );
         }
-        // Codex 추론 요약·답 길이: 고르지 않으면 앱은 보내지 않고 Codex 가 정해요. 내 Codex 설정에 값이 있으면 그 값에 체크(shownAiOptions), 없으면 아무 칸에도 체크 없음.
+        // Codex 추론 요약·답 길이: 고르지 않으면 자동·보통(내 Codex 설정에 적어 둔 값이 있으면 그것)에 체크되고 그 값으로 실행해요(aiOptions.mjs topAiOptions).
         return (
           <div key={key} className="ai-opt-row">
             <div className="menu-label">{OPTION_LABEL[key]}</div>

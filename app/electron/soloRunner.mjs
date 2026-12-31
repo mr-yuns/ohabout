@@ -1601,7 +1601,7 @@ export class SoloRunner {
     if (command && !cmd) throw friendly(t('notes.local.solo.wrongAgentCommand'));
     if (op && ai !== 'codex') throw friendly(t('notes.local.solo.codexOnly', { op }));
     const fullPrompt = cmd ? cmd.prompt : op === 'compact' || op === 'review' || op === 'goal' ? prompt : guardPrompt(prompt);
-    const models = o.aiModels ? await Promise.resolve().then(() => o.aiModels(ai)).catch(() => null) : null;
+    const models = o.aiModels ? await Promise.resolve().then(() => o.aiModels(ai, cwd)).catch(() => null) : null;
     const picked = scopedAiOptions(o.prefs(), ai, meta.options), pin = pinnedMode(ai, meta.options, picked);
     if (Object.keys(pin).length && gen === this.gen && this.store.get(key)) this.store.put(key, { options: { ...this.store.get(key).options, ...pin } }); // 다른 앱에서 만든 작업도 여기서 시작한 작업처럼: 뒤에 다른 작업에서 고른 값이 번지지 않게(S2A-82)
     const aiOptions = runAiOptions(ai, picked, models);
