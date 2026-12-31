@@ -4527,11 +4527,16 @@ handle('ai:connectLocal', async (requested = 'all') => {
   const epoch = orchestrator.epoch;
   const owner = orchestrator.me.id;
   forgetLocations();
-  const { ready: found, missing } = await probeLocalAgents(localAgentProbes, requested === 'all' ? LOCAL_AGENTS : [requested], (id) => { if (epoch === orchestrator.epoch && owner === orchestrator.me?.id) send('ai:ready', id); });
-  if (epoch !== orchestrator.epoch || owner !== orchestrator.me?.id) throw localError(t('main.app.ohaboutAccountChangedSo'));
   const existing = localAgentIds(store.scopedPrefs().localAgents);
+  // 살피기가 끝난 것부터 바로 저장해요: 느린 것을 기다리는 동안 사람이 끊은 것을 마지막 저장이 되살리지 않게
+  const { ready, missing } = await probeLocalAgents(localAgentProbes, requested === 'all' ? LOCAL_AGENTS : [requested], (id) => {
+    if (epoch !== orchestrator.epoch || owner !== orchestrator.me?.id) return;
+    store.setScopedPrefs({ localAgents: localAgentIds([...localAgentIds(store.scopedPrefs().localAgents), id]) });
+    send('ai:ready', id);
+  });
+  if (epoch !== orchestrator.epoch || owner !== orchestrator.me?.id) throw localError(t('main.app.ohaboutAccountChangedSo'));
+  const kept = localAgentIds(store.scopedPrefs().localAgents), found = ready.filter((id) => kept.includes(id));
   if (found.length) {
-    store.setScopedPrefs({ localAgents: localAgentIds([...existing, ...found]) });
     aiChanged();
     orchestrator.emit('soloList', { cached: false });
   }

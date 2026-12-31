@@ -83,3 +83,11 @@ test('모두 연결: 살피기가 끝난 에이전트부터 하나씩 알리고,
   assert.deepEqual((await all).ready.sort(), ['claude', 'codex']);
   assert.deepEqual(told, ['codex', 'claude']);
 });
+
+test('[모두 연결]: 끝난 것부터 저장하고, 느린 것을 기다리는 동안 끊은 것은 되살리지 않아요', () => {
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const body = main.slice(main.indexOf("handle('ai:connectLocal'"), main.indexOf("handle('ai:detectLocal'"));
+  assert.match(body, /store\.setScopedPrefs\(\{ localAgents: [^\n]+, id\]\) \}\);\n    send\('ai:ready', id\);/);
+  assert.match(body, /found = ready\.filter\(\(id\) => kept\.includes\(id\)\)/);
+  assert.equal(body.match(/setScopedPrefs/g).length, 1);
+});

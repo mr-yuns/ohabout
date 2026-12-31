@@ -1281,8 +1281,8 @@ export class SoloRunner {
     if (isAcpPlatform(c.ai)) return this.acpHistory(key, c, cursor);
     if (!c.sessionId || !this.source) return { entries: [], cursor: null };
     const meta = this.store.get(key);
-    const read = await this.source.page(c.ai, c.sessionId, { cursor, cutAt: this.cuts.get(key) || 0, own: this.ownTurns(key), dir: c.cwd, stops: meta?.stops });
-    const page = meta?.cuts ? { ...read, entries: withCuts(read.entries, meta.cuts, { ai: c.ai }) } : read;
+    const read = await this.source.page(c.ai, c.sessionId, { cursor, cutAt: this.cuts.get(key) || 0, own: this.ownTurns(key), dir: c.cwd, stops: meta?.stops, cuts: meta?.cuts });
+    const page = meta?.cuts && c.ai !== 'claude' ? { ...read, entries: withCuts(read.entries, meta.cuts, { ai: c.ai }) } : read;
     const unread = meta?.unreadReply;
     const digest = meta?.unreadDigest;
     const turn = meta?.unreadTurn;
@@ -1721,7 +1721,12 @@ export class SoloRunner {
       // Claude·Codex 는 끝맺은 글만 기록에 남겨, 쓰다 만 글은 여기서 남겨요.
       // 앱을 끄며 멈춘 차례는 플랫폼이 멈춤을 적을 틈이 없을 수 있어, 쓰다 만 글이 없어도 멈춘 것을 남겨요.
       const own = !isAcpPlatform(ai) && turnRef && gen === this.gen && this.store.get(key), cut = own ? cutText(live()?.slice(turnFrom)) : '';
-      if (cut || (own && signal?.aborted && o.quitting?.(signal))) this.store.put(key, { cuts: [...(this.store.get(key).cuts || []), { turn: turnRef, text: cut, at: Date.now(), ...(signal?.aborted ? { stopped: true } : {}) }].slice(-CUTS_MAX) });
+      const was = own?.cuts || [];
+      if (cut || (own && signal?.aborted && o.quitting?.(signal) && !was.some((x) => x.turn === turnRef))) {
+        const next = [...was, { turn: turnRef, text: cut, at: Date.now(), ...(signal?.aborted ? { stopped: true } : {}) }];
+        while (next.length > CUTS_MAX) next.splice(Math.max(0, next.findIndex((x) => !x.text)), 1); // 넘치면 글이 없는 표시부터 빼요
+        this.store.put(key, { cuts: next });
+      }
       const acpSid = isAcpPlatform(ai) && gen === this.gen ? normSessionId(this.store.get(key)?.sessionId || '') : '';
       if (acpSid) {
         if (!attach) this.chats?.append(chatKey(ai, acpSid), { type: 'me', text: nameHint || (sent ? '' : prompt), ...sent });

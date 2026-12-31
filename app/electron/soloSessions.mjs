@@ -713,7 +713,7 @@ export function channelTraces(log, ai, sid) {
     const cut = { turn: of.ref, at, ...(e.stopped ? { stopped: true } : {}), ...(e.quit ? { quit: true } : {}) };
     const plan = (e.parts || []).findLast((p) => p.plan && p.state === 'stopped' && p.planText), text = cutText(e.parts);
     if (plan) out.cuts.push({ ...cut, plan: true, text: plan.planText.slice(0, CUT_TEXT_MAX) });
-    if (text) out.cuts.push({ ...cut, text });
+    if (text || (!plan && e.stopped && e.quit)) out.cuts.push({ ...cut, text });
   }
   return out;
 }
@@ -1033,9 +1033,9 @@ export class SessionSource {
   /**
    * 지난 대화 한 쪽: 최근 것부터, cursor 를 주면 그 앞쪽을 이어 읽습니다. → { entries(오래된 것부터), cursor(더 없으면 null) }
    * Claude: 세션 파일을 한 번 읽어 바꿔 두고(마지막으로 연 몇 개) 뒤에서부터 잘라 줍니다. Codex: thread/turns/list 로 뒤에서부터 읽습니다.
-   * stops: 앱을 끄며 멈춘 백그라운드 작업(withStops). 이번 실행의 것(cutAt 뒤)은 ohabout 의 줄로 보이니 빼요.
+   * cuts: 쓰다 만 글(withCuts, Claude 만 여기서 넣고 Codex 는 차례가 쪽에 나뉘지 않아 부른 쪽이 넣어요). stops: 앱을 끄며 멈춘 백그라운드 작업(withStops). 이번 실행의 것(cutAt 뒤)은 ohabout 의 줄로 보이니 빼요.
    */
-  async page(ai, id, { cursor = null, cutAt = 0, own = null, dir = '', stops = null } = {}) {
+  async page(ai, id, { cursor = null, cutAt = 0, own = null, dir = '', stops = null, cuts = null } = {}) {
     if (!this.connected(ai)) return { entries: [], cursor: null };
     const past = cutAt ? stops?.filter((x) => x.at < cutAt) : stops;
     if (ai === 'claude') {
@@ -1051,7 +1051,7 @@ export class SessionSource {
         this.history.set(id, hit);
         while (this.history.size > 3) this.history.delete(this.history.keys().next().value);
       }
-      const all = withStops(hit.entries, past);
+      const all = withCuts(withStops(hit.entries, past), cuts); // 자르기 전에: 쪽 사이에 걸린 차례의 멈춘 줄이 두 번 보이지 않게
       const end = cursor === null ? all.length : Math.max(0, Math.min(all.length, Number(cursor) || 0));
       const start = Math.max(0, end - HISTORY_PAGE);
       let entries = all.slice(start, end);

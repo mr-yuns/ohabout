@@ -1,7 +1,7 @@
 // 답을 멈추고 앱을 다시 켜도 멈추기 전까지 쓴 글과 한 일이 남는지(S2A-23). 플랫폼 기록(Claude·Codex)에는 끝맺은 글만 있고, ACP 의 기록은 앱이 들고 있어요.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeServer, fakeDisk, until } from './support/flowHarness.mjs';
@@ -179,4 +179,23 @@ test('앱을 끄며 멈춘 차례: 쓰다 만 글이 없어도 다시 켜면 멈
   await a.orch.stopForQuit(2000);
   await until(() => a.store.get(key)?.cuts?.length, 4000);
   assert.deepEqual(a.store.get(key).cuts.map(({ text: x, stopped }) => [x, stopped]), [['', true]]);
+});
+
+test('Claude 지난 대화를 나눠 읽어도 멈춘 줄은 맨 끝에 하나만', async () => {
+  const from = Date.now() - 100_000, when = (i) => new Date(from + i * 1000).toISOString();
+  const messages = Array.from({ length: 20 }, (_, i) => [
+    { type: 'user', uuid: `u${i}`, timestamp: when(i * 2), message: { role: 'user', content: `말 ${i}` } },
+    { type: 'assistant', uuid: `a${i}`, timestamp: when(i * 2 + 1), message: { id: `m${i}`, role: 'assistant', content: [{ type: 'text', text: `답 ${i}` }] } },
+  ]).flat();
+  const source = new sessions.SessionSource({ api: { claudeMessages: async () => messages } });
+  const opts = { cuts: [{ turn: 'u0', text: '', at: Date.now(), stopped: true }] };
+  const last = await source.page('claude', 's1', opts), first = await source.page('claude', 's1', { ...opts, cursor: last.cursor });
+  assert.ok(first.entries.length > 1);
+  assert.deepEqual([first, last].map((x) => x.entries.filter((e) => e.stopped).length), [0, 1]);
+  assert.equal(last.entries.at(-1).stopped, true);
+});
+
+test('글이 없는 멈춤 표시가 앞서 쓰다 만 글을 밀어내지 않음', () => {
+  const run = readFileSync(new URL('../electron/soloRunner.mjs', import.meta.url), 'utf8');
+  assert.match(run, /while \(next\.length > CUTS_MAX\) next\.splice\(Math\.max\(0, next\.findIndex\(\(x\) => !x\.text\)\), 1\);/);
 });
