@@ -669,7 +669,7 @@ export function FeedbackAdminPage({ room, toast, onBack, onOpen }) {
         <Section>
           {shown.map((x) => (
             <button key={x.id} type="button" className="nav-row fa-row" onClick={() => { haptic('tap'); onOpen(x); }}>
-              <span className="nav-text"><span className="nav-title">{x.title}</span><span className="nav-sub">{kindLabel(x.kind)} · {x.user.name} · {whenText(x.createdAt)}{x.files.length ? ` · ${t('chat.feedback.attached', { n: x.files.length })}` : ''}</span></span>
+              <span className="nav-text"><span className="nav-title">{x.title}</span><span className="nav-sub">{kindLabel(x.kind)} · {x.user.name} · <time dateTime={x.createdAt}>{whenText(x.createdAt)}</time>{x.files.length ? ` · ${t('chat.feedback.attached', { n: x.files.length })}` : ''}</span></span>
               <span className={`fa-status ${x.status}`}>{statusLabel(x.status)}</span>
             </button>
           ))}
