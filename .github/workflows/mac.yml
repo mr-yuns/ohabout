@@ -69,10 +69,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # 돌릴 까닭이 없어 건너뛴 것(skipped)은 통과로 봅니다. 실패·취소는 실패입니다.
-      - run: '[ "$OK" = true ]'
+      # 성공과, 돌릴 까닭이 없어 건너뛴 것(skipped)만 통과로 봅니다. 러너를 받지 못해 결과가 없는 것도 실패입니다.
+      - run: 'echo "$NEEDS" | jq -e ''length > 0 and all(.[]; .result == "success" or .result == "skipped")'''
         env:
-          OK: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+          NEEDS: ${{ toJSON(needs) }}
 
   mobile-ios-native:
     needs: mac-changes

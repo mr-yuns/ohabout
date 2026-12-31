@@ -4,7 +4,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Device } from '@capacitor/device';
 import { FEEDBACK_BODY_MAX, FEEDBACK_KINDS, FEEDBACK_TITLE_MAX, bodyPlaceholder, envNote, feedbackProblem, feedbackProblemAt } from '@app/lib/feedback.js';
-import { featureWords, notesForApp, releaseHistory } from '@app/lib/whatsNew.js';
+import { featureWords, notesForApp, releaseGroups, releaseHistory } from '@app/lib/whatsNew.js';
 import { dateText } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import whatsNewText from '@app/whats-new.md?raw';
@@ -89,6 +89,7 @@ export function FeedbackPage({ room, toast, onBack }) {
 
 export function WhatsNewPage({ onBack, prefs = null, releases = RELEASES }) {
   const { t, locale } = useT();
+  const langOf = (words) => (words.lang === locale ? undefined : words.lang);
   useEffect(() => { if (releases[0]) prefs?.set('whatsNew', releases[0].id); }, [prefs, releases]); // 열면 본 것
   return (
     <Page title={t('settings.whatsNew.title')} onBack={onBack}>
@@ -96,15 +97,15 @@ export function WhatsNewPage({ onBack, prefs = null, releases = RELEASES }) {
         {releases.map((release) => (
           <article key={release.id} className="wn-rel">
             <header><h3>{release.id}</h3><time dateTime={release.date}>{dateText(release.date)}</time></header>
-            {release.features.length ? (
-              <ul aria-label={t('settings.whatsNew.features')}>
-                {release.features.map((f) => {
-                  const words = featureWords(f, locale);
-                  return <li key={f.name} lang={words.lang === locale ? undefined : words.lang}><b>{words.name}</b><p>{words.text}</p></li>;
-                })}
-              </ul>
-            ) : null}
-            {release.fixes ? <p className="wn-fix">{t('settings.whatsNew.fixes')}</p> : null}
+            {release.intro ? <p lang={langOf(featureWords(release.intro, locale))}>{featureWords(release.intro, locale).text}</p> : null}
+            {releaseGroups(release, locale).map(({ key, label, items }) => (
+              <section key={key} aria-labelledby={`wn-${release.id}-${key}`}>
+                <h4 id={`wn-${release.id}-${key}`}>{t(`settings.whatsNew.${label}`)}</h4>
+                <ul className={key === 'features' ? undefined : 'wn-list'}>
+                  {items.map((words) => <li key={words.name || words.text} lang={langOf(words)}>{words.name ? <b>{words.name}</b> : null}<p>{words.text}</p></li>)}
+                </ul>
+              </section>
+            ))}
           </article>
         ))}
       </Section>

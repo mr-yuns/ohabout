@@ -3,7 +3,8 @@ node_modules
 app/dist/
 app/release/
 # 시험이 잠깐 만드는 묶음 폴더(끊긴 실행이 남길 수 있음)
-app/test/.tmp-*/
+app/test/.tmp-*
+mobile/test/.tmp-*
 
 # 방 서버 데이터(DB·첨부)와 팀원 설치용 앱 파일(용량이 커서 저장소에 두지 않고 서버에 직접 올림)
 server/data/

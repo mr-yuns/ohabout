@@ -1113,7 +1113,8 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   // + 메뉴의 접힌 단추 한 줄: 메뉴를 닫고 도구 줄 단추와 같은 일을 해요(여는 창은 + 단추에 붙어 열려요).
   const foldedItem = (id, icon, label, run, rest = {}) => folded.has(id) && <MenuItem icon={icon} onClick={() => { const el = plusAnchor; setPlusAnchor(null); run(el); }} {...rest}>{label}</MenuItem>;
 
-  const alsoBox = (rest, then) => <label className="c-also" title={t('composer.alsoChannel')} {...rest}><input type="checkbox" checked={alsoChannel} onChange={(e) => { setAlsoChannel(e.target.checked); then?.(); }} /><span>{t('composer.alsoChannel')}</span></label>;
+  const alsoLabel = t(dm ? 'composer.alsoDm' : 'composer.alsoChannel');
+  const alsoBox = (rest, then) => <label className="c-also" title={alsoLabel} {...rest}><input type="checkbox" checked={alsoChannel} onChange={(e) => { setAlsoChannel(e.target.checked); then?.(); }} /><span>{alsoLabel}</span></label>;
 
   return (
     <div className="composer-wrap" {...attach.dragProps}>

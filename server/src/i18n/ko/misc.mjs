@@ -22,6 +22,7 @@ export default {
   sources: {
     fileTip: (p) => `${thisRoom(p.kind, '의')} 참고 폴더에서 열어 봐요.`,
     search: '웹에서 찾아본 말: {text}',
+    context: (p, h) => `${[p.posts ? `채널의 최근 글 ${h.number(p.posts)}개` : '', p.replies ? `답글 ${h.number(p.replies)}개` : ''].filter(Boolean).join('·')}`,
   },
   work: {
     narrow: '창이 좁아요',

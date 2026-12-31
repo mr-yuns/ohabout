@@ -13,7 +13,7 @@ const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notRead
 // Names of private safe-run results (notes.local.orch.secret*), decision labels (notes.local.orch.decided)
 const WHAT = { summary: 'summary' };
 const OUTCOME = {
-  tech: { approve: 'possible', conditional: 'possible with conditions', reject: 'not possible' },
+  tech: { approve: 'feasible', conditional: 'feasible with conditions', reject: 'not feasible' },
   review: { approve: 'agree', conditional: 'agree with conditions', reject: 'disagree' },
 };
 const kindOf = (r) => ({ dm: 'direct message', channel: 'channel' }[roomKind(r)] || 'channel or direct message');

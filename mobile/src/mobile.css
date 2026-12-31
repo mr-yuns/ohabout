@@ -1630,6 +1630,7 @@ ul.picked { margin: 0; list-style: none; }
 .emoji-top { flex: none; display: flex; align-items: center; gap: 8px; min-height: var(--h-find); margin-bottom: 4px; padding: 0 4px 0 12px; border: 1px solid var(--field-line); border-radius: var(--r-ctl); background: var(--surface); color: var(--sub); }
 .emoji-top > svg { flex: none; width: 18px; height: 18px; }
 .emoji-top > .emoji-search { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.emoji-top > .search-clear { flex: none; margin-right: 6px; }
 .emoji-top > .emoji-search::placeholder { color: var(--sub); }
 /* 종류 줄: 누르면 그 자리로. 이어진 목록이라 굴리면 지금 보는 종류가 표시돼요(iOS 이모지 자판과 같음). 폭이 좁으면 열 칸이 32 까지 줄어요 */
 .emoji-tabs { flex: none; display: flex; padding-block: 4px; border-bottom: 1px solid var(--line); }

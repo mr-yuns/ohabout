@@ -4526,7 +4526,7 @@ handle('ai:connectLocal', async (requested = 'all') => {
   const epoch = orchestrator.epoch;
   const owner = orchestrator.me.id;
   forgetLocations();
-  const { ready: found, missing } = await probeLocalAgents(localAgentProbes, requested === 'all' ? LOCAL_AGENTS : [requested]);
+  const { ready: found, missing } = await probeLocalAgents(localAgentProbes, requested === 'all' ? LOCAL_AGENTS : [requested], (id) => { if (epoch === orchestrator.epoch && owner === orchestrator.me?.id) send('ai:ready', id); });
   if (epoch !== orchestrator.epoch || owner !== orchestrator.me?.id) throw localError(t('main.app.ohaboutAccountChangedSo'));
   const existing = localAgentIds(store.scopedPrefs().localAgents);
   if (found.length) {
