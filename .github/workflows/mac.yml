@@ -92,8 +92,10 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
-      - name: iOS Swift 암호문 호환·사진 위치 빼기 시험
+      - name: iOS Swift 암호문 호환·사진 위치 빼기·고른 파일·동영상 줄이기 시험
         run: |
           xcrun --sdk macosx --find swiftc
           node --import ../ci/test-tmpdir.mjs --import ./test/support/register.mjs --test \
             --test-name-pattern='iOS 네이티브' test/notificationPreviewNative.test.mjs test/photoFileNative.test.mjs
+          node --import ../ci/test-tmpdir.mjs --import ./test/support/register.mjs --test \
+            test/pickedFileNative.test.mjs test/videoFitNative.test.mjs test/native-strings.test.mjs

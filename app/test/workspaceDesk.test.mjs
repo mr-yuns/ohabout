@@ -247,6 +247,7 @@ test('탭 머리 줄: 어느 채널의 작업 공간인지, [채널로 이동]·
   assert.equal(deskTermBlock({ ai: 'claude', has: false, working: false }), WS_DESK_TEXT.termNeedFirst);
   assert.equal(deskTermBlock({ ai: 'codex', has: true, working: true }), WS_DESK_TEXT.termBusy);
   assert.equal(deskTermBlock({ ai: 'kiro', has: true, working: false }), '이 에이전트는 지원하지 않아요.');
+  for (const has of [true, false]) assert.equal(deskTermBlock({ ai: 'claude', has, working: false, off: '보관' }), '보관'); // 보관한 방은 물은 적이 없어도 보관한 까닭
   // 문구: 잡담을 읽지 않는다는 규칙, 플랫폼이 다를 때
   assert.equal(WS_DESK_TEXT.readRule({ dm: false }), '채널의 메시지는 자동으로 읽지 않아요.');
   assert.equal(WS_DESK_TEXT.otherPlatform('Codex'), '이 작업 공간은 지금 Codex로 일해요.');
