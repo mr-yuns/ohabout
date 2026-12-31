@@ -172,6 +172,8 @@
   background: var(--surface); border: 1px solid transparent; border-radius: var(--r-card); box-shadow: var(--shadow-pop); overflow: hidden; animation: list-float var(--dur-fast, 140ms) var(--ease-out, ease-out) both; }
 .app > .list-scrim { position: absolute; z-index: 31; inset: var(--top-h) 0 0 var(--rail-col); } /* 31: 작업 위 알림 줄(.home-strips 30)보다 위 */
 .app > .sidebar[data-float] ~ .list-toggle { z-index: 33; }
+/* 떠 있는 동안 뒤 본문의 창 끌기 자리를 꺼요(chatDesk.css 의 덮은 화면과 같은 까닭: 그대로 두면 목록 위쪽 단추가 눌리지 않고 바깥을 눌러도 닫히지 않아요). 창은 맨 위 막대로 옮겨요. */
+.app > .sidebar[data-float]:not(.ghost) ~ :is(main, .chat-desk, .home-workarea), .app > .sidebar[data-float]:not(.ghost) ~ :is(main, .chat-desk, .home-workarea) * { -webkit-app-region: none !important; }
 .app.session-dragging > :is(.sidebar[data-float], .list-scrim) { visibility: hidden; } /* 겹쳐 연 목록에서 줄을 끌어내면 놓을 책상이 보이게 */
 @keyframes list-float { from { opacity: 0; transform: translateX(-8px); } }
 @media (prefers-reduced-motion: reduce) { .app > .sidebar[data-float] { animation: none; } }

@@ -9,6 +9,11 @@ export const dayDate = (key) => { const [y, m, d] = key.split('-').map(Number); 
 export const addDays = (key, n) => { const d = dayDate(key); d.setDate(d.getDate() + n); return dayKey(d); };
 /** 달을 옮겨요. 그 달에 없는 날이면 마지막 날로(1월 31일 → 2월 28일) */
 export const addMonths = (key, n) => { const d = dayDate(key); const last = new Date(d.getFullYear(), d.getMonth() + n + 1, 0); return dayKey(new Date(last.getFullYear(), last.getMonth(), Math.min(d.getDate(), last.getDate()))); };
+/** 연도와 월 고르기의 칸들: 달 1~12, 또는 그 해가 든 열두 해 */
+export const calPick = ({ of, year }) => Array.from({ length: 12 }, (_, i) => (of === 'month' ? i + 1 : year - (year % 12) + i));
+const YEARS = [1000, 9999]; // 메모의 날은 네 자리 연도(core/memos.mjs)
+/** 고르기를 한 쪽 넘김: 달을 고를 때는 한 해, 해를 고를 때는 열두 해 */
+export const calPage = (pages, n) => ({ ...pages, year: Math.min(YEARS[1], Math.max(YEARS[0], pages.year + n * (pages.of === 'month' ? 1 : 12))) });
 export const sameMonth = (a, b) => a.slice(0, 7) === b.slice(0, 7);
 
 /** 글쇠가 옮겨 갈 날(달력에서 쓰지 않는 글쇠면 ''): 화살표는 하루·한 주, Home·End 는 그 주의 처음과 끝, PageUp·PageDown 은 한 달 */

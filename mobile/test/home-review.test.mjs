@@ -504,6 +504,17 @@ for (const [status, why] of [['expired', '로그인이 끝나 있으면: 그 계
   assert.deepEqual([mail().value, pw().value, pw().disabled, m.all('.m-lockbox').length, focused], ['lee@example.com', '', false, 0, status === 'expired' ? 1 : 0], status);
 });
 
+for (const status of ['ok', 'offline']) test(`계정 추가를 취소해 ${status === 'ok' ? '돌아가는 동안에만 설정 화면으로 가라는 표시가 있어요' : '돌아가지 못하면 표시가 남지 않아요'}`, async (t) => {
+  const { default: Auth } = await load('/src/ui/Auth.jsx'); const { markAdding, takeReturn } = await load('/src/ui/addAccount.js');
+  markAdding('k1'); t.after(() => localStorage.removeItem('ohabout.addingFrom'));
+  const seen = [];
+  const room = authRoom({ accounts: async () => [{ key: 'k1', userId: 2, name: '이동료', email: 'lee@example.com' }], switchTo: async () => { if (status === 'ok') seen.push(takeReturn(), takeReturn()); return { status, email: 'lee@example.com' }; } });
+  const m = await mount(t, h(Auth, { room, prefs: prefsOf({}), notice: '' })); await later(5);
+  await m.press(m.all('.m-link').find((x) => x.textContent === '취소')); await later(5);
+  assert.deepEqual(seen, status === 'ok' ? [true, false] : []);
+  assert.equal(takeReturn(), false);
+});
+
 test('로그인이 잠긴 이메일에서 다른 계정 줄을 누르면 잠김이 풀리고 비밀번호 칸으로 가요', async (t) => {
   const { default: Auth } = await load('/src/ui/Auth.jsx');
   const room = authRoom({ accounts: async () => [{ key: 'k1', userId: 2, name: '이동료', email: 'lee@example.com', ended: true }], login: async () => { throw Object.assign(new Error('x'), { code: 'locked', detail: { retryAfter: 60 } }); } });

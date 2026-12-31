@@ -352,13 +352,13 @@ const CLAUDE_EFFORT_LEVELS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 /**
  * 내 Claude 설정(~/.claude/settings.json)에서 그 모델의 추론 강도: modelSettings[모델].effortLevel, 없으면 effortLevel(/effort 가 저장하는 자리).
  * folder 를 주면 그 폴더의 .claude/settings.local.json·settings.json 을 먼저 봐요(Claude 가 겹치는 차례).
- * 읽기만 하고, 없으면 '', 파일이 있는데 읽지 못하면 null(모름: 앱이 정하지 않아요). 앱에서 추론 강도를 고르지 않으면 이 값(없으면 보통)을 보여 주고 그 값으로 실행해요(aiOptions.mjs withUsualEffort).
+ * 읽기만 하고, 없거나 읽지 못하면 ''. 앱에서 추론 강도를 고르지 않으면 이 값(없으면 보통)을 보여 주고 그 값으로 실행해요(aiOptions.mjs withUsualEffort).
  */
 export function claudeUserEffort(model = '', file = join(homedir(), '.claude', 'settings.json'), folder = '') {
   const files = [...(folder ? ['settings.local.json', 'settings.json'].map((f) => join(folder, '.claude', f)) : []), file];
   for (const f of files) {
     let c;
-    try { c = JSON.parse(readFileSync(f, 'utf8')); } catch (e) { if (e?.code === 'ENOENT' || e?.code === 'ENOTDIR') continue; return null; }
+    try { c = JSON.parse(readFileSync(f, 'utf8')); } catch { continue; } // 없거나 깨진 파일은 건너뛰어요
     if (!c || typeof c !== 'object') continue;
     const of = c.modelSettings && typeof c.modelSettings === 'object' ? c.modelSettings : {};
     // 앱의 모델 값이 별칭(opus)이면 그 모델의 긴 이름(claude-opus-5-6)으로 적은 것도 봐요. 여럿이면 어느 것인지 모르니 쓰지 않아요.

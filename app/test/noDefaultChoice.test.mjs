@@ -122,9 +122,8 @@ test('Claude 추론 강도: 실행 전에는 내 Claude 설정의 modelSettings[
     assert.equal(claudeUserEffort('opus', file), '', '모르는 값은 버림');
     assert.equal(claudeUserEffort('opus', join(dir, 'none.json')), '', '파일이 없으면 정한 것이 없음');
     writeFileSync(file, '{ 깨진 글');
-    assert.equal(claudeUserEffort('opus', file), null, '있는데 읽지 못하면 모름');
-    assert.equal(withUsualEffort(CLAUDE, () => null)[1].defaultEffort, '');
-    assert.equal(topAiOptions('claude', { model: 'opus', effort: '' }, withUsualEffort(CLAUDE, () => null)).effort, '', '모르면 정하지 않고 플랫폼에 맡김');
+    assert.equal(claudeUserEffort('opus', file), '', '깨진 파일은 없는 것과 같음');
+    assert.equal(topAiOptions('claude', { model: 'opus', effort: '' }, withUsualEffort(CLAUDE, () => claudeUserEffort('opus', file))).effort, 'medium', '읽지 못해도 비우지 않고 보통');
     // 작업 폴더에 따로 둔 설정이 먼저(settings.local.json → settings.json → 내 설정)
     writeFileSync(file, JSON.stringify({ effortLevel: 'medium', modelSettings: { 'claude-opus-5-6': { effortLevel: 'max' } } }));
     const work = join(dir, 'work');

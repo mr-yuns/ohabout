@@ -4,8 +4,17 @@ export const releases = [
     "version": "1.0.2",
     "date": "2026-12-31",
     "ko": {
-      "intro": "눌리지 않던 설정 단추를 고치고, 에이전트의 추론 강도가 처음부터 골라져 보여요.",
+      "intro": "달력에서 원하는 달로 바로 이동하고, 눌리지 않던 설정 단추를 고쳤으며, 에이전트의 추론 강도가 처음부터 골라져 보여요.",
       "groups": [
+        {
+          "title": "주요 변경",
+          "items": [
+            {
+              "name": "연도와 월 고르기",
+              "text": "달력의 달 이름을 누르면 열두 달이 보이고, 한 번 더 누르면 연도를 골라 원하는 달로 바로 이동할 수 있어요. (#25)"
+            }
+          ]
+        },
         {
           "title": "개선",
           "items": [
@@ -32,14 +41,31 @@ export const releases = [
             {
               "app": "Mac",
               "text": "알림 목록 위쪽의 단추와 알림이 눌리지 않을 때가 있던 문제를 고쳤어요. (#24)"
+            },
+            {
+              "app": "Mac",
+              "text": "좁은 창에서 목록을 띄웠을 때 새 작업 같은 위쪽 단추가 눌리지 않던 문제를 고쳤어요. (#25)"
+            },
+            {
+              "app": "iPhone",
+              "text": "설정에서 계정 추가를 취소하면 첫 화면으로 나가던 문제를 고쳤어요. (#25)"
             }
           ]
         }
       ]
     },
     "en": {
-      "intro": "Buttons in Settings that ignored clicks now work, and reasoning effort is set from the start.",
+      "intro": "Jump straight to any month in the calendar, buttons in Settings that ignored clicks now work, and reasoning effort is set from the start.",
       "groups": [
+        {
+          "title": "Highlights",
+          "items": [
+            {
+              "name": "Pick a year and month",
+              "text": "Click the month name in the calendar to choose from twelve months, or once more to choose a year. (#25)"
+            }
+          ]
+        },
         {
           "title": "Improvements",
           "items": [
@@ -66,6 +92,14 @@ export const releases = [
             {
               "app": "Mac",
               "text": "Buttons and items near the top of the notification list no longer miss clicks. (#24)"
+            },
+            {
+              "app": "Mac",
+              "text": "Buttons near the top of the list, such as New task, now respond when the list floats over a narrow window. (#25)"
+            },
+            {
+              "app": "iPhone",
+              "text": "Canceling Add account in Settings no longer drops you on the first screen. (#25)"
             }
           ]
         }

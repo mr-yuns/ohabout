@@ -190,7 +190,7 @@ test('다른 계정 추가 중: 지금 계정 열쇠를 남기고, 로그인 머
   clearAdding(st);
   assert.equal(addingFrom(st), '');
   assert.match(read('src/ui/Me.jsx'), /markAdding\(\(await room\.accounts\(\)\)\.find\(\(a\) => a\.current\)\?\.key\); await room\.park\(\{ email \}\);/);
-  assert.match(read('src/ui/Auth.jsx'), /room\.switchTo\(addingBack\); if \(r\.status !== 'offline'\) \{ clearAdding\(\);/);
+  assert.match(read('src/ui/Auth.jsx'), /room\.switchTo\(addingBack\)\.finally\(\(\) => returnToSettings\(false\)\); if \(r\.status !== 'offline'\) \{ clearAdding\(\);/);
 });
 
 test('묶음 카드(글라스 시안): 유리 카드에 흐림 없음, 머리줄 아이콘 색은 하나', () => {

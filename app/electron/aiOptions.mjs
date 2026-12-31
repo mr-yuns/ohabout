@@ -433,14 +433,13 @@ export function modelInfo(models, id) {
 export const usualEffort = (efforts) => { const list = (Array.isArray(efforts) ? efforts : []).filter((e) => WORD.test(e)); return list.includes('medium') ? 'medium' : list[(list.length - 1) >> 1] || ''; };
 /**
  * 모델마다 고르지 않은 추론 강도로 쓸 단계를 defaultEffort 에 적어요(화면·폰·실행이 모두 이 값을 봐요).
- * ownOf(모델 id): 내 Claude·Codex 설정에 직접 적어 둔 단계(없으면 '', 설정을 읽지 못했으면 null: 정하지 않고 플랫폼에 맡김). 그 모델에 있으면 그것, 없으면 보통. 플랫폼이 알려 준 모델 기본값은 쓰지 않아요.
+ * ownOf(모델 id): 내 Claude·Codex 설정에 직접 적어 둔 단계(없거나 읽지 못했으면 ''). 그 모델에 있으면 그것, 없으면 보통. 플랫폼이 알려 준 모델 기본값은 쓰지 않아요.
  * own(Codex): 내 Codex 설정에 적어 둔 추론 요약·답 길이. 고르지 않은 칸이 따르게 defaultSummary·defaultVerbosity 로 적어요.
  */
 export function withUsualEffort(models, ownOf = () => '', own = null) {
   return (Array.isArray(models) ? models : []).map((m) => {
     if (!m || typeof m !== 'object') return m;
     const level = ownOf(m.id);
-    if (level === null) return { ...m, defaultEffort: '' };
     return { ...m, defaultEffort: level && Array.isArray(m.efforts) && m.efforts.includes(level) ? level : usualEffort(m.efforts), ...(own ? { defaultSummary: own.summary || '', defaultVerbosity: own.verbosity || '' } : {}) };
   });
 }
@@ -507,7 +506,7 @@ export function topAiOptions(ai, opts = {}, models = [], settings = []) {
   }
   const m = out.model ? modelInfo(models, out.model) : null;
   if (!m) return out;
-  if (!out.effort || !(m.efforts || []).includes(out.effort)) out.effort = (m.efforts || []).includes(m.defaultEffort) ? m.defaultEffort : m.defaultEffort === '' ? '' : usualEffort(m.efforts);
+  if (!out.effort || !(m.efforts || []).includes(out.effort)) out.effort = (m.efforts || []).includes(m.defaultEffort) ? m.defaultEffort : usualEffort(m.efforts);
   if (ai === 'codex') {
     if (!out.summary) out.summary = CODEX_SUMMARY[m.defaultSummary] ? m.defaultSummary : 'auto';
     if (!out.verbosity) out.verbosity = CODEX_VERBOSITY[m.defaultVerbosity] ? m.defaultVerbosity : 'medium';

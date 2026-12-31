@@ -56,6 +56,7 @@ import { connText, noteConn, noticeOf, onPullFail, retryFails, useAutoReconnect,
 import { refreshVisibleJobs } from '@app/lib/usePullRefresh.js';
 import { ApprovalContext, ApprovalSheet, useApprovals } from './Approvals.jsx';
 import { askScreen, namedAsks, stackTo, taskAsks, waitingTotal } from './aiState.js';
+import { takeReturn } from './addAccount.js';
 import { HOME, TABBED, dropRoomTabs, mapStacks, openIn, pickTab, settleDm, shownTab, startNav, withStack } from './tabStacks.js';
 import { TabBar } from './Tabs.jsx';
 import SideShell from './SideMenu.jsx';
@@ -328,7 +329,11 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       const was = userRef.current;
       if (was && was.id !== u?.id) keepFace({ serverUrl: room.serverUrl, userId: was.id }, photoNow(was.id, was.photoV)); // 계정 목록에서도 같은 얼굴(목록에 없는 계정의 것은 목록이 버려요)
       setUser(u);
-      if (u) { setNotice(''); setDeletionStatus(''); setPhase('main'); return; }
+      if (u) {
+        setNotice(''); setDeletionStatus(''); setPhase('main');
+        if (takeReturn()) setNav((n) => openIn(n, n.tab, [entry('settings')], { slide: false }));
+        return;
+      }
       setPhase('auth');
       room.prefs?.set?.(LAST_SPACE_NAME, '');
       setNav(startNav());
