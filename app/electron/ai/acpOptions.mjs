@@ -5,7 +5,7 @@
 //   도구 종류(toolCall.kind)와 경로로 판단하고, 비밀 파일·보호 파일(workGuard)은 어느 방식이든 사람에게 물어요.
 import { lstatSync, readlinkSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { ACP_ID, ACP_VALUE, usualSetting } from '../aiOptions.mjs';
+import { ASKING, ACP_ID, ACP_VALUE, LOWER, usualSetting } from '../aiOptions.mjs';
 import { isSensitivePath, isSensitivePattern } from './sensitive.mjs';
 import { guardedPath } from './workGuard.mjs';
 import { acpMemoryWrite } from './memoryFile.mjs';
@@ -259,7 +259,6 @@ export const askingChoice = (setting, value, agent = '') => !!value && asksOptio
 /** 지금 값이 위험하거나, 승인·실행을 말하는데 묻는지 알 수 없는지(acpKo.mjs unclearOption). 확인 카드 없이 남의 글을 보낼 때와 [묻고 실행]에 봐요 */
 export const unclearChoice = (setting, value, agent = '') => !!value && unclearOption(agent, setting, optionOf(setting, value));
 /** 묻는 값의 이름 */
-const ASKING = /^(default|ask|normal|manual|supervised|approve)$/i;
 /**
  * 일회용 실행(남의 글을 다루는 요약·질문 조사 등)에 쓸 모드: 모드 설정마다 읽기 전용·계획·대화만 하는 모드, 없으면 기본(묻는) 모드를 골라요.
  * 묻거나 고치지 않는다고 아는 값만 골라요(askingChoice). 고를 것이 없는 모드 설정은 빠져요(safeRunPlan 이 실행을 거절). → { 설정 id: 값 }
@@ -283,8 +282,6 @@ export function safeModeConfig(settings, { chatFirst = false, answerFirst = fals
   }
   return out;
 }
-/** 계획·읽기 전용·대화만 하는 모드의 이름 */
-const LOWER = /^(?:plan|chat|read[-_ ]?only)/i;
 /** 세션이 지금 계획·대화만·읽기만 하는 모드인지. 기억 파일을 묻지 않고 적는 예외를 쓰지 않아요(Claude 의 계획 모드와 같음) */
 export const planningNow = (settings) => (settings || []).some((s) => isModeSetting(s) && (LOWER.test(s.current || '') || LOWER.test(optionOf(s, s.current).name || '')));
 /** 계획·읽기 전용·대화만 하는 모드이고, 묻거나 고치지 않는다고 아는지 */

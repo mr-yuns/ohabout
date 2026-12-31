@@ -1403,6 +1403,7 @@ const main = {
     shareFailed: "Couldn't set up {name}. Try again.",
     shareOffFailed: "Couldn't disconnect {name}. Try again.",
     agentRefused: "Started without tools {agent} can't connect to: {names}",
+    geminiTrust: 'Gemini CLI does not trust this folder, so it started without tools. Run gemini in a terminal and trust this folder to use them.',
     pickFolder: 'Choose the folder that contains the tool.',
   },
   connectTools: {

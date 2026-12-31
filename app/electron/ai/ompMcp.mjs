@@ -7,7 +7,7 @@ import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { askingDir } from '../protectedDirs.mjs';
 
-const read = (file) => { try { return readFileSync(file, 'utf8'); } catch { return ''; } };
+export const read = (file) => { try { return readFileSync(file, 'utf8'); } catch { return ''; } };
 // YAML 의 주석을 뺌. 따옴표가 든 줄의 것은 글의 일부일 수 있어 그대로 둠
 const noNotes = (text) => text.replace(/^(?!.*["'])(.*?)(?:^|[ \t])#.*$/gm, '$1');
 export const json = (text) => {

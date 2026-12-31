@@ -1,8 +1,9 @@
 // 에이전트마다 사용자 범위의 MCP·스킬·플러그인을 두는 자리(홈 폴더 기준). 읽기만 해요.
+// MCP 는 각 CLI 의 mcp add 가 적는 자리, 스킬은 실제로 읽는 자리예요(2026-12-31 실측).
 // 저장소 안의 것(.mcp.json 등)은 그 저장소의 것이라 넣지 않아요. YAML 로 적는 앱(Goose·Hermes·Continue)의 MCP 는 읽지 않아요.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { json as looseJson } from '../ai/ompMcp.mjs';
 import { parseCodexToml } from '../serviceBots/ownerMcp.mjs';
 import { frontMatter, safeName } from './format.mjs';
@@ -19,17 +20,23 @@ export const PLACES = {
   grok: { mcp: ['.grok/config.toml', '.grok/mcp.json'], skills: ['.grok/skills'] },
   opencode: { mcp: OPENCODE, skills: ['.config/opencode/skills', '.config/opencode/skill'] },
   'qwen-code': { mcp: ['.qwen/settings.json'], skills: ['.qwen/skills'], extensions: ['.qwen/extensions'], dollar: true },
-  kimi: { mcp: ['.kimi/mcp.json'], skills: ['.kimi/skills'] },
+  kimi: { mcp: ['.kimi-code/mcp.json', '.kimi/mcp.json'], skills: ['.kimi-code/skills', '.kimi/skills'] },
   droid: { mcp: ['.factory/mcp.json'], skills: ['.factory/skills'] },
   kiro: { mcp: ['.kiro/settings/mcp.json'], skills: ['.kiro/skills'] },
-  goose: { mcp: [], skills: ['.config/goose/skills'] },
-  kilo: { mcp: ['.config/kilo/opencode.json', '.config/kilo/kilo.json', '.config/kilo/kilo.jsonc'], skills: ['.kilocode/skills', '.kilo/skills'] },
+  goose: { mcp: [], skills: ['.config/goose/skills', '.config/agents/skills'] },
+  aug: { mcp: ['.augment/settings.json'], skills: [] },
+  cline: { mcp: ['.cline/data/settings/cline_mcp_settings.json'], skills: ['.cline/skills'] },
+  hermes: { mcp: [], skills: ['.hermes/skills'] },
+  'mimo-code': { mcp: ['.config/mimocode/mimocode.json', '.config/mimocode/mimocode.jsonc'], skills: ['.config/mimocode/skills', '.mimocode/skills'] },
+  kilo: { mcp: ['.config/kilo/opencode.json', '.config/kilo/kilo.json', '.config/kilo/kilo.jsonc'], skills: ['.config/kilo/skills', '.kilocode/skills', '.kilo/skills'] },
   codebuddy: { mcp: ['.codebuddy/.mcp.json', '.codebuddy.json'], skills: ['.codebuddy/skills'] },
   omp: { mcp: ['.omp/agent/mcp.json'], skills: ['.omp/agent/skills'] },
 };
 /** 여러 앱이 함께 쓰는 스킬 자리와 그것을 읽는 앱 */
 const SHARED = '.agents/skills';
-const SHARED_READERS = ['codex', 'cursor', 'copilot', 'gemini', 'opencode'];
+const SHARED_READERS = ['codex', 'cursor', 'copilot', 'gemini', 'opencode', 'qwen-code', 'kimi', 'goose', 'cline', 'kilo', 'codebuddy', 'mimo-code', 'omp'];
+/** 내 Claude 의 스킬 폴더도 스스로 읽는 앱 */
+const CLAUDE_READERS = ['opencode', 'goose', 'kilo'];
 
 /** 자리를 실제 경로로. Codex 는 CODEX_HOME 을 옮겨 쓸 수 있어요 */
 export function placeOf(rel, { home = homedir(), env = {} } = {}) {
@@ -50,7 +57,7 @@ const isDir = (p) => { try { return statSync(p).isDirectory(); } catch { return 
 
 /** 스킬 폴더들이 든 곳 → [{ dir, from: [플랫폼] }] */
 export function skillPlaces(o = {}) {
-  const readers = SHARED_READERS.filter((p) => isDir(placeOf(p === 'opencode' ? '.config/opencode' : `.${p}/`, o)));
+  const readers = SHARED_READERS.filter((p) => isDir(placeOf(`${dirname(PLACES[p].skills[0])}/`, o)));
   return [...Object.entries(PLACES).flatMap(([p, x]) => x.skills.map((rel) => ({ dir: placeOf(rel, o), from: [p] }))), { dir: placeOf(SHARED, o), from: readers }];
 }
 /** 한 곳에 든 스킬 폴더의 이름(점으로 시작하는 것은 그 앱이 넣은 것). 링크로 이은 폴더도 세요 */
@@ -63,7 +70,7 @@ export function skillsAt(dir) {
 export function ownSkills(platform, o = {}) {
   const x = PLACES[platform];
   if (!x) return [];
-  return [...new Set([...x.skills, ...(SHARED_READERS.includes(platform) ? [SHARED] : [])].flatMap((rel) => {
+  return [...new Set([...x.skills, ...(SHARED_READERS.includes(platform) ? [SHARED] : []), ...(CLAUDE_READERS.includes(platform) ? PLACES.claude.skills : [])].flatMap((rel) => {
     const dir = placeOf(rel, o);
     return skillsAt(dir).flatMap((n) => { let name = ''; try { name = safeName(frontMatter(readFileSync(join(dir, n, 'SKILL.md'), 'utf8')).data.name || ''); } catch { /* 읽지 못함 */ } return name && name !== n ? [n, name] : [n]; });
   }))];

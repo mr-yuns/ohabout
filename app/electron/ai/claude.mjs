@@ -756,10 +756,10 @@ export function claudeOptions({ noRecord = false, botRun = false, userLogin = nu
 }
 
 /** 앱에 추가한 도구 가운데 이 폴더의 내 대화에 실을 것(tools/runs.mjs). 내 Claude 에 이미 있는 이름은 빼요 */
-async function claudeAppTools(cwd) {
+async function claudeAppTools(cwd, signal) {
   if (!hasTools()) return null;
   const mine = testIsolation() ? null : claudeTools(cwd);
-  return appTools({ cwd, own: mine ? { ...ownOf('claude', { cwd }), plugins: mine.plugins, mcps: mine.mcpServers.map((m) => m.name) } : {} });
+  return appTools({ cwd, signal, own: mine ? { ...ownOf('claude', { cwd }), plugins: mine.plugins, mcps: mine.mcpServers.map((m) => m.name) } : {} });
 }
 
 function claudeOptionsBase({ mode = 'chat', cwd, system, readDirs = [], model, sessionId, bin, env, aiOptions = {}, userMode = '', work = false, workspaceOpening = false, mine = false, askSummaries = false, web = false }) {
@@ -1558,7 +1558,7 @@ async function runClaudeOnce({ mode = 'chat', cwd, prompt, system, sessionId, mo
   if (isolation && mode !== 'summary' && mode !== 'ask') throw ownError(t('agents.iso.noToolsOnce'));
   const iso = isolation ? await claudeDeps.isolate('claude', { bin, baseEnv: childEnv(), readDirs: [] }) : null;
   try {
-    const tools = mode === 'chat' && !botRun && !iso ? await claudeAppTools(cwd) : null;
+    const tools = mode === 'chat' && !botRun && !iso ? await claudeAppTools(cwd, signal) : null;
     return await runClaudeOnceIn({ tools, mode, cwd: iso ? iso.work : cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs, images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, workspaceOpening, noRecord, mine, bin, iso, forceAsk, botRun: botRun && !iso, procs: iso ? null : procs, botLenient, ownerMcpFile, mcp, memoryFile: iso ? '' : memoryFile, web });
   } finally {
     await iso?.cleanup({ warn: (m, e) => appLog.warn('claude', m, e) });
@@ -1837,7 +1837,7 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
     try { mkdirSync(attachRoot, { recursive: true, mode: 0o700 }); } catch {}
     if (!keep.includes(attachRoot)) keep.push(attachRoot);
   }
-  const tools = attach ? null : await claudeAppTools(cwd); // 도구가 바뀌면 옵션의 모양(liveSig)이 달라져 다음 말에서 같은 대화로 다시 열려요
+  const tools = attach ? null : await claudeAppTools(cwd, signal); // 도구가 바뀌면 옵션의 모양(liveSig)이 달라져 다음 말에서 같은 대화로 다시 열려요
   const optionsOf = (picked, pickedModel) => claudeOptions({ tools, mode: 'chat', cwd, system, readDirs: keep, model: pickedModel, sessionId, bin, env: { ...LIVE_ENV, ...childEnv() }, aiOptions: picked, userMode: claudeDeps.userMode(), askSummaries: claudeDeps.summariesUnset(), chrome: claudeDeps.chrome() });
   const shapeOf = (o) => ({ sig: liveSig({ ...o, agentProgressSummaries: liveSummaries() }), rest: liveSig({ ...o, effort: '', agentProgressSummaries: liveSummaries() }), model: o.model || '', effort: o.effort || '', permissionMode: o.permissionMode || '' });
   const base = optionsOf(aiOptions, model);

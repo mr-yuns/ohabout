@@ -448,15 +448,24 @@ export function withUsualEffort(models, ownOf = () => '', own = null) {
 }
 /**
  * ACP 설정에서 고르지 않았을 때 쓸 값(2026-12-31 소유자 결정): 생각 수준은 보통(값이나 이름이 medium). 그 밖과 보통이 없는 것은 플랫폼이 세션을 열 때 알려 준 값(own, ai/acp.mjs mark),
- * 그것도 없으면 생각 수준은 가운데, 나머지는 목록 맨 위. 모드와 모델은 own 을 적지 않아 늘 맨 위예요.
+ * 그것도 없으면 생각 수준은 가운데, 나머지는 목록 맨 위. 모드와 모델은 own 을 적지 않아 늘 맨 위인데, 맨 위가 계획·대화만·읽기 전용이면 일을 하지 못해 그다음 모드예요(Qwen·Cline 은 계획이 맨 위).
  * usual: 화면에 넘기는 목록은 이름을 한국어로 바꾸므로, 바꾸기 전에 정한 값을 적어 보내요(main.mjs acpView).
  */
+const word = (v) => String(v || '').split('#').pop();
+/** 계획·읽기 전용·대화만 하는 모드의 이름 */
+export const LOWER = /^(?:plan|chat|read[-_ ]?only)/i;
+/** 할 때마다 묻는 모드의 이름 */
+export const ASKING = /^(?:default|ask|normal|manual|supervised|approve)$/i;
+const FREE = /accept|yolo|bypass|auto|full|danger|never|skip|unrestricted/i;
+const works = (o) => ![o?.value, o?.name].some((v) => LOWER.test(word(v)));
+/** 맨 위가 계획·읽기 전용인 목록에서 처음 고를 모드: 묻는 모드, 없으면 묻지 않는 것으로 보이지 않는 첫 모드 */
+const usualMode = (list) => list.find((o) => [o?.value, o?.name].some((v) => ASKING.test(word(v)))) || list.find((o) => works(o) && ![o?.value, o?.name].some((v) => FREE.test(word(v))));
 export function usualSetting(s) {
   const list = Array.isArray(s?.options) ? s.options : [];
   if (s?.usual && list.some((o) => o?.value === s.usual)) return s.usual;
   const level = s?.category === 'thought_level';
   const usual = level ? list.find((o) => [o?.value, o?.name].some((v) => /^medium$/i.test(v || ''))) : null;
-  return (usual || (s?.own && list.find((o) => o?.value === s.own)) || list[level ? (list.length - 1) >> 1 : 0])?.value || '';
+  return (usual || (s?.own && list.find((o) => o?.value === s.own)) || (s?.category === 'mode' && !works(list[0]) && usualMode(list)) || list[level ? (list.length - 1) >> 1 : 0])?.value || '';
 }
 /**
  * 저장할 값: 그 자리(own: 작업·채널·봇 칸)에 고른 추론 강도는 단계가 없는 모델로 바꿔도 지우지 않아요. 다시 그 단계가 있는 모델로 바꾸면 그대로 살아나요.

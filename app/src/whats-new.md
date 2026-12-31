@@ -54,6 +54,10 @@
   - en Closing What's new or the setup guide takes you back to Settings. (#24)
 
 ### 수정
+- Qwen Code와 Cline이 계획만 세우고 파일을 고치지 않던 문제를 고쳤어요. (#29)
+  - en Qwen Code and Cline no longer stop at planning and now edit files. (#29)
+- 봇이 자동 실행 허용을 기다릴 때 연결이 잠깐 끊기면 알림이 오지 않던 문제를 고쳤어요. (#29)
+  - en You now get notified when a bot is waiting for permission to run on its own, even after a brief disconnect. (#29)
 - (mac) 채널이나 에이전트 작업을 연 채 설정을 열면 모두 허용 같은 위쪽 단추가 눌리지 않던 문제를 고쳤어요. (#24)
   - en Buttons near the top of Settings, such as Allow all, now respond when a channel or agent task is open behind it. (#24)
 - (mac) 알림 목록 위쪽의 단추와 알림이 눌리지 않을 때가 있던 문제를 고쳤어요. (#24)

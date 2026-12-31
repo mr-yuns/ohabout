@@ -1240,7 +1240,7 @@ app.on('will-quit', () => tools.close());
 setTimeout(() => execFile('/usr/bin/xcode-select', ['-p'], (e) => { if (!e) tools.market.warm(PICKS).catch((err) => appLog.warn('tools', 'warm', err)); }), 15e3).unref();
 setTimeout(() => tools.shareLater(), 20e3).unref(); // 꺼진 사이 다 맞추지 못한 '다른 앱에서도 사용'을 이어 해요
 // 에이전트 실행(ai/*.mjs)이 싣는 도구의 재료(tools/runs.mjs). 켜 두었고 쓸 수 있는 것만 나와요
-setToolSource({ ready: () => (fakeAi && !devEnv('ROOM_TEST_TOOLS') ? [] : tools.ready()), bridge: (tool, mcp, o) => tools.links.bridge(tool, mcp, o), shared: (which) => tools.shared(which), own: (which) => (simHooks.isolate ? {} : ownOf(which)), warn: (what, e) => appLog.warn('tools', what, e) });
+setToolSource({ ready: () => (fakeAi && !devEnv('ROOM_TEST_TOOLS') ? [] : tools.ready()), bridge: (tool, mcp, o) => tools.links.bridge(tool, mcp, o), pending: () => tools.pending(), settled: () => tools.settled(), marks: (paths) => tools.links.marks(paths), heard: (marks, o) => tools.links.heard(marks, o), shared: (which) => tools.shared(which), own: (which) => (simHooks.isolate ? {} : ownOf(which)), warn: (what, e) => appLog.warn('tools', what, e) });
 // ACP 고를 목록 미리 받기(Orca 방식): 에이전트를 연결하는 순간, 그리고 앱이 켜질 때 목록이 없거나 오래됐으면 버릴 세션으로 받아 둡니다.
 // 빈 폴더(ai-empty)에서 열고, 프롬프트는 보내지 않고(사용량 없음), 권한은 모두 거절하고, 받으면 닫고 지웁니다(AcpPool.probe).
 // 상태: loading(받는 중) · failed(못 받음, error 에 까닭). 끝나면 화면에 알립니다(ai:acpCatalog).

@@ -79,12 +79,14 @@ export function createTools(api) {
   const list = (catalog) => {
     const fresh = missed || catalog?.at !== state.catalog?.at || catalog?.items?.length !== state.catalog?.items?.length;
     missed = false;
+    if (fresh) for (const [k, v] of Object.entries(state.logos)) if (v) stale.add(k); // 늦게 온 마켓에 더 알맞은 로고가 있을 수 있어, 지금 것을 보이면서 다시 물어요
     set({ catalog, catalogError: null, ...(fresh ? { logos: Object.fromEntries(Object.entries(state.logos).filter(([, v]) => v)) } : {}) });
     if (fresh && askedFound) void store.loadFound(); // 찾은 도구의 로고·설명도 목록에서 와요
   };
   const jobs = new Map(); // 내 도구 id → 지금 하는 일들 [{ what, key, cut, work }]
   const seen = new Map(); // 목록 밖에서 본 것(찾기 결과): 상세를 열 때 이름과 로고 자리를 먼저 그려요
   let wants = new Set();
+  const stale = new Set(); // 보이고 있지만 새 목록에서 다시 물을 로고
   let missed = false; // 묻지 못한 로고가 있음(끊김): 다음에 목록이 오면 다시 물어요
   let reading = null, readingMine = null, wired = false, askedFound = false;
   const wire = () => {
@@ -128,12 +130,13 @@ export function createTools(api) {
     detail: (key) => api.detail(key),
     item: (key) => state.catalog?.items.find((i) => i.key === key) || seen.get(key) || pickedItem(key),
     mineOf: (key) => state.mine?.tools.find((x) => x.key === key) || null,
+    needsLogo: (k) => !!k && (!(k in state.logos) || stale.has(k)),
     /** 화면에 보이는 것의 로고만 한꺼번에 받아요 */
     wantLogos(keys) {
-      const fresh = keys.filter((k) => k && !(k in state.logos) && !wants.has(k));
+      const fresh = keys.filter((k) => store.needsLogo(k) && !wants.has(k));
       if (!fresh.length) return;
       const first = !wants.size;
-      for (const k of fresh) wants.add(k);
+      for (const k of fresh) { wants.add(k); stale.delete(k); }
       if (first) setTimeout(async () => {
         const ask = [...wants];
         wants = new Set();
@@ -143,7 +146,7 @@ export function createTools(api) {
           let got;
           try { got = await api.logos(part) || {}; } catch { got = Object.fromEntries(part.map((k) => [k, ''])); missed = true; }
           const late = Object.keys(got).length ? part.filter((k) => !(k in got)) : [];
-          set({ logos: { ...state.logos, ...Object.fromEntries(part.filter((k) => !late.includes(k)).map((k) => [k, got[k] || ''])) } });
+          set({ logos: { ...state.logos, ...Object.fromEntries(part.filter((k) => !late.includes(k)).map((k) => [k, got[k] || state.logos[k] || ''])) } });
           left = [...late, ...left.slice(step)];
         }
       }, 16);
@@ -235,7 +238,7 @@ export const useToolState = (store) => useSyncExternalStore(store.subscribe, sto
 /** 이 도구들의 로고(받는 중이면 undefined, 없으면 ''). store 가 없으면 빈 묶음 */
 export function useLogos(store, keys) {
   const { logos } = useSyncExternalStore(store.subscribe, store.get, store.get);
-  const want = keys.filter((k) => k && !(k in logos)).join('\n');
+  const want = keys.filter(store.needsLogo).join('\n');
   useEffect(() => { if (want) store.wantLogos(want.split('\n')); }, [store, want]);
   return logos;
 }
