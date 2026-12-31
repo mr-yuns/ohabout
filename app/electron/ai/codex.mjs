@@ -1401,21 +1401,24 @@ export async function followedCodexAccess(s, signal, iso = testIsolation(), see 
  * 고르지 않은 칸에 쓸 값: config/read 의 내 설정에서
  * mode(승인 방식, codexOwnMode. folder 를 주면 그 폴더의 신뢰로 푼 값, codexTrust.mjs) · modeIn(다른 폴더의 값) · effort(model_reasoning_effort) · summary(model_reasoning_summary) · verbosity(model_verbosity).
  * effort·summary·verbosity 는 화면에 보이고 그대로 실행에 넘겨요(aiOptions.mjs topAiOptions). mode 는 보이기만 해요.
- * 설정에 없는 값은 ''(그러면 보통·자동). 읽지 못하면 { mode: '', effort: null }(모름: 강도를 정하지 않음). sim 격리 훅이 켜져 있으면 앱의 안전한 값(CODEX_SIM_ACCESS = 자동).
+ * 설정에 없는 값은 ''(그러면 보통·자동). 읽지 못하면 mode 는 '', effort·summary·verbosity 는 앞서 읽은 값(없으면 ''). sim 격리 훅이 켜져 있으면 앱의 안전한 값(CODEX_SIM_ACCESS = 자동).
  */
+const ownKept = new Map(); // 폴더 → 마지막으로 읽은 강도·요약·길이(잠깐 읽지 못한 사이 다른 값으로 바뀌지 않게. 승인 방식은 기억하지 않아요)
 export async function codexOwnDefaults(folder = '') {
   if (testIsolation()) return { mode: 'auto', modeIn: () => 'auto', effort: '', summary: '', verbosity: '' };
-  const none = { mode: '', modeIn: () => '', effort: null, summary: '', verbosity: '' };
+  const none = { mode: '', modeIn: () => '', effort: '', summary: '', verbosity: '' };
   try {
     const server = await getServer();
     const c = (await server.request('config/read', {}, info()))?.config;
-    if (!c || typeof c !== 'object') return none;
+    if (!c || typeof c !== 'object') return { ...none, ...ownKept.get(folder) };
     // 모델 설정은 그 폴더에 따로 둔 .codex/config.toml(믿는 폴더만)까지 겹친 값. 승인 방식은 폴더의 신뢰로 푸는 codexFolderMode 가 내 설정에서 정해요.
     const own = folder ? (await folderConfig(server, folder)) || c : c;
     const str = (v) => (typeof v === 'string' ? v : '');
-    return { mode: codexFolderMode(c, folder), modeIn: (f) => codexFolderMode(c, f), effort: str(own.model_reasoning_effort), summary: str(own.model_reasoning_summary), verbosity: str(own.model_verbosity) };
+    const got = { mode: codexFolderMode(c, folder), modeIn: (f) => codexFolderMode(c, f), effort: str(own.model_reasoning_effort), summary: str(own.model_reasoning_summary), verbosity: str(own.model_verbosity) };
+    ownKept.set(folder, { effort: got.effort, summary: got.summary, verbosity: got.verbosity });
+    return got;
   } catch {
-    return none;
+    return { ...none, ...ownKept.get(folder) };
   }
 }
 
