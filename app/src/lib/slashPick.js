@@ -4,8 +4,27 @@ import { replaceSlash, slashItemsAt } from './agentSlash.js';
 
 const ROWS_MAX = 300; // 스킬을 많이 둔 사람도 목록에서 끝까지 볼 수 있게(폰과 같음)
 
+const GROUPS = ['tool', 'ohabout', 'skill', 'command', 'mcp']; // 목록의 묶음 차례(Mac·폰)
+const low = (s) => String(s || '').toLowerCase().normalize('NFKD');
+/** 친 글자로 거른 줄들을 묶음 차례로. 이름이 똑같은 것이 든 묶음, 그 글자로 시작하는 것이 든 묶음이 먼저예요("/review"를 치면 code-review 스킬보다 명령이 앞) */
+export function slashSorted(items, query, limit = ROWS_MAX) {
+  // 도구에서 온 줄은 사람이 읽는 이름(Figma)으로도 찾아요
+  const rows = items.map((i) => (i.tool || i.title ? { ...i, aliases: [...(i.aliases || []), i.title, i.tool?.title].filter(Boolean), from: i } : i));
+  const found = filterSlashItems(rows, query, Infinity);
+  const q = low(query), best = new Map();
+  for (const i of found) {
+    const names = [i.name, ...(i.aliases || [])].map(low);
+    const score = !q ? 0 : names.includes(q) ? 0 : names.some((n) => n.split(/[:_]+/).some((part) => part.startsWith(q)) || n.startsWith(q)) ? 1 : 2;
+    best.set(i.group, Math.min(best.get(i.group) ?? 2, score));
+  }
+  const at = (g) => { const n = GROUPS.indexOf(g); return n < 0 ? GROUPS.length : n; };
+  return found.map((i, n) => [i, n]).sort(([a, x], [b, y]) => best.get(a.group) - best.get(b.group) || at(a.group) - at(b.group) || x - y).slice(0, limit).map(([i]) => i.from || i);
+}
+/** 줄에 보일 이름: 도구는 사람이 읽는 이름, 스킬은 앞의 꾸러미 이름을 뺀 이름, 명령은 "/이름" */
+export const slashTitle = (i) => (i.group === 'tool' ? i.tool?.title || i.name : i.kind === 'server' ? i.title || i.name : i.group === 'skill' ? i.title || (i.tool ? i.name.replace(/^[^:]+:/, '') : i.name) : `/${i.name}`);
+
 /** 그 자리에서 친 글자에 맞는 것들 */
-export const slashShown = (items, at) => (at ? filterSlashItems(slashItemsAt(items, at), at.query, ROWS_MAX) : []);
+export const slashShown = (items, at) => (at ? slashSorted(slashItemsAt(items, at), at.query) : []);
 
 /**
  * 목록을 열지. 아직 읽는 중(loading)이면 "확인하는 중"만이라도 보이는데, 글 중간에서는 경로를 치는 것일 수 있어 막 친 때("/"만)만 그래요.

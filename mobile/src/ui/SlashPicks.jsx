@@ -15,7 +15,10 @@ import ComposerToken, { useMarks } from '@app/components/ComposerToken.jsx';
 import { useMacs } from './AiParts.jsx';
 import { fades } from './leave.jsx';
 import { Spinner, haptic } from './parts.jsx';
-import { fileRow, slashLabel, slashPick, slashRows } from './slashList.js';
+import { SlashMark, slashGroup, slashLogoKeys } from '@app/components/SlashMark.jsx';
+import { slashTitle } from '@app/lib/slashPick.js';
+import { toolStore, useLogos } from '@app/lib/tools.js';
+import { fileRow, slashPick, slashRows } from './slashList.js';
 import './slash.css';
 
 const SLOW_MS = 400; // 이보다 오래 걸릴 때만 기다리는 표시
@@ -134,6 +137,7 @@ export function useSlash({ remote, place = null, ai = '', text, setText, input, 
 
 function SlashPicks({ rows = [], files = null, query, name, onPick }) {
   const { t } = useT();
+  const logos = useLogos(toolStore(), slashLogoKeys(rows));
   const box = useRef(null);
   const set = useCallback((el) => { box.current = el; const gone = fades(el); return () => { box.current = null; gone(); }; }, []);
   // 머리줄(시트면 제목 줄) 아래까지만: 큰 글자·작은 화면에서 목록이 화면을 덮지 않게
@@ -151,7 +155,7 @@ function SlashPicks({ rows = [], files = null, query, name, onPick }) {
   });
   useLayoutEffect(() => { if (box.current) box.current.scrollTop = 0; }, [query]);
   return (
-    <ul ref={set} className="mention-picks slash-picks" role="listbox" aria-label={t(files ? 'ai.chat.files' : 'ai.chat.commands')} aria-busy={(!files && !rows.length) || undefined}>
+    <ul ref={set} className={`mention-picks slash-picks${files ? '' : ' tools-ui'}`} role="listbox" aria-label={t(files ? 'ai.chat.files' : 'ai.chat.commands')} aria-busy={(!files && !rows.length) || undefined}>
       {files ? files.map((i) => {
         const { name: file, at: where } = fileRow(i);
         return (
@@ -162,13 +166,17 @@ function SlashPicks({ rows = [], files = null, query, name, onPick }) {
             </button>
           </li>
         );
-      }) : rows.length ? rows.map((i) => (
-        <li key={`${i.group}:${i.kind}:${i.name}`} role="none">
-          <button type="button" role="option" aria-selected="false" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(i)}>
-            <span className="pick-name">{slashLabel(i)}</span>
-            {i.desc ? <small>{i.kind === 'server' ? `MCP · ${i.desc}` : i.desc}</small> : null}
-          </button>
-        </li>
+      }) : rows.length ? rows.map((i, n) => (
+        <React.Fragment key={`${i.group}:${i.kind}:${i.name}`}>
+          {n === 0 || rows[n - 1].group !== i.group ? <li role="presentation" className="slash-group">{slashGroup(i.group, t)}</li> : null}
+          <li role="none">
+            <button type="button" role="option" aria-selected="false" className="slash-row" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(i)}>
+              <SlashMark item={i} logos={logos} size={34} />
+              <span className="slash-tx"><span className="pick-name">{slashTitle(i)}</span>{i.desc ? <small>{i.desc}</small> : null}</span>
+              {i.group !== 'tool' && i.tool?.title ? <small className="slash-from">{i.tool.title}</small> : null}
+            </button>
+          </li>
+        </React.Fragment>
       )) : <li role="none" className="slash-wait"><Spinner small /><span className="sr-only">{t('ai.chat.commandsChecking', { name })}</span></li>}
     </ul>
   );

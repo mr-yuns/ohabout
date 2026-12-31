@@ -2471,17 +2471,24 @@ button.link-chip-main:hover .link-chip-title { text-decoration: underline; }
 .ai-session-line span > .agent-icon { display: inline-flex; vertical-align: -2px; margin-right: 5px; }
 .ai-session-line time { flex: none; font-size: var(--fs-caption); }
 .ai-session-line .link-btn { flex: none; }
-/* 에이전트의 "/" 목록(AgentSlash.jsx): 파란 이름과 회색 설명 한 줄. 좁은 칸에서는 설명이 이름 아래로 */
-.ai-slash { container: slash / inline-size; min-width: 0; max-height: 320px; padding: 6px; border-radius: var(--r-card); }
-.ai-slash::-webkit-scrollbar-track { margin: var(--r-card) 0; } /* 둥근 모서리 밖으로 나가지 않게 */
-.ai-slash .slash-item { gap: 12px; height: 36px; padding: 0 10px; }
-.ai-slash .slash-name { flex: none; min-width: 168px; max-width: 52%; overflow: hidden; text-align: left; text-overflow: ellipsis; font-family: var(--mono); font-weight: 500; color: var(--accent-ink); }
-.ai-slash .menu-label { padding: 10px 10px 4px; }
+/* 에이전트의 "/" 목록(AgentSlash.jsx): 로고(28)와 이름, 회색 설명 한 줄, 오른쪽에 온 도구. 좁은 칸에서는 설명이 이름 아래로 */
+.ai-slash { container: slash / inline-size; min-width: 0; max-height: 432px; padding: 8px; border-radius: var(--r-panel); }
+.ai-slash::-webkit-scrollbar-track { margin: 20px 0; } /* 둥근 모서리 밖으로 나가지 않게 */
+.ai-slash .slash-item { gap: 12px; height: 44px; padding: 0 12px; border-radius: var(--r-ctl); }
+.ai-slash .slash-name { flex: none; max-width: 52%; overflow: hidden; text-align: left; text-overflow: ellipsis; font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
+.ai-slash .slash-desc { font-size: var(--fs-ui); }
+.ai-slash .tool-lg:not(.tile, .wait) { box-shadow: var(--logo-flat); }
+.ai-slash .slash-from { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-meta); color: var(--sub); }
+.ai-slash .menu-label { padding: 10px 12px 4px; }
 .ai-slash .menu-label:first-child { padding-top: 6px; }
 @container slash (max-width: 480px) {
-  .ai-slash .slash-item { flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; height: auto; min-height: 36px; padding: 7px 10px; }
-  .ai-slash .slash-name { min-width: 0; max-width: 100%; }
-  .ai-slash .slash-desc { flex: none; }
+  .ai-slash .slash-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-content: center; gap: 1px 12px; height: auto; min-height: 44px; padding: 7px 10px; }
+  .ai-slash .slash-item > .tool-lg { grid-row: 1 / 3; }
+  .ai-slash .slash-item:not(:has(> .tool-lg)) > :is(.slash-name, .slash-desc) { grid-column: 1 / -1; }
+  .ai-slash .slash-name { max-width: 100%; }
+  .ai-slash .slash-item > .tool-lg ~ .slash-desc { grid-column: 2; grid-row: 2; }
+  .ai-slash .slash-item > .tool-lg:has(~ .slash-desc:empty) { grid-row: 1; }
+  .ai-slash .slash-from { grid-column: 3; grid-row: 1 / 3; align-self: center; max-width: 96px; }
   .ai-slash .slash-desc:empty { display: none; }
 }
 .ai-meter > .picker-tip { flex: 0 1 auto; min-width: 0; max-width: 62%; }

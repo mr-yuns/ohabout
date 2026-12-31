@@ -22,12 +22,15 @@ export function agentSlashAt(text, caret) {
   return { query, start, end, lead: start === 0 };
 }
 
-/** 그 자리에서 되는 것만: 글 중간이면 스킬·MCP 서버, 그다음 바로 하는 앱 명령(글을 쓰다 부르는 것은 거의 스킬이에요) */
+/** 글 어디서나 이름으로 부를 수 있는 것: 도구 화면에서 더한 도구, 스킬, MCP 서버 */
+const callable = (i) => i.group === 'skill' || i.group === 'tool' || i.kind === 'server';
+
+/** 그 자리에서 되는 것만: 글 중간이면 도구·스킬·MCP 서버, 그다음 바로 하는 앱 명령(글을 쓰다 부르는 것은 거의 스킬이에요) */
 export function slashItemsAt(items, at) {
   if (!at) return [];
   const list = items || [];
   if (at.lead) return list;
-  return [...list.filter((i) => i.group === 'skill' || i.kind === 'server'), ...list.filter((i) => i.kind === 'app' && MID_ACTS.has(i.act))];
+  return [...list.filter(callable), ...list.filter((i) => i.kind === 'app' && MID_ACTS.has(i.act))];
 }
 
 /**
@@ -56,7 +59,7 @@ const trims = (word) => [word, word.replace(/[.,!?:;)]+$/, ''), /^[\x21-\x7e]*/.
 export function slashNamesIn(text, items) {
   const names = new Map(), spaced = [];
   for (const i of items || []) {
-    if (!i?.name || (i.group !== 'skill' && i.kind !== 'server')) continue;
+    if (!i?.name || !callable(i)) continue;
     if (SPACE.test(i.name)) spaced.push(i); // 빈칸이 든 서버 이름
     else if (!names.has(i.name)) names.set(i.name, i);
   }

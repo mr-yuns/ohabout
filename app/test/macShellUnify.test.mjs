@@ -73,10 +73,10 @@ test('U-016: 알림 판의 모두 읽음은 머리 ✓✓ 하나, 거르기는 F
 
 test('U-017: 홈·서비스 봇 화면도 연결 안내는 앱 맨 위 띠 한 곳, 끊긴 동안 서버 단추는 흐림 + 말풍선, 다시 붙으면 보이는 칸을 새로 읽어요', () => {
   const app = src('App.jsx');
-  assert.match(app, /const shellStripsOn = boardOn \|\| \(svc\.enabled && list === 'svcbot'\);/);
+  assert.match(app, /const shellStripsOn = boardOn \|\| list === 'tools' \|\| \(svc\.enabled && list === 'svcbot'\);/);
   assert.match(app, /const stripAt = shellStripsOn \? 'shell' : stripPlace\(\{/);
   assert.match(app, /const shellStrips = stripAt === 'shell' && topStrip \? topStrip : null;/, '연결 띠는 칸마다 두지 않고 앱 맨 위 안내 띠 하나');
-  assert.equal((app.match(/strips=\{shellStrips\}/g) || []).length, 2, '홈·서비스 봇 화면');
+  assert.equal((app.match(/strips=\{shellStrips\}/g) || []).length, 3, '홈·서비스 봇·도구 화면');
   assert.match(app, /else if \(connected && connWasDown\.current\) \{ connWasDown\.current = false; refreshVisible\(\{ silent: true \}\); \}/);
   assert.match(app, /offline: !connected,/);
   assert.match(src('components/HomeBook.jsx'), /\{strips && <div className="shell-strips">\{strips\}<\/div>\}/);

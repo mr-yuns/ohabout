@@ -131,6 +131,15 @@
 | `file.drop` | `{ ids }`(100개까지) | `{ dropped }` | `queue.cancel` 로 돌려받은 파일을 폰이 뺐음. 그 폰이 받은 번호만 지움. 옛 Mac 은 `bad_op` → 폰은 넘어감 |
 | `turn.undo` | `{ key \| roomId, entryId }`(`[\w-]{1,80}`) | `{ count }` | 바뀐 파일 카드의 [되돌리기]: Mac 화면의 `ai:undo`·`solo:undo` 와 같은 `orchestrator.undo`·`soloRunner.undo`(편집 도구로 고친 파일만). 그 뒤에 다른 수정이 있으면 `undo_conflict` 와 까닭. 기록 줄의 `undo: { n, kept?, done?, legacy?, skipped?, unsure? }` 가 온 Mac 에서만 단추를 보여서 옛 Mac 에서는 단추가 없음. `n` 은 되돌려지는 파일 수, `kept` 는 그대로 남는 파일이 `changedNames` 의 몇째인지(경로는 보내지 않음, 40개가 넘으면 이 파일들을 앞에 담음). `kept` 가 없으면(옛 Mac) 폰은 단추에 수를 말하지 않고, `unsure`(지금은 충돌)이면 첫 누름에 까닭을 보임. 고친 파일 조각의 `row`(합칠 줄의 폴더 안 경로)·`same`(끝에 처음과 같아짐)은 폰이 Mac 과 같은 줄을 그리게 함(옛 폰은 모르는 칸) |
 | `task.log` | `{ key \| roomId, taskId?, toolUseId?, thread?, rev? }` 셋 중 하나는 있어야 함(`[\w.:-]{1,120}`) | `{ log }` 보조 에이전트 상세: `{ id, kind, title?, agentType?, model?, state?, startedAt?, endedAt?, note?(진행 요약), prompt?(4000자), result?(8000자), error?, parts(기록 줄 조각과 같은 규칙, 120개까지, 그 에이전트의 글은 모두, 자리가 모자라면 오래된 글부터 첫머리만, 알림의 `compact`(대화 요약 뒤 이어 감, 원문 `body` 4000자)·`message`(뒤에 받은 말, 원문 `body` 2000자이고 `text` 는 옛 폰용 120자 줄임, 새 폰은 `body` 를 씀)), files?:[{ file, added, removed, created? }](30개), partsDropped?, dropped?(앞에서 뺀 단계 수를 알 때만), source:'claude'\|'codex'\|'none', rev }`. 폰이 가진 `rev` 와 같으면 `{ log:{ same:true, rev } }` 만. `source:'none'` 이면(ACP·기록 없음) 폰이 대화 조각(그 줄 아래의 일)으로 채움. 옛 Mac 은 `bad_op` | `orchestrator.agentLog`(Mac 화면의 `ai:agentLog`·`solo:agentLog`, `ai/agentLog.mjs`: Claude 는 세션의 `subagents/agent-<번호>.jsonl` 끝쪽 3MB, Codex 는 자식 대화 차례). 폰은 상세 화면이 앞에 있고 도는 중일 때만 4초마다 다시 물어요 |
+| `tools.catalog` | `{ force?, cursor? }` | `{ at, markets, items, cursor }` 도구 마켓의 목록. 원격 한 번에 다 들지 않으면 `cursor` 를 실어 이어서 물어요(비면 끝) | `tools/ipc.mjs` `catalog`, 줄이기는 `remoteTools.mjs` |
+| `tools.search`·`tools.detail` | `{ market, q, cursor? }`·`{ key }` | `{ items, cursor }`·도구 하나(설명, 든 것, 넣을 값) | Mac 의 도구 화면과 같은 함수. 명령은 이름만, 이 Mac 의 경로는 빼요 |
+| `tools.logos` | `{ keys }`(40개까지) | `{ [key]: data 주소 \| '' }` | 자리가 모자라 빠진 key 는 답에 없어요(이어서 물음). 큰 그림은 128px 로 줄임 |
+| `tools.mine` | — | `{ tools, share:[] }` | 이 Mac 에 추가한 도구 |
+| `tools.add` | `{ key, market? }` | `{ tool, next }` | 마켓에 있는 것만 추가. 연결 확인이 6초를 넘으면 `state:'checking'` 으로 답하고 이벤트로 알려요. 20초를 넘으면 아래의 `job` |
+| `tools.found` | `{}` | `[{ id, key, kind, title, desc: '', hasLogo, from, hidden? }]` | 이 Mac 의 다른 에이전트 앱에 이미 연결해 둔 것. 값과 경로는 싣지 않아요 |
+| `tools.import`·`tools.foundHide` | `{ ids }` | `tools.mine` 과 같음 + `notice`·`true` | 가져오기는 이 Mac 이 해요. `tools.add`·`tools.import`·`tools.update` 가 20초를 넘으면 `{ job }` 으로 답해요. 폰은 같은 요청을 `{ job }` 만 실어 다시 보내 끝날 때까지 기다리고(그동안 바쁨 표시), 끝난 답은 5분 동안 다시 받을 수 있어요 |
+| `tools.setOn`·`tools.remove`·`tools.update`·`tools.retry`·`tools.setFields`·`tools.logout` | `{ id, on }`·`{ id }`·…·`{ id, values }` | `tools.mine` 과 같음 | 이 Mac 이 해요 |
+| `tools.login` | `{ id }` | `tools.mine` 과 같음 | 이 Mac 의 브라우저에서 로그인이 열리고 폰은 기다리지 않아요. 끝나거나 실패하면 `tools` 이벤트로 상태와 까닭이 와요 |
 | `wait.cancel`·`wait.now`·`wait.accept`·`wait.drop` | `{ key | roomId }` | `{ ok }` | 한도 기다림 카드의 [지금 취소]·[지금 다시 시도·이어서 하기·다시 시도]·[그 시각에 이어서 하기]·[그만두기]: `orchestrator.limitAction`(`limitWait.mjs`). 옛 Mac 은 `bad_op` → 폰은 글만 보이고 단추를 숨김 |
 
 - 기록 줄 모양: `{ id, type:'me'|'ai'|'error'|'session'|'shell', text, cut?, at?, stopped?, partial?, questionId?, files?, changed?, note?, took?, parts?, partsDropped?, handoff?, aside?, login? }`. `aside`: 내 대화가 아닌 일(흐름 작업·요약·질문 조사)의 줄이라 폰이 [다시 하기]를 두지 않아요. `login`: 로그인이 풀려 난 오류의 플랫폼(폰이 "Mac에서 로그인해 주세요"로 알림). `took`: 그 차례에 걸린 시간(ms). `parts`: 끝난 차례의 줄인 조각(아래, 답·멈추거나 실패한 줄, 60개까지는 뒤쪽을 남기고 앞의 개수는 `partsDropped`) — 폰이 Mac 처럼 글은 모두, 글 사이의 일은 한 줄로 그리는 데 써요. `parts` 가 없는 줄(옛 Mac·옛 기록)은 폰이 `note` 한 줄을 그대로 그려요. 한 쪽의 JSON 은 UTF-8 바이트로 재서 잠근 body 상한(256KB, base64 로 4/3배)의 3/4에서 봉투 여유를 뺀 만큼이고, 글을 먼저 채운 뒤 조각은 새 줄부터 6만 바이트 안에서 얹어요(안 들어가는 줄은 조각 없이 `note` 만, 그래도 너무 크면 조각을 빼고 한 번 더 보냄). 앞을 뺀 차례(`partsDropped`)에는 전체로 센 종류별 개수 `counts: { kinds:[[종류,개수]…], error, denied, stopped }` 가 함께 가고 폰이 자기 언어로 요약을 만들어요. `handoff` 는 넘겨받은 요청 줄의 `{ title, requester?, state?, stalled?, closed?, card?, fromTask?, posted? }` 이에요(넘긴 항목 전체·요청 글은 Mac 에만). 플랫폼 전환 구분 줄은 `session` 줄의 글 그대로예요. 폰이 그리지 않는 줄(답 초안 등)은 Mac 이 보내지 않아요. 한 쪽의 글은 새 줄부터 온전히(글 하나 20,000자까지) 두고, 자리가 모자란 오래된 줄만 짧게 줄입니다(줄마다 `cut`). `shown: { from, hide }`: 답이 여럿인 차례에서 조각에 이미 보인 앞의 답(답 글의 몇 글자부터 그릴지, 뺄 조각). `shownFrom`·`hideParts` 는 1.0.0 폰용으로 마지막 묶음을 견주지 않은 같은 값이에요.
@@ -162,6 +171,8 @@ Mac 입력칸의 ⌘Enter(지금 보내기)와 같은 실행부를 폰도 써요
 - 대기 요청 수는 `queue` 이벤트로 바뀔 때마다 와요. `queueSteer`·`queueNext` 는 첫 요청을 지금 끼워 넣을 수 있을 때만 있어요.
 - 옛 폰은 `now`·`queue.steer` 를 보내지 않고, 모르는 이벤트(`queue`)·칸(`steer`·`steered`·`queueNext`)은 버려요.
 
+- **폰의 도구(`tools.*`):** 도구의 자료와 일은 Mac 이 해요. 폰은 마켓에 있는 도구를 이름으로 추가하고, 켜고 끄고, 값을 넣고, 로그인을 부탁하는 것까지만 해요. 폴더 고르기, 주소나 명령으로 추가, 마켓 추가, 다른 앱에서도 사용은 폰에서 하지 않아요(`bad_op`). 파일 경로·넣은 비밀값·명령의 인자는 싣지 않고, 이미 넣은 비밀값은 `filled` 로만 알려요. `ai.commands` 의 줄에는 도구에서 온 것에 `tool:{ key, title }` 와 `title` 이 붙어요. 시험은 `app/test/toolsRemote.test.mjs`.
+
 ## 5. 이벤트(Mac → 폰)
 
 잠긴 본문: `{ t:'event', ev, ...data }`. 진행 이벤트는 그 범위를 보는 폰(그 범위로 요청했거나 watch 한 폰, 30분)에만, 승인·설정 이벤트는 그 사용자의 모든 폰에 갑니다.
@@ -180,6 +191,7 @@ Mac 입력칸의 ⌘Enter(지금 보내기)와 같은 실행부를 폰도 써요
 | `approval_closed` | `{ id, reason:'answered'|'abort', said? }` said: 입력칸에서 보낸 말로 닫힘(그 말을 보낸 폰은 따로 알리지 않음) |
 | `settings` | `{ remoteAi, remoteApprovals }` |
 | `svcBots` | `{ active:[도는 일 { runId, botId, kind, state, step, startedAt, ask? }], changed? }` — 서비스 봇의 일이 바뀜. `svcBots.*` 요청을 보낸 폰에만 30분 동안, 1초에 한 번까지. `changed:true` 면 폰이 목록·대화를 다시 받고, 걸음만 바뀌었으면 `active` 만 바꿔 그림 |
+| `tools` | `{ mine }` — 추가한 도구가 바뀜(추가·켜기·연결 확인·로그인 끝남). `tools.*` 요청을 보낸 폰에만 30분 동안. `mine` 은 `tools.mine` 의 답과 같음 |
 | `extra` | `{ scope, extra:{ tasks?, wait?, steer?, at } }` `steer`: `'now'`·`'plan'`·없음(4.1). — 범위 상태가 바뀜(바꿔 끼움, 설계 agent-visibility). `tasks`: 작업판(도는 것 먼저 30줄, 줄마다 `{ id, kind, title, agent?, parent?, state:running·waiting·paused·limit·failed·stopped·done, fg?, startedAt, lastAt, endedAt?, tools?, tokens?, lastTool?, summary?, result?, error?, retry?, toolUseId?, steps:[{ id, label, target, group, status }](20개) }`, 출력 파일·도구 입력/출력은 싣지 않음). `wait`: 한도 기다림 `{ state:scheduled·unknown·offer·confirm·repeat·cancelled·running, resetAt, n, kind, platform, sub?, waitingOn? }`. `at`: 보낸 때의 Mac 시계(폰이 시계 차를 빼고 경과를 셈). `solo.watch`·`room.watch` 의 답에도 같은 `extra` 가 실려 진행이 없어도 처음부터 보여요. 옛 폰은 `EVENTS` 로 걸러 받지 않아요 |
 | `ws` | `{ scope:{kind:'room',roomId}, workspace }` — 작업 공간이 바뀜(열기·닫기·차례 끝·플랫폼 전환·흐름 작업 줄). `ws.*` 요청을 보낸 적이 있는 폰에만 보내요 |
 

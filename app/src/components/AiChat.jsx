@@ -2652,7 +2652,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
           <div className={`composer${ready ? '' : ' disabled'}${attach.dragging ? ' dragging' : ''}${shellMode ? ' shell' : ''}`}>
             <DropHint attach={attach} />
             {slashOpen && (
-              <FitMenu className="mention-list slash-list ai-slash" id={slashListId} role="listbox" aria-label={t('ai.chat.commands')}>
+              <FitMenu className="mention-list slash-list ai-slash tools-ui" id={slashListId} role="listbox" aria-label={t('ai.chat.commands')}>
                 <SlashRows id={slashListId} items={shown} pick={pick} onPick={setPick} onChoose={choose} waiting={aiItems === null ? t('ai.chat.commandsChecking', { name: aiLabelOf(ai) }) : ''} />
               </FitMenu>
             )}

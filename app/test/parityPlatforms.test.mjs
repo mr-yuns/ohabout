@@ -104,8 +104,8 @@ test('/ 명령 목록: ACP 에이전트도 에이전트가 알린 명령(availab
   assert.deepEqual(items.map((x) => x.name), ['compact', 'plan']);
   assert.equal(items[0].kind, 'command');
   const main = src('electron/main.mjs');
-  assert.match(main, /isAcpPlatform\(ai\) \? Promise\.resolve\(acpSlashItems\(acpPool\.commands\(key, ai\)\)\)/);
-  assert.match(main, /if \(isAcpPlatform\(ai\)\) return Promise\.resolve\(acpSlashItems\(acpPool\.commands\(`room:\$\{roomId\}`, ai\)\)\);/);
+  assert.match(main, /isAcpPlatform\(ai\) \? Promise\.resolve\(withToolItems\(ai, acpSlashItems\(acpPool\.commands\(key, ai\)\), \{ own: acpPool\.ownTools\(ai, cwd\) \}\)\)/);
+  assert.match(main, /if \(isAcpPlatform\(ai\)\) return Promise\.resolve\(withToolItems\(ai, acpSlashItems\(acpPool\.commands\(`room:\$\{roomId\}`, ai\)\), \{ own: acpPool\.ownTools\(ai, store\.room\(roomId\)\.folder\) \}\)\);/);
   assert.doesNotMatch(src('src/components/AiChat.jsx'), /if \(acp\) \{ setAiItems\(\[\]\); return; \}/);
 });
 

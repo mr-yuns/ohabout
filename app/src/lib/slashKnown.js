@@ -21,7 +21,7 @@ export function knownSlash(ai) {
 export function learnSlash(ai, items) {
   if (!ai || !Array.isArray(items)) return;
   const now = knownSlash(ai), had = new Set(now.map(keyOf));
-  const more = items.filter((i) => i?.name && i.group !== 'ohabout' && !had.has(keyOf(i))).map(({ group, kind, name, aliases }) => ({ group, kind, name, aliases: aliases || [] }));
+  const more = items.filter((i) => i?.name && i.group !== 'ohabout' && !had.has(keyOf(i))).map(({ group, kind, name, aliases, tool }) => ({ group, kind, name, aliases: aliases || [], ...(tool ? { tool } : {}) }));
   if (!more.length) return;
   lists.set(ai, [...now, ...more]);
   tell();

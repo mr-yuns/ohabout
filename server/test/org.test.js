@@ -256,7 +256,7 @@ test('승인 경로: 공개 메일 도메인은 앱 관리자, 회사 관리자�
   assert.deepEqual({ ...org, members: undefined }, {
     status: 200, domain: 'acme.example', isPublic: false, admin: { id: ID.boss, name: '보스' },
     admins: [{ id: ID.boss, name: '보스', email: 'boss@acme.example', role: 'main' }],
-    me: { orgAdmin: true, orgRole: 'main', canAppoint: true }, settings: { autoApprove: false, autoApproveAvailable: true, companyOnly: false, homeSpaceId: null }, homeSpace: null, homeChoices: [], members: undefined, audit: true,
+    me: { orgAdmin: true, orgRole: 'main', canAppoint: true }, settings: { autoApprove: false, autoApproveAvailable: true, companyOnly: false, homeSpaceId: null, toolMarket: '' }, homeSpace: null, homeChoices: [], members: undefined, audit: true,
   });
   assert.deepEqual(org.members.map((u) => u.id).sort(), [ID.boss, ID.cand2].sort(), '서브 관리자로 정할 수 있는 같은 회사 사람');
   assert.ok(org.members.every((u) => u.photoV === 0 && u.faceV === 0 && u.tone === null && !('photo' in u)), '얼굴을 그릴 색·사진 번호·얼굴 번호(사진 자체는 아님)');
@@ -618,7 +618,7 @@ test('회사 가입 방식: 대표만 바로 가입을 고르고, 켜면 메일 
   // 켜기 전에 들어온 신청은 켠 뒤에도 회사 관리자가 승인
   const early = await signUp('early@auto.example', '먼저 신청');
   assert.equal(early.user.approvalBy, 'org');
-  assert.deepEqual((await call('GET', '/api/org', null, subToken)).settings, { autoApprove: false, autoApproveAvailable: true, companyOnly: false, homeSpaceId: null });
+  assert.deepEqual((await call('GET', '/api/org', null, subToken)).settings, { autoApprove: false, autoApproveAvailable: true, companyOnly: false, homeSpaceId: null, toolMarket: '' });
   // 대표만 바꿈: 서브 관리자·앱 관리자는 403, 잘못된 값은 400
   assert.equal((await rawCall('PATCH', '/api/org/settings', { autoApprove: true }, subToken)).error.code, 'not_org_admin');
   assert.equal((await rawCall('PATCH', '/api/org/settings', { autoApprove: true }, T.admin)).status, 403);
@@ -626,7 +626,7 @@ test('회사 가입 방식: 대표만 바로 가입을 고르고, 켜면 메일 
   const subSock = await openSocket(WebSocket, base, subToken);
   const on = await rawCall('PATCH', '/api/org/settings', { autoApprove: true }, bossToken);
   assert.equal(on.status, 200, JSON.stringify(on));
-  assert.deepEqual(on.settings, { autoApprove: true, autoApproveAvailable: true, companyOnly: false, homeSpaceId: null });
+  assert.deepEqual(on.settings, { autoApprove: true, autoApproveAvailable: true, companyOnly: false, homeSpaceId: null, toolMarket: '' });
   await wait(50);
   assert.ok(subSock.events.some((e) => e.type === 'org_changed'), '같은 회사 관리자에게 org_changed');
   subSock.close();
@@ -650,6 +650,45 @@ test('회사 가입 방식: 대표만 바로 가입을 고르고, 켜면 메일 
   assert.equal(after.user.status, 'pending');
   assert.equal(after.user.approvalBy, 'org');
   assert.ok(srv.db.prepare("SELECT 1 AS found FROM audit WHERE action = 'org.auto_approve_off' AND actor_id = ?").get(boss.user.id)?.found);
+});
+
+test('우리 회사 도구 마켓: 대표만 Git 주소를 정하고, 그 회사 사람 모두의 내 정보에 실리며 모두에게 알림', async () => {
+  const boss = await signUp('boss@tools.example', '대표');
+  await call('POST', `/api/admin/users/${boss.user.id}`, { status: 'active' }, T.admin);
+  const bossToken = await login('boss@tools.example');
+  const people = {};
+  for (const name of ['sub', 'member']) {
+    const u = await signUp(`${name}@tools.example`, name);
+    assert.equal((await rawCall('PATCH', `/api/org/users/${u.user.id}`, { status: 'active' }, bossToken)).status, 200);
+    if (name === 'sub') assert.equal((await rawCall('PATCH', `/api/org/admins/${u.user.id}`, { sub: true }, bossToken)).status, 200);
+    people[name] = await login(`${name}@tools.example`);
+  }
+  const mine = async (token) => (await call('GET', '/api/me', null, token)).user.toolMarket;
+  assert.equal(await mine(people.member), '', '정하지 않았으면 빈 글(칸은 있음)');
+  const url = 'https://git.tools.example/team/market';
+  for (const token of [people.sub, people.member, T.admin]) assert.equal((await rawCall('PATCH', '/api/org/settings', { toolMarket: url }, token)).status, 403);
+  for (const bad of ['http://git.tools.example/a/b', 'https://me:secret@git.tools.example/a/b', 'https://token@git.tools.example/a/b', 'ssh://git:pw@git.tools.example/a/b', 'file:///tmp/a', '--upload-pack=x', 'https://git.tools.example/a b', 'ext::sh -c x', 'https://git.tools.example/a?token=1']) {
+    const r = await rawCall('PATCH', '/api/org/settings', { toolMarket: bad }, bossToken);
+    assert.deepEqual([r.status, r.error?.code], [400, 'bad_tool_market'], bad);
+  }
+  assert.equal((await rawCall('PATCH', '/api/org/settings', { toolMarket: null }, bossToken)).error.code, 'bad_setting');
+  const sock = await openSocket(WebSocket, base, people.member);
+  assert.equal((await rawCall('PATCH', '/api/org/settings', { toolMarket: ` ${url}/ ` }, bossToken)).settings.toolMarket, url);
+  await wait(50);
+  assert.equal(sock.events.filter((e) => e.type === 'org_changed').length, 1, '관리자가 아닌 회사 사람에게도 알림');
+  for (const token of [bossToken, people.sub, people.member]) assert.equal(await mine(token), url);
+  assert.notEqual(await mine(T.admin), url, '다른 회사 사람에게는 보이지 않음');
+  // 같은 값은 다시 알리지도 적지도 않음, 다른 설정은 그대로
+  await rawCall('PATCH', '/api/org/settings', { toolMarket: url }, bossToken);
+  assert.equal((await rawCall('PATCH', '/api/org/settings', { toolMarket: 'git@git.tools.example:team/market.git' }, bossToken)).settings.toolMarket, 'git@git.tools.example:team/market.git');
+  const off = await rawCall('PATCH', '/api/org/settings', { toolMarket: '' }, bossToken);
+  assert.deepEqual([off.settings.toolMarket, off.settings.companyOnly, off.settings.autoApprove], ['', false, false]);
+  await wait(50);
+  assert.equal(sock.events.filter((e) => e.type === 'org_changed').length, 3);
+  sock.close();
+  assert.deepEqual(srv.db.prepare("SELECT action FROM audit WHERE action LIKE 'org.tool_market%' AND org = 'tools.example' ORDER BY id").all().map((r) => r.action), ['org.tool_market_set', 'org.tool_market_set', 'org.tool_market_drop']);
+  const log = (await call('GET', '/api/org/audit', null, bossToken));
+  assert.match(JSON.stringify(log), /tools\.example 회사의 도구 마켓플레이스 연결을 해제했어요/);
 });
 
 test('DB: 예전에 남은 회사 바로 가입 값은 한 번만 끄고, 그 뒤에 고른 값은 그대로', () => {

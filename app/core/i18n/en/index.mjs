@@ -38,8 +38,9 @@ import stages from './stages.mjs';
 import server from './server.mjs';
 import hooks from './hooks.mjs';
 import review from './review.mjs';
+import tools from './tools.mjs';
 
 // 언어 팩 정보(packs.mjs 가 읽음). en 은 기준 언어라 대신 볼 언어가 없어요.
 export const meta = { code: 'en', name: 'English', englishName: 'English', dir: 'ltr', fallback: null, status: 'complete' };
 
-export default { common, settings, time, nav, home, workspace, room, space, solo, ui, chat, composer, account, auth, onboarding, ai, flow, report, session, agent, bots, games, alerts, presets, misc, errors, mobile, desktop, system, push, mail, notes, core, agents, stages, main, server, hooks, review };
+export default { common, settings, time, nav, home, workspace, room, space, solo, ui, chat, composer, account, auth, onboarding, ai, flow, report, session, agent, bots, games, alerts, presets, misc, errors, mobile, desktop, system, push, mail, notes, core, agents, stages, main, server, hooks, review, tools };

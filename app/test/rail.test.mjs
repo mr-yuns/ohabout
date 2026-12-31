@@ -11,10 +11,10 @@ const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 서비스 봇 / (업데이트) · (가입 신청) · 접속 중인 사람 · 화면 모양 · 내 프로필, 워크스페이스·검색 단추 없음, BETA 표시 없음', () => {
   const rail = read('src/components/Rail.jsx');
-  assert.deepEqual(JSON.parse(/RAIL_ITEMS = (\[[^\]]*\])/.exec(rail)[1].replaceAll("'", '"')), ['home', 'channel', 'dm', 'agent', 'svcbot', 'update', 'approval', 'online', 'theme', 'me']);
+  assert.deepEqual(JSON.parse(/RAIL_ITEMS = (\[[^\]]*\])/.exec(rail)[1].replaceAll("'", '"')), ['home', 'channel', 'dm', 'agent', 'svcbot', 'tools', 'update', 'approval', 'online', 'theme', 'me']);
   // 목록 단추는 둘째 칸 목록(lib/workspace.js LISTS)과 같은 차례·이름·아이콘
   const lists = rail.slice(rail.indexOf('export const RAIL_LISTS'), rail.indexOf('export default function Rail'));
-  const at = ["list: 'home', get label() { return '홈'; }, Glyph: Icon.Home", "list: 'channel', get label() { return '채널'; }, Glyph: Icon.Channels", "list: 'dm', get label() { return '다이렉트 메시지'; }, Glyph: Icon.Dm", "list: 'agent', get label() { return '에이전트'; }, Glyph: Icon.Bot, shortcut: '⌘⇧H'", "list: 'svcbot', get label() { return '서비스 봇'; }, Glyph: Icon.ServiceBot, shortcut: '⌘⇧B'"].map((t) => lists.indexOf(t));
+  const at = ["list: 'home', get label() { return '홈'; }, Glyph: Icon.Home", "list: 'channel', get label() { return '채널'; }, Glyph: Icon.Channels", "list: 'dm', get label() { return '다이렉트 메시지'; }, Glyph: Icon.Dm", "list: 'agent', get label() { return '에이전트'; }, Glyph: Icon.Bot, shortcut: '⌘⇧H'", "list: 'svcbot', get label() { return '서비스 봇'; }, Glyph: Icon.ServiceBot, shortcut: '⌘⇧B'", "list: 'tools', get label() { return '도구'; }, Glyph: Icon.Puzzle, shortcut: '⌘⇧M'"].map((t) => lists.indexOf(t));
   assert.ok(at.every((i, k) => i > 0 && (k === 0 || i > at[k - 1])), `목록 단추 순서 ${at}`);
   assert.doesNotMatch(rail, /ActivityButton|label="활동"|label="채팅"/);
   const order = ['RAIL_LISTS.filter', '<UpdateButton', '<ApprovalButton', '<OnlineButton', '<ThemeButton', '<AccountButton'].map((t) => rail.indexOf(t, rail.indexOf('export default function Rail')));
@@ -80,7 +80,7 @@ test('작업(홈)과 대화 보기를 따로 기억: 대화 단추는 목록과(
   assert.ok(!/labsKnown|labsWorkOn|labsWork/.test(app));
   assert.match(app, /const chromeW = config\.windowRoomId \? 0 : RAIL_W \+ \(sideClosed \|\| homeShown \? 0 : sideColW\)/); // 작업을 보는 동안 둘째 칸은 숨김
   // 닫히는 움직임 동안(sideMotion 'closing')에는 목록을 그려 두었다가 끝나면 지움. 둘째 칸이 에이전트 목록이 아닐 때(홈·채널·다이렉트 메시지·알림은 한 요소)
-  assert.match(app, /\{!config\.windowRoomId && \(!sideClosed \|\| floating \|\| sideMotion === 'closing'\) && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list=\{list\}/); // 홈은 둘째 칸 대신 대시보드(test/homeBoard.test.mjs)
+  assert.match(app, /\{!config\.windowRoomId && \(!sideClosed \|\| floating \|\| sideMotion === 'closing'\) && list !== 'agent' && list !== 'svcbot' && list !== 'tools' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list=\{list\}/); // 홈은 둘째 칸 대신 대시보드(test/homeBoard.test.mjs)
   // 에이전트 목록이면 그 자리에 Home 이 portal 로 목록을 그림
   // 늘 그려 두고 채팅 목록을 보는 동안은 숨김(목록을 오가도 에이전트 목록의 스크롤·선택이 남음)
   assert.match(app, /\{!config\.windowRoomId && <div className="sidebar list-slot" hidden=\{list !== 'agent' \|\| undefined\} data-list=\{list === 'agent' && \(!sideClosed \|\| floating\) \? 'open' : 'closed'\} data-float=\{\(floating && list === 'agent'\) \|\| undefined\} ref=\{setListSlot\} \/>\}/);

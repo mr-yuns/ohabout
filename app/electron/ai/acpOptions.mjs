@@ -202,10 +202,11 @@ function place(path, cwd, realCwd, realBase = '') {
  * - deny(도구 없는 실행: 요약·심판 등): 모두 거절
  * - readOnly(남의 질문 조사·할 일 제안): 작업 폴더 안 읽기·찾기(비밀 파일 아님)만 허용, 나머지는 거절
  * - readAsk(내 채널의 기준 문서 조사): 읽기·찾기는 허용, 파일 수정은 거절, 그 밖은 물음
+ * reads(tools/runs.mjs toolReads): 앱에 추가한 도구의 스킬 폴더만 읽는지 보는 함수. 그 읽기는 어느 방식에서도 묻지 않아요.
  * 저절로 하는 허용은 allow_once 뿐이에요. 에이전트가 "늘 허용"으로 기억하면 승인 방식을 다시 바꿔도 묻지 않으니까요.
  * 한 번 허용을 주지 않은 요청은 사람에게 묻고(카드가 그 사실을 말함), 묻지 않는 실행(readOnly)은 거절해요.
  */
-export function acpAutoAnswer(policy, call, options = [], { cwd = '', realCwd = '', guardFree = false, memory = null } = {}) {
+export function acpAutoAnswer(policy, call, options = [], { cwd = '', realCwd = '', guardFree = false, memory = null, reads = null } = {}) {
   const allow = options.find((o) => o?.kind === 'allow_once');
   const reject = options.find((o) => o?.kind === 'reject_once') || options.find((o) => o?.kind === 'reject_always');
   const no = reject?.optionId ? { optionId: reject.optionId } : { cancel: true };
@@ -227,6 +228,7 @@ export function acpAutoAnswer(policy, call, options = [], { cwd = '', realCwd = 
     return READS.has(kind) && !touchy && inside && yes ? yes : null;
   }
   if (yes && acpMemoryWrite(memory, call, cwd)) return yes;
+  if (yes && reads && READS.has(kind) && !touchy && reads(callPaths(call).map((p) => (p.startsWith('~') ? '' : realParentPath(p, realCwd || cwd))))) return yes;
   if (policy !== 'acceptEdits' && policy !== 'bypassPermissions') return null;
   if (!yes || kind === 'switch_mode' || touchy) return null;
   if (policy === 'bypassPermissions') return yes;

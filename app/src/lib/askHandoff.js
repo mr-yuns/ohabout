@@ -7,6 +7,8 @@ let held = null;
 export function holdAskHandoff(question, answer) {
   held = { text: t('ai.ask.handoffText', { q: question, text: answer }), at: Date.now() };
 }
+/** 도구 화면의 부탁 글: 머리글 없이 그대로 */
+export function holdDraft(text) { held = { text: String(text || ''), at: Date.now() }; }
 export function takeAskHandoff() {
   const h = held;
   held = null;

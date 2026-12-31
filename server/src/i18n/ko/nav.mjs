@@ -29,6 +29,7 @@ export default {
     dm: '다이렉트 메시지',
     agent: '에이전트',
     svcbot: '서비스 봇',
+    tools: '도구',
     alerts: '알림',
   },
   rail: {

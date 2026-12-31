@@ -72,7 +72,7 @@ export function imageData(src) {
 }
 const reconnecting = () => tNow('mobile.bridge.reconnecting');
 // extra: 범위 상태(작업판·한도 기다림, 설계 agent-visibility 4.7). 옛 Mac 은 보내지 않아 폰은 작업판·카드를 숨겨요.
-const EVENTS = new Set(['stream', 'activity', 'entry', 'error', 'approval', 'approval_closed', 'settings', 'ws', 'solo', 'ask', 'extra', 'queue', 'svcBots', 'options']); // options: 그 대화의 모델·승인 방식이 바뀜(칩을 다시 읽기) // queue: 대기 요청 수가 바뀜 // solo: Mac 의 작업 목록이 바뀜(다시 받기) · svcBots: 서비스 봇이 바뀜(그 화면을 연 폰에만)
+const EVENTS = new Set(['stream', 'activity', 'entry', 'error', 'approval', 'approval_closed', 'settings', 'ws', 'solo', 'ask', 'extra', 'queue', 'svcBots', 'options', 'tools']); // options: 그 대화의 모델·승인 방식이 바뀜(칩을 다시 읽기) // queue: 대기 요청 수가 바뀜 // solo: Mac 의 작업 목록이 바뀜(다시 받기) · svcBots: 서비스 봇이 바뀜(그 화면을 연 폰에만) · tools: 그 Mac 의 도구가 바뀜
 const soloScope = (key) => ({ kind: 'solo', key });
 const roomScope = (roomId) => ({ kind: 'room', roomId });
 

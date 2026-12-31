@@ -10,7 +10,7 @@ const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 test('App: 홈이면 둘째 칸 목록 대신 오른쪽 전체에 달력과 메모장을 그리고, 책상은 숨긴 채 남겨요(탭 유지). 다른 것을 열면 그 목록으로 옮겨 보여요', () => {
   const app = read('src/App.jsx');
   assert.match(app, /const boardOn = list === 'home' && !config\.windowRoomId;/);
-  assert.match(app, /list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar"/);
+  assert.match(app, /list !== 'agent' && list !== 'svcbot' && list !== 'tools' && !boardOn && <ErrorBoundary where="sidebar"/);
   assert.match(app, /\{boardOn && <ErrorBoundary where="home-board"[^]*?<HomeBook key=\{sessionGen\.current\} session=\{sessionGen\.current\} memos=\{user\.features\?\.memos === true\} draftBase=\{memoDraftBase\(config\.serverUrl, user\.id\)\} allowed=\{memoAllowed\(sessionGen\.current\)\}/);
   assert.match(app, /const memoAllowed = \(gen\) => \(\) => gen === sessionGen\.current && !switchingRef\.current;/, '계정이 바뀌는 순간부터는 앞 계정의 글을 보내지 않아요');
   assert.match(app, /\$\{boardOn \? ' home-view' : ''\}/);

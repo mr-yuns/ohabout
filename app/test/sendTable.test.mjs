@@ -69,6 +69,9 @@ const NOT_SENDING = [
     auth:signup auth:signupCode account:list account:owners account:swept account:expired account:switchAsk account:switch account:remove auth:logout account:delete
     account:deletionCheck account:deletionPending local:wipeAsk local:wipe org:review org:subAdmin org:mainAdmin keys:asks keys:askOpen keys:held keys:resync
     keys:replacementRequests keys:replacementShow keys:replacementAnswer keys:waiting push:agentPrefs push:setAgentPrefs`],
+  ['에이전트에 붙일 도구를 고르고 연결해요. 내 글은 싣지 않아요', `
+    tools:catalog tools:search tools:logos tools:detail tools:add tools:addDirect tools:mine tools:setOn tools:remove tools:update tools:retry tools:setFields
+    tools:login tools:loginCancel tools:logout tools:found tools:import tools:foundHide tools:marketAdd tools:marketRemove tools:share tools:companyMarket`],
   ['앱·창·알림·설정', `
     dev:presence config:get server:info server:adminHealth conn:state store:state app:logError conn:reconnect conn:now conn:networkBack dialog:pickFolder shell:omit ui:ready
     window:titleDoubleClick window:closeSelf window:close window:openInMain window:openRoom clipboard:image clipboard:gif feedback:env feedback:log feedback:upload feedback:saveDraft
@@ -79,7 +82,7 @@ const NOT_SENDING = [
 
 // 위 목록 가운데 누른 화면의 계정이 지금 계정일 때만 받는 것(main.mjs BY_SENDER). SENDS 의 것은 모두 확인해요.
 const BY_SENDER = `
-  ai:shell solo:shell ai:summarize ask:start ai:share ws:handoffPost ws:platform ws:taskChange ai:adoptSession solo:routine scheduled:add
+  ai:shell solo:shell ai:summarize ask:start ai:share ws:handoffPost ws:platform ws:taskChange ai:adoptSession solo:routine scheduled:add tools:companyMarket
   tasks:add tasks:update flow:advance flow:pass flow:consultSend flow:consultAnswer flow:consultReask flow:resolveAssigned flow:claim flow:resolvePlan
   svcBots:ask svcBots:runNow svcBots:retry svcBots:retryRun svcBots:approve svcBots:extAct svcBots:resendReply svcBots:create svcBots:finish svcBots:saveTrigger svcBots:saveTriggerText`.trim().split(/\s+/);
 // 그 밖의 것은 왜 계정을 보지 않는지(위 목록의 까닭 → 까닭). 새 묶음을 더하면 여기에도 적어요
@@ -95,6 +98,7 @@ const NO_SENDER = new Map([
   ['사람이 보고 답하는 승인·사람이 직접 쓰는 터미널', '계정을 바꾸면 메인이 터미널을 닫고 기다리던 승인을 거절해요(endSession)'],
   ['대화방의 글과 파일(봇을 부르면 봇 동의)', '글은 api 가 보낸 계정(by)을 따로 확인해요'],
   ['계정·기기·열쇠', 'AI 에게 보내지 않아요'],
+  ['에이전트에 붙일 도구를 고르고 연결해요. 내 글은 싣지 않아요', '도구는 계정이 아니라 이 Mac 의 것이에요(회사 마켓만 누른 계정을 확인)'],
   ['앱·창·알림·설정', 'AI 에게 보내지 않아요'],
 ]);
 

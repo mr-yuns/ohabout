@@ -315,7 +315,7 @@ test('플랫폼 실행부: 봇 실행에만 내 MCP 를 실어요(Claude mcpServ
   const y = codexThreadOptions({ mode: 'chat', cwd: CWD, botRun: false, ownerMcp: { acmework: { command: 'n' } }, aiOptions: { approval: 'auto' } });
   assert.equal(y.config?.mcp_servers, undefined);
   assert.match(read('electron/serviceBots/botCodexHome.mjs'), /mcp_servers = \{\}/);
-  assert.match(read('electron/main.mjs'), /ownerMcp: \(ai\) => \(fakeAi \? null : ownerMcpFor\(ai\)\)/);
+  assert.match(read('electron/main.mjs'), /ownerMcp: \(ai, o\) => \(fakeAi \? null : withBotTools\(ai, ownerMcpFor\(ai\), o\)\)/);
 });
 
 // ---------- A: 대화 안 확인 카드

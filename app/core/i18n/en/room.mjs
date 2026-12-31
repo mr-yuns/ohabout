@@ -288,6 +288,7 @@ export default {
       group: { go: 'Navigate', write: 'Write', tabs: 'Tabs and splits', view: 'View', agent: 'Agent tasks' },
       key: {
         serviceBots: 'Go to service bots',
+        tools: 'Go to tools',
         newTask: 'New task',
         closeWindow: 'Close the window',
         theme: 'Switch between light and dark',

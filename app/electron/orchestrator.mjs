@@ -1168,6 +1168,7 @@ export class Orchestrator extends EventEmitter {
     if (this.limitWait && !this.limitWait.started && user) { try { this.limitWait.start(); } catch (e) { appLog.warn('limit', '한도 기다림을 읽지 못했어요', e); } } // hangul-ok: 이 Mac 의 기록(appLog)
     else if (this.limitWait?.started && !same) this.limitWait.accountChanged();
     this.svc?.setUser(user); // 서비스 봇 실행기: 서버가 켜 둔 계정만 돌고, 로그아웃하면 받은 요청을 돌려놓아요
+    this.onUser?.(user); // 도구: 우리 회사 마켓플레이스 주소는 내 정보에 실려 와요(main.mjs)
     this.googlePoller?.setUser(user); // Gmail·Calendar 1분 확인: 로그인해 있는 동안만(로그아웃하면 멈추고 외부 이벤트는 다시 로그인할 때까지 멈춤)
     this.store.setScope(user ? this.handledKey() : '');
     for (const ai of CHAT_PLATFORM_IDS) if (!this.localAgentAllowed(ai)) {
@@ -5108,7 +5109,7 @@ export class Orchestrator extends EventEmitter {
           const { ready } = await this.askReady(me.ai);
           if (ready !== 'ok') throw Object.assign(friendly(t(ready === 'blocked' ? 'notes.local.orch.readBlocked' : 'notes.local.orch.readNeedsCheck', { name: shortAiName(me.ai) || platformName(me.ai) })), { code: 'isolation' });
         }
-        const send = () => this.runners.acp({ agent: me.ai, ...tapId, cwd, prompt: fullPrompt, fallbackPrompt: sessionFallbackPrompt, sessionId: sid0, scope: `room:${roomId}`, once: !slot, guardWide: guardWide(), watchWide: watchWide(),
+        const send = () => this.runners.acp({ agent: me.ai, ...tapId, cwd, prompt: fullPrompt, fallbackPrompt: sessionFallbackPrompt, sessionId: sid0, scope: `room:${roomId}`, once: !slot, ...(mode === 'chat' ? { tools: true, skills: joinSkills(cmd?.skills, slot && !work ? skills : []) } : {}), guardWide: guardWide(), watchWide: watchWide(),
           ...(isolated ? { isolation: { readDirs: mode === 'question' ? [cwd, ...readDirs].filter(Boolean) : [] }, toolGuard: true } : {}),
           model: aiOptions.model, config: safe ? {} : aiOptions.config || {}, safe, ...(isolated ? { answerFirst: true } : {}), ...(web ? { web, onProgress } : {}), ...(askNow && !safe ? { calm: true } : {}), approval: mode === 'chat' && !foreign ? aiOptions.approval || '' : policy, ...(mode === 'chat' && !foreign ? { approvalNow: () => this.pickedOptions(roomId, me.ai).approval || '', ...(askNow ? {} : { optionsNow: () => runAiOptions(me.ai, this.pickedOptions(roomId, me.ai), models) }) } : {}), system: cmd ? '' : sysText, // 명령(/이름)은 글 맨 앞이어야 해 지침은 다음 말에 붙여요
           ...(slot ? { systemSent: !!sid0 && local[sysSlot] === sysMark(sid0) } : {}),
