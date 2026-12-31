@@ -73,5 +73,7 @@ export function dayTitle(key, now = new Date()) {
 /** 목록 줄의 짧은 날짜 */
 export function dayShort(key, today = dayKey()) {
   if (key === today) return t('home.cal.today');
+  if (key === addDays(today, -1)) return t('common.yesterday');
+  if (key === addDays(today, 1)) return t('common.tomorrow');
   return format({ month: 'short', day: 'numeric', ...(key.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}) }).format(utc(key));
 }

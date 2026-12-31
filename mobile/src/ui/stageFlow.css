@@ -76,7 +76,7 @@ button.sf-check:active .sf-mark { opacity: .6; }
 .sf-tasks > .byai.waiting .sf-mark { border-color: var(--warn); }
 .sf-tasks > .byai.waiting .sf-mark::after { background: var(--warn); }
 /* 할 일을 누르면 그 할 일의 시트. 에이전트가 시작할 수 있는 할 일마다 줄 끝 [시작] */
-.sf-open { display: block; min-height: 48px; margin: 0; padding: var(--sp-2) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.sf-open { display: flex; flex-direction: column; justify-content: center; min-height: 48px; margin: 0; padding: var(--sp-2) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 .sf-open:active { opacity: .6; }
 .sf-open > .nav-sub { display: block; }
 .sf-go { position: relative; flex: none; min-height: 32px; }

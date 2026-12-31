@@ -1570,6 +1570,8 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
   const newDays = new Set(); // 날짜 줄을 먼저 두는 글(열리지 않은 글의 묶음은 날짜를 세지 않아요)
   rows.filter((row) => row.m).forEach(({ m }, i, list) => { if (!i || dayKey(list[i - 1].m.createdAt) !== dayKey(m.createdAt)) newDays.add(m); });
   const runs = settingRuns(rows.flatMap((row) => (row.ids ? [null] : newDays.has(row.m) || row.unread ? [null, row.m] : [row.m])));
+  // 스레드 원글 아래 "답글 n개". 아직 답글이 없으면 줄을 두지 않아요
+  const replyCount = threadId ? Math.max(messages.filter((x) => !isGone(x) && !x.concealed).length, hasMore || hasNewer ? snap?.root?.thread?.count || 0 : 0) : 0;
   return (
     <>
     <div ref={screenRef} className="screen room-screen" inert={active && searchOpen ? true : undefined}>
@@ -1672,7 +1674,7 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
                     {node}
                   </div>
                 ) : node}
-                {threadId && i === 0 ? <div className="thread-sep" role="separator"><span>{t('chat.msg.repliesN', { n: Math.max(messages.filter((x) => !isGone(x) && !x.concealed).length, hasMore || hasNewer ? snap?.root?.thread?.count || 0 : 0) })}</span></div> : null}
+                {threadId && i === 0 && replyCount > 0 ? <div className="thread-sep" role="separator"><span>{t('chat.msg.repliesN', { n: replyCount })}</span></div> : null}
               </React.Fragment>
             );
           })}
@@ -1745,7 +1747,7 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
         <div style={{ display: pick || messageChange ? 'none' : 'contents' }}>
         <Composer
           bot={showBotChip ? <BotChip ai={botAi} ais={macAis} opts={botOpts.opts} open={botOpen} onOpen={() => setBotOpen(true)} /> : null}
-          also={threadId ? <label className={`also-toggle${alsoChannel ? ' on' : ''}`}><input type="checkbox" role="switch" checked={alsoChannel} onChange={(e) => { haptic('select'); setAlsoChannel(e.target.checked); }} /><Icon.Channels size={16} /><span>{t('composer.alsoChannel')}</span></label> : null}
+          also={threadId ? <label className={`also-toggle${alsoChannel ? ' on' : ''}`}><input type="checkbox" role="switch" checked={alsoChannel} onChange={(e) => { haptic('select'); setAlsoChannel(e.target.checked); }} /><Icon.Channels size={16} /><span>{t(roomKind(snap?.room || dmKnown.current) === 'dm' ? 'composer.alsoDm' : 'composer.alsoChannel')}</span></label> : null}
           room={room} roomId={roomId} draft={draft} members={members} placed={placed} onMentionNeed={roster.want} waiting={namesWait} me={me} autoFocus={focusTick}
           thread={!!threadId} dm={!!dm} onSend={send} onPost={post} onPhotos={postPhotos} onOpenFile={setFile} toast={toast} roomBot={roomBot.state} offline={offline} askReq={askReq} heldAsk={heldAsk.n} heldNote={heldAsk.note}
         />

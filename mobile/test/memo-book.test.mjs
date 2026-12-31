@@ -115,7 +115,7 @@ test('메모: 처음에는 목록만 보이고, 누르면 그 메모 하나만 �
   assert.equal(screen.all('.memos-row.on').length, 0);
   await open('둘째');
   assert.deepEqual(screen.all('.leaf').map((x) => x.attrs['data-memo']), ['B'], '같은 날의 다른 메모는 보이지 않아요');
-  assert.equal(page().attrs['aria-label'], '12월 5일 토요일');
+  assert.match(page().attrs['aria-label'], /^(2026년 )?12월 5일 토요일$/); // 올해가 아니면 연도를 붙여요
   await screen.press('맨 위에 고정');
   assert.deepEqual(server.calls.at(-1), ['pin', 'B', true]);
   await screen.press('삭제');

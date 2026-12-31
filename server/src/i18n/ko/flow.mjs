@@ -525,7 +525,7 @@ export default {
       judgeFailed: '할 일이 있는지 판단하지 못했어요.',
       seeWhy: '이유 보기',
       retry: '다시 시도',
-      waitingOn: '{names}의 확인을 기다려요.',
+      waitingOn: (p) => `${String(p.names).replace(/ 님$/, '님')}의 확인을 기다려요.`, // "님의"는 붙여 써요(docs/glossary.md)
       waitingMe: '내 확인을 기다려요.',
       person: '{name} 님',
       asking: '{name} 님에게 넘길지 묻고 있어요.',
