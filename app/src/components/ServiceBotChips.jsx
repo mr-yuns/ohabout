@@ -108,11 +108,11 @@ export function PlatformModelChip({ bot, save, onToast = () => {}, openKey = 0, 
   useLeaveSave(saveEffort);
   const choices = acp || !plat ? {} : optionChoices(plat, raw || [], s.model || '');
   const steps = choices.effort || [];
-  // 보일 값: 고르지 않은 모델은 맨 위 모델(봇도 그 모델로 실행), 고르지 않은 추론 강도는 봇 실행이 실제 쓰는 단계(shownAiOptions, 보내지 않음).
-  // Claude 봇은 내 사용자 설정을 읽지 않아(ai/claude.mjs botRun 의 settingSources) 내 설정의 강도를 보여 주지 않고 모르는 채로 둬요.
-  // Codex 봇 홈은 내 설정의 model_reasoning_effort 를 옮겨 와서(botCodexHome.mjs) ai:info 가 알려 준 단계 그대로예요.
-  const botModels = plat === 'claude' && raw ? raw.map((m) => ({ ...m, defaultEffort: '' })) : raw;
-  const shown = plat && raw ? shownAiOptions(plat, { model: s.model || '', effort }, botModels) : { model: s.model || '', effort };
+  // 보일 값: 고르지 않은 모델은 맨 위 모델, 고르지 않은 추론 강도는 보통. 봇도 이 값으로 실행해요(serviceBots/execute.mjs).
+  const shown = plat && raw ? shownAiOptions(plat, { model: s.model || '', effort }, raw) : { model: s.model || '', effort };
+  // 단계가 없는 모델을 거쳤다 돌아와도 마지막에 고른 강도로
+  const lastEffort = useRef('');
+  if (s.effort) lastEffort.current = s.effort;
   const nameOf = (id) => models.find((m) => m.id === id)?.name || id;
   const modelName = shown.model ? nameOf(shown.model) : '';
   const effortText = steps.length && shown.effort ? effortName(steps, shown.effort) : '';
@@ -126,13 +126,14 @@ export function PlatformModelChip({ bot, save, onToast = () => {}, openKey = 0, 
   useEffect(() => { if (openKey && btn.current) open(btn.current); }, [openKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const pickPlatform = (id) => {
     if (id === plat) return;
+    lastEffort.current = '';
     picked.current = save({ platform: id, model: '', effort: '' });
   };
   const pickModel = (id) => {
     if (id === (s.model || '')) return;
     const next = acp ? {} : optionChoices(plat, raw || [], id);
-    const keep = (next.effort || []).some((c) => c.value === (s.effort || '') && c.value !== '');
-    void save({ model: id, ...(keep ? {} : { effort: '' }) });
+    const want = lastEffort.current;
+    void save({ model: id, effort: (next.effort || []).some((c) => c.value === want) ? want : '' });
   };
   // 막대를 끄는 동안은 화면만 바꾸고, 멈추면 한 번 저장해요
   const pickEffort = (v, drag) => {

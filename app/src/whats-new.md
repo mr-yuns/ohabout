@@ -30,6 +30,25 @@
   - en Notifications no longer arrive late after the connection drops. (#15)
 -->
 
+## 1.0.2 · 2026-12-31
+
+눌리지 않던 설정 단추를 고치고, 에이전트의 추론 강도가 처음부터 골라져 보여요.
+  - en Buttons in Settings that ignored clicks now work, and reasoning effort is set from the start.
+
+### 개선
+- 추론 강도가 처음에는 보통으로 골라져 있고, 바꾸면 마지막에 고른 값을 기억해요. (#24)
+  - en Reasoning effort starts at Medium, and your last choice is remembered. (#24)
+- (mac) Codex의 추론 요약과 답 길이도 지금 쓰는 값이 골라져 보여요. (#24)
+  - en Codex reasoning summary and answer length now show the value in use. (#24)
+- (mac) 설정에서 새로운 기능이나 처음 설정을 보고 닫으면 보던 설정으로 돌아와요. (#24)
+  - en Closing What's new or the setup guide takes you back to Settings. (#24)
+
+### 수정
+- (mac) 채널이나 에이전트 작업을 연 채 설정을 열면 모두 허용 같은 위쪽 단추가 눌리지 않던 문제를 고쳤어요. (#24)
+  - en Buttons near the top of Settings, such as Allow all, now respond when a channel or agent task is open behind it. (#24)
+- (mac) 알림 목록 위쪽의 단추와 알림이 눌리지 않을 때가 있던 문제를 고쳤어요. (#24)
+  - en Buttons and items near the top of the notification list no longer miss clicks. (#24)
+
 ## 1.0.1 · 2026-12-31
 
 홈이 달력과 메모장으로 바뀌었고, 에이전트의 답을 펼치지 않아도 모두 읽을 수 있으며, 봇이 웹을 찾아보고 답해요.

@@ -1,6 +1,7 @@
 // "기본 설정·기본 모델·기본값" 없이 늘 실제로 쓰는 값이 골라져 보여요(2026-12-18 소유자 결정).
 // - 고르지 않은 모델(ACP 는 설정도)은 맨 위 값으로 보이고 그 값으로 실행해요.
-// - 고르지 않은 추론 강도·Codex 승인 방식·요약·답 길이는 예전처럼 보내지 않아 플랫폼이 정하고, 화면은 그 실제 값을 알 때만 보여 줘요(지어내지 않음).
+// - 고르지 않은 추론 강도와 Codex 답 길이는 보통, 추론 요약은 자동이 골라져 보이고 그 값으로 실행해요(2026-12-31 소유자 결정). 내 Claude·Codex 설정에 적어 둔 값이 있으면 그것.
+// - 고르지 않은 Codex 승인 방식은 예전처럼 보내지 않아 플랫폼이 정하고, 화면은 그 실제 값을 알 때만 보여 줘요(지어내지 않음).
 // - 켜고 끄는 칸의 ''는 실제 상태 이름(보통·생각하며 답하기).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   ACP_MODES, CLAUDE_MODES, CODEX_MODES, claudeRunOptions, codexModeNow, codexOwnMode, codexRunOptions, modeLabel, optionChoices, optionsParts, optionsSummary,
-  pickerModels, runAiOptions, shownAiOptions, topAiOptions,
+  carriedEffort, pickerModels, rememberedAfterSave, runAiOptions, shownAiOptions, topAiOptions, usualEffort, withUsualEffort,
 } from '../electron/aiOptions.mjs';
 import { acpTopWanted } from '../electron/ai/acpOptions.mjs';
 import { chatAccess, ownAccess } from '../electron/ai/codex.mjs';
@@ -51,48 +52,47 @@ test('켜고 끄는 칸의 빈 값은 실제 상태 이름으로 남는다(보�
   assert.equal(optionChoices('codex', CODEX, 'gpt').speed[0].label, t('main.aiOptions.speedNormal'));
 });
 
-test('맨 위 값: 고르지 않은 모델만 보이는 목록의 첫째로 채우고, 추론 강도·승인 방식·요약·답 길이는 채우지 않는다', () => {
+test('고르지 않은 값: 모델은 보이는 목록의 첫째, 추론 강도와 답 길이는 보통, 추론 요약은 자동으로 채우고, 승인 방식은 채우지 않는다', () => {
   assert.deepEqual(pickerModels('claude', CLAUDE).map((m) => m.id), ['opus', 'sonnet']);
   const claude = topAiOptions('claude', { model: '', effort: '', speed: '', thinking: '', permission: '' }, CLAUDE);
-  assert.deepEqual(claude, { model: 'opus', effort: '', speed: '', thinking: '', permission: '' }, '"default" 줄이 아니라 보이는 첫 모델, 나머지는 그대로');
-  const codex = topAiOptions('codex', { model: '', effort: '', summary: '', verbosity: '', approval: '', collab: '' }, CODEX);
-  assert.deepEqual(codex, { model: 'gpt', effort: '', summary: '', verbosity: '', approval: '', collab: '' });
+  assert.deepEqual(claude, { model: 'opus', effort: 'medium', speed: '', thinking: '', permission: '' }, '"default" 줄이 아니라 보이는 첫 모델, 나머지는 그대로');
+  const codex = topAiOptions('codex', { model: '', effort: '', summary: '', verbosity: '', approval: '', collab: '' }, withUsualEffort(CODEX));
+  assert.deepEqual(codex, { model: 'gpt', effort: 'medium', summary: 'auto', verbosity: 'medium', approval: '', collab: '' });
   assert.deepEqual(topAiOptions('codex', { model: 'gpt-mini', effort: 'low', summary: 'none', verbosity: 'high', approval: 'auto' }, CODEX),
     { model: 'gpt-mini', effort: 'low', summary: 'none', verbosity: 'high', approval: 'auto' }, '고른 값은 그대로');
   assert.deepEqual(topAiOptions('claude', { model: '', effort: '' }, []), { model: '', effort: '' }, '목록을 모르면 빈 값 그대로');
 });
 
-test('회귀: 고르지 않은 Claude 추론 강도는 보내지 않는다("low" 를 지어 보내지 않음, Claude Code 가 내 설정·모델 기본값으로 정함)', () => {
+test('고르지 않은 Claude 추론 강도는 화면에 보이는 보통으로 보낸다', () => {
   const run = runAiOptions('claude', { model: '', effort: '', speed: '', thinking: '', permission: '' }, CLAUDE);
   assert.equal(run.model, 'opus');
-  assert.equal(run.effort, '');
-  assert.equal(Object.hasOwn(claudeRunOptions(run), 'effort'), false);
+  assert.equal(run.effort, 'medium');
+  assert.equal(run.effort, shownAiOptions('claude', { model: '', effort: '' }, CLAUDE).effort, '보이는 단계로 실행');
+  assert.equal(claudeRunOptions(run).effort, 'medium');
   const options = claudeOptions({ mode: 'chat', cwd: '/tmp', model: run.model, aiOptions: run, testIsolate: null });
-  assert.equal(Object.hasOwn(options, 'effort'), false, 'SDK 옵션에 effort 없음');
+  assert.equal(options.effort, 'medium');
   assert.equal(options.model, 'opus');
   assert.equal(claudeOptions({ mode: 'chat', cwd: '/tmp', model: 'opus', aiOptions: { effort: 'high' }, testIsolate: null }).effort, 'high', '고른 단계는 예전처럼 보냄');
 });
 
-test('회귀: 고르지 않은 Codex 승인 방식은 내 Codex 설정대로 실행(읽기 전용으로 덮지 않음), 요약·답 길이·강도도 보내지 않음', () => {
-  const run = runAiOptions('codex', { model: '', effort: '', summary: '', verbosity: '', approval: '', collab: '' }, CODEX);
+test('회귀: 고르지 않은 Codex 승인 방식은 내 Codex 설정대로 실행(읽기 전용으로 덮지 않음), 나머지는 화면에 보이는 값으로', () => {
+  const run = runAiOptions('codex', { model: '', effort: '', summary: '', verbosity: '', approval: '', collab: '' }, withUsualEffort(CODEX));
   assert.equal(run.approval, '');
   const own = ownAccess({ sandbox_mode: 'danger-full-access', approval_policy: 'on-request', approvals_reviewer: 'user' });
   assert.deepEqual(chatAccess(run.approval, own), own, '내 설정의 샌드박스·승인 방식을 그대로 넘김');
   assert.deepEqual(chatAccess(run.approval, {}), {}, '설정에 값이 없으면 넘기지 않음(app-server 가 폴더 신뢰에 따라 엶)');
-  assert.deepEqual(codexRunOptions(run).config, {}, 'model_reasoning_effort·summary·verbosity 를 보내지 않음');
+  assert.deepEqual(codexRunOptions(run).config, { model_reasoning_effort: 'medium', model_reasoning_summary: 'auto', model_verbosity: 'medium' });
   assert.deepEqual(chatAccess('read-only', own), { sandbox: 'read-only', approvalPolicy: 'on-request', approvalsReviewer: 'user' }, '고른 프리셋은 예전처럼');
 });
 
-test('화면 값(shownAiOptions): 플랫폼이 실제 쓰는 값을 알 때만 보여 주고, 모르면 비워 둔다', () => {
-  // Claude: SDK 목록에는 기본 단계가 없어 모름 → 강도 없음. ai:info 가 실제 단계(init effort·내 설정)를 defaultEffort 로 알려 주면 그 단계.
-  assert.equal(shownAiOptions('claude', { model: '', effort: '' }, CLAUDE).effort, '');
+test('화면 값(shownAiOptions): 늘 골라져 있음(고른 것 → 내 설정 → 보통·자동)', () => {
+  assert.equal(shownAiOptions('claude', { model: '', effort: '' }, CLAUDE).effort, 'medium');
   const known = CLAUDE.map((m) => (m.id === 'opus' ? { ...m, defaultEffort: 'high' } : m));
   assert.equal(shownAiOptions('claude', { model: '', effort: '' }, known).effort, 'high');
   assert.equal(shownAiOptions('claude', { model: '', effort: 'max' }, known).effort, 'max', '고른 단계가 먼저');
-  assert.equal(shownAiOptions('claude', { model: '', effort: '' }, CLAUDE.map((m) => ({ ...m, defaultEffort: 'xhigh' }))).effort, '', '그 모델이 모르는 단계는 보이지 않음');
-  // Codex: 그 모델의 기본 단계(ai:info 가 내 설정의 model_reasoning_effort 로 바꿔 알려 줌), 요약·답 길이는 내 설정에 있을 때만
-  const codex = shownAiOptions('codex', { model: '', effort: '', summary: '', verbosity: '' }, CODEX, [], { summary: 'detailed', verbosity: '' });
-  assert.deepEqual([codex.model, codex.effort, codex.summary, codex.verbosity], ['gpt', 'high', 'detailed', '']);
+  assert.equal(shownAiOptions('claude', { model: '', effort: '' }, CLAUDE.map((m) => ({ ...m, defaultEffort: 'xhigh' }))).effort, 'medium', '그 모델이 모르는 단계는 보이지 않음');
+  const codex = shownAiOptions('codex', { model: '', effort: '', summary: '', verbosity: '' }, withUsualEffort(CODEX, () => '', { summary: 'detailed', verbosity: 'nope' }));
+  assert.deepEqual([codex.model, codex.effort, codex.summary, codex.verbosity], ['gpt', 'medium', 'detailed', 'medium']);
   assert.equal(shownAiOptions('codex', { model: 'gpt-mini' }, CODEX).effort, 'medium');
 });
 
@@ -123,11 +123,11 @@ test('Claude 추론 강도: 실행 전에는 내 Claude 설정의 modelSettings[
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('칩·요약 글: "기본 모델" 대신 맨 위 모델 이름, 강도는 아는 단계만', () => {
-  const p = optionsParts('codex', { model: '', effort: '' }, CODEX);
+test('칩·요약 글: "기본 모델" 대신 맨 위 모델 이름, 강도는 보통', () => {
+  const p = optionsParts('codex', { model: '', effort: '' }, withUsualEffort(CODEX));
   assert.equal(p.model, 'gpt-5.5');
-  assert.equal(p.effort, t('main.aiOptions.effort.high'));
-  assert.deepEqual(optionsParts('claude', {}, CLAUDE), { model: 'Opus 5.5', effort: '', extras: [] }, '모르는 강도는 보이지 않음("low" 아님)');
+  assert.equal(p.effort, t('main.aiOptions.effort.medium'));
+  assert.deepEqual(optionsParts('claude', {}, CLAUDE), { model: 'Opus 5.5', effort: t('main.aiOptions.effort.medium'), extras: [] });
   assert.doesNotMatch(optionsSummary('claude', {}, CLAUDE), DEFAULT_WORDS);
   assert.equal(optionsParts('claude', {}, []).model, '', '목록을 모르면 이름을 비움("기본 모델" 아님)');
 });
@@ -146,6 +146,44 @@ test('ACP: 고르지 않은 모델·에이전트 설정은 목록 맨 위 값으
   assert.deepEqual(acpTopWanted(settings, { model: '', config: {} }, { withConfig: false }), { model: 'm1', config: {} }, '안전 실행은 모델만 채움');
   assert.deepEqual(acpTopWanted(settings, { model: 'm2', config: { mode: 'yolo', thought: 'low' } }), { model: '', config: {} }, '다 골랐으면 쓸 것 없음');
   assert.deepEqual(acpTopWanted([], { model: '', config: {} }), { model: '', config: {} }, '목록을 모르면 그대로');
+});
+
+test('보통이 없는 모델은 가운데 단계, 단계가 없는 모델은 비워 둔다', () => {
+  assert.equal(usualEffort(['minimal', 'low', 'medium', 'high']), 'medium');
+  assert.equal(usualEffort(['low', 'high', 'max']), 'high');
+  assert.equal(usualEffort(['low', 'high']), 'low');
+  assert.equal(usualEffort([]), '');
+  assert.equal(usualEffort(undefined), '');
+  assert.equal(runAiOptions('claude', { model: 'haiku', effort: '' }, [{ id: 'haiku', name: 'Haiku' }]).effort, '');
+});
+
+test('모델마다 고르지 않은 강도로 쓸 단계를 적는다: 내 설정에 적은 단계가 있으면 그것, 없으면 플랫폼의 기본값이 아니라 보통', () => {
+  assert.deepEqual(withUsualEffort(CODEX).map((m) => m.defaultEffort), ['medium', 'medium']);
+  assert.deepEqual(withUsualEffort(CODEX, () => 'minimal').map((m) => m.defaultEffort), ['medium', 'minimal'], '그 모델에 없는 단계면 보통');
+  assert.deepEqual(withUsualEffort(CLAUDE, (id) => (id === 'opus' ? 'max' : '')).map((m) => m.defaultEffort), ['low', 'max', 'medium']);
+  assert.deepEqual(withUsualEffort(null), []);
+  assert.equal(CODEX[1].defaultEffort, 'high', '받은 목록은 바꾸지 않음');
+});
+
+test('마지막으로 고른 강도를 기억한다: 그 단계가 없는 모델로 바꿨다가 돌아와도 되살아난다', () => {
+  const HAIKU = [...CLAUDE, { id: 'haiku', name: 'Haiku' }];
+  const high = { aiOptions: { claude: { effort: 'high' } }, models: { claude: 'opus' } };
+  assert.equal(rememberedAfterSave(high, 'claude', { model: 'haiku', effort: '' }).effort, 'high', '비워진 값으로 덮지 않음');
+  assert.equal(rememberedAfterSave(high, 'claude', { model: 'opus', effort: 'low' }).effort, 'low');
+  assert.equal(carriedEffort('claude', { model: 'opus', effort: '' }, { was: 'haiku', remembered: 'high', models: HAIKU }).effort, 'high', '되살림');
+  assert.equal(carriedEffort('claude', { model: 'opus', effort: '' }, { was: 'opus', remembered: 'high', models: HAIKU }).effort, '', '모델을 바꾼 것이 아니면 그대로');
+  assert.equal(carriedEffort('claude', { model: 'opus', effort: 'low' }, { was: 'haiku', remembered: 'high', models: HAIKU }).effort, 'low');
+  assert.equal(carriedEffort('claude', { model: 'haiku', effort: '' }, { was: 'opus', remembered: 'high', models: HAIKU }).effort, '', '단계가 없는 모델');
+  assert.equal(carriedEffort('claude', { model: 'sonnet', effort: '' }, { was: 'opus', remembered: 'max', models: HAIKU }).effort, '', '그 모델에 없는 단계');
+});
+
+test('ACP 의 생각 수준도 고르지 않았으면 보통(없으면 맨 위 값), 화면과 실행이 같다', () => {
+  const thought = (values) => [{ id: 'mode', category: 'mode', options: [{ value: 'medium-safe' }, { value: 'yolo' }] }, { id: 'think', category: 'thought_level', options: values.map((v) => (typeof v === 'string' ? { value: v, name: v } : v)) }];
+  for (const [values, want] of [[['low', 'medium', 'high'], 'medium'], [[{ value: 't0', name: 'Low' }, { value: 't1', name: 'Medium' }], 't1'], [['off', 'on'], 'off']]) {
+    assert.equal(topAiOptions('kiro', { config: {} }, [], thought(values)).config.think, want);
+    assert.deepEqual(acpTopWanted(thought(values), {}).config, { mode: 'medium-safe', think: want });
+  }
+  assert.equal(topAiOptions('kiro', { config: { think: 'high' } }, [], thought(['low', 'medium', 'high'])).config.think, 'high');
 });
 
 test('Mac·폰 고르기 칸에 "기본 설정" 줄과 [기본값으로]가 없다', () => {

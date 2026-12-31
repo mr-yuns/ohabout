@@ -390,6 +390,19 @@ test('무엇이 깨웠나: Mac 홈 탭 확인 줄의 어디서(채널 > 실행�
   assert.equal(askWhereText({ roomId: null }, title), '봇 대화');
 });
 
+test('봇 실행: 고르지 않은 모델은 맨 위 모델, 고르지 않은 추론 강도는 봇 칩에 보이는 보통으로 실행', async () => {
+  const seen = [];
+  const run = async (o) => { seen.push([o.model, o.aiOptions?.effort]); return { text: 'ok' }; };
+  const list = [{ id: 'opus', name: 'Opus', efforts: ['low', 'medium', 'high'] }, { id: 'haiku', name: 'Haiku' }];
+  const exec = createExecute({ runners: { claude: run }, models: async () => list });
+  const base = { platform: 'claude', mode: 'owner', permission: 'ask', cwd: '/wt', prompt: 'p', system: 's', askApproval: async () => 'once' };
+  await exec(base);
+  await exec({ ...base, model: 'opus', effort: 'high' });
+  await exec({ ...base, model: 'opus' });
+  await exec({ ...base, model: 'haiku' });
+  assert.deepEqual(seen, [['opus', 'medium'], ['opus', 'high'], ['opus', 'medium'], ['haiku', undefined]]);
+});
+
 test('Codex 저장소 승인과 ACP 준비 확인 후 전송 동의를 다시 확인해요', async () => {
   const events = [];
   const run = () => events.push('sent');

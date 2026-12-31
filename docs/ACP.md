@@ -292,7 +292,7 @@ Claude·Codex(`agentFailures`)와 같은 규칙이에요(`acp.mjs`의 `acpEndSta
 - **위험 판정은 원문으로:** `riskyChoice`는 원문 이름·설명으로 판정하고, 한국어로 바꾼 것은 보이기만 해요. 원래 값(value)은 그대로예요.
 - **찾는 차례:** 플랫폼 사전 → 설정 종류별 공통 사전(모드·생각 수준·속도) → 켜기·끄기 같은 일반 값 → 원문.
 - **모델:** 모델 이름은 고유명사라 그대로예요. auto·default 같은 일반어만 "자동"·"기본"으로 바꾸고, 설명은 "X model" → "X 모델이에요" 같은 틀만 바꿔요.
-- **생각 수준 이름:** Claude·Codex의 추론 강도 이름표(`aiOptions.mjs`의 `EFFORT_LABEL`)와 같은 말을 써요(아주 낮음·낮음·보통·높음·매우 높음·최대).
+- **생각 수준 이름:** Claude·Codex의 추론 강도 이름표(`aiOptions.mjs`의 `EFFORT_LABEL`)와 같은 말을 써요(아주 낮음·낮음·보통·높음·매우 높음·최대). 고르지 않았으면 보통, 보통이 없는 에이전트는 목록 맨 위 값으로 실행해요(`usualSetting`).
 - **근거:** 공개 ACP 코드(gemini-cli, qwen-code, opencode·kilocode·MiMo-Code, kimi-code, goose, cline, hermes-agent, oh-my-pi), 공식 문서(cursor·copilot·devin·factory), Orca의 실행 명세(`*-acp-launch-spec.ts`)예요. 비공개 플랫폼은 공통 사전이 맞으면 한국어로, 아니면 원문으로 보여요.
 
 ## 화면

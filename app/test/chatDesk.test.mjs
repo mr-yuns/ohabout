@@ -285,7 +285,7 @@ test('탭 줄: 두 화면 같은 40px·여백, 빈 곳은 창 끌기(두 번 누
   const slide = readFileSync(new URL('../src/ui/slide.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.match(slide, /\.slide-thumb \{[^}]*-webkit-app-region: no-drag;/);
   // 머리 줄의 끌기 영역 위에 뜨는 층(알림 줄·메뉴·창·핀볼 창)도 끌기에서 빼야 실제 마우스로 눌려요.
-  assert.match(styles, /\.toast, \.menu, \.overlay, \.marble-win \{ -webkit-app-region: no-drag; \}/);
+  assert.match(styles, /\.toast, \.menu, \.overlay, \.page, \.marble-win, [^{]*\{ -webkit-app-region: no-drag; \}/);
 });
 
 test('막대와 옆 칸: 막대는 위 막대 아래에서 시작하는 떠 있는 유리 면(칸 76, 목록을 접어도 같은 너비), 옆 칸은 바탕 위', () => {

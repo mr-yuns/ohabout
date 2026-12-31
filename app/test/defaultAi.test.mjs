@@ -113,7 +113,7 @@ test('기본 AI 맞추기: 방마다 한 번, 저장에 실패했을 때만 다�
 
 test('화면: 기본 AI는 에이전트 화면을 열었을 때만 묻고, 대화에서 메시지를 시작하는 것을 막지 않음', () => {
   const app = read('src/App.jsx');
-  assert.match(app, /\{whatsNew && NOTES && !overlay && !approval && !invitePending && <WhatsNewDialog/);
+  assert.match(app, /\{whatsNew && NOTES && \(!overlay \|\| overlay\.type === 'settings'\) && !approval && !invitePending && <WhatsNewDialog/);
   const rooms = read('src/dialogs/RoomDialogs.jsx');
   assert.match(rooms, /ai: startAi\(defaultAi\), invite/);
   assert.match(rooms, /role: roleText\(myRole\)/);

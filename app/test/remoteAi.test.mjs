@@ -1748,7 +1748,7 @@ test('폰 새 작업의 승인 방식(PH-018): Mac 은 목록에 있는 값만 �
   assert.match(start, /const modePatch = mode === undefined \? null : phoneTaskMode\(ai, mode, \{ confirmed \}\);[\s\S]*const key = await solo\.create/, '거절은 작업을 만들기 전에');
   // 폰 시트가 처음 보일 값: 새 작업이 시작할 승인 방식(ais[].last.mode)과 받는 Mac 표시(startMode)
   assert.match(main, /startMode: true,/);
-  assert.match(main, /return \{ model: o\.model \|\| '', \.\.\.\(AI_KEYS\[id\]\.includes\('effort'\) \? \{ effort: o\.effort \|\| '' \} : \{\}\), mode, \.\.\.\(modes\.length \? \{ modes: Object\.fromEntries\(modes\) \} : \{\}\), \.\.\.agentModesFor\(id, null, o\) \};/);
+  assert.match(main, /return \{ model: o\.model \|\| '', \.\.\.\(AI_KEYS\[id\]\.includes\('effort'\) \? \{ effort: storedAiOptions\(store\.get\('prefs'\) \|\| \{\}, id\)\.effort \|\| '' \} : \{\}\), mode, \.\.\.\(modes\.length \? \{ modes: Object\.fromEntries\(modes\) \} : \{\}\), \.\.\.agentModesFor\(id, null, o\) \};/);
   // 기억: Mac 새 작업 화면처럼 플랫폼마다 마지막 값으로(보호를 크게 낮추는 방식은 rememberedAfterSave 가 기억하지 않음)
   assert.match(main, /rememberOptions\(ai, scope, pick\);/);
 });

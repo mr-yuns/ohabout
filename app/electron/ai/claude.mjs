@@ -351,7 +351,7 @@ export function asksShell(cwd, home = homedir(), { managed = MANAGED_DIRS, profi
 const CLAUDE_EFFORT_LEVELS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 /**
  * 내 Claude 설정(~/.claude/settings.json)에서 그 모델의 추론 강도: modelSettings[모델].effortLevel, 없으면 effortLevel(/effort 가 저장하는 자리).
- * 읽기만 하고, 없거나 읽지 못하면 ''. 추론 강도를 고르지 않으면 앱은 보내지 않고 Claude Code 가 이 값(없으면 모델 기본값)을 써요. 화면 표시용이에요.
+ * 읽기만 하고, 없거나 읽지 못하면 ''. 앱에서 추론 강도를 고르지 않으면 이 값(없으면 보통)을 보여 주고 그 값으로 실행해요(aiOptions.mjs withUsualEffort).
  */
 export function claudeUserEffort(model = '', file = join(homedir(), '.claude', 'settings.json')) {
   try {
@@ -1510,18 +1510,8 @@ const LIMIT_RESULT = /usage limit|rate.?limit|session limit|hit your [a-z0-9' -]
 // 시험에서 바꿔 끼우는 자리(가짜 SDK query·실행 파일 찾기·내 Claude 설정의 권한 모드). 앱에서는 늘 실제 것을 씁니다.
 // userMode: under the dev-only sim isolation hook the person's ~/.claude/settings.json defaultMode is never read (the app's own default).
 export const followedClaudeUserMode = () => (testIsolation() ? '' : claudeUserMode());
-// 추론 강도를 보내지 않은 내 대화에서 Claude Code 가 실제로 쓴 강도(init 의 effort), 고른 모델마다. 화면이 "고르지 않은 강도"를 보여 줄 때 먼저 봐요.
-const appliedEffort = new Map();
-function noteAppliedEffort(options, init) {
-  if (options.effort || !init || init.effort === undefined || testIsolation()) return;
-  appliedEffort.set(options.model || '', init.effort);
-}
-/** 고르지 않은 추론 강도가 그 모델에서 실제로 쓰이는 단계: 실행 때 받은 값, 없으면 내 Claude 설정(claudeUserEffort), 모르면 ''. */
-export function claudeEffortOf(model = '') {
-  if (testIsolation()) return '';
-  if (appliedEffort.has(model)) return appliedEffort.get(model);
-  return claudeUserEffort(model);
-}
+/** 내 Claude 설정에 적어 둔 그 모델의 추론 강도(없으면 ''). 시험 격리에서는 내 설정을 읽지 않아요. */
+export const claudeEffortOf = (model = '') => (testIsolation() ? '' : claudeUserEffort(model));
 const claudeDeps = { query, locate, userMode: () => followedClaudeUserMode(), summariesUnset: () => claudeSummariesUnset(), userLogin: () => claudeUserLogin(), chrome: () => claudeChromeOn(), isolate: (platform, opts) => prepareIsolation(platform, opts) };
 // 안전 실행: SDK 가 띄우려는 Claude Code 를 sandbox-exec 로 감싸요. 환경은 격리의 것(임시 홈 등)에 SDK 가 붙인 표지 변수만 더해요.
 const SDK_ENV = /^(CLAUDE_CODE_ENTRYPOINT|CLAUDE_AGENT_SDK_\w+|CLAUDE_CODE_SDK_\w+|CLAUDE_CODE_DISABLE_\w+|DISABLE_\w+)$/;
@@ -1648,9 +1638,7 @@ async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, ai
   }
 
   // 남의 글이 실리는 실행(내 대화가 아니거나 기록 없는 대화·흐름 작업)의 도구 결과는 디스크에 보관하지 않아요(aiStore.mjs).
-  // 내 사용자 설정을 읽는 내 대화만 기억해요(안전 실행·서비스 봇 실행은 설정 출처가 달라 그 강도가 내 대화의 것이 아님)
-  const seenInit = mode === 'chat' && !iso && !botRun ? (init) => { noteAppliedEffort(options, init); onInit?.(init); } : onInit;
-  const turn = claudeTurn({ mode, mine: brief, web, cwd, readDirs, onPart, onProgress, onInit: seenInit, onSession, sessionId, note, onContextCompacted, persist: mode === 'chat' && !noRecord && !work });
+  const turn = claudeTurn({ mode, mine: brief, web, cwd, readDirs, onPart, onProgress, onInit, onSession, sessionId, note, onContextCompacted, persist: mode === 'chat' && !noRecord && !work });
   // 내 비공개 대화·흐름 작업: 일하는 중에 보낸 말을 도는 작업에 이어 넣을 수 있게 입력을 흘려 넣는 방식으로 줍니다(steerInput).
   // 그 밖의 모드(질문 조사·요약)는 예전처럼 글 하나로 줍니다. 끼워 넣는 통로는 이 실행이 도는 동안만 조정부에 알립니다.
   // 첨부한 그림은 내 비공개 대화에서 이미지 블록으로 넘깁니다(남의 질문 조사·요약은 글 하나 그대로, 그림은 첨부 폴더에서 읽음).
@@ -1858,7 +1846,7 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
   const onElicit = onElicitRaw ? (req, opts) => elicitWith((r, o) => asking(onElicitRaw(r, o)), req, opts, turn.feed) : null;
   const { approve, canUseTool } = claudeApprovals({ mode: 'chat', work: false, cwd, readDirs, askApproval, askUser, roomAllowed, onEdit: editOwner(host, onEdit), onEditDone, note, startPlan: (m) => host.planned(m), planChoices: () => claudePlanChoices(host.planPick, host.refused) });
   const ctx = { canUseTool, preToolUse: chatPreToolUse({ cwd, onEdit, onEditDone, approve, guard: false, again: askAgainOf(roomAllowed, cwd), memory: memoryFileWrite(memoryFile) }), postToolUse: chatPostToolUse({ cwd, onEditDone }), cwd, onEdit, elicit: onElicit };
-  const turn = claudeTurn({ mode: 'chat', cwd, readDirs, onPart, onProgress, onInit: (init) => { noteAppliedEffort(base, init); onInit?.(init); }, onSession, sessionId: host.sessionId || sessionId, note, onContextCompacted, todos: startTodos(host.todos ||= [], { goOn: attach }), meter: host.meter });
+  const turn = claudeTurn({ mode: 'chat', cwd, readDirs, onPart, onProgress, onInit, onSession, sessionId: host.sessionId || sessionId, note, onContextCompacted, todos: startTodos(host.todos ||= [], { goOn: attach }), meter: host.meter });
   if (restarted) turn.feed.notice(t('agents.claude.restarted', { n: restarted }), 'warn');
   if (deferred) turn.feed.notice(t('agents.claude.deferred'), 'info');
   const pictures = claudeImageBlocks(images);

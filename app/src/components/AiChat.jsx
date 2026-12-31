@@ -880,9 +880,9 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, modelO
   // 모델에 맞지 않는 값을 지울 때 쓰는 목록: ACP 는 열린 세션의 목록일 때만(마지막에 받은 목록은 지난 것이라 고른 값을 지우지 않음)
   const fitModels = acp && info?.state !== 'live' ? [] : allModels;
   const opts = info?.options || Object.fromEntries(((Object.hasOwn(AI_KEYS, ai) && AI_KEYS[ai]) || []).map((k) => [k, k === 'model' ? info?.model || '' : k === 'config' ? {} : '']));
-  // 보일 값: "기본 설정"은 없어요(2026-12-18 소유자 결정). 고르지 않은 모델은 맨 위 모델(그 모델로 실행), 고르지 않은 추론 강도·요약·답 길이는
-  // 플랫폼이 실제 쓰는 값(ai:info 가 알려 줌, 보내지는 않음)이고 모르면 아무 단계에도 체크하지 않아요(shownAiOptions).
-  const shown = ai && info ? shownAiOptions(ai, opts, allModels, info.settings || [], info.ownOptions || {}) : opts;
+  // 보일 값: "기본 설정"은 없어요(2026-12-18 소유자 결정). 고르지 않은 모델은 맨 위 모델(그 모델로 실행), 고르지 않은 추론 강도와
+  // 답 길이는 보통, 추론 요약은 자동(내 Codex 설정에 적어 둔 값이 있으면 그것)이고 그 값으로 실행해요(shownAiOptions).
+  const shown = ai && info ? shownAiOptions(ai, opts, allModels, info.settings || []) : opts;
   const agentName = acp ? platformName(ai) : aiLabelOf(ai);
   const setConfig = (id, value) => {
     const next = { ...(optsRef.current.config || {}) };

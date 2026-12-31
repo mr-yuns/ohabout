@@ -183,9 +183,9 @@ export function createExecute({ runners, models: modelsOf = async () => [], owne
     const deny = async () => 'deny';
     // 추론 강도: Claude·Codex 만(ACP 는 모델 칸으로만 고름). 값은 claudeRunOptions·codexRunOptions 가 그 플랫폼의 단계인지 다시 봐요.
     // 고르지 않은 모델('')은 봇 칩이 보여 주는 맨 위 모델로 실행해요. 목록을 못 읽으면 '' 그대로(2026-12-18).
-    // 고르지 않은 추론 강도는 보내지 않아요(예전처럼 플랫폼이 정함, topAiOptions 는 강도를 채우지 않음).
-    if ((platform === 'claude' || platform === 'codex') && !model) {
-      model = topAiOptions(platform, { model }, await Promise.resolve().then(() => modelsOf(platform)).catch(() => [])).model || '';
+    // 고르지 않은 추론 강도도 봇 칩이 보여 주는 단계(보통, aiOptions.mjs usualEffort)로 실행해요(2026-12-31).
+    if ((platform === 'claude' || platform === 'codex') && (!model || !effort)) {
+      ({ model = '', effort = '' } = topAiOptions(platform, { model, effort }, await Promise.resolve().then(() => modelsOf(platform)).catch(() => [])));
     }
     const tuned = effort ? { effort } : {};
     const dirs = [...new Set([cwd, ...readDirs, ...readOnlyDirs].filter(Boolean))];
