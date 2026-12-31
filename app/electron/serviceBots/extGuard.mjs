@@ -711,7 +711,7 @@ export function forcedApproval(toolName, input, { unsureToo: unsureAll = true } 
   const byShape = /^mcp__/.test(name) || BARE_TOOL.test(name) ? FORCED_TOOL_RE.find(([re]) => re.test(bare))?.[1] : '';
   const byShapeWhat = byShape ? tr(`main.extGuard.shape.${byShape}`) : '';
   if (byShape) return { what: byShapeWhat, reason: forcedReason() };
-  const server = /^mcp__(.+?)__/.exec(name)?.[1] || '';
+  const server = /^mcp__(.+)__/.exec(name)?.[1] || ''; // 서버 이름에도 '__'가 들 수 있어 마지막 '__' 앞을 모두 봐요
   if (/gmail|google|calendar|workspace/i.test(server) && /(?:^|[_-])(?:send|forward|reply|delete|trash|remove|decline|cancel|respond)(?:[_-]|$)/i.test(bare)) {
     return { what: /calendar|event/i.test(`${server} ${bare}`) ? tr('main.extGuard.deletingDecliningEvents') : tr('main.extGuard.sendingDeletingMail'), reason: forcedReason() };
   }
@@ -797,21 +797,34 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
  * 승인 요청·도구 호출에서 MCP 도구 이름을 뽑아요. → 'mcp__<서버>__<도구>' · 서버를 모르면 맨 도구 이름 · 못 뽑으면 ''
  *   Claude: 'mcp__서버__도구' · Codex: { server, tool:'<서버> · <도구>' } · ACP 제목: '<도구> (<서버> MCP Server)', 'mcp__…', 맨 이름(acmework_mail_send)
  *   ACP rawInput 의 서버·도구 칸(server·serverName·mcpServer + tool·toolName·tool_name)도 봐요.
+ *   제목이 '도구(입력)'이거나 입력뿐이고 이름은 _meta 에 적는 것: Gemini _meta['gemini-cli'].mcp { server_name, tool_name } · Qwen _meta.toolName 'mcp__…'
+ *   Cline 제목: '<서버>__<도구>: {입력}'
  */
-export function mcpToolName(req) {
+export const mcpToolName = (req) => mcpToolNames(req)[0] || '';
+/** 그 요청의 칸마다 적힌 MCP 도구 이름 모두(믿을 만한 칸부터). 칸끼리 다르면 하나라도 걸릴 때 물어요(forcedAcpCall) */
+export function mcpToolNames(req) {
   const r = isObj(req) ? req : {};
   const raw = isObj(r.rawInput) ? r.rawInput : {};
   const tool = String(r.tool ?? r.title ?? '').trim();
   const server = typeof r.server === 'string' ? r.server : '';
-  if (/^mcp__\S+?__\S/.test(tool) && !/\s/.test(tool)) return tool;
-  if (server && tool.startsWith(`${server} · `) && tool.length > server.length + 3) return `mcp__${safeServer(server)}__${tool.slice(server.length + 3)}`;
+  const out = [];
+  const add = (of, name) => out.push(`mcp__${safeServer(of)}__${name}`);
+  const meta = isObj(r._meta) ? r._meta : {};
+  const own = isObj(meta['gemini-cli']) && isObj(meta['gemini-cli'].mcp) ? meta['gemini-cli'].mcp : {};
+  if (typeof own.server_name === 'string' && own.server_name && typeof own.tool_name === 'string' && BARE_TOOL.test(own.tool_name)) add(own.server_name, own.tool_name);
+  if (typeof meta.toolName === 'string' && meta.toolName.startsWith('mcp__') && BARE_TOOL.test(meta.toolName)) out.push(meta.toolName);
+  const cline = /^([A-Za-z0-9_.-]{1,80}?)__([A-Za-z][A-Za-z0-9_.-]{2,119})(?:: \{|$)/.exec(tool);
+  if (/^mcp__\S+?__\S/.test(tool) && !/\s/.test(tool)) out.push(tool);
+  else if (cline && cline[1] !== 'mcp') add(cline[1], cline[2]);
+  if (server && tool.startsWith(`${server} · `) && tool.length > server.length + 3) add(server, tool.slice(server.length + 3));
   const at = / MCP Server\)$/i.test(tool.slice(-12)) ? tool.indexOf(' (') : -1; // '<도구> (<서버> MCP Server)'
   const name = tool.slice(0, Math.max(at, 0)).trim(), of = tool.slice(at + 2, -12);
-  if (of && !/[\n\r\u2028\u2029]/.test(tool) && BARE_TOOL.test(name)) return `mcp__${safeServer(of.trim())}__${name}`;
+  if (of && !/[\n\r\u2028\u2029]/.test(tool) && BARE_TOOL.test(name)) add(of.trim(), name);
   const rawTool = [raw.toolName, raw.tool_name, raw.tool].find((x) => typeof x === 'string' && BARE_TOOL.test(x));
   const rawServer = [raw.serverName, raw.server_name, raw.server, raw.mcpServer].find((x) => typeof x === 'string' && x);
-  if (rawTool) return rawServer ? `mcp__${safeServer(rawServer)}__${rawTool}` : rawTool;
-  return BARE_TOOL.test(tool) ? tool : '';
+  if (rawTool) { if (rawServer) add(rawServer, rawTool); else out.push(rawTool); }
+  if (!out.length && BARE_TOOL.test(tool)) out.push(tool);
+  return [...new Set(out)];
 }
 
 /**
@@ -881,7 +894,7 @@ export function forcedAcpCall(title, call, { judge = forcedApproval } = {}) {
   const c = isObj(call) ? call : {};
   const raw = isObj(c.rawInput) ? c.rawInput : {};
   const head = String(title ?? c.title ?? '');
-  const tool = mcpToolName({ ...c, tool: head || c.title });
+  const names = mcpToolNames({ ...c, tool: head || c.title });
   let doubt = null;
   const take = (f) => {
     if (!f) return null;
@@ -889,8 +902,7 @@ export function forcedAcpCall(title, call, { judge = forcedApproval } = {}) {
     doubt ||= f;
     return null;
   };
-  const viaTool = tool ? take(judge(tool, {})) : null;
-  if (viaTool) return viaTool;
+  for (const tool of names) { const f = take(judge(tool, {})); if (f) return f; }
   const commands = [raw.command, raw.cmd, ...(Array.isArray(raw.commands) ? raw.commands : [])].filter((x) => (Array.isArray(x) ? x.length : typeof x === 'string' && x.trim()));
   for (const command of [...commands, ...titleCommands(head)]) {
     const f = take(judge('Bash', { command }));
@@ -904,7 +916,7 @@ export function forcedAcpCall(title, call, { judge = forcedApproval } = {}) {
   const hasCommand = commands.length > 0 || titleCommands(head).length > 0;
   // 실행(execute)은 명령 글이 있어야 근거예요(제목이 'Bash' 같은 도구 이름뿐이면 무엇을 실행할지 몰라요)
   // 지우기·옮기기는 경로가 있어야 근거예요(경로는 acpAutoAnswer 가 봄)
-  const basis = kind === 'execute' ? hasCommand : kind === 'delete' || kind === 'move' ? located || hasCommand : !!tool || hasCommand;
+  const basis = kind === 'execute' ? hasCommand : kind === 'delete' || kind === 'move' ? located || hasCommand : names.length > 0 || hasCommand;
   if (!basis && !ACP_PLAIN_KINDS.has(kind) && kind !== 'switch_mode') return { what: tr('main.extGuard.noBasis', { kind: kind || 'other' }), reason: tr('main.extGuard.noBasisReason') };
   return null;
 }

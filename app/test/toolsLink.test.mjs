@@ -9,7 +9,9 @@ import { sweepLeftovers } from '../electron/procs.mjs';
 import { ToolLinks, sameOriginHeaders } from '../electron/tools/link.mjs';
 import { ToolSecrets } from '../electron/tools/secrets.mjs';
 import { needsOf } from '../electron/tools/format.mjs';
+import { SERVICES, reachable, serviceOf } from '../electron/tools/services.mjs';
 import { TOKEN } from '../electron/tools/store.mjs';
+import { createI18n } from '../core/i18n/index.mjs';
 import { listen, mcpServer, rpc, safeStorage, tempDir, until } from './support/toolWorld.mjs';
 
 // 받은 줄에 답하는 가장 작은 stdio MCP 서버. env·cwd·인자를 도구 이름으로 알려요
@@ -398,4 +400,35 @@ test('도구가 없는 서버나 목록을 묻지 않는 에이전트는 기다�
   await run('quiet.mjs', STDIO, rest);
   await run('later.mjs', STDIO.replace("else if (m.method === 'tools/list') say(", "else if (m.method === 'slow') setTimeout(say, 400, m.id, {}); else if (m.method === 'tools/list') say("), async (a) => { assert.ok((await a.ask('tools/list')).result); assert.ok((await a.ask('slow')).result); });
   assert.deepEqual(w.notes, []);
+});
+
+test('원격 서버가 승인한 앱만 받는 서비스는 이 Mac 의 앱이 여는 서버로 이어요: 꺼져 있으면 켜는 법을, 켜면 바로', async (t) => {
+  const s = await mcpServer(t, {});
+  const seen = [];
+  const table = { 'https://mcp.figma.com': { local: s.url, error: 'figmaApp' } };
+  const fetchFn = (u, init) => { seen.push([new URL(String(u)).origin, new Headers(init?.headers).get('authorization')]); return fetch(u, init); };
+  const w = world(t, { services: table, fetch: fetchFn });
+  const x = w.tool({ type: 'http', url: 'https://mcp.figma.com/mcp', headers: { Authorization: 'Bearer remote-only' } });
+  const ok = await w.links.check(x, x.mcps[0]);
+  assert.equal(ok.state, 'ready');
+  assert.ok(ok.tools > 0);
+  assert.ok(seen.length > 0 && seen.every(([origin, auth]) => origin === new URL(s.url).origin && !auth), '원격에는 아무것도 보내지 않고, 원격에 쓸 토큰을 다른 앱에 넘기지 않음');
+  table['https://mcp.figma.com'].local = 'http://127.0.0.1:9/mcp';
+  assert.deepEqual((({ state, error }) => [state, error.key])(await w.links.check(x, x.mcps[0])), ['failed', 'figmaApp']);
+});
+
+test('앱 등록을 받지 않는다고 아는 서비스는 로그인을 거치지 않고 바로 토큰 칸이에요', async (t) => {
+  const s = await mcpServer(t, { oauth: { register: false } });
+  const w = world(t, { services: { [new URL(s.url).origin]: { hint: 'slackHint' } } });
+  const x = w.tool({ type: 'http', url: s.url, headers: {} });
+  assert.deepEqual((({ state, token }) => [state, token])(await w.links.check(x, x.mcps[0])), ['fields', true]);
+  assert.equal(w.opened.length, 0);
+});
+
+test('서비스 표: 공식 주소만 바꾸고, 비슷한 주소와 다른 서비스는 그대로 두어요', () => {
+  const to = (url) => reachable({ type: 'http', url, headers: { a: '1' } });
+  assert.equal(to('https://mcp.figma.com/mcp').url, 'http://127.0.0.1:3845/mcp');
+  for (const url of ['https://mcp.figma.com.evil.example/mcp', 'http://mcp.figma.com/mcp', 'https://mcp.linear.app/mcp', '${URL}']) assert.deepEqual(to(url), { type: 'http', url, headers: { a: '1' } });
+  assert.equal(serviceOf({ type: 'stdio', command: 'x' }), null);
+  for (const lang of ['ko', 'en']) for (const s of Object.values(SERVICES)) for (const k of [s.hint, s.error].filter(Boolean)) assert.doesNotMatch(createI18n(lang).t(`main.tools.${k}`), /^main\./);
 });

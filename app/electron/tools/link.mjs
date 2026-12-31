@@ -22,6 +22,7 @@ import { t } from '../../core/i18n/index.mjs';
 import { track } from '../procs.mjs';
 import { ToolAuth } from './auth.mjs';
 import { cleanRel, fill, rootVars } from './format.mjs';
+import { reachable, serviceOf } from './services.mjs';
 import { TOKEN } from './store.mjs';
 
 export const NC = '/usr/bin/nc';
@@ -76,9 +77,9 @@ const LISTED = /"tools"\s*:\s*\[|"error"\s*:\s*\{/;
 const LAZY_MS = 1500;
 export class ToolLinks {
   /** @param {{ secrets, env?: () => object, loginPath?: () => Promise<string>, openExternal?, fetch?, warn?, noticed?: (id, mcp, patch) => void, needs: (tool) => object[], rootOf: (tool) => string, dataOf: (tool) => string, tmp?: string, loginMs?: number, initMs?: number }} o */
-  constructor({ secrets, env = () => process.env, loginPath: path = () => loginPath(env()), openExternal, fetch: fetchImpl = fetch, warn = () => {}, noticed = () => {}, needs, rootOf, dataOf, tmp = '/tmp', loginMs, initMs = INIT_MS }) {
+  constructor({ secrets, env = () => process.env, loginPath: path = () => loginPath(env()), openExternal, fetch: fetchImpl = fetch, warn = () => {}, noticed = () => {}, needs, rootOf, dataOf, services, tmp = '/tmp', loginMs, initMs = INIT_MS }) {
     fetchImpl = sameOriginHeaders(fetchImpl);
-    Object.assign(this, { secrets, env, path, fetch: fetchImpl, warn, noticed, needs, rootOf, dataOf, tmp, initMs });
+    Object.assign(this, { secrets, env, path, fetch: fetchImpl, warn, noticed, needs, rootOf, dataOf, services, tmp, initMs });
     this.auth = new ToolAuth({ secrets, openExternal, fetch: fetchImpl, warn, loginMs });
     this.dir = '';
     this.socks = new Map(); // 열쇠 → { path, server, id }
@@ -166,7 +167,7 @@ export class ToolLinks {
   close() { this.closed = true; for (const stop of [...this.checks.values()]) stop(); for (const id of [...this.live.keys()]) this.#drop(id, { cut: true }); if (this.dir) rmSync(this.dir, { recursive: true, force: true }); this.dir = ''; }
 
   // ---------- 로그인
-  async login(tool, mcp) { return this.auth.login(tool.id, mcp.name, mcp.def.url.includes('${') ? (await this.#resolve(tool, mcp, '')).url : mcp.def.url, { name: tool.title }); }
+  async login(tool, mcp) { return this.auth.login(tool.id, mcp.name, mcp.def.url.includes('${') || serviceOf(mcp.def, this.services)?.local ? (await this.#resolve(tool, mcp, '')).url : mcp.def.url, { name: tool.title }); }
   loginCancel(id) { this.auth.cancel(id); }
   async logout(tool) { await this.auth.logout(tool.id); this.#drop(tool.id, { cut: true }); }
 
@@ -180,7 +181,7 @@ export class ToolLinks {
     const vars = { ...Object.fromEntries(['HOME', 'USER', 'LOGNAME', 'PATH', 'TMPDIR', 'SHELL', 'LANG'].map((k) => [k, env[k] || (k === 'HOME' ? homedir() : '')])), PWD: cwd || homedir(), CLAUDE_PROJECT_DIR: cwd || homedir(), PROJECT_DIR: cwd || homedir(), workspaceFolder: cwd || homedir(), ...(root ? rootVars(root, this.dataOf(tool)) : {}), ...fields };
     const full = fill(mcp.def, vars);
     const drop = (map) => Object.fromEntries(Object.entries(map || {}).filter(([k, v]) => v !== '' && !/^\$\{[^}]+\}$/.test(v) && !(/^(Bearer|Token|Basic)\s*$/i.test(v)) && k));
-    return { ...full, env: drop(full.env), headers: drop(full.headers), token: fields[`${TOKEN}${mcp.name}`] || '', root };
+    return reachable({ ...full, env: drop(full.env), headers: drop(full.headers), token: fields[`${TOKEN}${mcp.name}`] || '', root }, this.services);
   }
 
   // ---------- 연결 하나
@@ -293,9 +294,9 @@ export class ToolLinks {
     };
     const problem = (e) => {
       const code = codeOf(e);
-      if (code === 401 || e?.name === 'UnauthorizedError') return ownAuth ? { state: 'fields', error: { key: 'badToken' } } : { state: 'login', error: undefined };
+      if (code === 401 || e?.name === 'UnauthorizedError') return ownAuth ? { state: 'fields', error: { key: 'badToken' } } : serviceOf(mcp.def, this.services)?.hint ? { state: 'fields', token: true, error: undefined } : { state: 'login', error: undefined }; // 로그인할 수 없는 곳은 바로 토큰 칸으로
       if (code === 403) return { state: ownAuth ? 'fields' : 'login', error: ownAuth ? { key: 'badToken' } : undefined };
-      return { state: 'failed', error: { key: code >= 500 ? 'serviceDown' : 'cantConnect' }, quiet: true };
+      return { state: 'failed', error: { key: def.refused || (code >= 500 ? 'serviceDown' : 'cantConnect') }, quiet: true };
     };
     const pass = async (msg) => {
       try {
@@ -394,7 +395,7 @@ export class ToolLinks {
     let timer;
     const late = new Promise((ok) => { timer = setTimeout(() => ok({ state: 'failed', error: { key: 'tooSlow' } }), mcp.def.type === 'stdio' ? CHECK_STDIO_MS : CHECK_HTTP_MS); });
     const gone = Promise.race([ended.then(() => new Promise((r) => { setTimeout(r, 50); })), new Promise((ok) => { onWhy = () => { if (why.state !== 'failed' || !why.quiet) ok(); }; })]).then(() => why || { state: 'failed', error: { key: 'stopped' } });
-    try { const r = await Promise.race([work, late, gone, cut]); if (!r) return null; if (r.state === 'ready') this.slow.delete(`${tool.id}/${mcp.name}`); return { state: r.state, tools: r.tools || 0, error: r.error, took: r.state === 'ready' ? took : 0 }; } finally { clearTimeout(timer); mine.destroy(); theirs.destroy(); }
+    try { const r = await Promise.race([work, late, gone, cut]); if (!r) return null; if (r.state === 'ready') this.slow.delete(`${tool.id}/${mcp.name}`); return { state: r.state, tools: r.tools || 0, error: r.error, took: r.state === 'ready' ? took : 0, ...(r.token ? { token: true } : {}) }; } finally { clearTimeout(timer); mine.destroy(); theirs.destroy(); }
   }
 
   /** 이 주소가 MCP 인지 → { type, title } | null */

@@ -11,7 +11,7 @@ export const releases = [
           "items": [
             {
               "name": "도구",
-              "text": "새 도구 화면에서 Figma, Notion 같은 도구를 찾아 한 번만 추가하면 연결한 에이전트에서 함께 사용할 수 있어요. (#28)"
+              "text": "새 도구 화면에서 GitHub, Notion 같은 도구를 찾아 한 번만 추가하면 연결한 에이전트에서 함께 사용할 수 있어요. (#28)"
             },
             {
               "name": "연결해 둔 도구 가져오기",
@@ -80,7 +80,7 @@ export const releases = [
           "items": [
             {
               "name": "Tools",
-              "text": "Find tools like Figma and Notion on the new Tools screen, add them once, and use them with your connected agents. (#28)"
+              "text": "Find tools like GitHub and Notion on the new Tools screen, add them once, and use them with your connected agents. (#28)"
             },
             {
               "name": "Bring in tools you already use",

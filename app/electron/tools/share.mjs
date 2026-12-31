@@ -197,7 +197,7 @@ export class ToolShare {
       used.add(name.toLowerCase());
       const root = tool.dir ? join(this.dir, app, 'plugins', name) : '';
       const kept = (await this.secrets.get(tool.id).catch(() => ({}))).fields || {};
-      const needs = this.store.secretNeeds(tool, kept).map((n) => ({ ...n, secret: n.secret || !!tool.confirm?.[n.key] })); // 새 주소로 보내도 되는지 확인하지 않은 값도 적지 않아요
+      const needs = this.store.secretNeeds(tool, kept, true).map((n) => ({ ...n, secret: n.secret || !!tool.confirm?.[n.key] })); // 새 주소로 보내도 되는지 확인하지 않은 값도 적지 않아요
       const servers = Object.fromEntries(mcps.flatMap((m) => { const def = sharedMcp(app, m.mcp, { root, data: tool.dir ? this.store.dataDir(tool) : '', needs, fields: kept, env }); return def ? [[m.name, def]] : []; }));
       if (!tool.pack.skills.length && !tool.pack.commands.length && !tool.pack.agents.length && !Object.keys(servers).length) continue;
       const base = /^\d+\.\d+\.\d+/.exec(tool.version || '')?.[0] || '0.0.0';

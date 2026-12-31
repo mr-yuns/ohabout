@@ -26,7 +26,7 @@
 .pt-tx > :is(b, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-tx > b { font-size: var(--fs-title-s); font-weight: 600; letter-spacing: -.01em; }
 .pt-tx > span { font-size: var(--fs-sub); color: var(--sub); }
-.pt-tx > span.bad { color: var(--danger-ink); }
+.pt-tx > span.bad { color: var(--danger-ink); white-space: normal; }
 :is(.pt-screen, .pt-pair) :is(.tool-get, .tool-got) { width: 36px; height: 36px; }
 :is(.pt-screen, .pt-pair) .tool-get::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; }
 .pt-wait > .sk { flex: none; width: 52px; height: 52px; border-radius: var(--r-md); }

@@ -365,13 +365,14 @@ export function promptToolMatcher(list) {
   if (!rows.length) return () => null;
   return (name) => {
     const n = String(name || '');
-    const m = /^mcp__(.+?)__(.+)$/.exec(n);
-    const server = m ? m[1] : '';
-    const tool = m ? m[2] : n;
+    // 서버 이름에도 '__'가 들 수 있어 나눌 수 있는 자리마다 봐요
+    const full = n.startsWith('mcp__') ? n.slice(5) : '';
+    const cuts = [...full.matchAll(/(?=__[^])/g)].filter((m) => m.index > 0).map((m) => [full.slice(0, m.index), full.slice(m.index + 2)]);
+    if (!cuts.length) return rows.find((x) => !x.prefix && x.tool !== '*' && x.tool === n) || null;
     return rows.find((x) => {
-      if (x.prefix) return !!server && server.startsWith(x.prefix);
-      if (x.tool === '*') return !!server && Array.isArray(x.keys) && x.keys.includes(server);
-      return x.tool === tool && (!server || x.keys.includes(server));
+      if (x.prefix) return full.startsWith(x.prefix);
+      if (x.tool === '*') return Array.isArray(x.keys) && cuts.some(([server]) => x.keys.includes(server));
+      return cuts.some(([server, tool]) => x.tool === tool && x.keys.includes(server));
     }) || null;
   };
 }
