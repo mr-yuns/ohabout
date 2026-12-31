@@ -255,6 +255,16 @@ ACP에는 공통 승인 모드가 없어요. 그래서 에이전트가 `session/
 
 ACP 에이전트는 자기 설정의 MCP 서버를 스스로 실어요. OMP만 `omp acp`에서 싣지 않고 설정 `mcp.acpServers`에 적힌 이름만 실어서, 내 대화를 띄울 때 앱이 이름을 모아 `PI_CONFIG_FILES`로 넘겨요(`ai/ompMcp.mjs`). 주소·키·명령은 OMP가 직접 읽어요. 폴더에 적힌 서버(`.mcp.json` 등)는 내가 승인한 이름만 싣고, 승인한 것이 없거나 [목록 받기]면 `mcp.enableProjectConfig: false`로 빼요. 내가 `mcp.acpServers`를 정해 뒀으면 그 이름은 그대로 두고, 봇·일회용·안전 실행에는 넘기지 않아요. OMP 19.4.3부터 되고, 마켓플레이스 플러그인이 준 서버는 모으지 않아요.
 
+## 앱에 추가한 도구
+
+도구 화면에서 추가한 MCP는 `session/new`·`session/load`의 `mcpServers`로, 스킬은 첫 말의 안내와 "/이름"으로 실어요(`tools/runs.mjs`). 아래는 실제 CLI로 재서 따로 맞춘 것이에요.
+
+- **Cline**은 받은 `mcpServers`를 잇지 않아요. 내 설정에 앱의 도구를 더한 임시 파일을 `CLINE_MCP_SETTINGS_PATH`로 그 실행에만 줘요(`ai/clineMcp.mjs`). 내 설정에 로그인 정보가 있으면 바꾸지 않고, 싣지 못한 도구를 알려요. 그 실행에서 내 서버에 새로 로그인한 것은 끝날 때 내 설정에 옮겨요.
+- **Gemini CLI**는 신뢰하지 않은 폴더에서 MCP를 말없이 빼요. 실을 MCP가 있고 저장소가 Gemini를 바꿀 길이 없을 때만 그 실행을 신뢰로 열어요(`ai/geminiTrust.mjs`). `.gemini` 폴더에 글 말고 다른 것이 있으면 Gemini에서 고른 대로 두고 알려요. 저장소의 `.env`에 Gemini나 셸이 하는 일을 바꾸는 이름(API 주소, `GEMINI_*`, `BASH_ENV` 등)이 있을 때도 같아요. `DATABASE_URL` 같은 값만 있으면 열어요. 내 Gemini에 MCP나 확장이 있으면 `.env`의 값을 물려받으므로, 로그인 값 말고 다른 것이 있는 폴더는 열지 않아요. Gemini 판을 올려 확인할 때는 묶음이 읽는 환경값 이름을 다시 뽑아 `STEERS`와 견줘요.
+- **MiMo Code**는 도구가 숨지 않게 `MIMOCODE_MCP_TOOL_SEARCH=auto`로 띄워요.
+- **세션을 연 뒤에 잇는 에이전트**(Qwen Code)는 첫 말이 먼저 가면 도구가 없는 줄 알아서, 목록을 받아 갈 때까지 기다린 뒤 보내요(`tools/link.mjs`의 `heard`). 막 켜거나 추가한 도구는 연결 확인이 끝나기를 6초까지 기다려요.
+- **대화 도중 도구가 바뀌면** 같은 세션을 이어 열고, 다음 말에 바뀐 이름을 한 번 알려요(`acpToolNews`). 실제로 실린 것만 말하고, 앱을 다시 켠 뒤에는 앞의 것을 몰라 알리지 않아요.
+
 폴더의 서버를 승인하는 길(`soloRunner.confirmServers`, 답은 폴더마다 적어요):
 
 - **폴더를 연결·확인하는 창과 폰의 폴더 시트**가 이름을 함께 보여요. 승인하면 보인 이름을 모두 사용해요.

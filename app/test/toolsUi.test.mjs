@@ -100,6 +100,11 @@ test('저장소: 목록보다 먼저 물어 비어 온 로고는 새 목록이 �
   assert.deepEqual(store.get().logos, {});
   store.wantLogos(['figma']); await new Promise((r) => { setTimeout(r, 40); });
   assert.deepEqual([store.get().logos, asked.length], [{ figma: 'data:x' }, 2]);
+  // 늦게 온 마켓에 더 알맞은 로고가 있을 수 있어, 새 목록이 오면 지금 것을 보인 채 다시 물어요
+  push({ at: 3, markets: [], items: ITEMS });
+  assert.deepEqual([store.get().logos, store.needsLogo('figma')], [{ figma: 'data:x' }, true]);
+  store.wantLogos(['figma']); await new Promise((r) => { setTimeout(r, 40); });
+  assert.deepEqual([asked.length, store.needsLogo('figma')], [3, false]);
   fail = true;
   const done = store.run('setOn', '1', false);
   assert.equal(store.get().mine.tools[0].on, false, '누른 그대로 먼저');

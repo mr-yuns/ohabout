@@ -70,6 +70,10 @@ export function loginPath(env = process.env) {
   return pathOnce;
 }
 
+/** 에이전트가 더 기다릴 것이 없는 답: 도구 목록이거나 오류. 도구가 없는 서버는 initialize 의 답에서 알아봐요 */
+const LISTED = /"tools"\s*:\s*\[|"error"\s*:\s*\{/;
+
+const LAZY_MS = 1500;
 export class ToolLinks {
   /** @param {{ secrets, env?: () => object, loginPath?: () => Promise<string>, openExternal?, fetch?, warn?, noticed?: (id, mcp, patch) => void, needs: (tool) => object[], rootOf: (tool) => string, dataOf: (tool) => string, tmp?: string, loginMs?: number, initMs?: number }} o */
   constructor({ secrets, env = () => process.env, loginPath: path = () => loginPath(env()), openExternal, fetch: fetchImpl = fetch, warn = () => {}, noticed = () => {}, needs, rootOf, dataOf, tmp = '/tmp', loginMs, initMs = INIT_MS }) {
@@ -106,13 +110,52 @@ export class ToolLinks {
       sock.on('error', () => {});
       live.add(sock);
       sock.on('close', () => live.delete(sock));
+      const conn = { told: false }; // 이 연결이 더 기다릴 것이 없는지
+      row.conns.push(conn);
+      if (row.conns.length > 50) row.base += row.conns.splice(0, row.conns.length - 50).length;
+      let asked = false;
+      const tell = () => { conn.told = true; };
+      sock.on('close', tell);
+      sock.pause();
+      let heardLast = '';
+      sock.on('data', (d) => { if (asked) return; const said = heardLast + String(d); heardLast = said.slice(-20); asked = said.includes('"tools/list"'); });
+      const write = sock.write.bind(sock);
+      let last = ''; // 답이 나뉘어 와도 알아보게 앞 조각의 끝을 이어 봐요
+      sock.write = (d, ...rest) => {
+        if (!conn.told) {
+          const said = last + String(d); last = said.slice(-200);
+          if (LISTED.test(said) || (/"serverInfo"/.test(said) && !/"tools"\s*:\s*\{/.test(said))) tell();
+          else if (/"serverInfo"/.test(said)) setTimeout(() => { if (!asked) tell(); }, LAZY_MS).unref?.(); // 말을 받고서야 목록을 묻는 에이전트
+        }
+        return write(d, ...rest);
+      };
       this.#serve(sock, tool, mcp, { cwd: at, initMs: Date.now() - (this.slow.get(slow) || 0) < 60e3 ? Math.min(2000, this.initMs) : Math.max(this.initMs, Math.min(INIT_MAX_MS, (mcp.took || 0) * 2000)), onProblem: (p) => { if (p.error?.key === 'tooSlow') this.slow.set(slow, Date.now()); if (p.state && !p.quiet) this.noticed(tool.id, mcp.name, p); } });
     });
-    const row = { path, server, id: tool.id, ready: new Promise((ok, no) => { server.once('error', no); server.listen(path, () => { try { chmodSync(path, 0o600); } catch { /* 폴더가 이미 0700 */ } ok(); }); }) };
+    const row = { path, server, id: tool.id, conns: [], base: 0, ready: new Promise((ok, no) => { server.once('error', no); server.listen(path, () => { try { chmodSync(path, 0o600); } catch { /* 폴더가 이미 0700 */ } ok(); }); }) };
     this.socks.set(key, row);
     try { await row.ready; } catch (e) { this.socks.delete(key); throw e; }
     server.on('error', (e) => this.warn('socket', e));
     return { command: NC, args: ['-U', path] };
+  }
+  /** 세션을 열기 앞의 자리: 이 소켓들에 그때까지 이어진 수. 그 뒤에 이어진 것만 봐요 */
+  marks(paths) { return [...this.socks.values()].filter((s) => paths.includes(s.path)).map((s) => ({ s, from: s.base + s.conns.length })); }
+  /**
+   * 세션을 연 뒤에 도구를 잇는 에이전트(Qwen Code 등)는 첫 말이 도구보다 먼저 가면 도구가 없는 줄 알아요. 이은 것이 목록을 받아 갈 때까지 기다려요.
+   * 이미 다 받아 갔으면 바로 끝나고, 아직 잇지 않은 에이전트(말을 받은 뒤에 이음)는 joinMs 만 봐요.
+   */
+  async heard(marks, { signal, joinMs = 400, mostMs = 6000, afterMs = 150 } = {}) {
+    if (!marks.length) return;
+    const at = Date.now();
+    const rest = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
+    const since = (m) => m.s.conns.slice(Math.max(0, m.from - m.s.base));
+    let waited = false;
+    while (!signal?.aborted && Date.now() - at < mostMs) {
+      const news = marks.map(since);
+      if (news.every((list) => list.every((c) => c.told)) && (news.every((list) => list.length) || Date.now() - at >= joinMs)) break;
+      waited = true;
+      await rest(25);
+    }
+    if (waited && !signal?.aborted && marks.some((m) => since(m).length)) await rest(afterMs); // 받은 목록을 에이전트가 제 도구로 올리는 사이
   }
   #drop(id, { cut }) { for (const [key, s] of this.socks) if (s.id === id) { this.socks.delete(key); s.server.close(); rmSync(s.path, { force: true }); } if (cut) for (const x of this.live.get(id) || []) x.destroy(); }
   /** 도구가 바뀜: 꺼졌으면 새 연결을 받지 않고, 없어졌으면 이어진 것도 끊어요 */

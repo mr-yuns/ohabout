@@ -1404,6 +1404,7 @@ const main = {
     shareFailed: '{name}에 등록하지 못했어요. 다시 시도해 주세요.',
     shareOffFailed: '{name}에서 해제하지 못했어요. 다시 시도해 주세요.',
     agentRefused: '{agent}에서 연결할 수 없는 도구는 빼고 시작했어요: {names}',
+    geminiTrust: 'Gemini CLI가 이 폴더를 신뢰하지 않아 도구 없이 시작했어요. 터미널에서 gemini를 열고 이 폴더를 신뢰하면 사용할 수 있어요.',
     pickFolder: '도구가 들어 있는 폴더를 선택해 주세요.',
   },
   connectTools: {

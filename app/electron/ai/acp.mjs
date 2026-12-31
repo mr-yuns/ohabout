@@ -35,8 +35,10 @@ import { allowOption, ohaboutCalls } from './acpMcp.mjs';
 import { webCalls, webUrls } from './acpWeb.mjs';
 import { insideUrl } from '../linkPreview.mjs';
 import { sayProgress } from './progressInfo.mjs';
+import { clineMcpEnv, clineSettings } from './clineMcp.mjs';
+import { geminiHasMcp, geminiTrust } from './geminiTrust.mjs';
 import { ompMcpEnv } from './ompMcp.mjs';
-import { NO_SKILLS, acpOwn, acpServers, acpSkillBodies, acpSkillText, appTools, hasTools, toolReads } from '../tools/runs.mjs';
+import { NO_SKILLS, acpOwn, acpServers, acpSkillBodies, acpSkillText, acpToolNews, appTools, hasTools, toolMarks, toolReads, toolsHeard } from '../tools/runs.mjs';
 import { strongerKind } from '../workspaceJournal.mjs';
 import { acpMcpProblems, isolatedAiOptions } from '../simHooks.mjs';
 import * as appLog from '../appLog.mjs';
@@ -1113,8 +1115,9 @@ class AcpAgent {
     // 다시 여는 세션이면 앞 프로세스가 대화를 다 적고 끝난 뒤에 띄워요(stop 이 3초 뒤에는 끝냄)
     if (this.prior?.exitCode === null && this.prior.signalCode === null && !signal?.aborted) await new Promise((resolve) => { this.prior.once('exit', resolve); setTimeout(resolve, 3500).unref?.(); signal?.addEventListener('abort', resolve, { once: true }); });
     if (signal?.aborted) throw ownError(t('agents.stopped'), { code: 'stopped' });
-    const own = { ...(this.isolation ? { isolation: this.isolation } : {}), ...(this.procs ? { procs: this.procs } : {}), ...(this.mine ? { mine: true, folderMcp: this.folderMcp } : {}) };
+    const own = { ...(this.isolation ? { isolation: this.isolation } : {}), ...(this.procs ? { procs: this.procs } : {}), ...(this.toolsOn ? { toolsOn: true } : {}), ...(this.mine ? { mine: true, folderMcp: this.folderMcp } : {}), ...(this.launchServers?.length ? { appServers: this.launchServers } : {}) };
     const child = Object.keys(own).length ? await this.spawnAgent(this.agent, this.cwd, own) : await this.spawnAgent(this.agent, this.cwd);
+    this.untrusted = !!child?.untrusted;
     this.child = child;
     // 안전 실행에서 참고 폴더 없이 도는 실행은 세션 폴더도 격리의 빈 작업 폴더로(바깥 빈 폴더는 샌드박스가 읽지 못함)
     if (this.isolation && !this.isolation.readDirs?.length && child?.isolation?.work) this.cwd = child.isolation.work;
@@ -1193,7 +1196,9 @@ class AcpAgent {
       if (!appServers.length) return ask(method, params);
       for (extra = appServers; ;) {
         try {
+          const heard = toolMarks(extra);
           const r = await ask(method, { ...params, mcpServers: [...mcpServers, ...extra] });
+          if (!this.untrusted) await toolsHeard(heard, signal);
           this.refused = appServers.filter((s) => !extra.includes(s)).map((s) => s.name);
           return r;
         } catch (e) {
@@ -1254,15 +1259,23 @@ class AcpAgent {
 }
 
 const OWN_MCP = { omp: ompMcpEnv };
+/** Gemini: 이 실행에 실을 MCP(앱의 도구, 내 대화면 내 설정의 것)가 있을 때만 폴더를 신뢰로 열어요(geminiTrust.mjs) */
+const geminiOwn = (cwd, env, { mine, toolsOn }) => {
+  if (!toolsOn && !(mine && geminiHasMcp({ env }))) return null;
+  const { how, env: set } = geminiTrust(cwd, { env });
+  return { env: set, held: how === 'held', cleanup: () => {} };
+};
 /**
  * 실제 CLI 를 띄우는 기본 함수: 설치 위치를 찾고, 셸의 로그인 변수와 플랫폼별 변수를 붙여 띄웁니다.
  * isolation: 안전 실행(ai/isolation.mjs)으로 띄울 때 { readDirs, extraExec?, sockets? } — sandbox-exec 프로파일·임시 홈 안에서 띄우고, 끝나면 임시 홈을 지웁니다.
  * 격리를 준비하지 못하면 띄우지 않고 실패해요(격리 없이 띄우지 않음).
  * mine: 내 대화로 띄움. ACP 에서 내 MCP 서버를 스스로 싣지 않는 플랫폼(OWN_MCP)은 터미널에서처럼 싣게 해요. 일회용·봇·안전 실행에는 싣지 않아요.
  * folderMcp: 그 폴더(저장소)에 적힌 서버 가운데 확인 창에서 승인한 이름. 이것만 실어요.
+ * appServers: 세션을 열 때가 아니라 띄울 때 줘야 하는 앱의 도구(Cline, clineMcp.mjs).
+ * toolsOn: 세션을 열 때 앱의 MCP 를 실을지. 싣지 못하는 폴더면 돌려주는 프로세스의 untrusted 가 참이에요(Gemini).
  * procs: 서비스 봇의 코드 일이 띄운 것을 끝날 때 끝내게 표지를 넣고 새 그룹으로 띄워요(serviceBots/runProcs.mjs).
  */
-export async function spawnPlatform(agent, cwd, { isolation = null, procs = null, mine = false, folderMcp = [] } = {}) {
+export async function spawnPlatform(agent, cwd, { isolation = null, procs = null, mine = false, folderMcp = [], appServers = [], toolsOn = false } = {}) {
   const p = platformOf(agent);
   if (!p?.acp) throw friendly(t('agents.acp.notAppTask', { agent: platformName(agent) }));
   let bin = null;
@@ -1272,8 +1285,10 @@ export async function spawnPlatform(agent, cwd, { isolation = null, procs = null
   const env = { ...childEnv(), ...p.acp.env };
   env.PATH = `${dirname(bin)}:${env.PATH || ''}`;
   if (!isolation) {
-    const own = (mine && OWN_MCP[agent]?.({ cwd, env, folder: folderMcp })) || { env: {}, cleanup: () => {} };
-    const child = spawn(bin, p.acp.args, { cwd, env: { ...env, ...own.env, ...procs?.env }, stdio: ['pipe', 'pipe', 'pipe'], ...(procs ? { detached: true } : {}) });
+    const own = (appServers.length && clineMcpEnv(appServers, { env })) || (agent === 'gemini' && geminiOwn(cwd, env, { mine, toolsOn })) || (mine && OWN_MCP[agent]?.({ cwd, env, folder: folderMcp })) || { env: {}, cleanup: () => {} };
+    let child;
+    try { child = spawn(bin, p.acp.args, { cwd, env: { ...env, ...own.env, ...procs?.env }, stdio: ['pipe', 'pipe', 'pipe'], ...(procs ? { detached: true } : {}) }); } catch (e) { own.cleanup(); throw e; }
+    child.untrusted = !!own.held;
     child.once('exit', own.cleanup);
     child.once('error', own.cleanup);
     child.cleanup = own.cleanup;
@@ -1409,6 +1424,7 @@ export class AcpPool {
     this.wideKillMs = CANCEL_WAIT_MS; // watchWide 로 멈춘 뒤 이 안에 차례를 끝내지 않으면 그 세션 프로세스를 끝내요
     this.map = new Map(); // scope → { a: AcpAgent, timer }
     this.cut = new Map(); // scope → 설정을 좁히지 못해 세션을 닫으며 끊은 뒷일의 수(다음 말에 한 번 알림)
+    this.toolsTold = new Map(); // 세션 → 마지막으로 실려 있던 앱의 MCP 이름(이 실행 동안만)
     this.skillsTold = new Map(); // 세션 → 알린 앱 스킬 글(이 실행 동안만)
     this.lastCommands = new Map(); // 에이전트 → 마지막에 받은 / 명령 목록(이 실행 동안만)
   }
@@ -1523,7 +1539,13 @@ export class AcpPool {
     a.mine = mine && !isolation && !this.testIsolation;
     a.folderMcp = a.mine ? folderMcp : [];
     a.toolSig = tools?.sig || '';
-    const appServers = isolation ? [] : acpServers(tools);
+    a.toolNames = (tools?.mcps || []).map((m) => m.name);
+    let appServers = isolation ? [] : acpServers(tools);
+    if (agent === 'cline' && appServers.length) {
+      if (clineSettings(appServers, { env: childEnv() })) a.launchServers = appServers; else a.refused = appServers.map((s) => s.name);
+      appServers = [];
+    }
+    a.toolsOn = appServers.length > 0;
     if (procs) a.procs = procs;
     a.prior = this.prior.get(sessionId);
     if (a.mine) a.save = () => this.keepRules(key, a);
@@ -1573,7 +1595,7 @@ export class AcpPool {
     }
   }
   /** 앱에 추가한 도구 가운데 이 에이전트에 실을 것. 에이전트가 스스로 싣는 같은 이름의 MCP 가 있으면 앱의 것을 빼요. only 'mcp': 서비스 봇(스킬은 싣지 않음) */
-  async toolsFor(agent, cwd, only = '') { return appTools({ cwd, own: this.ownTools(agent, cwd), only }); }
+  async toolsFor(agent, cwd, only = '', signal = null) { return appTools({ cwd, own: this.ownTools(agent, cwd), only, signal }); }
   /** 그 에이전트가 스스로 싣는 MCP 의 이름 */
   ownTools(agent, cwd = '') { return hasTools() && !this.testIsolation ? acpOwn(agent, { cwd }) : {}; }
   /**
@@ -1583,7 +1605,7 @@ export class AcpPool {
    */
   async prepare({ agent, cwd, sessionId = '', scope = '', model = '', config = {}, signal = null }) {
     const key = scope || `${agent}:${cwd}`;
-    const { a } = await this.ensure(key, { agent, cwd, sessionId, signal, mine: true, tools: await this.toolsFor(agent, cwd) });
+    const { a } = await this.ensure(key, { agent, cwd, sessionId, signal, mine: true, tools: await this.toolsFor(agent, cwd, '', signal) });
     await a.queue(() => a.applyOptions({ model, config }, { signal }));
     if (!a.dead) this.idle(key);
     return { sessionId: a.sessionId, settings: a.settings() };
@@ -1695,13 +1717,14 @@ export class AcpPool {
     const feed = liveFeed(onPart, { persist });
     const state = {};
     // tools: 앱에 추가한 도구를 실을지(true·'mcp'). 내가 시킨 대화·흐름 작업과 주인 방식 봇만 부른 쪽이 넘겨요
-    const kit = tools && !attach && !isolation && !safe ? await this.toolsFor(agent, cwd, tools === 'mcp' ? 'mcp' : '') : null;
+    const kit = tools && !attach && !isolation && !safe ? await this.toolsFor(agent, cwd, tools === 'mcp' ? 'mcp' : '', signal) : null;
     const { a, restarted, fresh } = attach ? { a: this.map.get(key).a, restarted: false, fresh: false } : await this.ensure(key, { agent, cwd, sessionId, signal, isolation, procs, mcpServers: mcp?.servers || [], toolless: noTools || toolWatch, mine: persist, folderMcp, wider, spare: !!fallbackPrompt, must, tools: kit });
     const halt = () => { if (signal?.aborted) { a.busy = false; this.idle(key); throw ownError(t('agents.stopped'), { code: 'stopped' }); } };
     halt();
     cwd = a.cwd; // 안전 실행은 세션 폴더가 격리의 빈 작업 폴더로 바뀔 수 있음(승인 판단도 그 폴더로)
     if (kit) a.toolReads = toolReads(kit);
-    if (fresh && a.refused?.length) feed.notice(t('main.tools.agentRefused', { agent: platformName(agent), names: a.refused.join(', ') }), 'warn');
+    if (fresh && a.untrusted) feed.notice(t('main.tools.geminiTrust'), 'warn');
+    else if (fresh && a.refused?.length) feed.notice(t('main.tools.agentRefused', { agent: platformName(agent), names: a.refused.join(', ') }), 'warn');
     if (restarted) feed.notice(t('agents.acp.restarted', { agent: platformName(agent) }), 'warn');
     if (this.cut.has(key)) feed.notice(t('agents.claude.restarted', { n: this.cut.get(key) }), 'warn');
     this.cut.delete(key);
@@ -2099,12 +2122,18 @@ export class AcpPool {
     // 앱의 스킬: 쓸 수 있는 것의 이름과 자리를 세션에 한 번(바뀌면 다시) 알리고, 내가 "/이름"으로 부른 것은 본문을 함께 보내요.
     // 에이전트 자신의 명령("/이름")은 글 맨 앞이어야 해 앞에 붙이지 않고 다음 말에 알려요
     const bodies = kit ? acpSkillBodies(kit, skills) : '';
-    let listed = '';
+    let listed = '', news = '';
+    const onSent = []; // 말이 정말로 나갈 때 적어요(그 전에 멈추면 다음 말에 다시 알림)
+    if (bodies || !/^\s*\//.test(asked)) { // 이 세션에 실려 있던 것과 달라졌으면 한 번. 실제로 실린 것만 말해요
+      const now = a.untrusted ? [] : (a.toolNames || []).filter((n) => !a.refused?.includes(n)), had = this.toolsTold.get(a.sessionId);
+      if (had) news = acpToolNews(had, now);
+      onSent.push(() => this.toolsTold.set(a.sessionId, now));
+    }
     if (kit && (bodies || !/^\s*\//.test(asked))) {
       const text = acpSkillText(kit), had = this.skillsTold.get(a.sessionId) || '';
-      if (text !== had) { listed = text || NO_SKILLS; this.skillsTold.set(a.sessionId, text); }
+      if (text !== had) { listed = text || NO_SKILLS; onSent.push(() => this.skillsTold.set(a.sessionId, text)); }
     }
-    const lead = [needSystem ? `${system}\n\n---` : '', listed && `${listed}\n\n---`, bodies].filter(Boolean).map((x) => `${x}\n\n`).join('');
+    const lead = [needSystem ? `${system}\n\n---` : '', listed && `${listed}\n\n---`, news && `${news}\n\n---`, bodies].filter(Boolean).map((x) => `${x}\n\n`).join('');
     a.blank = false;
     // 이어 가던 세션을 잃고 새로 시작했으면 바뀐 것만 담은 말 대신 완성된 말(fallbackPrompt)을 보냅니다.
     const prompts = [{ type: 'text', text: `${lead}${asked}` }];
@@ -2160,6 +2189,7 @@ export class AcpPool {
       for (;; wait = true) {
         if (wait) await settleOwn();
         onSession?.(a.sessionId); // 이제 정말 보내요(앞의 것은 세션 번호만 알림)
+        for (const f of onSent.splice(0)) f();
         try { return await a.peer.request('session/prompt', { sessionId: a.sessionId, prompt: blocks }); } catch (e) { if (!isAgentBusy(e) || signal?.aborted) throw e; }
       }
     };

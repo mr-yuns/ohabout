@@ -1436,8 +1436,8 @@ export async function codexOwnAccess() {
 /** 앱에 추가한 도구 가운데 이 폴더의 내 대화에 실을 것. 내 Codex 에 이미 있는 이름은 빼고, 시험 격리(꺼 둔 것)에서는 이름만 비켜 가요 */
 async function codexAppTools(server, cwd, signal, off) {
   if (!hasTools()) return null;
-  if (off) return appTools({ cwd, avoid: off.mcpServers });
-  return appTools({ cwd, ...codexOwn(await folderConfig(server, cwd, signal), ownSkills('codex', { env: process.env })) });
+  if (off) return appTools({ cwd, signal, avoid: off.mcpServers });
+  return appTools({ cwd, signal, ...codexOwn(await folderConfig(server, cwd, signal), ownSkills('codex', { env: process.env })) });
 }
 /** 스킬 폴더는 스레드가 아니라 app-server 하나에 걸려요. 차례마다 그 실행의 것으로 맞춰, 도구를 싣지 않는 실행(요약·질문)에는 보이지 않게 해요 */
 async function setToolRoots(s, roots, signal) {

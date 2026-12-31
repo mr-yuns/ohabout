@@ -215,7 +215,7 @@ export function createExecute({ runners, models: modelsOf = async () => [], owne
     };
     const markedAsk = (req) => askApproval(mark(req));
     // 내 MCP 서버(D, 2026-12-21): 주인이 시작한 주인 방식 실행에만 실어요. 안전 모드·남의 글로 시작한 실행(foreign)에는 싣지 않아요.
-    const loadMcp = async (p) => (mode !== 'safe' && !foreign ? await Promise.resolve().then(() => ownerMcp(p, { cwd })).catch((e) => { warn(`내 MCP 서버를 읽지 못했어요: ${e?.message || e}`); return null; }) : null); // hangul-ok: log
+    const loadMcp = async (p) => (mode !== 'safe' && !foreign ? await Promise.resolve().then(() => ownerMcp(p, { cwd, signal })).catch((e) => { warn(`내 MCP 서버를 읽지 못했어요: ${e?.message || e}`); return null; }) : null); // hangul-ok: log
     let r;
     if (isAcpPlatform(platform)) {
       if (typeof runners.acp !== 'function') throw friendly(t('main.execute.botsAgentPlatformCant'), 'platform_unavailable');

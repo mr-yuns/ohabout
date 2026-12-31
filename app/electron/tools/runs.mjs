@@ -19,7 +19,7 @@ export const SHARED_MARKET = 'ohabout';
 const sharedIds = (app) => { try { return (source?.shared?.(app)?.plugins || []).map((n) => `${n}@${SHARED_MARKET}`); } catch { return []; } };
 /** 메인이 켤 때 한 번 넣어요. { ready: () => 도구[], bridge: (tool, mcp, { cwd }) => { command, args }, shared: (app) => { plugins: 이름[], mcps: 이름[] } | null, own: (app) => own.mjs ownOf(내 Claude·Codex 의 "/" 목록에서 견줄 것), warn } */
 export function setToolSource(s) { source = s || null; }
-export const hasTools = () => { try { return !!source && source.ready().length > 0; } catch { return false; } };
+export const hasTools = () => { try { return !!source && (source.ready().length > 0 || !!source.pending?.()); } catch { return false; } };
 
 const low = (s) => String(s || '').toLowerCase();
 const oneLine = (s, max) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -61,12 +61,16 @@ const commandsOf = (tool) => (tool.dir ? tool.pack.commands.map((c) => {
   return { name: `${tool.name}:${c.name}`, desc: c.desc || '', hint: c.hint || '', path: tool.cmds && !same ? join(tool.cmds, 'skills', cmdSkill(c.name), 'SKILL.md') : '', same };
 }).filter((c) => !c.same) : []);
 
+/** 기다리다 [멈추기]를 누르면 바로 넘어가요(멈춘 것은 부른 쪽이 봐요) */
+const stoppable = (work, signal) => (!work || !signal ? work : signal.aborted ? null : new Promise((ok) => { const go = () => { signal.removeEventListener('abort', go); ok(); }; signal.addEventListener('abort', go); work.then(go, go); }));
+
 /**
  * 실행에 실을 것. sig: 실은 것의 지문(열린 세션이 지금 도구와 같은지 견줌, 도구가 없으면 '')
  * → { sig, packs: [{ key, title, name, dir, cmds, skills, commands }], mcps: [{ name, command, args }] }
  */
-export async function appTools({ cwd = '', own, avoid, only = '' } = {}) {
+export async function appTools({ cwd = '', own, avoid, only = '', signal = null } = {}) {
   if (!source) return NONE;
+  await stoppable(source.settled?.(), signal);
   let picked;
   try { picked = pickTools(source.ready(), { own, avoid }); } catch (e) { source.warn?.('runs', e); return NONE; }
   const packs = only === 'mcp' ? [] : picked.filter(({ tool }) => tool.dir).map(({ tool }) => ({ key: tool.key, title: tool.title, name: tool.name, dir: tool.dir, cmds: tool.cmds, skills: skillsOf(tool), commands: commandsOf(tool) }));
@@ -133,10 +137,21 @@ export function codexOwn(config = {}, skills = []) {
 
 export const acpServers = (tools) => (tools?.mcps || []).map((m) => ({ name: m.name, command: m.command, args: m.args, env: [] }));
 
+/** 세션을 열기 앞의 자리와, 에이전트가 앱의 도구 목록을 받아 갈 때까지 기다리기(link.mjs heard) */
+export const toolMarks = (servers) => source?.marks?.(servers.map((s) => s.args.at(-1))) || [];
+export const toolsHeard = async (marks, signal) => { if (marks.length) await source?.heard?.(marks, { signal }); };
+
 /** 그 에이전트가 스스로 싣는 것(own.mjs) */
 export const acpOwn = ownOf;
 
 const xml = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+/** 대화 도중 앱의 MCP 가 바뀐 것을 에이전트에 알리는 글(바뀌지 않았으면 ''). 앞에서 "그 도구는 없다"고 답한 대화는 다시 이어도 목록을 보지 않고 없다고 해서요(Kiro 실측) */
+export function acpToolNews(had, now) {
+  const more = now.filter((n) => !had.includes(n)), less = had.filter((n) => !now.includes(n));
+  if (!more.length && !less.length) return '';
+  return ['The person changed the MCP servers of this session. Earlier statements about which tools exist are out of date; check your current tool list.',
+    more.length ? `Now connected: ${more.join(', ')}.` : '', less.length ? `Disconnected: ${less.join(', ')}.` : ''].filter(Boolean).join(' ');
+}
 /** 쓸 수 있는 스킬을 알리는 글(Agent Skills 의 available_skills 모양). 스킬이 없으면 '' */
 export function acpSkillText(tools) {
   const rows = (tools?.packs || []).flatMap((p) => [...p.skills, ...p.commands]).filter((s) => s.path).slice(0, 300);
@@ -166,9 +181,9 @@ export const toolDirs = (tools) => dirsOf(tools || NONE);
 
 /** 주인 방식 서비스 봇에 실을 MCP 정의(serviceBots/ownerMcp.mjs 의 것에 더함). 스킬은 싣지 않아요. mine: 내 Claude·Codex 의 정의.
  * Codex 는 도구 스스로의 표시와 상관없이 모두 승인 요청으로 오게 해요(prompt): 묻거나 허락하는 것은 실행부가 고른 승인 방식대로 정해요. */
-export async function withBotTools(platform, mine, { cwd = '' } = {}) {
+export async function withBotTools(platform, mine, { cwd = '', signal = null } = {}) {
   if (!hasTools()) return mine;
-  const kit = await appTools({ cwd, own: { mcps: Object.keys(mine || {}), servers: ownServers(mine) }, only: 'mcp' });
+  const kit = await appTools({ cwd, signal, own: { mcps: Object.keys(mine || {}), servers: ownServers(mine) }, only: 'mcp' });
   if (!kit.mcps.length) return mine;
   return { ...(mine || {}), ...(platform === 'codex' ? asking(codexServers(kit), 'prompt') : Object.fromEntries(kit.mcps.map((m) => [m.name, { type: 'stdio', command: m.command, args: m.args }]))) };
 }

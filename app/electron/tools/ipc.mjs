@@ -13,6 +13,7 @@ import { ToolShare } from './share.mjs';
 import { ToolStore, fail } from './store.mjs';
 
 const ADD_WAIT_MS = 15e3; // 추가할 때 연결 확인을 기다리는 만큼. 더 걸리면 '확인 중'으로 답하고 끝나면 알려요
+const SEND_WAIT_MS = 6000; // 막 켠 도구의 확인을 보내기 전에 기다리는 만큼(확인을 시작한 때부터)
 const RECHECK_MS = 10 * 60e3;
 const CHECKS = 4; // 한꺼번에 이어 보는 도구 수(npx 가 한꺼번에 여럿 뜨지 않게)
 const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -60,36 +61,45 @@ export class Tools {
     this.importing = Promise.resolve();
     this.waiting = new Map(); // 연결 확인을 기다리는 도구의 id → 그 확인이 끝나는 때
     this.checking = new Map(); // 지금 이어 보는 도구의 id → 그 확인
+    this.fresh = new Map(); // 내가 켜거나 추가해 시작한 확인 id → { work, at }. 뒤에서 가끔 다시 보는 것은 아님(보낼 때마다 기다리지 않게)
     this.rechecked = 0;
   }
   close() { this.links.close(); }
 
   /** 실행에 실을 도구(runs.mjs 의 재료). 연결하지 못했던 것은 가끔 뒤에서 다시 확인해, 인터넷이 돌아오면 저절로 다시 쓰여요 */
   ready() { this.recheck(); return this.store.ready(); }
+  /** 방금 켜거나 추가해 연결을 확인하는 중인 도구가 있는지 */
+  pending() { return this.fresh.size > 0; }
+  /** 막 켠 도구가 바로 보낸 말에서 빠지지 않게, 도는 확인을 잠깐 기다려요. 처음 받느라 오래 걸리는 것(npx 등)은 다음 말부터 실려요 */
+  async settled(ms = SEND_WAIT_MS) {
+    const now = Date.now();
+    await Promise.all([...this.fresh.values()].map(({ work, at }) => (at + ms > now ? waitAtMost(work.catch(() => {}), at + ms - now) : null)));
+  }
   /** 그 앱(claude·codex)에 등록해 둔 것의 이름 { plugins, mcps }. 앱 안의 실행에서는 꺼요 */
   shared(app) { return this.sharer?.names(app) || null; }
   recheck(gap = RECHECK_MS) {
     if (Date.now() - this.rechecked < gap) return;
     this.rechecked = Date.now();
-    void this.#checkAll(this.store.tools.filter((x) => x.on && !this.checking.has(x.id) && x.mcps.some((m) => m.state === 'failed' || m.state === 'checking')).map((x) => x.id));
+    void this.#checkAll(this.store.tools.filter((x) => x.on && !this.checking.has(x.id) && x.mcps.some((m) => m.state === 'failed' || m.state === 'checking')).map((x) => x.id), true);
   }
   /** 하나를 바로 이어 봐요. 앞의 확인이 돌고 있으면 끊고 새로 해요(link.check) */
-  #check(id) {
+  #check(id, quiet = false) {
     const work = this.store.check(id);
     this.checking.set(id, work);
-    const end = () => { if (this.checking.get(id) === work) this.checking.delete(id); };
+    if (!quiet) this.fresh.set(id, { work, at: Date.now() });
+    const end = () => { if (this.checking.get(id) === work) this.checking.delete(id); if (this.fresh.get(id)?.work === work) this.fresh.delete(id); };
     work.then(end, end);
     return work;
   }
   /** 몇 개씩 이어 봐요. 줄 서 있거나 이미 도는 것은 그것을 함께 기다리고, 기다리는 사이 지웠거나 확인이 끝난 것은 넘어가요. */
-  async #checkAll(ids) {
+  async #checkAll(ids, quiet = false) {
     const before = ids.flatMap((id) => this.waiting.get(id) || []);
     const list = ids.filter((id) => !this.waiting.has(id));
     const ends = new Map();
     for (const id of list) this.waiting.set(id, new Promise((ok) => { ends.set(id, ok); }));
     await each(list, async (id) => {
       this.waiting.delete(id);
-      try { if (this.store.tools.find((x) => x.id === id)?.mcps.some((m) => m.state !== 'ready')) await (this.checking.get(id) || this.#check(id)); } catch (e) { this.warn('check', e); } finally { ends.get(id)(); }
+      try { if (this.store.tools.find((x) => x.id === id)?.mcps.some((m) => m.state !== 'ready')) await (this.checking.get(id) || this.#check(id, quiet)); } catch (e) { this.warn('check', e); } finally { ends.get(id)(); }
     }, CHECKS);
     await Promise.all(before);
   }
