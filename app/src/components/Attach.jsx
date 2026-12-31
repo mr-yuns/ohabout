@@ -8,7 +8,7 @@ import { FILE_MAX, FILES_PER_MESSAGE, extOf, fileSize, dateText } from '../lib/f
 import { mergeDraftFiles } from '../lib/roomCache.js';
 import { imageBox, lookOf, lookReady, noteImageSize, onThisMac, thumbOf, thumbReady } from '../lib/fileSource.js';
 import { groupShots, shotFile, videoFile, videoTime } from '../lib/shots.js';
-import FilePreview from './FilePreview.jsx';
+import FilePreview, { PicturePreview } from './FilePreview.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { NEW } from '../lib/outbox.js';
 import { useFit } from '../lib/videoFit.js';
@@ -166,7 +166,7 @@ function DraftFile({ source, f, label, onOpen, onRemove }) {
   const image = f.image && !bad;
   return (
     <div className={`attach-tile${image ? ' is-image' : ' is-file'}`}>
-      <button type="button" className="attach-open" title={label} aria-label={t('chat.attachUi.previewOf', { name: label })} onClick={onOpen}>
+      <button type="button" className="attach-open" title={label} aria-label={t('chat.attachUi.previewOf', { name: label })} onClick={onOpen} data-pic={f.id}>
         {image ? <Thumb className="attach-thumb" source={source} f={f} onBad={() => setBad(true)} /> : (
           <>
             <Icon.Doc size={18} />
@@ -197,7 +197,7 @@ export function AttachChips({ attach, onToast }) {
   const whys = [...new Set(attach.failures.map((f) => (f.code === 'offline' ? '' : failWhy(t, { code: f.code, message: f.error }))).filter(Boolean))];
   const many = attach.files.length > ATTACH_MANY || attach.files.filter(f => f.posted).length > 3;
   return (
-    <div className={`attach-row${many ? ' many' : ''}`}>
+    <div className={`attach-row${many ? ' many' : ''}`} data-pics>
       {many && (
         <div className="attach-head">
           <span>{t('chat.attachUi.count', { n: attach.files.length })}</span>
@@ -245,9 +245,16 @@ export function AttachChips({ attach, onToast }) {
       )}
       {/* 사용자가 할 일이 있는 까닭(용량 등)만 타일 아래에 한 번. 연결·서버 사정은 ↻ 로 충분해요. */}
       {whys.map((why) => <p key={why} className="attach-why" role="alert">{sentenceLines(why)}</p>)}
-      {viewing && <FilePreview file={viewing} source={attach.source} onClose={() => setViewing(null)} onToast={onToast} />}
+      {viewing && <GroupPreview file={viewing} files={attach.files} source={attach.source} onClose={() => setViewing(null)} onToast={onToast} />}
     </div>
   );
+}
+
+/** 함께 붙은 파일 하나를 크게: 사진(동영상을 트는 곳이면 동영상도)은 같은 묶음끼리 넘겨 봐요 */
+function GroupPreview({ file, files, source, ...rest }) {
+  const turns = (f) => (f.image || (!!source.video && videoFile(f))) && source.canOpen?.(f) !== false;
+  if (!turns(file)) return <FilePreview file={file} source={source} {...rest} />;
+  return <PicturePreview start={{ key: file.id, f: file }} list={files.filter(turns).map((f) => ({ key: f.id, f }))} source={source} {...rest} />;
 }
 
 /** 동영상의 첫 장면 { src, seconds }. 없거나 아직이면 null */
@@ -277,7 +284,7 @@ function DraftFilm({ source, f, label, fitting = '', onOpen, onRemove }) {
   const x = fitting ? { title: t('chat.attachUi.cancelUpload'), 'aria-label': t('chat.attachUi.cancelUploadOf', { name: f.name }) } : { title: t('chat.poll.remove'), 'aria-label': t('chat.attachUi.removeOf', { name: f.name }) };
   return (
     <div className={`attach-tile ${look ? 'is-film' : fitting ? '' : 'is-file'}${fitting ? ' loading' : ''}`} {...(fitting ? { role: 'group', 'aria-label': t('chat.attachUi.uploadingOf', { name: f.name }), title: f.name } : {})}>
-      {fitting ? face : <button type="button" className="attach-open" title={label} aria-label={t('chat.attachUi.previewOf', { name: label })} onClick={onOpen}>{face}</button>}
+      {fitting ? face : <button type="button" className="attach-open" data-pic={f.id} title={label} aria-label={t('chat.attachUi.previewOf', { name: label })} onClick={onOpen}>{face}</button>}
       <button type="button" className="attach-x" {...x} onClick={onRemove}><Icon.Close size={12} /></button>
     </div>
   );
@@ -323,7 +330,7 @@ function FileImage({ f, source, pending, tile = false, onOpen }) {
   if (tile) {
     if (failed && !pending && !settled(failed)) return <PictureRetry local={onThisMac(source)} className="att-loading tile" label={t('chat.attachUi.reloadOf', { name: f.name })} onClick={read} />;
     return (
-      <button type="button" className="att-image tile" disabled={!!pending || (!src && !failed)} aria-busy={(!src && !failed && !pending) || undefined} title={f.name} aria-label={src || failed ? t('chat.attachUi.previewOf', { name: f.name }) : t('chat.attachUi.loadingOf', { name: f.name })} onClick={onOpen}>
+      <button type="button" className="att-image tile" data-pic={f.id} disabled={!!pending || (!src && !failed)} aria-busy={(!src && !failed && !pending) || undefined} title={f.name} aria-label={src || failed ? t('chat.attachUi.previewOf', { name: f.name }) : t('chat.attachUi.loadingOf', { name: f.name })} onClick={onOpen}>
         {src && !failed ? <img src={src} alt="" draggable={false} onError={() => setFailed(true)} /> : failed ? <Icon.Image size={20} /> : null}
       </button>
     );
@@ -336,7 +343,7 @@ function FileImage({ f, source, pending, tile = false, onOpen }) {
   if (settled(failed)) return <button className="file-chip" title={f.name} onClick={onOpen}><Icon.Doc size={16} /><FileName className="file-name" name={f.name} /></button>;
   if (failed) return <PictureRetry local={onThisMac(source)} className={`att-loading${box ? ' sized' : ''}`} style={box} label={t('chat.attachUi.reloadOf', { name: f.name })} onClick={read} />;
   return (
-    <button className="att-image" disabled={!src} aria-busy={!src || undefined} title={src ? f.name : t('chat.attachUi.loadingOf', { name: f.name })} onClick={onOpen}>
+    <button className="att-image" data-pic={f.id} disabled={!src} aria-busy={!src || undefined} title={src ? f.name : t('chat.attachUi.loadingOf', { name: f.name })} onClick={onOpen}>
       {src ? <img src={src} alt={f.name} style={box} draggable={false} onLoad={(e) => noteImageSize(source, f, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} onError={() => setFailed(true)} />
         : <span className={`att-loading${box ? ' sized' : ''}`} style={box}>{f.name}</span>}
     </button>
@@ -360,14 +367,15 @@ function FileVideo({ f, source, pending, tile = false, onOpen }) {
 /**
  * 글에 붙은 이미지와 파일(방 글·스레드·내 AI 기록). 이미지는 작게 보여 주고, 누르면 미리보기 창이 열립니다.
  * 채널·다이렉트 메시지(source.shots)에서는 사진·동영상이 둘 이상이면 한 묶음으로(lib/shots.js, 폰과 같은 규칙), 동영상은 첫 장면으로 보여요.
+ * onPicture(파일): 사진을 이 줄의 것만이 아니라 대화의 그림들과 함께 넘겨 봐요(에이전트 대화, AgentFiles.jsx)
  * post·onShot(post, 파일): 사진·동영상은 이 줄이 아니라 대화가 연 창에서 앞뒤로 넘겨 봐요(줄이 화면에서 빠져도 창이 남게).
  */
-export function MessageFiles({ files, messageId, pending = null, onWorkspaceFile, source, onToast, post = null, onShot = null }) {
+export function MessageFiles({ files, messageId, pending = null, onWorkspaceFile, source, onToast, post = null, onShot = null, onPicture = null }) {
   const { t } = useT();
   const [viewing, setViewing] = useState(null);
   const { shots, rest, name } = source.shots ? groupShots(files) : { shots: null, rest: files, name: '' };
   const turns = (f) => source.shots && onShot && Number.isSafeInteger(post?.id) && shotFile(f);
-  const see = (f) => () => (turns(f) ? onShot(post, f) : setViewing(f));
+  const see = (f) => () => (turns(f) ? onShot(post, f) : f.image && onPicture ? onPicture(f) : setViewing(f));
   const one = (f, tile = false) => (source.canOpen && !source.canOpen(f) ? (
     <span key={f.id} className="file-chip muted"><Icon.Doc size={16} /><FileName className="file-name" name={f.name} /></span>
   ) : f.image ? <FileImage key={f.id} f={f} source={source} pending={pending} tile={tile} onOpen={see(f)} />
@@ -377,10 +385,10 @@ export function MessageFiles({ files, messageId, pending = null, onWorkspaceFile
       </button>
     ));
   return (
-    <div className="attachments">
+    <div className="attachments" data-pics={onPicture ? undefined : true}>
       {shots && <div className={name}>{shots.map((f) => <div key={f.id}>{one(f, true)}</div>)}</div>}
       {rest.map((f) => one(f))}
-      {viewing && <FilePreview messageId={messageId} onWorkspaceFile={onWorkspaceFile} file={viewing} source={source} onClose={() => setViewing(null)} onToast={onToast} />}
+      {viewing && <GroupPreview messageId={messageId} onWorkspaceFile={onWorkspaceFile} file={viewing} files={files} source={source} onClose={() => setViewing(null)} onToast={onToast} />}
     </div>
   );
 }

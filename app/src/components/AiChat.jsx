@@ -355,9 +355,11 @@ const AiEntry = memo(function AiEntry({ e: entry, sending = false, api, channel,
   const clean = useMemo(() => withoutDeliveryRow(entry), [entry]); // 복사·공유할 글에도 전달 항목 목록이 남지 않게(지난 기록·플랫폼 기록)
   // 알릴 내용 없이 끝난 Codex 자동화(quiet): 글은 기록을 만든 때의 언어라, 지금 화면 언어의 한 줄로 그려요.
   const e = entry.type === 'ai' && entry.quiet ? { ...entry, text: t('agents.codex.quietRun') } : clean;
-  const folder = useContext(FileOpener)?.folder;
+  const opener = useContext(FileOpener);
+  const folder = opener?.folder;
   const imported = useMemo(() => sessionHistoryFiles(api.home ? api.folder : null), [api.home, api.folder]);
   const historyFiles = e.files?.[0]?.imported || e.files?.[0]?.codex;
+  const onPicture = opener?.sent && ((f) => opener.sent(f, historyFiles ? imported : source, entry.id)); // 사진은 이 대화의 그림들과 함께 넘겨 봐요
   const openShare = useContext(PersonalReplyShare);
   const reply = useRef(null);
   const [box, setBox] = useState(null);
@@ -391,8 +393,8 @@ const AiEntry = memo(function AiEntry({ e: entry, sending = false, api, channel,
         {/* 방에서 고른 글: 요청과 함께 내 AI 에게 넘긴 것. 내용은 이 Mac 의 내 AI 기록에만 있습니다. */}
         {e.quotes?.length > 0 && <div className="ai-me-quotes">{sending && !e.text && <SendState state="sending" />}<QuoteFold quotes={e.quotes} members={channel?.members} /></div>}
         {/* 내가 붙인 파일: 이 Mac 에만 있고, 누르면 미리보기가 열립니다. 지난 기록에서 읽은 것(imported)은 원본이 없으면 이름만 보여요. */}
-        {e.files?.length > 0 && <div className="ai-me-files"><MessageFiles files={historyFiles ? e.files : logFiles(e)} source={historyFiles ? imported : source} onToast={onToast} /></div>}
-        {e.staged?.length > 0 && <div className="ai-me-files">{sending && !e.text && !e.quotes?.length && <SendState state="sending" />}<MessageFiles files={e.staged} source={source} onToast={onToast} /></div>}
+        {e.files?.length > 0 && <div className="ai-me-files"><MessageFiles files={historyFiles ? e.files : logFiles(e)} source={historyFiles ? imported : source} onPicture={onPicture} onToast={onToast} /></div>}
+        {e.staged?.length > 0 && <div className="ai-me-files">{sending && !e.text && !e.quotes?.length && <SendState state="sending" />}<MessageFiles files={e.staged} source={source} onPicture={onPicture} onToast={onToast} /></div>}
         {unanswered && <div className="ai-event"><Icon.Info size={14} /><span>{t('ai.chat.unanswered')}</span></div>}
       </>
     );
@@ -1307,11 +1309,12 @@ const queueLine = (q, why) => `${queueNote(q, why)}${q.via === 'desk' ? ` · ${d
 // same: 바로 아래 요청의 안내와 글이 같아 여기서는 되풀이하지 않아요(맨 아래 한 번만). 단추는 요청마다 있어요
 function QueuedRequest({ q, why, same = false, steer = '', source, onAction, onToast }) {
   const { t } = useT();
+  const opener = useContext(FileOpener);
   const said = [q.text, q.quotes ? t('ai.chat.queuedQuotes', { n: q.quotes }) : ''].filter(Boolean).join(' · ');
   return (
     <div className="ai-queued">
       {said && <div className="ai-me queued selectable"><SaidText text={said} /></div>}
-      {q.files.length > 0 && <div className="ai-me-files"><MessageFiles files={logFiles(q)} source={source} onToast={onToast} /></div>}
+      {q.files.length > 0 && <div className="ai-me-files"><MessageFiles files={logFiles(q)} source={source} onPicture={opener?.sent && ((f) => opener.sent(f, source, q.id))} onToast={onToast} /></div>}
       <div className="ai-queue-note">{!same && <><Icon.Clock size={14} /><span>{queueLine(q, why)}</span></>}
         {q.held && <BusyButton className="btn sm" onClick={() => onAction(q, 'send')}>{t('ai.ask.send')}</BusyButton>}
         {steer && <BusyButton className="btn sm" onClick={() => onAction(q, 'steer')}>{t(steer === 'plan' ? 'ai.chat.sendPlan' : 'ai.chat.sendQueued')}</BusyButton>}
@@ -1675,6 +1678,10 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
     return carry ? [{ ...segs[0], parts: [...carriedParts(carry, segs[0].parts), ...segs[0].parts] }, ...segs.slice(1)] : segs;
   }, [todo, live.parts, steered, carry]);
 
+
+  // 크게 본 채 넘길 그림을 찾는 줄들: 화면에 보이는 차례대로(기록 → 쓰는 중인 답 → 줄 선 요청). 크게 보는 동안에만 불러요
+  const picRows = () => [...rows, ...(streaming ? liveSegs.flatMap((s, i) => [{ id: `${live.streamId}~${i}`, type: 'aiSteps', parts: s.parts }, ...(s.me ? [s.me] : [])]) : []),
+    ...queued.map((q) => ({ id: q.id, type: 'me', files: q.files, batch: q.batch })), ...waitingAsks];
 
   // 스크롤: 맨 아래를 보고 있을 때만 새 내용을 따라 내려갑니다. 위로 올려 읽는 중이면 멈추고 "새 내용 ↓"를 보입니다.
   // 범위마다 자리를 기억해 두었다가 돌아오면 그 자리로(맨 아래에 있었으면 맨 아래로) 갑니다.
@@ -2556,9 +2563,9 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
           <SaidAi.Provider value={ai || ''}>
           <AgentOpen.Provider value={api?.agentLog ? openAgent : null}>
           <ReviewOpen.Provider value={api?.reviewList ? reviewOpen : null}>
-          <AgentFiles files={api.folder} folder={folder} entries={entries} live={live} paneKey={scopeKey} onToast={onToast}>
+          <AgentFiles files={api.folder} folder={folder} entries={entries} live={live} paneKey={scopeKey} rows={picRows} whole={!older?.more} sent={source} home={!!api.home} onToast={onToast}>
           <KeepCodes rows={rows}>
-          <div className="ai-log-inner" ref={inner}>
+          <div className="ai-log-inner" ref={inner} data-pics>
             {/* 홈: 지난 대화가 더 있으면 맨 위에서 더 읽습니다(위로 올리면 저절로, 단추로도). */}
             {older?.more && <div className="ai-older"><BusyButton className="btn sm text" busy={older.loading} busyText={t('report.history.loading')} onClick={loadOlder}>{t('ai.chat.older')}</BusyButton></div>}
             {logFail && (blank && !startFirst ? <LoadFail local text={t('solo.ui.histFailed')} onRetry={logFail} /> : <FailRow local text={t('solo.ui.histFailed')} onRetry={logFail} />)}

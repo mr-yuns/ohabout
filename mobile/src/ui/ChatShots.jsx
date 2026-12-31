@@ -14,8 +14,9 @@ export default function ChatShots({ room, roomId, start, chat, rows, newest = fa
 }
 
 /** 대화의 스크롤 칸(box)에서 그 사진의 작은 칸. 닫는 중(closing)에는 지금 보이는 것만(없으면 그 자리에서 흐려져요) */
-export function shotCell(box, key, closing) {
-  const cell = box?.querySelector(`[data-shot="${key}"]`) || null;
+export const shotCell = (box, key, closing) => shownCell(box, box?.querySelector(`[data-shot="${key}"]`) || null, closing);
+/** 그 칸. 닫는 중에는 스크롤 칸(box) 안에 보이는 것만 */
+export function shownCell(box, cell, closing) {
   if (!cell || !closing) return cell;
   const [a, b] = [cell.getBoundingClientRect(), box.getBoundingClientRect()];
   return a.bottom < b.top + 40 || a.top > b.bottom - 40 ? null : cell;

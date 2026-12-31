@@ -6,7 +6,7 @@
 //   AiChat         대화 화면(내 말 말풍선·AI 답 카드·접은 일 한 줄·실시간 단계 줄·입력칸 위 승인·할 일 칸·멈추기·지난 대화 위로 불러오기·작은 그림 첨부)
 //   (단계 줄·접은 일·승인 칸은 AiSteps.jsx)
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
-import { Markdown } from '@app/lib/markdown.jsx';
+import { ImageOpener, Markdown, safeDataImage } from '@app/lib/markdown.jsx';
 import { activityLine, clock as clockOf, dayStarts, shortWhen } from '@app/lib/format.js';
 import { toWire } from '@app/lib/listInput.js';
 import { steerFits, turnEndKey } from '@app/lib/aiParts.js';
@@ -41,6 +41,9 @@ import { shellStatus } from '../../../app/electron/ai/shellText.mjs';
 import { fileSize } from '@app/lib/format.js';
 import { ChangedCard, ReviewContext, ReviewSheet, UndoContext } from './Review.jsx';
 import { usePlanReturn } from '@app/lib/planSight.js';
+import { chatPics, dataPicId, dataPics, findPic, picCell } from '@app/lib/agentPics.js';
+import { NO_ENDS, useShotTurn } from '@app/lib/useShotTurn.js';
+import { shownCell } from './ChatShots.jsx';
 import { ReadingSpot } from '@app/lib/turnHold.js';
 import { AiDock, DockProvider, LiveParts, LiveText, QueuedText, TaskBoard, TodoStrip, TurnParts, QuestionCard, useDock } from './AiSteps.jsx';
 import { LimitCard, StatusStrip, TasksOpen, dismissedOf, hasLimitCard } from './AiTasks.jsx';
@@ -292,18 +295,17 @@ function Files({ files }) {
 }
 /** 내가 보낸 사진(where: 'solo:<작업>'·'room:<번호>'): 이 폰에 있는 것(blob)이나 Mac 이 줄여 주는 것(pic)을 작은 사진으로(Mac 처럼 말풍선 밖). 옛 Mac 은 이름만 알려 줘 말풍선 안에 이름으로 둬요 */
 const isSentPic = (f) => !!f.image && !!(f.blob || f.pic);
+const picItem = (row, x) => ({ ...x, row, key: `${row}|${x.f.id}` });
+/** 넘겨 볼 그림 하나 { f: { id, name }, r?: Mac 에 청할 참조, blob?: 이 폰에 있는 것 } */
+const sentPic = (where, entryId, i, { name, blob }) => {
+  const r = JSON.stringify({ ...(where.startsWith('room:') ? { roomId: Number(where.slice(5)) } : { key: where.slice(5) }), entryId, i });
+  return { f: { id: r, name }, r, blob };
+};
+const toolPic = (r) => ({ f: { id: r, name: '' }, r });
 function SentPics({ e, where }) {
-  const row = useRef(null);
-  const [at, setAt] = useState(-1);
-  const pics = (e.files || []).map((f, i) => ({ f, i })).filter(({ f }) => isSentPic(f));
-  if (!pics.length) return null;
-  const refOf = ({ i }) => JSON.stringify({ ...(where.startsWith('room:') ? { roomId: Number(where.slice(5)) } : { key: where.slice(5) }), entryId: e.id, i });
-  return (
-    <div className={`ai-sent${pics.length === 1 ? ' one' : ''}`} ref={row}>
-      {pics.map((p, k) => <SentPic key={p.i} f={p.f} r={refOf(p)} onOpen={() => setAt(k)} />)}
-      {pics[at] ? <BigImage list={pics.map((p) => ({ r: refOf(p), blob: p.f.blob, name: p.f.name }))} index={at} count={pics.length} from={() => row.current?.children[at] || null} onStep={(by) => setAt((n) => n + by)} onClose={() => setAt(-1)} /> : null}
-    </div>
-  );
+  const list = (e.files || []).flatMap((f, i) => (isSentPic(f) ? [picItem(e.id, sentPic(where, e.id, i, f))] : []));
+  if (!list.length) return null;
+  return <PicRow className={`ai-sent${list.length === 1 ? ' one' : ''}`} list={list} draw={(x, onOpen) => <SentPic key={x.key} f={{ name: x.f.name, blob: x.blob }} r={x.r} onOpen={onOpen} />} />;
 }
 function SentPic({ f, r, onOpen }) {
   const { t } = useT();
@@ -311,7 +313,7 @@ function SentPic({ f, r, onOpen }) {
   const [bad, setBad] = useState(false); // 이 폰이 풀지 못하는 그림
   if (failed || bad) return <FileChip name={f.name} />;
   if (!src) return <span className="ai-image wait" role="img" aria-label={t('mobile.aiParts.imgLoading')} />;
-  return <button type="button" className="ai-image" aria-label={f.name} onClick={() => { haptic('select'); onOpen(); }}><img src={src} alt="" onError={() => setBad(true)} /></button>;
+  return <button type="button" className="ai-image" data-pic={r} aria-label={f.name} onClick={() => { haptic('select'); onOpen(); }}><img src={src} alt="" onError={() => setBad(true)} /></button>;
 }
 
 // 끝난 차례의 일: Mac 이 줄인 조각(e.parts)을 보내 줬으면 Mac 처럼 글은 모두, 한 일은 한 줄(자세히는 단계 줄)로, 옛 Mac·옛 기록(조각 없음)은 지금까지처럼 한 일 요약(note) 한 줄로 그립니다.
@@ -428,7 +430,7 @@ function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = nu
           {e.cut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null}
           {e.stopped ? <p className="ai-tag-line">{t('ai.status.stopped')}</p> : e.partial ? <p className="ai-tag-line">{t('mobile.aiParts.partial')}</p> : null}
           {changedCard}
-          <ToolImages refs={e.images} />
+          <ToolImages refs={e.images} row={e.id} />
           {e.parts?.length || e.turnParts?.length ? null : (e.notices || []).map((n, i) => <p key={i} className={`ai-notice ${n.tone}`}>{n.text}</p>)}
           {note ? note(e) : null}
           {copyRow(e.text, extra ? extra(e) : null)}
@@ -500,15 +502,24 @@ function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = nu
  * 도구 결과 이미지(Mac 이 보관한 참조): Mac 에서 작은 그림을 받아 보이고, 누르면 이미지 보기(ImageViewer)로 크게.
  * 크게 볼 때는 작은 그림을 먼저 보이면서 Mac 에서 선명한 그림(remote.ai.full)을 받아 바꿔 끼워요. 받지 못하면 "Mac에서 볼 수 있어요".
  */
-export function ToolImages({ refs }) {
-  const list = [...new Set(refs || [])].slice(0, 8);
-  const row = useRef(null);
-  const [at, setAt] = useState(-1); // 크게 보는 그림
+export function ToolImages({ refs, row = '' }) {
+  const list = [...new Set(refs || [])].slice(0, 8).map((r) => picItem(row, toolPic(r)));
   if (!list.length) return null;
+  return <PicRow className="ai-images" list={list} draw={(x, onOpen) => <ToolImage key={x.key} r={x.r} onOpen={onOpen} />} />;
+}
+// 대화의 그림을 크게 여는 함수(AiChat 이 줌): (줄, 그림 번호, 대화의 차례에 없을 때 넘겨 볼 것 { start, list, box })
+const ChatPics = React.createContext(null);
+/** 작은 그림들. 누르면 이 대화의 그림을 차례대로 넘겨 봐요(대화 밖이면 여기 것끼리) */
+function PicRow({ className, list, draw }) {
+  const box = useRef(null);
+  const openIn = useContext(ChatPics);
+  const [start, setStart] = useState(null);
+  const area = () => box.current?.closest('.scroll') || document.body;
+  const open = (x) => (openIn ? openIn(x.row, x.f.id, { start: x, list, box: area() }) : setStart(x));
   return (
-    <div className="ai-images" ref={row}>
-      {list.map((r, i) => <ToolImage key={r} r={r} onOpen={() => setAt(i)} />)}
-      {list[at] ? <BigImage list={list.map((r) => ({ r }))} index={at} count={list.length} from={() => row.current?.children[at] || null} onStep={(by) => setAt((n) => n + by)} onClose={() => setAt(-1)} /> : null}
+    <div className={className} ref={box}>
+      {list.map((x) => draw(x, () => open(x)))}
+      {start ? <BigImage start={start} list={list} box={area()} onClose={() => setStart(null)} /> : null}
     </div>
   );
 }
@@ -543,22 +554,30 @@ function ToolImage({ r, onOpen }) {
   const { src, failed } = useSmallImage(r);
   if (failed) return <span className="ai-image missing">{t('mobile.aiParts.imgOnMac')}</span>;
   if (!src) return <span className="ai-image wait" aria-label={t('mobile.aiParts.imgLoading')} />;
-  return <button type="button" className="ai-image" onClick={() => { haptic('select'); onOpen(); }}><img src={src} alt={t('mobile.aiParts.imgAlt')} /></button>;
+  return <button type="button" className="ai-image" data-pic={r} onClick={() => { haptic('select'); onOpen(); }}><img src={src} alt={t('mobile.aiParts.imgAlt')} /></button>;
 }
-/** 크게 보기: 눌린 자리에서 커지고, 여러 장이면 옆으로 넘겨요. list: [{ r, blob?, name? }] */
-function BigImage({ list, index, count, from, onStep, onClose }) {
+/**
+ * 크게 보기: 눌린 자리에서 커지고, 여러 장이면 옆으로 넘겨요(차례는 Mac 과 같은 @app/lib/useShotTurn.js). start: 누른 것 · list: 넘겨 볼 차례 [{ key, f: { id, name, src? }, r?, blob?, note? }]
+ * r: Mac 에 청할 참조 · blob: 이 폰에 있는 것 · f.src: 글에 든 그림 · whole: 목록이 전부인지(아니면 '3 / 12' 를 두지 않음) · box: 작은 칸(data-pic)을 찾을 곳. 옆 장은 이미 받은 작은 그림만 보이고, 넘어온 뒤에 받아요
+ */
+export function BigImage({ start, list, whole = true, box = null, onClose }) {
   const { t } = useT();
-  const { r, blob = null, name = '' } = list[index];
+  const { now, prev, next, nth, go } = useShotTurn({ start, list, ends: NO_ENDS, whole });
+  const { r = '', blob = null, f: { name, src: inText = '' } } = now;
   const remote = useAiRemote();
-  const urls = useRef(new Map()); // 이 폰에 있는 그림(blob)의 주소: 보는 동안만 둬요
+  const urls = useRef(new Map()); // 이 폰에 있는 그림(blob)의 주소: 보이는 세 장만 둬요
+  useEffect(() => {
+    const near = new Set([prev, now, next].map((x) => x?.blob));
+    for (const [b, u] of urls.current) if (!near.has(b)) { URL.revokeObjectURL(u); urls.current.delete(b); }
+  });
   useEffect(() => { const made = urls.current; return () => { made.forEach((u) => URL.revokeObjectURL(u)); made.clear(); }; }, []);
   const own = (b) => { if (!urls.current.has(b)) urls.current.set(b, URL.createObjectURL(b)); return urls.current.get(b); };
-  const beside = (i) => (list[i] ? { id: list[i].r, src: list[i].blob ? own(list[i].blob) : smallImageNow(remote, list[i].r), alt: list[i].name || t('mobile.aiParts.imgAlt') } : null); // 넘기는 동안 보일 옆 그림(이미 받은 작은 그림)
+  const beside = (x) => (x ? { id: x.key, src: x.f.src || (x.blob ? own(x.blob) : smallImageNow(remote, x.r)), alt: x.f.name || t('mobile.aiParts.imgAlt') } : null); // 넘기는 동안 보일 옆 그림(이미 받은 작은 그림)
   const small = useSmallImage(blob ? null : r); // 이 폰에 있는 그림은 위의 own 이 주소를 하나만 만들어요
-  const src = blob ? own(blob) : small.src;
-  const failed = small.failed;
+  const src = inText || (blob ? own(blob) : small.src);
+  const failed = !!r && small.failed;
   const loadFull = useCallback(() => fullImage(remote, r), [remote, r]);
-  return <ImageViewer src={src} alt={name || t('mobile.aiParts.imgAlt')} title={name || t('ai.parts.resultImage')} waitText={failed ? t('mobile.aiParts.imgOnMac') : ''} loadFull={!blob && remote?.ai?.full ? loadFull : null} file={blob ? { name, blob } : null} from={from} id={r} prev={beside(index - 1)} next={beside(index + 1)} index={index} count={count} onStep={onStep} onClose={onClose} />;
+  return <ImageViewer src={src} alt={name || t('mobile.aiParts.imgAlt')} title={name || t('ai.parts.resultImage')} subtitle={[nth, now.note].filter(Boolean).join(' · ')} waitText={failed ? t('mobile.aiParts.imgOnMac') : ''} loadFull={r && !blob && remote?.ai?.full ? loadFull : null} file={blob ? { name, blob } : null} from={(closing) => shownCell(box, picCell(box, now), closing)} id={now.key} prev={beside(prev)} next={beside(next)} onStep={go} onClose={onClose} />;
 }
 
 /**
@@ -633,6 +652,12 @@ export function LiveCard({ ai, scope = null, live, activity, me, steered = null,
     </div>
     </>
   );
+}
+
+/** 대화의 그림을 크게. 열 때 대화의 차례에 없던 그림(보조 에이전트 화면의 글 등)은 끝까지 그 자리의 것끼리 넘겨요 */
+function PicView({ start, list, own, box, ...rest }) {
+  const [mine] = useState(() => (start ? null : own));
+  return mine ? <BigImage {...rest} {...mine} whole /> : <BigImage {...rest} start={start} list={list} box={box} />;
 }
 
 // ---------- 입력칸
@@ -741,12 +766,15 @@ export function useAiFiles(limits, onProblem, draft = null) {
 /** 첨부한 파일 타일(채널 입력칸과 같은 정사각형 타일·같은 CSS): 그림은 미리보기, 그 밖은 아이콘·이름·크기, 오른쪽 위 [×]. 보내는 중에는 진행 표시를 겹치고 뺄 수 없어요 */
 export function AiFileTiles({ files, busy = false, onRemove }) {
   const { t } = useT();
+  const pics = files.filter((f) => f.url && f.blob).map((f) => draftPic(f.key, f));
+  const [start, setStart] = useState(null);
   if (!files.length) return null;
   return (
+    <>
     <ul className="composer-files">
       {files.map((f) => (
         <li key={f.key} ref={fades} className={`up-tile${f.url ? ' is-image' : ' is-file'}${busy ? ' pending' : ''}`}>
-          <span className="up-open" role="img" aria-label={`${f.name} · ${fileSize(f.size)}`}>
+          <TileFace name={`${f.name} · ${fileSize(f.size)}`} pic={pics.find((x) => x.f.id === f.key)} onOpen={setStart}>
             {(() => {
               const plain = (
                 <>
@@ -757,14 +785,23 @@ export function AiFileTiles({ files, busy = false, onRemove }) {
               );
               return f.url ? <TileThumb blob={f.preview || f.blob} /> : f.blob && videoAttachment(f.blob) ? <VideoFace id={f.key} blob={f.blob}>{plain}</VideoFace> : plain;
             })()}
-          </span>
+          </TileFace>
           {busy ? <span className="up-busy" aria-hidden="true"><Spinner small /></span> : (
             <button type="button" className="up-x" onClick={() => onRemove(f.key)} aria-label={t('mobile.aiParts.removeImage', { name: f.name })}><Icon.Close size={12} sw={2} /></button>
           )}
         </li>
       ))}
     </ul>
+    {start ? <BigImage start={start} list={pics} box={document.body} onClose={() => setStart(null)} /> : null}
+    </>
   );
+}
+/** 붙여 둔 사진 하나(크게 볼 때 같이 붙인 사진끼리 넘겨요) */
+export const draftPic = (id, { name, blob }) => ({ key: id, f: { id, name }, blob, note: fileSize(blob.size) });
+function TileFace({ name, pic, onOpen, children }) {
+  const { t } = useT();
+  return pic ? <button type="button" className="up-open" data-pic={pic.f.id} aria-label={t('mobile.composer.previewAria', { label: name })} onClick={() => { haptic('select'); onOpen(pic); }}>{children}</button>
+    : <span className="up-open" role="img" aria-label={name}>{children}</span>;
 }
 
 /** 붙인 그림 칩: 작은 미리보기 · 이름 · [×] */
@@ -1230,9 +1267,26 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
   const days = dayStarts(rows); // 날이 바뀌는 줄 위의 날짜(채널·봇 대화와 같은 구분)
   const openInfo = () => { onInfo?.(); setInfoOpen(true); };
   const slash = { remote, ai, place: scope.kind === 'room' ? { roomId: scope.roomId } : { key: scope.key }, ops: SLASH_OPS, acts: { ...slashActs, ...(onlyReview && !canReview ? {} : { status: openInfo }), ...(hasNow ? { tasks: openNow } : {}) } };
+  // 크게 보는 그림: 이 대화의 그림(보낸 사진·답 속 그림·도구 결과)을 보이는 차례대로 넘겨요. 줄이 바뀌어도 보던 그림은 그대로예요(@app/lib/agentPics.js)
+  const [pic, setPic] = useState(null); // { row, id, own }
+  const openPic = useCallback((row, id, own) => setPic({ row, id, own }), []);
+  const openTextPic = useCallback((src, name, row, text) => setPic({ row, id: dataPicId(src), own: { ...dataPics(text, src, name || t('chat.markdown.image')), box: document.body } }), [t]);
+  const liveRows = () => {
+    const segs = liveSegments(s.live.parts, steered, { dropped: s.live.droppedIds });
+    const words = segs.map((x, i) => [...(carry && !i ? carriedParts(carry, x.parts) : []), ...x.parts].filter((p) => p.kind === 'text' || p.kind === 'thinking'));
+    const refs = s.live.parts.flatMap((p) => (Array.isArray(p.images) ? p.images : [])); // 도구 그림은 진행 칸 끝에 모여 있어요
+    return segs.flatMap((x, i) => [{ id: `${s.live.streamId}~${i}`, type: 'aiSteps', parts: words[i], ...(x.me ? {} : { images: refs }) }, ...(x.me ? [x.me] : [])]);
+  };
+  const where = scopeKeyOf(scope);
+  const pics = useMemo(() => (pic ? chatPics([...rows, ...liveRows()], (p, e) => (p.kind === 'tool' ? toolPic(p.ref)
+    : p.kind === 'data' ? safeDataImage(p.src) && { f: { id: dataPicId(p.src), name: p.name || t('chat.markdown.image'), src: p.src } }
+      : p.kind === 'sent' && !p.staged && isSentPic(p.f) ? sentPic(where, e.id, p.i, p.f) : null)) : []), [!pic, rows, s.live.parts, steered, where, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  const picStart = pic && findPic(pics, pic.row, pic.id);
   const liveNote = useLiveNote(scopeKeyOf(scope), s.live.on, s.loading, rows.findLast?.((e) => e.type === 'ai' || e.type === 'error') || null);
   return (
     <AiRemote.Provider value={remote}>
+    <ChatPics.Provider value={openPic}>
+    <ImageOpener.Provider value={openTextPic}>
     <DockProvider value={dock.ctx}>
     <ReviewContext.Provider value={openReview}>
     <UndoContext.Provider value={undo}>
@@ -1302,6 +1356,9 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
     </UndoContext.Provider>
     </ReviewContext.Provider>
     </DockProvider>
+    {pic ? <PicView key={`${pic.row}|${pic.id}`} start={picStart} list={pics} own={pic.own} whole={!s.cursor} box={scroller.current} onClose={() => setPic(null)} /> : null}
+    </ImageOpener.Provider>
+    </ChatPics.Provider>
     </AiRemote.Provider>
   );
 }

@@ -1,14 +1,15 @@
 // 크게 본 채 앞뒤 사진·동영상으로 넘기기(두 앱 공용): 지금 것과 앞뒤, 끝이 가까우면 아직 받지 않은 글을 이어 부르기.
 // 그리는 일은 폰 ShotViewer.jsx, Mac FilePreview.jsx 가 해요. 글을 받아 두는 곳은 shotPages.js 예요.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { around } from './shots.js';
+import { around, aroundPic } from './shots.js';
 import { useStableCallback } from './useStableCallback.js';
 
 const NEAR = 2; // 끝까지 이만큼 남으면 미리 한 쪽을 불러요
+export const NO_ENDS = { prev: null, next: null }; // 더 받을 것이 없는 목록
 const PAGES_MAX = 5; // 끝에서 더 넘기려 할 때(go·more) 사진이 나올 때까지 이어 불러 볼 쪽 수
 
 /**
- * start·list 의 줄: { key, m, f }(shots.js shotsOf). ends: 그쪽 글을 한 쪽 더 받는 함수 { prev, next }(더 없으면 null, 받았으면 true 를 돌려줌).
+ * start·list 의 줄: { key, m, f }(shots.js shotsOf) 또는 글이 없는 그림 { key, f }(agentPics.js, 붙여 둔 첨부). ends: 그쪽 글을 한 쪽 더 받는 함수 { prev, next }(더 없으면 null, 받았으면 true 를 돌려줌).
  * newest: 새것부터 늘어놓은 목록(모아보기) · whole: 목록이 전부인지(아직 모으는 중이면 false) · seen: 지금 보는 글 번호를 적어 둘 ref
  * 한 번에 한쪽, 한 쪽(page)만 받아요. 열거나 넘긴 것만으로는 한 쪽까지, 끝에서 더 넘기려 하면 사진이 나올 때까지 다섯 쪽까지예요.
  * lost(줄): 목록에 없는 그 줄의 글이 지워졌거나 볼 수 없게 됐는지(밀려난 것이면 false). 그러면 바로 넘기던 쪽 옆 장으로, 옆 장이 없으면 onEmpty() · onFail(오류): 끝에서 사람이 넘기려 했는데 받지 못함
@@ -19,7 +20,9 @@ export function useShotTurn({ start, list, ends, newest = false, whole = true, s
   const [round, setRound] = useState(0);
   const [seeking, setSeeking] = useState(0);
   const [swept, setSwept] = useState(0);
-  const { at, prev, next } = around(list, item.key, newest);
+  const was = useRef(null);
+  const { at, prev, next } = item.m ? around(list, item.key, newest) : aroundPic(list, item, was.current);
+  if (at >= 0) was.current = { prev, next };
   if (seen) seen.current = item.m.id;
   const busy = useRef(false);
   const auto = useRef(''); // 미리 한 쪽을 부른 장
@@ -82,5 +85,5 @@ export function useShotTurn({ start, list, ends, newest = false, whole = true, s
   }, [item.key, list, round, !!ends.prev, !!ends.next]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const nth = whole && !ends.prev && !ends.next && at >= 0 && list.length > 1 ? `${at + 1} / ${list.length}` : '';
-  return { now: list[at] || item, prev, next, can: { prev: !!(prev || ends.prev), next: !!(next || ends.next) }, seeking, nth, go, more, swept };
+  return { now: list[at]?.key === item.key ? list[at] : item, prev, next, can: { prev: !!(prev || ends.prev), next: !!(next || ends.next) }, seeking, nth, go, more, swept };
 }

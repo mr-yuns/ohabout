@@ -2,7 +2,8 @@ import React, { createContext, memo, useContext, useEffect, useLayoutEffect, use
 import { highlight, langLabel } from './highlight.js';
 import { copyLabel, useCopy } from './copy.js';
 import { draftMentionRanges, everyoneLabel, mentionSource } from './mentions.js';
-import { inlineMarks } from './mdInline.js';
+import { inlineMarks, linkTarget } from './mdInline.js';
+import { dataPicId } from './agentPics.js';
 import { replaceSpans } from '../../core/blockTags.mjs';
 import { shownMentionLabel } from '../../core/botName.mjs';
 import { externalLinkProps, particleCuts, splitUrlTail } from './externalLink.js';
@@ -142,7 +143,7 @@ function inline(text, key, ctx) {
       const ref = ctx.files && looksLikeFile(code) ? localFileRef(code, ctx.files.folder, ctx.files.allowed) : null;
       parts.push(ref ? <button key={k} type="button" className="code-file" title={`${ref.abs}${ref.line ? `:${ref.line}` : ''}\n${tNow('chat.markdown.openHint')}`} onClick={() => ctx.files.open(ref.abs, ref.line, ref.end)}><code>{code}</code></button> : <code key={k}>{code}</code>);
     } else if (t.startsWith('![')) {
-      parts.push(ctx.exact ? t : <MdImage key={k} alt={link[1]} target={link[2]} files={ctx.files} openImage={ctx.openImage} />);
+      parts.push(ctx.exact ? t : <MdImage key={k} alt={link[1]} target={link[2]} files={ctx.files} openImage={ctx.openImage} text={ctx.text} />);
     }
     // 강조 안쪽도 다시 해석합니다(**[문서](주소)**, **주소: https://…** 의 링크·멘션).
     else if (t.startsWith('**')) parts.push(<b key={k}>{inline(t.slice(2, -2), k, ctx)}</b>);
@@ -211,8 +212,6 @@ const boldHere = (text, at, t) => {
   return (!before || before === '(' || OUTER.test(before)) && (!after || after[0] === ')' || OUTER.test(after)) && BOLD_IN.test(body) && BOLD_OUT.test([...body.slice(-4)].reverse().join(''));
 };
 
-// 링크 대상에서 <…> 와 뒤의 제목("…")을 뗍니다.
-const linkTarget = (raw) => String(raw || '').trim().replace(/(?<!\s)\s+"[^"]*"$/, '').replace(/^<|>$/g, '');
 
 // 파일 이름 바로 뒤에 이어진 한글. 조사("a.js를")일 수도, 이름("a.js복사본")일 수도 있어요. hangul-ok: Korean text right after a file name
 const NAME_REST = /^[가-힣][가-힣\p{N}_-]*/u; // hangul-ok: Korean text right after a file name
@@ -265,8 +264,10 @@ const webImageName = (src) => { try { const u = new URL(src); const file = u.pat
  * Markdown 그림(![글](주소)): data URL 은 그대로(종류 확인), 이 Mac 파일은 메인이 읽어 준 그림으로(내 에이전트 대화에서만, 폴더 안·다룬 파일),
  * 웹 주소는 절대 저절로 받지 않고 그림 표시가 붙은 이름 링크로만(누르면 브라우저로). 누르면 크게 봅니다.
  */
-function MdImage({ alt, target, files, openImage }) {
+// text: 그림이 든 글(에이전트 대화 밖에서는 같은 글의 그림끼리 넘겨요)
+function MdImage({ alt, target, files, openImage, text }) {
   const { t } = useT();
+  const row = useContext(CodeRow); // 어느 줄의 그림인지
   const src = linkTarget(target);
   const name = alt || src.split(/[/?#]/).filter(Boolean).pop() || t('chat.markdown.image');
   if (/^https?:\/\//i.test(src)) {
@@ -275,13 +276,13 @@ function MdImage({ alt, target, files, openImage }) {
   if (/^data:/i.test(src)) {
     if (!safeDataImage(src)) return <span className="md-image-alt">{alt || t('chat.markdown.image')}</span>;
     const open = files?.dataImage || openImage;
-    return <ShownImage src={src} alt={name} onOpen={open ? () => open(src, name) : null} />;
+    return <ShownImage src={src} alt={name} pic={dataPicId(src)} onOpen={open ? () => open(src, name, row, text) : null} />;
   }
   const ref = files?.localImage ? localFileRef(src, files.folder, files.allowed) : null;
   if (!ref) return <span className="md-image-alt" title={src}>{alt || src}</span>;
-  return <LocalImage r={ref} alt={name} files={files} />;
+  return <LocalImage r={ref} alt={name} files={files} row={row} />;
 }
-function LocalImage({ r, alt, files }) {
+function LocalImage({ r, alt, files, row }) {
   const { t } = useT();
   const now = files.localNow?.(r.abs);
   const [src, setSrc] = useState(now?.src || null);
@@ -297,13 +298,14 @@ function LocalImage({ r, alt, files }) {
   if (failed) return <span className="md-image-alt" title={r.abs}>{alt}</span>;
   const box = sized(now?.dims);
   if (!src) return <span className={`md-image md-image-wait${box.className}`} style={box.style} aria-label={t('chat.attachUi.loadingOf', { name: alt })} />;
-  return <ShownImage src={src} alt={alt} onOpen={() => files.open(r.abs)} />;
+  return <ShownImage src={src} alt={alt} pic={r.abs} onOpen={() => files.open(r.abs, 0, 0, { row })} />;
 }
-function ShownImage({ src, alt, onOpen }) {
+// pic: 크게 보던 그림을 닫으면 이 칸으로 돌아와요(agentPics.js picCell)
+function ShownImage({ src, alt, pic, onOpen }) {
   const { t } = useT();
   const box = sized(useMemo(() => dataImageDims(src), [src]));
   const img = <img className={`md-image${box.className}`} style={box.style} src={src} alt={alt} draggable={false} />;
-  return onOpen ? <button type="button" className="md-image-btn" title={`${alt}\n${t('chat.markdown.enlargeHint')}`} onClick={onOpen}>{img}</button> : img;
+  return onOpen ? <button type="button" className="md-image-btn" data-pic={pic} title={`${alt}\n${t('chat.markdown.enlargeHint')}`} onClick={onOpen}>{img}</button> : img;
 }
 
 // 코드 블록: 언어를 적었으면(```js) 키워드·문자열·주석·숫자를 색으로 구분하고, 오른쪽 위에 "복사"를 둡니다.
@@ -618,7 +620,7 @@ const MarkdownChunk = memo(function MarkdownChunk({ text, start = 0, streaming, 
   useT();
   const files = useContext(LocalFiles);
   const openImage = useContext(ImageOpener);
-  const ctx = { names, me, onMention, mentionSource: source, files: files?.folder && files.open ? files : null, openImage, html, live: streaming, at: start };
+  const ctx = { names, me, onMention, mentionSource: source, files: files?.folder && files.open ? files : null, openImage, html, live: streaming, at: start, text };
   const lines = String(streaming ? trimOpenTail(text) : text).replace(/\r/g, '').split('\n');
   if (fade?.length) ctx.fade = { line: lines.length - 1, cuts: fade };
   return markdownBlocks(lines, { blocks: [] }, ctx, { names, me, onMention, conversation, includeAll, html });
@@ -635,7 +637,7 @@ function MarkdownBody({ text, names, me, className = 'msg-body', streaming = fal
   const files = useContext(LocalFiles);
   const openImage = useContext(ImageOpener);
   const source = useMemo(() => mentionSource(names, includeAll), [names, includeAll]);
-  const ctx = { names, me, onMention, mentionSource:source, files: files?.folder && files.open ? files : null, openImage, html, live: streaming, exact, level };
+  const ctx = { names, me, onMention, mentionSource:source, files: files?.folder && files.open ? files : null, openImage, html, live: streaming, exact, level, text };
   const given = String(text || '');
   const src = html && !exact ? withoutDelivery(given) : given; // 전달 항목 목록(```deliver)은 앱이 읽는 것이라 에이전트의 답에서 빼요(쓰는 중·지난 기록도). 사람이 쓴 글은 그대로, 승인할 글(exact)은 한 글자도 숨기지 않아요
   const marked = exact ? { src, blocks: [] } : markActivities(src);
