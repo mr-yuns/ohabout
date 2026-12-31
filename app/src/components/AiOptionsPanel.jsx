@@ -144,7 +144,7 @@ export default function AiOptionsPanel({ anchor, ai, info, notReady = '', onConn
             </div>
           );
         }
-        // Codex 추론 요약·답 길이: 고르지 않으면 자동·보통(내 Codex 설정에 적어 둔 값이 있으면 그것)에 체크되고 그 값으로 실행해요(aiOptions.mjs topAiOptions).
+        // Codex 추론 요약·답 길이: 고르지 않으면 끄기·짧게(내 Codex 설정에 적어 둔 값이 있으면 그것)에 체크되고 그 값으로 실행해요(aiOptions.mjs topAiOptions).
         return (
           <div key={key} className="ai-opt-row">
             <div className="menu-label">{OPTION_LABEL[key]}</div>

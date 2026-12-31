@@ -860,10 +860,26 @@ class AcpAgent {
     this.stopWait = null; // 지금 쓰기의 답을 그만 기다리게 함
     this.own = null; // 요청 없이 이어 한 일을 받아 갈 때까지 모은 것 { list, asks }
     this.opts = {}; // 세션 설정 원본 { configOptions, modes, models }
+    this.first = new Map(); // 플랫폼이 스스로 쓰던 설정 값(mark): 설정 → 값
+    this.sent = new Map(); // 앱이 보낸 설정 값(마지막 것): 설정 → 값
     this.onSettings = null; // 세션 설정이 바뀌면 부름(settings)
   }
   /** 고를 세션 설정 목록(acpSettings) */
-  settings() { return acpSettings(this.opts); }
+  settings() { return acpSettings(this.opts).map((x) => (this.first.has(x.id) ? { ...x, own: this.first.get(x.id) } : x)); }
+  /**
+   * 플랫폼이 스스로 쓰는 값을 적어 둬요. 고르지 않은 설정은 이 값을 따라요(aiOptions.mjs usualSetting, 2026-12-31 소유자 결정).
+   * 앱이 보낸 값은 플랫폼의 값이 아니라 적지 않고, 모델을 바꿔 고를 것에서 빠지면 새로 받은 값으로 바꿔요.
+   * 모델·모드는 목록 맨 위를 쓰기로 정해 빼고, 승인을 건너뛰거나 묻는지 알 수 없는 값도 따르지 않아요.
+   */
+  mark() {
+    for (const x of acpSettings(this.opts)) {
+      if (isModeSetting(x) || isModelSetting(x)) continue;
+      const kept = this.first.get(x.id);
+      if (kept && x.options.some((o) => o.value === kept)) continue;
+      this.first.delete(x.id);
+      if (x.current && x.current !== this.sent.get(x.id) && !riskyChoice(x, x.current, this.agent) && !unclearChoice(x, x.current, this.agent)) this.first.set(x.id, x.current);
+    }
+  }
   /** 세션 설정 쓰기를 차례대로(앞의 것이 끝난 뒤) 돌립니다. 실패해도 줄은 이어집니다. */
   queue(fn) {
     const run = (this.chain || Promise.resolve()).then(fn, fn);
@@ -876,6 +892,7 @@ class AcpAgent {
     const next = { ...this.opts };
     for (const k of ['configOptions', 'modes', 'models']) if (r[k] !== undefined && r[k] !== null) next[k] = r[k];
     this.opts = next;
+    this.mark();
     this.changed();
   }
   changed() {
@@ -1029,7 +1046,7 @@ class AcpAgent {
   sessionUpdate(u) {
     // / 명령 목록은 차례 밖(세션을 연 직후 등)에도 와요. 받아 두고 알립니다(화면의 "/" 목록).
     if (u?.sessionUpdate === 'available_commands_update') { this.commands = commandList(u); try { this.onCommands?.(this.commands); } catch { /* 알림 실패는 넘김 */ } }
-    if (u?.sessionUpdate === 'config_option_update' && Array.isArray(u.configOptions)) { this.opts = { ...this.opts, configOptions: u.configOptions }; this.changed(); }
+    if (u?.sessionUpdate === 'config_option_update' && Array.isArray(u.configOptions)) { this.opts = { ...this.opts, configOptions: u.configOptions }; this.mark(); this.changed(); }
     if (u?.sessionUpdate === 'current_mode_update' && typeof u.currentModeId === 'string') {
       const mode = u.currentModeId;
       const conf = Array.isArray(this.opts.configOptions) ? this.opts.configOptions.map((c) => (c?.category === 'mode' ? { ...c, currentValue: mode } : c)) : this.opts.configOptions;
@@ -1075,9 +1092,10 @@ class AcpAgent {
         mode: ['session/set_mode', { modeId: w.value }, () => ({ modes: { ...this.opts.modes, currentModeId: w.value } })],
         model: ['session/set_model', { modelId: w.value }, () => ({ models: { ...this.opts.models, currentModelId: w.value } })],
       }[w.via];
-      const answered = (r) => { this.asked.delete(row); this.opts = { ...this.opts, ...take(r) }; };
+      const answered = (r) => { this.asked.delete(row); this.opts = { ...this.opts, ...take(r) }; this.mark(); };
       const late = { kept: false, resolve: (r) => { answered(r); this.changed(); this.onLate?.(); }, reject: () => { this.asked.delete(row); this.book?.refuse(w.id, w.value); this.changed(); } };
       this.asked.add(row);
+      this.sent.set(w.id, w.value);
       const seen = this.seen();
       try {
         await this.peer.request(method, { sessionId: this.sessionId, ...params }, { signal, timeoutMs: START_MS, late, onAnswer: answered }); // 답과 함께 온 "바뀜" 알림을 이 답이 덮지 않게 받은 자리에서 적어요
@@ -1704,7 +1722,7 @@ export class AcpPool {
           const known = [...a.known];
           await a.waitForSettings((list) => known.every((id) => (id === 'model' ? list.some(isModelSetting) : list.some((x) => x.id === id))), SETTLE_MS);
         }
-        // 고르지 않은 모델·설정은 목록 맨 위 값으로(화면이 골라 보여 주는 값, acpTopWanted). 첫 쓰기 뒤에 보면 방금 연 세션의 목록도 받은 뒤예요.
+        // 고르지 않은 모델·설정은 화면이 골라 보여 주는 값으로(acpTopWanted). 첫 쓰기 뒤에 보면 방금 연 세션의 목록도 받은 뒤예요.
         // 안전 실행은 모델만 채우고 에이전트 설정은 아래 safeRunPlan 이 정해요.
         const before = fresh ? [] : await askSure(this.liveWriteMs);
         if (!safe) wanted.config = config; // 묻는 값을 기다리는 사이에 고쳐 고른 것까지

@@ -331,3 +331,17 @@ test('고르지 않은 값이 거절된 뒤에도, 도는 중이나 다음 말�
   await assert.rejects(say({ mode: 'ask' }), (e) => e.friendly);
   assert.equal(s.count('session/prompt'), 1);
 });
+
+test('고르지 않은 설정은 플랫폼이 스스로 쓰던 값 그대로 돌고, 묻지 않는 값만 따르지 않는다. 앱이 보낸 값은 플랫폼의 값으로 적지 않는다', async (t) => {
+  const s = desk(t, '', { FAKE_ACP_SHAPE: 'owned' });
+  const run = (config) => s.pool.run({ agent: 'kimi', cwd: process.cwd(), scope: 's', config, askApproval: async () => 'deny', prompt: '내 말' });
+  const now = () => Object.fromEntries(s.pool.settings('s').map((x) => [x.id, x.current]));
+  await run({});
+  assert.deepEqual(now(), { think: 'max', style: 'brief', approvals: 'always' });
+  assert.deepEqual(s.pool.settings('s').map((x) => x.own), ['max', 'brief', undefined]);
+  await run({ think: 'low', style: 'full' });
+  assert.deepEqual(now(), { think: 'low', style: 'full', approvals: 'always' });
+  assert.deepEqual(s.pool.settings('s').map((x) => x.own), ['max', 'brief', undefined], '고른 값이 플랫폼의 값을 덮지 않음');
+  await run({});
+  assert.deepEqual(now(), { think: 'max', style: 'brief', approvals: 'always' }, '다시 고르지 않으면 플랫폼의 값');
+});

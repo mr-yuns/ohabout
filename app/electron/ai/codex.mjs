@@ -1401,7 +1401,7 @@ export async function followedCodexAccess(s, signal, iso = testIsolation(), see 
  * 고르지 않은 칸에 쓸 값: config/read 의 내 설정에서
  * mode(승인 방식, codexOwnMode. folder 를 주면 그 폴더의 신뢰로 푼 값, codexTrust.mjs) · modeIn(다른 폴더의 값) · effort(model_reasoning_effort) · summary(model_reasoning_summary) · verbosity(model_verbosity).
  * effort·summary·verbosity 는 화면에 보이고 그대로 실행에 넘겨요(aiOptions.mjs topAiOptions). mode 는 보이기만 해요.
- * 설정에 없는 값은 ''(그러면 보통·자동). 읽지 못하면 mode 는 '', effort·summary·verbosity 는 앞서 읽은 값(없으면 ''). sim 격리 훅이 켜져 있으면 앱의 안전한 값(CODEX_SIM_ACCESS = 자동).
+ * 설정에 없는 값은 ''(그러면 강도 보통·요약 끄기·길이 짧게). 읽지 못하면 mode 는 '', effort·summary·verbosity 는 앞서 읽은 값(없으면 ''). sim 격리 훅이 켜져 있으면 앱의 안전한 값(CODEX_SIM_ACCESS = 자동).
  */
 const ownKept = new Map(); // 폴더 → 마지막으로 읽은 강도·요약·길이(잠깐 읽지 못한 사이 다른 값으로 바뀌지 않게. 승인 방식은 기억하지 않아요)
 export async function codexOwnDefaults(folder = '') {

@@ -51,6 +51,7 @@ export function cleanSetting(s) {
     category: typeof s.category === 'string' ? text(s.category, 40) : '',
     ...(text(s.description, 200) ? { description: text(s.description, 200) } : {}),
     current: typeof s.current === 'string' && ACP_VALUE.test(s.current) ? s.current : '',
+    ...(typeof s.own === 'string' && ACP_VALUE.test(s.own) ? { own: s.own } : {}), // 고르지 않았을 때 플랫폼이 쓰는 값
     options,
   };
 }
@@ -104,7 +105,7 @@ export function acpWrites(settings, { model = '', config = {} } = {}) {
 }
 
 /**
- * 고르지 않은 설정('')에 쓸 목록 맨 위 값(생각 수준은 보통)만 모은 wanted(순수 함수, 2026-12-18 소유자 결정: "기본 설정" 없이 화면이 맨 위를 골라 보여 주는 것과 같게 실행).
+ * 고르지 않은 설정('')에 쓸 값(usualSetting: 모델·모드는 맨 위, 생각 수준은 보통, 나머지는 플랫폼의 값)만 모은 wanted(순수 함수, 2026-12-18 소유자 결정: "기본 설정" 없이 화면이 맨 위를 골라 보여 주는 것과 같게 실행).
  * 고른 값은 넣지 않아요(이미 앞에서 썼거나 거절된 값을 다시 쓰지 않게). withConfig 가 false 면 모델만(남의 글을 다루는 안전 실행은 safeRunPlan 이 정함).
  */
 export function acpTopWanted(settings, { model = '', config = {} } = {}, { withConfig = true } = {}) {
