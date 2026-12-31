@@ -377,6 +377,11 @@ export const documentation = {
           '작업 입력란에 /를 입력하면 사용할 수 있는 스킬과 명령이 목록으로 보여요. Mac과 iPhone 모두, 어느 플랫폼에서나 / 하나로 찾아요. 목록에 나오는 스킬과 명령은 플랫폼에 따라 달라요.',
           '글을 쓰던 중에도 띄어 쓴 뒤 /를 입력하면 스킬과 MCP 서버, 모델 바꾸기처럼 바로 할 수 있는 명령을 선택할 수 있어요. 쓰던 글은 그대로 남아요.',
         ]],
+        ['tools', '도구 추가하기', [
+          '도구 화면에서 플러그인, MCP, 스킬을 찾아 추가를 누르면 연결한 에이전트에서 함께 사용할 수 있어요. 로그인이 필요한 도구는 추가한 뒤 로그인을 눌러 연결해요.',
+          'Claude나 Codex 같은 에이전트에서 이미 쓰던 도구가 있으면 쓰던 도구 가져오기로 찾아 다른 에이전트에서도 사용할 수 있어요. 원래 설정은 바뀌지 않아요.',
+          'Gemini CLI는 신뢰하지 않은 폴더에서 도구를 사용하지 않을 수 있어요. 안내가 보이면 터미널에서 gemini를 열고 그 폴더를 신뢰해요.',
+        ]],
         ['keep-going', '하던 작업 이어 가기', [
           '같은 요청을 되풀이하려면 작업의 ⋯에서 정해진 시각에 되풀이하기를 선택하고 요일과 시각을 정해요. 앱이 켜져 있고 Mac이 깨어 있을 때 실행돼요.',
           '다른 방향으로도 진행해 보려면 ⋯에서 복사해서 이어 하기를 선택해요. 지금까지의 기록을 가진 새 작업이 열리고 원래 작업은 그대로 남아요.',
@@ -880,6 +885,11 @@ export const documentation = {
         ['commands', 'Find skills and commands with /', [
           'Type / in the task’s message field to list the skills and commands you can use. It works the same way on Mac and iPhone and with every platform. The skills and commands in the list depend on the platform.',
           'You can also type / after a space in the middle of a request to pick a skill, an MCP server or a command that runs right away, such as changing the model. What you have written stays as it is.',
+        ]],
+        ['tools', 'Add tools', [
+          'On the Tools screen, find a plugin, MCP server or skill and select Add to use it with the agents you have connected. If a tool needs an account, select Log in after adding it.',
+          'If you already use tools with an agent such as Claude or Codex, choose Bring in existing tools to use them with your other agents too. Your original settings stay as they are.',
+          'Gemini CLI may not use tools in a folder it does not trust. If you see a notice, open gemini in a terminal and trust that folder.',
         ]],
         ['keep-going', 'Keep a task going', [
           'To repeat a request, choose Repeat on a schedule from the task’s ⋯ menu and set the days and time. It runs while the app is open and your Mac is awake.',
