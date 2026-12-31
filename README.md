@@ -106,6 +106,7 @@ Meet Orbit, a fictional team. Agent replies and test results are simulated.
 
 - **Channels and direct messages.** Use threads, scheduled messages, bookmarks, polls and games. Photos are sent without their location, and messages you send while offline go out when you reconnect. [Messages guide](https://www.ohabout.com/docs/threads-files-and-search)
 - **Agent tasks.** See what an agent is doing in one line, comment on changed files line by line and repeat a request on a schedule. Type / anywhere in a request to find skills and commands. [Work area guide](https://www.ohabout.com/docs/agent-workspace)
+- **Tools.** Add a plugin, MCP server or skill once and use it with the agents you have connected. You can also bring in tools you already use with Claude or Codex. [Tools guide](https://www.ohabout.com/docs/agent-workspace#tools)
 - **Progress stages.** Everyone starts from the channel's goal and materials, then hands finished work to the next person.
 - **Bots.** Teammates mention your bot with @. Service bots work at a set time or when something arrives from GitHub, GitLab, Jira, Slack or Google. [Service bots guide](https://www.ohabout.com/docs/service-bots)
 - **iPhone (not on the App Store yet).** Reply to messages, give work to your Mac's agents and service bots, and approve their requests.

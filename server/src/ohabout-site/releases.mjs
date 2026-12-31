@@ -4,14 +4,14 @@ export const releases = [
     "version": "1.0.2",
     "date": "2026-12-31",
     "ko": {
-      "intro": "도구에서 플러그인·MCP·스킬을 찾아 모든 에이전트에 한 번에 추가하고, 달력에서 원하는 달로 바로 이동하며, 눌리지 않던 설정 단추를 고쳤어요.",
+      "intro": "도구에서 플러그인·MCP·스킬을 찾아 연결한 에이전트에 한 번에 추가하고, 달력에서 원하는 달로 바로 이동하며, 눌리지 않던 설정 단추를 고쳤어요.",
       "groups": [
         {
           "title": "주요 변경",
           "items": [
             {
               "name": "도구",
-              "text": "새 도구 화면에서 Figma, Notion 같은 도구를 찾아 한 번만 추가하면 모든 에이전트에서 사용할 수 있어요. (#28)"
+              "text": "새 도구 화면에서 Figma, Notion 같은 도구를 찾아 한 번만 추가하면 연결한 에이전트에서 함께 사용할 수 있어요. (#28)"
             },
             {
               "name": "연결해 둔 도구 가져오기",
@@ -73,14 +73,14 @@ export const releases = [
       ]
     },
     "en": {
-      "intro": "Find plugins, MCP and skills in Tools and add them to every agent at once, jump straight to any month in the calendar, and use the buttons in Settings that ignored clicks.",
+      "intro": "Find plugins, MCP and skills in Tools and add them to your connected agents at once, jump straight to any month in the calendar, and use the buttons in Settings that ignored clicks.",
       "groups": [
         {
           "title": "Highlights",
           "items": [
             {
               "name": "Tools",
-              "text": "Find tools like Figma and Notion on the new Tools screen, add them once, and use them with every agent. (#28)"
+              "text": "Find tools like Figma and Notion on the new Tools screen, add them once, and use them with your connected agents. (#28)"
             },
             {
               "name": "Bring in tools you already use",
