@@ -20,6 +20,7 @@ import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo
 import { clearProfiles, forgetProfiles, keepPeople, photoNow, rememberProfiles } from './lib/profiles.js';
 import { keepFace } from './lib/accountFaces.js';
 import { BootScreen } from './components/BootScreen.jsx';
+import { TextPictures } from './components/FilePreview.jsx';
 import { UpdateNeed } from './components/UpdateNeed.jsx';
 import { lazyScreen } from './lib/lazyScreen.jsx';
 // 처음 화면에 필요 없는 큰 화면은 따로 받아요(lib/lazyScreen.jsx: 첫 그리기 뒤 한가할 때 미리 받고, 실패하면 다시 시도 안내).
@@ -5004,6 +5005,7 @@ export default function App() {
     threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), onSvcExt: (a) => openSvc({ botId: a.botId, tab: 'home' }), offline: !connected, svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId), onReadAll: readAllAlertsNow, readingAll, onSeeAsk: seeAsk, onRefresh: refreshAlerts } : null;
   return (
     <ConsentRooms.Provider value={{ rooms, more: roomsMore, spaces, active: snap?.room, spaceId: space?.id }}>
+    <TextPictures onToast={notify}>
     <TerminalWorkspace closed={closedTabs} onNextUnread={openNextUnread} onNextRequest={nextSoloRequest} onOpenAi={openAi} key={`${config.serverUrl}:${user.id}`} state={desk} dispatch={dispatchDesk} scope={homeShown ? soloKey || null : roomId} visible={!!homeShown} covered={!config.windowRoomId && coversDesks(list)} closeBlocked={!!overlay} termStatus={termStatus} onTermStatus={setTermStatus} onHome={config.windowRoomId ? () => setPopoutDesk(true) : goHome} onToast={notify} onChatCommand={runChat} onActivate={config.windowRoomId ? null : () => setMainView('work')}
       shown={config.windowRoomId ? !!homeShown : view.agent} onCollapse={view.show === 'both' ? () => workCtl.hide('agent') : null}>
     <div className={`app${list === 'svcbot' ? ' svc-view' : ''}${boardOn ? ' home-view' : ''}${prefs.compactChat ? ' compact-chat' : ''}${config.windowRoomId ? ' popout' : ''}${!config.windowRoomId && sideClosed ? ' side-hidden' : ''}${sideMotion ? ' list-moving' : ''}${desksSet ? ' growing' : ''}${view.show === 'both' ? ` work-both first-${view.first}${view.dir === 'rows' ? ' work-rows' : ''}` : ''}`} style={{ minWidth: growing ? winW : undefined, minHeight: growing ? winH : undefined, '--work-w': desksSet ? `${workWidth}px` : undefined, '--ovl-w': `${layout.overlay}px`, '--side-w': `${sideColW}px`, '--work-a': shareA, '--work-b': shareB, '--work-min-a': view.dir === 'rows' ? undefined : `${floorA}px`, '--work-min-b': view.dir === 'rows' ? undefined : `${floorB}px`, '--work-rows': `minmax(0, ${shareA}fr) 0px minmax(0, ${shareB}fr)` }} ref={appRefCb}>
@@ -5464,6 +5466,7 @@ export default function App() {
       {listToggle && <div className="list-toggle">{listToggle}</div>}
     </div>
     </TerminalWorkspace>
+    </TextPictures>
     </ConsentRooms.Provider>
   );
 }

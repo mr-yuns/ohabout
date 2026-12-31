@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   ACP_MODES, CLAUDE_MODES, CODEX_MODES, claudeRunOptions, codexModeNow, codexOwnMode, codexRunOptions, modeLabel, optionChoices, optionsParts, optionsSummary,
-  keptEffort, normalizeAiOptions, pickerModels, rememberedAfterSave, runAiOptions, shownAiOptions, topAiOptions, usualEffort, usualSetting, withUsualEffort,
+  keptEffort, normalizeAiOptions, ownAfterPick, pickerModels, rememberedAfterSave, runAiOptions, shownAiOptions, topAiOptions, usualEffort, usualSetting, withUsualEffort,
 } from '../electron/aiOptions.mjs';
 import { acpTopWanted } from '../electron/ai/acpOptions.mjs';
 import { koSettings } from '../electron/ai/acpKo.mjs';
@@ -24,6 +24,7 @@ const CLAUDE = [
   { id: 'opus', name: 'Opus 5.5', efforts: ['low', 'medium', 'high', 'max'], fast: true, thinkingOff: true },
   { id: 'sonnet', name: 'Sonnet 5', efforts: ['low', 'medium', 'high'], fast: true, thinkingOff: true },
 ];
+const HAIKU = [...CLAUDE, { id: 'haiku', name: 'Haiku' }]; // 추론 강도 단계가 없는 모델까지
 const CODEX = [
   { id: 'gpt-mini', name: 'gpt-5.4-mini', efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' },
   { id: 'gpt', name: 'gpt-5.5', efforts: ['minimal', 'low', 'medium', 'high'], defaultEffort: 'high', tiers: [{ id: 'priority', name: 'Fast' }] },
@@ -180,7 +181,6 @@ test('모델마다 고르지 않은 강도로 쓸 단계를 적는다: 내 설�
 });
 
 test('마지막으로 고른 강도를 기억한다: 그 단계가 없는 모델로 바꿨다가 돌아와도 되살아난다', () => {
-  const HAIKU = [...CLAUDE, { id: 'haiku', name: 'Haiku' }];
   const high = { aiOptions: { claude: { effort: 'high' } }, models: { claude: 'opus' } };
   assert.equal(rememberedAfterSave(high, 'claude', { model: 'haiku', effort: '' }).effort, 'high', '비워진 값으로 덮지 않음');
   assert.equal(rememberedAfterSave(high, 'claude', { model: 'opus', effort: 'low' }).effort, 'low');
@@ -193,6 +193,17 @@ test('마지막으로 고른 강도를 기억한다: 그 단계가 없는 모델
   assert.equal(keptEffort({ model: 'sonnet', effort: '' }, { model: 'opus', effort: '' }).effort, '', '고르지 않은 작업은 그대로(보통으로 보임)');
   assert.deepEqual(keptEffort({ approval: 'auto' }, task), { approval: 'auto' }, '강도를 다루지 않는 저장');
   assert.equal(topAiOptions('claude', { model: 'sonnet', effort: 'max' }, HAIKU).effort, 'medium', '그 모델에 없는 단계면 보통');
+});
+
+test('폰에서 고른 칸만 옮기고, 단계가 없는 모델로 바꿨다 돌아와도 고른 추론 강도가 남는다(작업·작업 공간·채널 봇)', () => {
+  const pickModel = (own, model) => { const pick = { model, effort: '' }; return ownAfterPick(own, pick, normalizeAiOptions('claude', { ...own, ...pick }, HAIKU), own); };
+  const bot = { model: 'opus', effort: 'high', permission: 'plan' };
+  const haiku = pickModel(bot, 'haiku');
+  assert.deepEqual(haiku, { model: 'haiku', effort: 'high', permission: 'plan' });
+  assert.deepEqual(pickModel(haiku, 'opus'), bot);
+  assert.deepEqual(ownAfterPick(bot, { effort: 'low' }, { model: 'sonnet', effort: 'low', permission: '' }, bot), { ...bot, effort: 'low' }, '고르지 않은 칸은 그대로');
+  assert.deepEqual(ownAfterPick(undefined, { model: 'opus' }, { model: 'opus', effort: 'low' }, undefined), { model: 'opus' }, '물려받은 강도는 적지 않아요');
+  assert.equal(src('electron/main.mjs').match(/ownAfterPick\(scopeOwn\(scope, ai\), pick, merged, effortKept\(ai, scope, models\)\)/g).length, 2, '채널 봇과 작업이 같은 길');
 });
 
 test('ACP 의 생각 수준도 고르지 않았으면 보통(없으면 맨 위 값), 화면과 실행이 같다', () => {

@@ -176,7 +176,7 @@ test('모든 이미지 미리보기가 같은 이미지 보기를 써요: 채널
   assert.doesNotMatch(ai, /ai-image-big/);
   const app = read('src/ui/MobileApp.jsx');
   assert.match(app, /<ImageOpener\.Provider value=\{openImage\}>/);
-  assert.match(app, /<ImageViewer src=\{mdImage\.src\}/);
+  assert.match(app, /<BigImage \{\.\.\.mdImage\}/);
   const md = read('../app/src/lib/markdown.jsx');
   assert.match(md, /const open = files\?\.dataImage \|\| openImage;/);
 });

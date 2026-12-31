@@ -50,7 +50,7 @@ export function platformUnlinked(ais, ai) {
 
 /**
  * 고르지 않은 모델·추론 강도('')가 실제로 쓰는 값(Mac aiOptions.mjs shownAiOptions 와 같은 규칙, 2026-12-18 "기본 설정" 없음):
- * 모델은 Mac 이 알려 준 목록(맨 위가 첫째)의 첫 모델(그 모델로 실행), 추론 강도는 Mac 이 그 모델의 defaultEffort 로 알려 준 단계(보통, 그 단계로 실행).
+ * 모델은 Mac 이 알려 준 목록(맨 위가 첫째)의 첫 모델(그 모델로 실행), 추론 강도는 Mac 이 그 작업의 폴더로 푼 단계(usualEffort), 없으면 그 모델의 defaultEffort 로 알려 준 단계(보통, 그 단계로 실행).
  * 그 모델에 없는 단계는 보이지 않아요. 목록을 모르면 ''.
  * → { model, effort, entry: 그 모델 줄 }
  */
@@ -60,7 +60,7 @@ export function topChoice(models, opts) {
   const entry = list.find((m) => m.id === id) || null;
   const efforts = Array.isArray(entry?.efforts) ? entry.efforts : [];
   const picked = opts?.effort && (!entry || efforts.includes(opts.effort)) ? opts.effort : '';
-  const effort = picked || (efforts.includes(entry?.defaultEffort) ? entry.defaultEffort : '');
+  const effort = picked || [opts?.usualEffort, entry?.defaultEffort].find((v) => efforts.includes(v)) || '';
   return { model: id, effort, entry };
 }
 

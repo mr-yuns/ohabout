@@ -62,6 +62,9 @@ function pathEnd(text) {
   };
 }
 
+// 링크 대상에서 <…> 와 뒤의 제목("…")을 뗍니다.
+export const linkTarget = (raw) => String(raw || '').trim().replace(/(?<!\s)\s+"[^"]*"$/, '').replace(/^<|>$/g, '');
+
 /** 글 속 꾸밈 조각들을 앞에서부터: { 0: 조각, index: 자리, end: 끝 }. 받은 쪽이 end 를 뒤로 옮기면 거기서 이어 찾아요 */
 export function* inlineMarks(text) {
   const re = new RegExp(INLINE.source, 'gu');

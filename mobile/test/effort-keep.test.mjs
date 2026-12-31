@@ -11,6 +11,9 @@ test('단계가 없는 모델에는 기억한 추론 강도를 보이지 않고,
   assert.equal(chip.topChoice(choices, { model: 'haiku', effort: 'high' }).effort, '');
   assert.equal(chip.topChoice(choices, { model: 'mini', effort: 'high' }).effort, 'medium', '그 모델에 없는 단계면 실제로 쓰는 단계');
   assert.equal(chip.topChoice(choices, { model: 'opus', effort: 'high' }).effort, 'high');
+  assert.equal(chip.topChoice(choices, { model: 'opus', effort: '', usualEffort: 'low' }).effort, 'low', '고르지 않았으면 Mac 이 그 작업의 폴더로 푼 단계');
+  assert.equal(chip.topChoice(choices, { model: 'opus', effort: 'high', usualEffort: 'low' }).effort, 'high');
+  assert.equal(chip.topChoice(choices, { model: 'mini', effort: '', usualEffort: 'high' }).effort, 'medium', '그 모델에 없는 단계는 보이지 않음');
   const c = await phone(t);
   const saved = [];
   const Pane = () => {

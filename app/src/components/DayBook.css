@@ -6,9 +6,9 @@
 .cal { flex: none; padding: 16px 16px 12px; }
 .cal-h { display: flex; align-items: center; gap: 2px; padding: 0 0 12px 8px; }
 .cal-h h2 { flex: 1; min-width: 0; height: 32px; margin: 0; display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-display); line-height: 32px; letter-spacing: -.03em; font-weight: 600; }
-/* [오늘]이 함께 있으면 긴 달 이름(September)이 들어가지 않아 짧은 이름으로 보여요 */
-.cal:not(.big) .cal-h.away .cal-title > b:not(.cal-year) { font-size: 0; }
-.cal:not(.big) .cal-h.away .cal-title > b:not(.cal-year)::after { content: attr(data-short) / ''; font-size: var(--cal-h, var(--fs-display)); }
+/* 긴 달 이름(September)이 들어가지 않는 자리는 짧은 이름으로 보여요: Mac 의 작은 달력은 늘, 폰은 [오늘]이 함께 있을 때 */
+.cal:not(.big) :is(.book .cal-h, .cal-h.away) .cal-title > b:not(.cal-year) { font-size: 0; }
+.cal:not(.big) :is(.book .cal-h, .cal-h.away) .cal-title > b:not(.cal-year)::after { content: attr(data-short) / ''; font-size: var(--cal-h, var(--fs-display)); }
 /* 달 이름은 연도와 월을 고르는 단추(누르면 날짜 자리에 열두 달) */
 .cal-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; max-width: 100%; height: 32px; margin-left: -8px; padding: 0 8px; border: 0; border-radius: var(--r-chrome); background: none; color: inherit; font: inherit; line-height: inherit; letter-spacing: inherit; cursor: default; }
 .cal-title > b { min-width: 0; font-weight: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

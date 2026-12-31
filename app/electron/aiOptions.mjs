@@ -458,6 +458,11 @@ export function usualSetting(s) {
  * 보이는 값과 실행하는 값은 normalizeAiOptions·topAiOptions 가 그때의 모델에 맞춰요. 다른 작업에서 고른 값은 가져오지 않아요.
  */
 export const keptEffort = (options, own) => (Object.hasOwn(options, 'effort') && !options.effort && typeof own?.effort === 'string' && own.effort ? { ...options, effort: own.effort } : options);
+/** 폰에서 고른 칸(pick)만 그 작업·채널에 적은 값(own)에 옮겨요. options: 모델에 맞춘 값, kept: 단계가 없는 모델로 바꿀 때 남길 강도가 적힌 값(keptEffort) */
+export function ownAfterPick(own, pick, options, kept) {
+  const next = keptEffort(options, kept);
+  return { ...(own || {}), ...Object.fromEntries(Object.keys(pick).map((k) => [k, next[k]])) };
+}
 
 const isFast = (tier) => tier.id === 'priority' || /^fast$/i.test(tier.name);
 export function optionChoices(ai, models, model) {

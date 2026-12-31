@@ -1412,11 +1412,13 @@ export async function codexOwnDefaults(folder = '') {
     const c = (await server.request('config/read', {}, info()))?.config;
     if (!c || typeof c !== 'object') return { ...none, ...ownKept.get(folder) };
     // 모델 설정은 그 폴더에 따로 둔 .codex/config.toml(믿는 폴더만)까지 겹친 값. 승인 방식은 폴더의 신뢰로 푸는 codexFolderMode 가 내 설정에서 정해요.
-    const own = folder ? (await folderConfig(server, folder)) || c : c;
+    // 폴더의 설정만 읽지 못하면 승인 방식은 그대로 알려 주고, 강도·요약·길이는 앞서 읽은 값(없으면 내 설정)
+    const layer = folder ? await folderConfig(server, folder).catch(() => null) : c;
+    const own = layer || c, kept = layer ? null : ownKept.get(folder);
     const str = (v) => (typeof v === 'string' ? v : '');
     const got = { mode: codexFolderMode(c, folder), modeIn: (f) => codexFolderMode(c, f), effort: str(own.model_reasoning_effort), summary: str(own.model_reasoning_summary), verbosity: str(own.model_verbosity) };
-    ownKept.set(folder, { effort: got.effort, summary: got.summary, verbosity: got.verbosity });
-    return got;
+    if (layer) ownKept.set(folder, { effort: got.effort, summary: got.summary, verbosity: got.verbosity });
+    return { ...got, ...kept };
   } catch {
     return { ...none, ...ownKept.get(folder) };
   }

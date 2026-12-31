@@ -53,7 +53,7 @@ import { mergeMe } from '../src/lib/meUpdate.js';
 import { wipeRetiredLlmData } from './retiredLlm.mjs';
 import { sessionBusy, sessionSlot } from './aiSession.mjs';
 import { planAnswer, planChoicesOf, refreshPlans } from './planChoices.mjs';
-import { AI_KEYS, keptEffort, usualSetting, withUsualEffort, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, botBaseOptions, prefsWithAiOptions, normalizeAiOptions, phoneTaskMode, rememberedAfterSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow, acpAgentModes, shownAiOptions } from './aiOptions.mjs';
+import { AI_KEYS, keptEffort, ownAfterPick, usualSetting, withUsualEffort, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, botBaseOptions, prefsWithAiOptions, normalizeAiOptions, phoneTaskMode, rememberedAfterSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow, acpAgentModes, shownAiOptions } from './aiOptions.mjs';
 import { acpSlashItems, appSlashItems, findRunnable, mergeSlashItems, shownSlashItems, typedCommand } from './aiCommands.mjs';
 import { appendFileSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -2184,8 +2184,7 @@ const remoteAi = new RemoteAi({
         const clean = aiOptionsPatch(ai, Object.fromEntries(keys.map((k) => [k, patch[k]])));
         const pick = Object.fromEntries(keys.map((k) => [k, clean[k] || '']));
         const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope, models), ...pick }, models);
-        const own = { ...(scopeOwn(scope, ai) || {}) };
-        for (const k of Object.keys(pick)) own[k] = merged[k];
+        const own = ownAfterPick(scopeOwn(scope, ai), pick, merged, effortKept(ai, scope, models));
         // 봇 칸은 기억한 값(다음 새 작업의 시작 값)에 옮기지 않아요(rememberOptions 는 내 에이전트의 작업에서 고른 것만).
         store.setRoom(scope.roomId, roomOptionsPatch(store.room(scope.roomId), ai, own, 'bot'), `bot:${scope.roomId}`);
       }
@@ -2327,9 +2326,7 @@ async function remoteScopeOptions(ai, where, patch, fields = ['model', 'effort']
     const clean = aiOptionsPatch(ai, Object.fromEntries(keys.map((k) => [k, patch[k]])));
     const pick = Object.fromEntries(keys.map((k) => [k, clean[k] || '']));
     const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope, models), ...pick }, models);
-    const own = { ...(scopeOwn(scope, ai) || {}) };
-    for (const k of Object.keys(pick)) own[k] = merged[k];
-    if (Object.hasOwn(pick, 'effort')) own.effort = keepEffort(ai, merged, scope, models).effort;
+    const own = ownAfterPick(scopeOwn(scope, ai), pick, merged, effortKept(ai, scope, models));
     await saveScopeOptions(scope, ai, own);
     still();
     rememberOptions(ai, scope, pick);
@@ -2341,7 +2338,9 @@ async function remoteScopeOptions(ai, where, patch, fields = ['model', 'effort']
   const now = normalizeAiOptions(ai, currentOptions(ai, scope, models), models);
   // 고르지 않은 승인 방식: Claude 는 내 설정의 defaultMode, Codex 는 내 설정이 실제로 여는 방식(codexOwnMode 값, 폰이 이름을 붙임)
   const mode = isAcpPlatform(ai) ? now.approval || '' : ai === 'claude' ? claudeMode(now, FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '') : codexModeNow(now, now.approval || now.collab === 'plan' ? '' : (await codexOwnDefaults(scopeFolder(scope))).mode);
-  return { model: now.model || '', effort: now.effort || '', mode, ...agentModesFor(ai, scope, now) };
+  // usualEffort: 고르지 않은 추론 강도로 쓰는 단계. 폰이 받아 둔 모델 목록에는 폴더에 따로 둔 설정이 없어 여기서 이 작업의 폴더로 풀어 보내요(Mac 칩과 같은 값)
+  const usualEffort = now.effort || isAcpPlatform(ai) ? '' : shownAiOptions(ai, now, await usualModels(ai, models, scopeFolder(scope))).effort || '';
+  return { model: now.model || '', effort: now.effort || '', ...(usualEffort ? { usualEffort } : {}), mode, ...agentModesFor(ai, scope, now) };
 }
 // 폰의 승인 방식 칩이 함께 보일 에이전트의 자기 모드(Mac 칩과 같은 판정·같은 이름, acpAgentModes). 없으면 칸을 넣지 않아요.
 function agentModesFor(ai, scope, options) {
@@ -5319,7 +5318,8 @@ const saveScopeOptions = async (scope, ai, options) => {
 // 채널 봇 칸(use 'bot')에서 고르지 않은 칸은 가장 가벼운 모델·가장 낮은 추론 강도(botBaseOptions). models: 그 플랫폼의 모델 목록
 const currentOptions = (ai, scope, models) => scopedAiOptions(store.get('prefs') || {}, ai, scopeOwn(scope, ai), ...(scope?.use === 'bot' ? [botBaseOptions(ai, models, isAcpPlatform(ai) ? acpChoices(ai, scope).settings : [])] : []));
 // 저장할 때 그 작업·채널에서 고른 추론 강도는 단계가 없는 모델로 바꿔도 남겨요(keptEffort). 채널 봇 칸은 그 칸에 고른 것만(물려받은 가장 낮은 단계는 적지 않음).
-const keepEffort = (ai, options, scope, models) => keptEffort(options, scope?.use === 'bot' ? scopeOwn(scope, ai) : currentOptions(ai, scope, models));
+const effortKept = (ai, scope, models) => (scope?.use === 'bot' ? scopeOwn(scope, ai) : currentOptions(ai, scope, models));
+const keepEffort = (ai, options, scope, models) => keptEffort(options, effortKept(ai, scope, models));
 /**
  * 플랫폼마다 마지막으로 고른 값을 기억해요(aiOptions.mjs rememberedAfterSave): 다음 새 작업(홈 작업·폰 새 작업)이 이 값으로 시작하고,
  * 따로 고르지 않은 채널 작업 공간·흐름 작업·곁가지 질문도 이 값을 따라요(가져온 작업의 방식은 가져올 때 그대로, orchestrator.adoptMode). 채널 봇 칸(use 'bot')은 기억하지 않아요(봇은 가장 가벼운 값에서 시작).

@@ -57,3 +57,15 @@ export function around(list, key, newest = false) {
   const cut = after < 0 ? list.length : after;
   return { at: -1, prev: list[cut - 1] || null, next: list[cut] || null };
 }
+
+/**
+ * 글이 없는 줄({ key, f })의 앞뒤. 키가 없으면 같은 그림(f.id)이 마지막으로 나온 자리로 봐요: 쓰던 답이 기록 줄이 되면 줄 번호가 바뀌어요.
+ * 그림도 없으면(목록에서 빠짐) at 은 -1 이고, 앞서 본 앞뒤(was) 가운데 남아 있는 것을 이어요
+ */
+export function aroundPic(list, item, was) {
+  let at = list.findIndex((x) => x.key === item.key);
+  if (at < 0) at = list.findLastIndex((x) => x.f.id === item.f.id);
+  if (at >= 0) return { at, prev: list[at - 1] || null, next: list[at + 1] || null };
+  const left = (x) => (x && list.find((y) => y.key === x.key)) || null;
+  return { at, prev: left(was?.prev), next: left(was?.next) };
+}

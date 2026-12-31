@@ -10,8 +10,10 @@ import { copyText } from '../lib/copy.js';
 import { sentenceLines } from '../lib/lines.js';
 import { Markdown } from '../lib/markdown.jsx';
 import { isNewText, newDocTexts, newLineNumbers } from '../lib/newLines.js';
-import FilePreview, { FileFail, PreviewText, isDocFile, useFileView } from './FilePreview.jsx';
+import { FileFail, PreviewText, isDocFile, useFileView } from './FilePreview.jsx';
+import { ChatPictures } from './AgentFiles.jsx';
 import { DiffText, FileAsks } from './AiParts.jsx';
+import { turnFilePane, useSharedPics } from '../lib/filePane.js';
 import { usePaneWidth } from './PaneHandle.jsx';
 import './filePane.css';
 
@@ -53,6 +55,12 @@ function DocView({ text, diff }) {
     return () => paintMarks(id, null);
   }, [texts, id]);
   return <div className="file-doc selectable" ref={box}><Markdown conversation text={text} className="ai-text chat-prose" /></div>;
+}
+
+/** 칸의 그림을 크게: 그 대화(보조 에이전트 칸에서 열었으면 그 칸)의 그림들을 앞뒤로 넘기고, 닫으면 칸도 보던 그림으로 */
+function BigPicture({ request, onClose, onToast }) {
+  const shared = useSharedPics(request.key);
+  return <ChatPictures pics={request.pics || shared} shown={request} onToast={onToast} onClose={(x) => { onClose(); if (x.f.id !== request.file.id) turnFilePane(request.key, { file: x.f, source: x.source, row: x.row }); }} />;
 }
 
 /** request: lib/filePane.js 의 값 · onBack: 보조 에이전트 칸에서 열었으면 그 칸으로(없으면 단추 없음) */
@@ -108,7 +116,7 @@ export default function FilePane({ request, mode = 'dock', escActive = true, onC
           : <div className="preview-empty"><Icon.Doc size={26} /><b>{file.name}</b>{size != null && <span>{fileSize(size)}</span>}<span>{sentenceLines(view.note || t('chat.filePreview.unsupported'))}</span></div>}
         {view?.note && kind !== 'none' && !diffOnly && <p className="hint">{view.note}</p>}
       </div>
-      {big && <FilePreview file={file} source={source} onClose={() => setBig(false)} onToast={onToast} />}
+      {big && <BigPicture request={request} onClose={() => setBig(false)} onToast={onToast} />}
     </Leave>
   );
 }

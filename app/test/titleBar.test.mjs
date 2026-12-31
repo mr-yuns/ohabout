@@ -52,5 +52,6 @@ test('앱 화면을 덮는 층은 모두 창 끌기를 막는다(그 안에서 �
   assert.ok(!noDrag.has('.au-over'));
   assert.match(readFileSync(new URL('components/Auth.jsx', root), 'utf8'), /auth au-shell drag/);
   // 처음 설정·설정 화면은 맨 위 띠로 창을 옮겨요
-  for (const top of ['.ob::after', '.page.settings::before']) assert.ok(rules.some((r) => r.sels.includes(top) && /-webkit-app-region: drag/.test(r.body)), top);
+  for (const top of ['.ob::before', '.page.settings::before']) assert.ok(rules.some((r) => r.sels.includes(top) && /-webkit-app-region: drag/.test(r.body)), top);
+  assert.ok(noDrag.has('.ob-sheet') && !rules.some((r) => r.sels.includes('.ob::after') && /app-region/.test(r.body)), '낮은 창에서 띠와 겹쳐도 닫기 단추가 눌려요');
 });

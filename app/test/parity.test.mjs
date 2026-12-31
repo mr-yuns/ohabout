@@ -157,7 +157,7 @@ test('세션 범위 저장: 그 세션에 저장하고 플랫폼마다 마지막
   assert.equal(fullAccessNeedsConfirm('claude', full, {}), false);
   // 메인: 범위가 있으면 그 범위에만 저장하고 전역은 승인 방식을 뺀 값만, 범위는 있는 세션·내가 구성원인 채널만
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
-  assert.match(main, /if \(scope\) \{\n\s*await saveScopeOptions\(scope, ai, options\);\n\s*rememberOptions\(ai, scope, options\);\n\s*\} else store\.set\('prefs', prefsWithAiOptions\(store\.get\('prefs'\) \|\| \{\}, ai, options\)\);/);
+  assert.match(main, /if \(scope\) \{\n\s*await saveScopeOptions\(scope, ai, stored\);\n\s*rememberOptions\(ai, scope, stored\);\n\s*\} else store\.set\('prefs', prefsWithAiOptions\(store\.get\('prefs'\) \|\| \{\}, ai, stored\)\);/);
   assert.match(main, /function rememberOptions\(ai, scope, picked\) \{\n\s*if \(scope\?\.use === 'bot'\) return;/, '채널 봇 칸은 기억하지 않음');
   const solo = readFileSync(new URL('../electron/soloRunner.mjs', import.meta.url), 'utf8');
   assert.match(solo, /const options = \{ \.\.\.scopedAiOptions\(this\.orch\.prefs\(\), ai, null\), \.\.\.\(model \? \{ model \} : \{\}\) \};/, '새 작업은 기억한 값을 모두 그 작업 칸에 적고 시작');
