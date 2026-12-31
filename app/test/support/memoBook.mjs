@@ -329,6 +329,55 @@ export function bookCases(test, name, open) {
     assert.deepEqual(w.pad().length, 5);
   });
 
+  test(`${name}: 달 이름을 누르면 연도와 월을 골라 바로 가고, 메모장은 보던 날 그대로예요`, async (t) => {
+    const w = await world(t, [row('A', '먼 메모', { day: '2031-04-10' })]);
+    await w.see('calendar');
+    const [year, month] = today().split('-').map(Number);
+    const cells = () => w.screen.all('.cal-cell');
+    const cell = (label) => cells().find((b) => b.textContent === label);
+    const shown = () => w.screen.all('.cal-day').find((b) => !b.className.includes('out')).attrs['data-day'].slice(0, 7);
+    const press = async (el) => { await w.screen.on(el, 'onClick'); await w.screen.settle(); };
+    const title = () => w.screen.all('.cal-title')[0];
+    await press(title());
+    assert.equal(w.screen.all('.cal-day').length, 0, '날짜 자리에 보여요');
+    assert.equal(cells().length, 12);
+    assert.equal(String(cells()[month - 1].attrs['aria-pressed']), 'true', '보던 달이 골라져 있음');
+    assert.equal(w.doc.activeElement, cells()[month - 1]);
+    await w.screen.press('다음 해');
+    assert.match(title().textContent, new RegExp(String(year + 1)));
+    await press(title()); // 연도를 누르면 열두 해
+    assert.equal(cells().length, 12);
+    cells()[4].focus();
+    const from = cells()[4].textContent;
+    for (const [key, by] of [['PageDown', 12], ['PageUp', 0]]) {
+      await w.screen.on(w.screen.all('.cal-pick')[0], 'onKeyDown', { key }); await w.screen.settle();
+      assert.equal(cells()[4].textContent, String(Number(from) + by));
+      assert.equal(w.doc.activeElement, cells()[4], '글쇠로 열두 해를 넘겨도 초점이 남음');
+    }
+    while (!cell('2031')) await w.screen.press(2031 > Number(cells()[11].textContent) ? '다음 12년' : '이전 12년');
+    assert.match(cell('2031').className, /has/, '메모가 있는 해');
+    await press(cell('2031'));
+    assert.deepEqual(cells().map((b) => /has/.test(b.className)), Array.from({ length: 12 }, (_, i) => i === 3), '메모가 있는 달');
+    await press(cells()[3]);
+    assert.equal(shown(), '2031-04');
+    assert.equal(cells().length, 0);
+    assert.equal(w.doc.activeElement, title());
+    await press(title());
+    await w.screen.press('오늘');
+    assert.equal(shown(), today().slice(0, 7), '[오늘]은 고르기를 닫고 돌아옴');
+    assert.equal(cells().length, 0);
+    // 크게 보기: 달력은 그대로 두고 위에 띄워요
+    await w.screen.press('크게 보기');
+    await press(title());
+    assert.equal(cells().length, 12);
+    assert.ok(w.screen.all('.cal-day').length > 0);
+    await w.screen.press('지난해');
+    await press(cells()[0]);
+    assert.equal(shown(), `${year - 1}-01`);
+    assert.equal(cells().length, 0);
+    assert.equal(w.screen.all('.cal.big').length, 1, '고른 뒤에도 크게 보기');
+  });
+
   test(`${name}: 달력은 화살표·Home·End·PageUp·PageDown 으로 옮기고, Tab 으로는 고른 날 하나에만 들어와요`, async (t) => {
     const w = await world(t);
     await w.see('calendar');

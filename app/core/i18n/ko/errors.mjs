@@ -834,6 +834,7 @@ export default {
   org_home_delete: '다른 워크스페이스를 회사 기본으로 정한 뒤 삭제할 수 있어요.',
   org_home_leave: '회사 기본 워크스페이스에서는 나갈 수 없어요.',
   org_home_remove: '회사 사람은 회사 기본 워크스페이스에서 뺄 수 없어요.',
+  bad_tool_market: 'Git 저장소 주소를 확인해 주세요. https:// 나 ssh 주소만 쓸 수 있고, 주소에 로그인 정보를 넣으면 안 돼요.',
   org_home_required: '먼저 회사 기본 워크스페이스를 정해 주세요.',
   org_home_main_only: '회사 기본 워크스페이스는 회사 대표 관리자가 정해요.',
   org_only_space: '회사 워크스페이스만 쓰는 계정은 다른 워크스페이스에 들어갈 수 없어요.',

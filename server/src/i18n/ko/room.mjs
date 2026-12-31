@@ -284,6 +284,7 @@ export default {
       group: { go: '이동', write: '글쓰기', tabs: '탭과 분할', view: '보기', agent: '에이전트 작업' },
       key: {
         serviceBots: '서비스 봇으로 가기',
+        tools: '도구로 가기',
         newTask: '새 작업',
         closeWindow: '창 닫기',
         theme: '밝게·어둡게 바꾸기',

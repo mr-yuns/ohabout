@@ -145,10 +145,9 @@ test('노트가 없으면 진입점을 모두 숨김: 계정 메뉴·사이드�
   // 노트가 없어도 "써 본 사람"으로 적어 두되 점은 띄우지 않음
   assert.match(app, /if \(!previous\) remember\('whatsNew', NOTES\?\.id \|\| NO_NOTES\);\n\s*else setWhatsNewDot\(notesUnseen\(NOTES, previous\)\);/);
   assert.equal(app.match(/setWhatsNew\(true\)/g).length, 2, '창은 사람이 누를 때만(계정 메뉴·설정) 열림');
-  assert.match(app, /onWhatsNew=\{NOTES \? \(\) => setWhatsNew\(true\) : undefined\}/, '계정 메뉴(Rail)');
-  assert.match(app, /onWhatsNew=\{NOTES \? \(\) => \{ close\(\); setWhatsNew\(true\); \} : undefined\}/, '설정');
+  assert.equal(app.match(/onWhatsNew=\{NOTES \? \(\) => setWhatsNew\(true\) : undefined\}/g).length, 2, '계정 메뉴(Rail)와 설정. 설정은 닫지 않고 그 위에 띄움');
   assert.match(app, /whatsNew: !!NOTES && whatsNewDot \}/, '사이드바 숨김 점');
-  assert.match(app, /\{whatsNew && NOTES && [^}]*<WhatsNewDialog releases=\{RELEASES\}/);
+  assert.match(app, /\{whatsNew && NOTES && \(!overlay \|\| overlay\.type === 'settings'\) && [^}]*<WhatsNewDialog releases=\{RELEASES\}/, '설정 위에도 뜸');
   const rail = read('src/components/Rail.jsx');
   assert.match(rail, /dot=\{!!\(whatsNewDot && onWhatsNew\)\}/);
   assert.match(rail, /설정…\{deviceAsks > 0 \|\| \(whatsNewDot && onWhatsNew\) \? <Dot tone="accent" \/> : null\}/);

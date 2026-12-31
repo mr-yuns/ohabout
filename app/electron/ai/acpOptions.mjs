@@ -5,7 +5,7 @@
 //   도구 종류(toolCall.kind)와 경로로 판단하고, 비밀 파일·보호 파일(workGuard)은 어느 방식이든 사람에게 물어요.
 import { lstatSync, readlinkSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { ACP_ID, ACP_VALUE } from '../aiOptions.mjs';
+import { ASKING, ACP_ID, ACP_VALUE, LOWER, usualSetting } from '../aiOptions.mjs';
 import { isSensitivePath, isSensitivePattern } from './sensitive.mjs';
 import { guardedPath } from './workGuard.mjs';
 import { acpMemoryWrite } from './memoryFile.mjs';
@@ -51,6 +51,7 @@ export function cleanSetting(s) {
     category: typeof s.category === 'string' ? text(s.category, 40) : '',
     ...(text(s.description, 200) ? { description: text(s.description, 200) } : {}),
     current: typeof s.current === 'string' && ACP_VALUE.test(s.current) ? s.current : '',
+    ...(typeof s.own === 'string' && ACP_VALUE.test(s.own) ? { own: s.own } : {}), // 고르지 않았을 때 플랫폼이 쓰는 값
     options,
   };
 }
@@ -104,14 +105,14 @@ export function acpWrites(settings, { model = '', config = {} } = {}) {
 }
 
 /**
- * 고르지 않은 설정('')에 쓸 목록 맨 위 값만 모은 wanted(순수 함수, 2026-12-18 소유자 결정: "기본 설정" 없이 화면이 맨 위를 골라 보여 주는 것과 같게 실행).
+ * 고르지 않은 설정('')에 쓸 값(usualSetting: 모델·모드는 맨 위, 생각 수준은 보통, 나머지는 플랫폼의 값)만 모은 wanted(순수 함수, 2026-12-18 소유자 결정: "기본 설정" 없이 화면이 맨 위를 골라 보여 주는 것과 같게 실행).
  * 고른 값은 넣지 않아요(이미 앞에서 썼거나 거절된 값을 다시 쓰지 않게). withConfig 가 false 면 모델만(남의 글을 다루는 안전 실행은 safeRunPlan 이 정함).
  */
 export function acpTopWanted(settings, { model = '', config = {} } = {}, { withConfig = true } = {}) {
   const chosen = config && typeof config === 'object' ? config : {};
   const out = { model: '', config: {} };
   for (const s of settings || []) {
-    const top = s?.options?.[0]?.value;
+    const top = usualSetting(s);
     if (!top) continue;
     if (isModelSetting(s)) { if (!model) out.model = top; } else if (withConfig && !chosen[s.id]) out.config[s.id] = top;
   }
@@ -201,10 +202,11 @@ function place(path, cwd, realCwd, realBase = '') {
  * - deny(도구 없는 실행: 요약·심판 등): 모두 거절
  * - readOnly(남의 질문 조사·할 일 제안): 작업 폴더 안 읽기·찾기(비밀 파일 아님)만 허용, 나머지는 거절
  * - readAsk(내 채널의 기준 문서 조사): 읽기·찾기는 허용, 파일 수정은 거절, 그 밖은 물음
+ * reads(tools/runs.mjs toolReads): 앱에 추가한 도구의 스킬 폴더만 읽는지 보는 함수. 그 읽기는 어느 방식에서도 묻지 않아요.
  * 저절로 하는 허용은 allow_once 뿐이에요. 에이전트가 "늘 허용"으로 기억하면 승인 방식을 다시 바꿔도 묻지 않으니까요.
  * 한 번 허용을 주지 않은 요청은 사람에게 묻고(카드가 그 사실을 말함), 묻지 않는 실행(readOnly)은 거절해요.
  */
-export function acpAutoAnswer(policy, call, options = [], { cwd = '', realCwd = '', guardFree = false, memory = null } = {}) {
+export function acpAutoAnswer(policy, call, options = [], { cwd = '', realCwd = '', guardFree = false, memory = null, reads = null } = {}) {
   const allow = options.find((o) => o?.kind === 'allow_once');
   const reject = options.find((o) => o?.kind === 'reject_once') || options.find((o) => o?.kind === 'reject_always');
   const no = reject?.optionId ? { optionId: reject.optionId } : { cancel: true };
@@ -226,6 +228,7 @@ export function acpAutoAnswer(policy, call, options = [], { cwd = '', realCwd = 
     return READS.has(kind) && !touchy && inside && yes ? yes : null;
   }
   if (yes && acpMemoryWrite(memory, call, cwd)) return yes;
+  if (yes && reads && READS.has(kind) && !touchy && reads(callPaths(call).map((p) => (p.startsWith('~') ? '' : realParentPath(p, realCwd || cwd))))) return yes;
   if (policy !== 'acceptEdits' && policy !== 'bypassPermissions') return null;
   if (!yes || kind === 'switch_mode' || touchy) return null;
   if (policy === 'bypassPermissions') return yes;
@@ -256,7 +259,6 @@ export const askingChoice = (setting, value, agent = '') => !!value && asksOptio
 /** 지금 값이 위험하거나, 승인·실행을 말하는데 묻는지 알 수 없는지(acpKo.mjs unclearOption). 확인 카드 없이 남의 글을 보낼 때와 [묻고 실행]에 봐요 */
 export const unclearChoice = (setting, value, agent = '') => !!value && unclearOption(agent, setting, optionOf(setting, value));
 /** 묻는 값의 이름 */
-const ASKING = /^(default|ask|normal|manual|supervised|approve)$/i;
 /**
  * 일회용 실행(남의 글을 다루는 요약·질문 조사 등)에 쓸 모드: 모드 설정마다 읽기 전용·계획·대화만 하는 모드, 없으면 기본(묻는) 모드를 골라요.
  * 묻거나 고치지 않는다고 아는 값만 골라요(askingChoice). 고를 것이 없는 모드 설정은 빠져요(safeRunPlan 이 실행을 거절). → { 설정 id: 값 }
@@ -280,8 +282,6 @@ export function safeModeConfig(settings, { chatFirst = false, answerFirst = fals
   }
   return out;
 }
-/** 계획·읽기 전용·대화만 하는 모드의 이름 */
-const LOWER = /^(?:plan|chat|read[-_ ]?only)/i;
 /** 세션이 지금 계획·대화만·읽기만 하는 모드인지. 기억 파일을 묻지 않고 적는 예외를 쓰지 않아요(Claude 의 계획 모드와 같음) */
 export const planningNow = (settings) => (settings || []).some((s) => isModeSetting(s) && (LOWER.test(s.current || '') || LOWER.test(optionOf(s, s.current).name || '')));
 /** 계획·읽기 전용·대화만 하는 모드이고, 묻거나 고치지 않는다고 아는지 */

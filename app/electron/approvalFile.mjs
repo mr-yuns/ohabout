@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const PREFIX = 'ohabout-request-';
-const NAME = /^ohabout-request-(?:(\d+)-)?[A-Za-z0-9]{6}$/;
+const NAME = /^ohabout-(?:request|cline)-(?:(\d+)-)?[A-Za-z0-9]{6}$/; // cline: 비밀값이 들 수 있는 그 실행의 MCP 설정(ai/clineMcp.mjs)
 const NO_OWNER_MS = 6 * 3600e3; // 번호가 없는 폴더(이 표시를 넣기 전 앱의 것)는 이만큼 지난 것만
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; } };
 

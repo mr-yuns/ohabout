@@ -47,6 +47,7 @@ async function world(t, { bots = 1, marks = true, maxRuns = 3 } = {}) {
   const quiet = () => until(() => !sending, '보내던 요청이 끝남'); // 끊긴 뒤 시각을 옮기기 전에: 보내던 받기(claim)가 옮긴 뒤에 닿아 꺼진 Mac 이 가져가지 않게
   const api = async (method, path, body) => {
     if (w.asleep) throw Object.assign(new Error('offline'), { status: 0, code: 'offline' });
+    if (body?.state === 'needs_owner' && w.dropped > 0) { w.dropped -= 1; throw Object.assign(new Error('offline'), { status: 0, code: 'offline' }); }
     sending += 1;
     const out = await call(method, path, body ?? null, token).finally(() => { sending -= 1; });
     if (out?.error) throw Object.assign(new Error(out.error.message), { code: out.error.code, status: out.status });
@@ -250,6 +251,18 @@ test('같은 예약이 허용을 기다리면 가장 최근 하나만 남아요.
   await w.schedule(off);
   for (let n = 0; n < 6; n += 1) await w.pass(HOUR);
   assert.deepEqual((await w.states(off)).filter((s) => s !== 'cancelled/newer'), ['waiting_mac']);
+});
+
+test('허용을 기다린다는 알림이 가지 못했으면 알린 것으로 치지 않고, 다음에 한 번 알려요', async (t) => {
+  const w = await world(t, { bots: 1 });
+  const hook = await w.trigger(w.bots[0], { kind: 'webhook' });
+  w.dropped = 2;
+  w.mac();
+  for (const text of ['가', '나', '다']) await w.fire(hook, text);
+  const told = () => w.patches.filter((p) => p.state === 'needs_owner');
+  await until(() => told().length === 3, '세 일의 알림');
+  await sleep(400);
+  assert.deepEqual([w.dropped, told().length, told().filter((p) => !p.quiet).length], [0, 3, 1]);
 });
 
 test('기다리는 일이 많아도 사람이 직접 시킨 일과 다른 봇의 일은 막지 않아요', async (t) => {

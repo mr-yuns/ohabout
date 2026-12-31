@@ -274,11 +274,11 @@ test('모델별 허용 값: 고른 모델이 지원하는 것만 보이고, 바�
 
 test('모델 줄 요약은 짧게 한 줄', () => {
   assert.equal(optionsSummary('claude', { model: 'opus', effort: 'high', speed: 'fast', thinking: '', permission: '' }, CLAUDE_MODELS), 'Opus 5.5 · 강도 높음 · 빠르게');
-  // 고르지 않았으면 "기본 모델"이 아니라 맨 위 모델. Claude 는 그 모델이 쓰는 단계를 모르면(ai:info 가 defaultEffort 를 채우지 않음) 강도를 보이지 않음
-  assert.equal(optionsSummary('claude', { model: '', effort: '', speed: '', thinking: '', permission: '' }, CLAUDE_MODELS), 'Opus 5.5');
-  assert.equal(optionsSummary('claude', { model: '' }, CLAUDE_MODELS.map((m) => (m.id === 'opus' ? { ...m, defaultEffort: 'xhigh' } : m))), 'Opus 5.5 · 강도 매우 높음', '알면 그 단계');
+  // 고르지 않았으면 "기본 모델"이 아니라 맨 위 모델과 보통
+  assert.equal(optionsSummary('claude', { model: '', effort: '', speed: '', thinking: '', permission: '' }, CLAUDE_MODELS), 'Opus 5.5 · 강도 보통');
+  assert.equal(optionsSummary('claude', { model: '' }, CLAUDE_MODELS.map((m) => (m.id === 'opus' ? { ...m, defaultEffort: 'xhigh' } : m))), 'Opus 5.5 · 강도 매우 높음', '내 설정에 적은 단계가 있으면 그것');
   assert.equal(optionsSummary('codex', { model: 'gpt-6.1-sol', effort: 'ultra', speed: 'priority', summary: '', verbosity: 'low' }, CODEX_MODELS), 'GPT-6.1-Sol · 강도 최고 · 빠르게 · 답 짧게');
-  assert.equal(optionsSummary('claude', { model: '', permission: 'plan' }, CLAUDE_MODELS), 'Opus 5.5'); // 승인 방식은 옆 단추에 보임
+  assert.equal(optionsSummary('claude', { model: '', permission: 'plan' }, CLAUDE_MODELS), 'Opus 5.5 · 강도 보통'); // 승인 방식은 옆 단추에 보임
 });
 
 test('모델 칸 조각: 내 봇 선택 창은 모델(+그 밖의 값)과 추론 강도를 줄마다 보여요', async () => {
@@ -436,9 +436,8 @@ test('Codex 실행 옵션: config 와 serviceTier 로 넘기고, 격리 설정�
 test('실행할 때의 AI 설정: 모델 목록이 있으면 맞추고, 목록을 일시적으로 못 읽으면 저장한 값을 유지', () => {
   const saved = { model: 'claude-sonnet-4-6', effort: 'xhigh', speed: 'fast', thinking: 'off', permission: 'plan' };
   assert.equal(runAiOptions('codex', { approval: 'auto' }, null).approval, 'auto'); // 승인 방식은 모델 목록과 상관없이 그대로
-  // 맞춘 뒤 모델에 맞지 않게 된 강도는 고르지 않음('')으로 두고 보내지 않아요(Claude Code 가 정함, 'low' 를 지어내지 않음)
-  assert.deepEqual(runAiOptions('claude', saved, CLAUDE_MODELS), normalizeAiOptions('claude', saved, CLAUDE_MODELS));
-  assert.equal(runAiOptions('claude', saved, CLAUDE_MODELS).effort, '');
+  // 그 모델에 없는 강도는 화면에 보이는 것처럼 보통으로
+  assert.deepEqual(runAiOptions('claude', saved, CLAUDE_MODELS), { ...normalizeAiOptions('claude', saved, CLAUDE_MODELS), effort: 'medium' });
   assert.equal(runAiOptions('claude', saved, CLAUDE_MODELS).speed, ''); // 이 모델은 빠른 모드를 지원하지 않음
   assert.deepEqual(runAiOptions('claude', saved, null), saved);
   assert.deepEqual(runAiOptions('codex', { model: 'gpt-6-luna', effort: 'ultra', speed: 'priority', summary: 'concise' }, []), { model: 'gpt-6-luna', effort: 'ultra', speed: 'priority', summary: 'concise', verbosity: '', approval: '', collab: '' }); // 고르지 않은 승인 방식은 '' 그대로(내 Codex 설정대로)

@@ -15,7 +15,7 @@ export default {
     viewAll: 'View all',
     newTask: 'New task',
   },
-  cal: { title: 'Calendar', prev: 'Previous month', next: 'Next month', today: 'Today', big: 'Large view', small: 'Small view', memo: 'Note', dayMemos: (p, h) => `${p.day}, ${h.plural(p.n, { one: '# note', other: '# notes' })}` },
+  cal: { title: 'Calendar', prev: 'Previous month', next: 'Next month', pick: 'Choose year and month', prevYear: 'Previous year', nextYear: 'Next year', prevYears: 'Previous 12 years', nextYears: 'Next 12 years', today: 'Today', big: 'Large view', small: 'Small view', memo: 'Note', dayMemos: (p, h) => `${p.day}, ${h.plural(p.n, { one: '# note', other: '# notes' })}` },
   memo: {
     edit: 'Edit note',
     locked: (p, h) => h.plural(p.n, { one: "# note can't be opened", other: "# notes can't be opened" }),

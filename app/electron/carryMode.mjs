@@ -1,6 +1,6 @@
 // 작업이 자리를 옮길 때(에이전트 화면 ↔ 채널 작업 공간) 이어 쓸 승인 방식: 두 곳 가운데 좁은 쪽(S2A-54).
 // 옮겼다고 사람이 고른 것보다 말없이 느슨해지지 않게 해요. 모델 같은 다른 칸은 받는 곳의 것을 그대로 써요.
-import { claudeMode } from './aiOptions.mjs';
+import { claudeMode, usualSetting } from './aiOptions.mjs';
 import { widerMode } from './ai/claudeLive.mjs';
 import { isModelSetting, lowerChoice, riskyChoice, unclearChoice } from './ai/acpOptions.mjs';
 
@@ -28,7 +28,7 @@ export function narrowerMode(ai, from = {}, to = {}, { own = '', settings = [] }
   const known = new Map((settings || []).filter((s) => s?.id && !isModelSetting(s)).map((s) => [s.id, s]));
   for (const id of new Set([...known.keys(), ...Object.keys(from.config || {}), ...Object.keys(config)])) {
     const s = known.get(id) || { id };
-    const value = (o) => o.config?.[id] || s.options?.[0]?.value || ''; // 고르지 않은 설정은 맨 위 값으로 실행해요(acpTopWanted)
+    const value = (o) => o.config?.[id] || usualSetting(s); // 고르지 않은 설정이 실행하는 값(acpTopWanted)
     if (loose(s, value(to), ai) <= loose(s, value(from), ai)) continue;
     changed = true;
     if (value(from)) config[id] = value(from); else delete config[id];

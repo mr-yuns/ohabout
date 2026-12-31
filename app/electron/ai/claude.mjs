@@ -46,6 +46,8 @@ import { isPlanFile } from '../planFiles.mjs';
 import { attachedName } from '../attachments.mjs';
 import { ASK_TOOL_NAMES, ASK_TOOL_LIMITS } from '../askTools.mjs';
 import { isolatedAiOptions, testIsolation } from '../simHooks.mjs';
+import { SHARED_MARKET, appTools, hasTools, withClaudeTools } from '../tools/runs.mjs';
+import { ownOf } from '../tools/own.mjs';
 import { fullModelName } from './modelCatalog.mjs';
 import { readCloneArgs, readConfigArgs } from '../serviceBots/gitConfigKeys.mjs';
 
@@ -158,7 +160,7 @@ export function claudeTools(cwd, home = homedir()) {
     try { take(JSON.parse(readFileSync(file, 'utf8')) || {}); } catch (e) { if (e?.code !== 'ENOENT' && e?.code !== 'ENOTDIR') out.failed = true; }
   };
   const add = (servers, scope) => out.mcpServers.push(...Object.keys(servers || {}).map((n) => ({ name: n, scope })));
-  from(join(home, '.claude', 'settings.json'), (s) => { out.plugins = Object.entries(s.enabledPlugins || {}).filter(([, v]) => v).map(([k]) => k.split('@')[0]); });
+  from(join(home, '.claude', 'settings.json'), (s) => { out.plugins = Object.entries(s.enabledPlugins || {}).filter(([k, v]) => v && !k.endsWith(`@${SHARED_MARKET}`)).map(([k]) => k.split('@')[0]); });
   from(join(home, '.claude.json'), (c) => {
     add(c.mcpServers, t('agents.scope.user'));
     if (cwd) add(c.projects?.[cwd]?.mcpServers, t('agents.scope.project'));
@@ -351,17 +353,22 @@ export function asksShell(cwd, home = homedir(), { managed = MANAGED_DIRS, profi
 const CLAUDE_EFFORT_LEVELS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 /**
  * 내 Claude 설정(~/.claude/settings.json)에서 그 모델의 추론 강도: modelSettings[모델].effortLevel, 없으면 effortLevel(/effort 가 저장하는 자리).
- * 읽기만 하고, 없거나 읽지 못하면 ''. 추론 강도를 고르지 않으면 앱은 보내지 않고 Claude Code 가 이 값(없으면 모델 기본값)을 써요. 화면 표시용이에요.
+ * folder 를 주면 그 폴더의 .claude/settings.local.json·settings.json 을 먼저 봐요(Claude 가 겹치는 차례).
+ * 읽기만 하고, 없거나 읽지 못하면 ''. 앱에서 추론 강도를 고르지 않으면 이 값(없으면 보통)을 보여 주고 그 값으로 실행해요(aiOptions.mjs withUsualEffort).
  */
-export function claudeUserEffort(model = '', file = join(homedir(), '.claude', 'settings.json')) {
-  try {
-    const c = JSON.parse(readFileSync(file, 'utf8')) || {};
-    const own = model && c.modelSettings && typeof c.modelSettings === 'object' ? c.modelSettings[model]?.effortLevel : undefined;
-    const level = own || c.effortLevel;
-    return CLAUDE_EFFORT_LEVELS.has(level) ? level : '';
-  } catch {
-    return '';
+export function claudeUserEffort(model = '', file = join(homedir(), '.claude', 'settings.json'), folder = '') {
+  const files = [...(folder ? ['settings.local.json', 'settings.json'].map((f) => join(folder, '.claude', f)) : []), file];
+  for (const f of files) {
+    let c;
+    try { c = JSON.parse(readFileSync(f, 'utf8')); } catch { continue; } // 없거나 깨진 파일은 건너뛰어요
+    if (!c || typeof c !== 'object') continue;
+    const of = c.modelSettings && typeof c.modelSettings === 'object' ? c.modelSettings : {};
+    // 앱의 모델 값이 별칭(opus)이면 그 모델의 긴 이름(claude-opus-5-6)으로 적은 것도 봐요. 여럿이면 어느 것인지 모르니 쓰지 않아요.
+    const named = /^[a-z]+$/.test(model) ? Object.keys(of).filter((k) => k.split('-').includes(model)) : [];
+    const level = (model && of[model]?.effortLevel) || (named.length === 1 && of[named[0]]?.effortLevel) || c.effortLevel;
+    if (CLAUDE_EFFORT_LEVELS.has(level)) return level;
   }
+  return '';
 }
 
 /**
@@ -712,8 +719,9 @@ function chatPostToolFailure({ cwd, onEdit }) {
 // memory, plugins or MCP, only the file's MCP servers. null (default when the hook is off) leaves the options unchanged.
 // ownerMcpFile(botRun 만): 주인 방식 봇 실행에 실을 내 MCP 서버 정의를 담은 파일(serviceBots/ownerMcp.mjs·mcpConfigFile.mjs: ~/.claude.json 의 mcpServers + 켠 플러그인이 주는 MCP 서버).
 //   플러그인은 켜지 않고(plugins: []) 서버 정의만 옮겨요. 지침·훅·스킬·허용 규칙은 여전히 싣지 않아요.
+// tools: 앱에 추가한 도구(tools/runs.mjs). 내가 시킨 대화·흐름 작업에만 부른 쪽이 넘겨요(남의 질문·요약·서비스 봇에는 넘기지 않음). 시험 격리에서도 실려요(시험 앱의 것).
 // chrome: 내 대화(chat)에서 Claude in Chrome 을 켜요(claudeChromeOn). 서비스 봇 실행·시험 격리에서는 내 브라우저·로그인에 닿지 않게 켜지 않아요.
-export function claudeOptions({ noRecord = false, botRun = false, userLogin = null, readOnlyDirs = [], ownerMcpFile = '', mcp = null, chrome = false, testIsolate = testIsolation(), ...args }) {
+export function claudeOptions({ noRecord = false, botRun = false, userLogin = null, readOnlyDirs = [], ownerMcpFile = '', mcp = null, chrome = false, testIsolate = testIsolation(), tools = null, ...args }) {
   // Sim isolation: never follow the person's own permission mode (defaultMode in ~/.claude/settings.json); the app's own default applies.
   const options = claudeOptionsBase(testIsolate ? { ...args, userMode: '' } : args);
   if (args.mode === 'ask') {
@@ -744,7 +752,14 @@ export function claudeOptions({ noRecord = false, botRun = false, userLogin = nu
     }
   }
   if (chrome === true && (args.mode || 'chat') === 'chat' && !botRun && !testIsolate) options.extraArgs = { ...(options.extraArgs || {}), chrome: null };
-  return isolatedAiOptions('claude', options, testIsolate);
+  return withClaudeTools(isolatedAiOptions('claude', options, testIsolate), tools);
+}
+
+/** 앱에 추가한 도구 가운데 이 폴더의 내 대화에 실을 것(tools/runs.mjs). 내 Claude 에 이미 있는 이름은 빼요 */
+async function claudeAppTools(cwd, signal) {
+  if (!hasTools()) return null;
+  const mine = testIsolation() ? null : claudeTools(cwd);
+  return appTools({ cwd, signal, own: mine ? { ...ownOf('claude', { cwd }), plugins: mine.plugins, mcps: mine.mcpServers.map((m) => m.name) } : {} });
 }
 
 function claudeOptionsBase({ mode = 'chat', cwd, system, readDirs = [], model, sessionId, bin, env, aiOptions = {}, userMode = '', work = false, workspaceOpening = false, mine = false, askSummaries = false, web = false }) {
@@ -1510,18 +1525,8 @@ const LIMIT_RESULT = /usage limit|rate.?limit|session limit|hit your [a-z0-9' -]
 // 시험에서 바꿔 끼우는 자리(가짜 SDK query·실행 파일 찾기·내 Claude 설정의 권한 모드). 앱에서는 늘 실제 것을 씁니다.
 // userMode: under the dev-only sim isolation hook the person's ~/.claude/settings.json defaultMode is never read (the app's own default).
 export const followedClaudeUserMode = () => (testIsolation() ? '' : claudeUserMode());
-// 추론 강도를 보내지 않은 내 대화에서 Claude Code 가 실제로 쓴 강도(init 의 effort), 고른 모델마다. 화면이 "고르지 않은 강도"를 보여 줄 때 먼저 봐요.
-const appliedEffort = new Map();
-function noteAppliedEffort(options, init) {
-  if (options.effort || !init || init.effort === undefined || testIsolation()) return;
-  appliedEffort.set(options.model || '', init.effort);
-}
-/** 고르지 않은 추론 강도가 그 모델에서 실제로 쓰이는 단계: 실행 때 받은 값, 없으면 내 Claude 설정(claudeUserEffort), 모르면 ''. */
-export function claudeEffortOf(model = '') {
-  if (testIsolation()) return '';
-  if (appliedEffort.has(model)) return appliedEffort.get(model);
-  return claudeUserEffort(model);
-}
+/** 내 Claude 설정에 적어 둔 그 모델의 추론 강도(없으면 ''). 시험 격리에서는 내 설정을 읽지 않아요. */
+export const claudeEffortOf = (model = '', folder = '') => (testIsolation() ? '' : claudeUserEffort(model, undefined, folder));
 const claudeDeps = { query, locate, userMode: () => followedClaudeUserMode(), summariesUnset: () => claudeSummariesUnset(), userLogin: () => claudeUserLogin(), chrome: () => claudeChromeOn(), isolate: (platform, opts) => prepareIsolation(platform, opts) };
 // 안전 실행: SDK 가 띄우려는 Claude Code 를 sandbox-exec 로 감싸요. 환경은 격리의 것(임시 홈 등)에 SDK 가 붙인 표지 변수만 더해요.
 const SDK_ENV = /^(CLAUDE_CODE_ENTRYPOINT|CLAUDE_AGENT_SDK_\w+|CLAUDE_CODE_SDK_\w+|CLAUDE_CODE_DISABLE_\w+|DISABLE_\w+)$/;
@@ -1553,12 +1558,13 @@ async function runClaudeOnce({ mode = 'chat', cwd, prompt, system, sessionId, mo
   if (isolation && mode !== 'summary' && mode !== 'ask') throw ownError(t('agents.iso.noToolsOnce'));
   const iso = isolation ? await claudeDeps.isolate('claude', { bin, baseEnv: childEnv(), readDirs: [] }) : null;
   try {
-    return await runClaudeOnceIn({ mode, cwd: iso ? iso.work : cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs, images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, workspaceOpening, noRecord, mine, bin, iso, forceAsk, botRun: botRun && !iso, procs: iso ? null : procs, botLenient, ownerMcpFile, mcp, memoryFile: iso ? '' : memoryFile, web });
+    const tools = mode === 'chat' && !botRun && !iso ? await claudeAppTools(cwd, signal) : null;
+    return await runClaudeOnceIn({ tools, mode, cwd: iso ? iso.work : cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs, images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, workspaceOpening, noRecord, mine, bin, iso, forceAsk, botRun: botRun && !iso, procs: iso ? null : procs, botLenient, ownerMcpFile, mcp, memoryFile: iso ? '' : memoryFile, web });
   } finally {
     await iso?.cleanup({ warn: (m, e) => appLog.warn('claude', m, e) });
   }
 }
-async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs = [], images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, workspaceOpening, noRecord, mine, bin, iso, forceAsk = null, botRun = false, procs = null, botLenient = false, ownerMcpFile = '', mcp = null, memoryFile = '', web = false }) {
+async function runClaudeOnceIn({ tools = null, mode, cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs = [], images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, workspaceOpening, noRecord, mine, bin, iso, forceAsk = null, botRun = false, procs = null, botLenient = false, ownerMcpFile = '', mcp = null, memoryFile = '', web = false }) {
   const abortController = new AbortController();
   // 사용자가 멈추면(중지 단추·Esc) Claude Code 의 Esc 처럼 지금 차례만 interrupt 로 멈춥니다(세션 기록에 멈춘 자리가 남음).
   // 시간 제한·앱 끄기, 아직 query 가 없을 때, 글 하나로 준 실행(interrupt 를 받지 않음)은 예전처럼 바로 끊습니다.
@@ -1576,7 +1582,7 @@ async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, ai
   };
   // mine: 내 채널의 기준 문서 조사(question-own). 그 채널에서 고른 승인 방식(없으면 내 Claude 설정)을 따릅니다.
   const brief = mode === 'question-own' && mine === true;
-  const optionsOf = (picked) => claudeOptions({ mode, cwd, system, readDirs, model, sessionId, bin, env: { ...(mode === 'chat' && !botRun && !iso ? TODO_ENV : {}), ...childEnv(), ...procs?.env }, aiOptions: picked, userMode: mode === 'chat' || brief ? claudeDeps.userMode() : '', work, workspaceOpening, noRecord, mine: brief, askSummaries: mode === 'chat' && claudeDeps.summariesUnset(), botRun, userLogin: botRun ? claudeDeps.userLogin() : null, readOnlyDirs: botRun ? readOnlyDirs : [], ownerMcpFile: botRun ? ownerMcpFile : '', mcp, web, chrome: mode === 'chat' && !botRun && !iso && claudeDeps.chrome() });
+  const optionsOf = (picked) => claudeOptions({ tools, mode, cwd, system, readDirs, model, sessionId, bin, env: { ...(mode === 'chat' && !botRun && !iso ? TODO_ENV : {}), ...childEnv(), ...procs?.env }, aiOptions: picked, userMode: mode === 'chat' || brief ? claudeDeps.userMode() : '', work, workspaceOpening, noRecord, mine: brief, askSummaries: mode === 'chat' && claudeDeps.summariesUnset(), botRun, userLogin: botRun ? claudeDeps.userLogin() : null, readOnlyDirs: botRun ? readOnlyDirs : [], ownerMcpFile: botRun ? ownerMcpFile : '', mcp, web, chrome: mode === 'chat' && !botRun && !iso && claudeDeps.chrome() });
   const options = optionsOf(aiOptions);
   options.abortController = abortController;
   options.includePartialMessages = !!onPart || web; // web: 답을 쓰기 시작한 것을 알아 웹을 찾는 중 표시를 거두려고
@@ -1648,9 +1654,7 @@ async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, ai
   }
 
   // 남의 글이 실리는 실행(내 대화가 아니거나 기록 없는 대화·흐름 작업)의 도구 결과는 디스크에 보관하지 않아요(aiStore.mjs).
-  // 내 사용자 설정을 읽는 내 대화만 기억해요(안전 실행·서비스 봇 실행은 설정 출처가 달라 그 강도가 내 대화의 것이 아님)
-  const seenInit = mode === 'chat' && !iso && !botRun ? (init) => { noteAppliedEffort(options, init); onInit?.(init); } : onInit;
-  const turn = claudeTurn({ mode, mine: brief, web, cwd, readDirs, onPart, onProgress, onInit: seenInit, onSession, sessionId, note, onContextCompacted, persist: mode === 'chat' && !noRecord && !work });
+  const turn = claudeTurn({ mode, mine: brief, web, cwd, readDirs, onPart, onProgress, onInit, onSession, sessionId, note, onContextCompacted, persist: mode === 'chat' && !noRecord && !work });
   // 내 비공개 대화·흐름 작업: 일하는 중에 보낸 말을 도는 작업에 이어 넣을 수 있게 입력을 흘려 넣는 방식으로 줍니다(steerInput).
   // 그 밖의 모드(질문 조사·요약)는 예전처럼 글 하나로 줍니다. 끼워 넣는 통로는 이 실행이 도는 동안만 조정부에 알립니다.
   // 첨부한 그림은 내 비공개 대화에서 이미지 블록으로 넘깁니다(남의 질문 조사·요약은 글 하나 그대로, 그림은 첨부 폴더에서 읽음).
@@ -1833,7 +1837,8 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
     try { mkdirSync(attachRoot, { recursive: true, mode: 0o700 }); } catch {}
     if (!keep.includes(attachRoot)) keep.push(attachRoot);
   }
-  const optionsOf = (picked, pickedModel) => claudeOptions({ mode: 'chat', cwd, system, readDirs: keep, model: pickedModel, sessionId, bin, env: { ...LIVE_ENV, ...childEnv() }, aiOptions: picked, userMode: claudeDeps.userMode(), askSummaries: claudeDeps.summariesUnset(), chrome: claudeDeps.chrome() });
+  const tools = attach ? null : await claudeAppTools(cwd, signal); // 도구가 바뀌면 옵션의 모양(liveSig)이 달라져 다음 말에서 같은 대화로 다시 열려요
+  const optionsOf = (picked, pickedModel) => claudeOptions({ tools, mode: 'chat', cwd, system, readDirs: keep, model: pickedModel, sessionId, bin, env: { ...LIVE_ENV, ...childEnv() }, aiOptions: picked, userMode: claudeDeps.userMode(), askSummaries: claudeDeps.summariesUnset(), chrome: claudeDeps.chrome() });
   const shapeOf = (o) => ({ sig: liveSig({ ...o, agentProgressSummaries: liveSummaries() }), rest: liveSig({ ...o, effort: '', agentProgressSummaries: liveSummaries() }), model: o.model || '', effort: o.effort || '', permissionMode: o.permissionMode || '' });
   const base = optionsOf(aiOptions, model);
   let host = null;
@@ -1858,7 +1863,7 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
   const onElicit = onElicitRaw ? (req, opts) => elicitWith((r, o) => asking(onElicitRaw(r, o)), req, opts, turn.feed) : null;
   const { approve, canUseTool } = claudeApprovals({ mode: 'chat', work: false, cwd, readDirs, askApproval, askUser, roomAllowed, onEdit: editOwner(host, onEdit), onEditDone, note, startPlan: (m) => host.planned(m), planChoices: () => claudePlanChoices(host.planPick, host.refused) });
   const ctx = { canUseTool, preToolUse: chatPreToolUse({ cwd, onEdit, onEditDone, approve, guard: false, again: askAgainOf(roomAllowed, cwd), memory: memoryFileWrite(memoryFile) }), postToolUse: chatPostToolUse({ cwd, onEditDone }), cwd, onEdit, elicit: onElicit };
-  const turn = claudeTurn({ mode: 'chat', cwd, readDirs, onPart, onProgress, onInit: (init) => { noteAppliedEffort(base, init); onInit?.(init); }, onSession, sessionId: host.sessionId || sessionId, note, onContextCompacted, todos: startTodos(host.todos ||= [], { goOn: attach }), meter: host.meter });
+  const turn = claudeTurn({ mode: 'chat', cwd, readDirs, onPart, onProgress, onInit, onSession, sessionId: host.sessionId || sessionId, note, onContextCompacted, todos: startTodos(host.todos ||= [], { goOn: attach }), meter: host.meter });
   if (restarted) turn.feed.notice(t('agents.claude.restarted', { n: restarted }), 'warn');
   if (deferred) turn.feed.notice(t('agents.claude.deferred'), 'info');
   const pictures = claudeImageBlocks(images);

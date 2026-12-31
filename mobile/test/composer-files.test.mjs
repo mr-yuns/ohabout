@@ -27,7 +27,7 @@ test('붙여 둔 파일은 칩이 아니라 정사각형 타일로 그리고, �
     const html = renderToStaticMarkup(React.createElement(Composer, { room: {}, roomId: 1, draft, members: [], me: { id: 1 }, onSend() {}, onOpenFile() {}, toast() {} }));
     assert.ok(!html.includes('up-chip'));
     assert.equal((html.match(/class="up-tile /g) || []).length, 3);
-    assert.match(html, /<li class="up-tile is-image pending"><button type="button" class="up-open" aria-label="장구\.PNG · 459KB · 올리는 중 미리보기">/);
+    assert.match(html, /<li class="up-tile is-image pending"><button type="button" class="up-open" data-pic="a" aria-label="장구\.PNG · 459KB · 올리는 중 미리보기">/);
     assert.match(html, /<span class="up-busy" aria-hidden="true">/);
     assert.match(html, /<li class="up-tile is-file"><button type="button" class="up-open" aria-label="아주 긴 이름의 회의 자료 최종본\.pdf · 2KB 미리보기">.*<span class="up-name" role="text" aria-label="아주 긴 이름의 회의 자료 최종본\.pdf">아주 긴 이름의 회의 자료 최종본<span style="white-space:nowrap">\.pdf<\/span><\/span><span class="up-meta">PDF · 2KB<\/span><\/button>/);
     // 원본이 없는 것(이 화면 밖에서 붙은 것)은 누를 수 없는 그림 칸

@@ -42,13 +42,14 @@ import { parseSlashInput } from './aiCommands.mjs';
 import { entryPhonePaths, withPhonePath } from './remotePath.mjs';
 import { ASK_TOOL_NAMES, ASK_WEB } from './askTools.mjs';
 import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList } from './remoteReview.mjs';
+import { REMOTE_TOOL_OPS } from './remoteTools.mjs';
 import { clipShell } from './ai/shellText.mjs';
 import { blockedBy, shownOutput } from './ai/denyText.mjs';
 import { answerText, pickedLabels } from './ai/acpAsk.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
 const ENTRY_ID = /^[A-Za-z0-9._:/-]{1,200}$/;
-export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.file', 'solo.send', 'solo.stop', 'queue.steer', 'queue.send', 'queue.cancel', 'file.drop', 'solo.watch', 'room.file', 'room.ask', 'room.rewrite', 'room.summarize', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.flowUnqueue', 'ws.flowAuto', 'ws.flowLeave', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.taskChange', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'ai.commands', 'ai.mentions', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'ai.sent', 'svcBots.list', 'svcBots.open', 'svcBots.todo', 'svcBots.ask', 'svcBots.runNow', 'svcBots.cancel', 'svcBots.noSend', 'svcBots.extAct', 'svcBots.retry', 'svcBots.memoryOk', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'turn.undo', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.notice', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
+export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.file', 'solo.send', 'solo.stop', 'queue.steer', 'queue.send', 'queue.cancel', 'file.drop', 'solo.watch', 'room.file', 'room.ask', 'room.rewrite', 'room.summarize', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.flowUnqueue', 'ws.flowAuto', 'ws.flowLeave', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.taskChange', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'ai.commands', 'ai.mentions', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'ai.sent', 'svcBots.list', 'svcBots.open', 'svcBots.todo', 'svcBots.ask', 'svcBots.runNow', 'svcBots.cancel', 'svcBots.noSend', 'svcBots.extAct', 'svcBots.retry', 'svcBots.memoryOk', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'turn.undo', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.notice', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff', ...REMOTE_TOOL_OPS];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -97,6 +98,8 @@ const refuse = (code, message) => Object.assign(new Error(message), { code, remo
 /** 폰의 확인 시트가 말할, 멈추는 것의 수. 없으면 싣지 않아요 */
 const stopsView = (s) => (s?.work || s?.jobs || s?.repeats || s?.unsure ? { stops: { work: s.work || 0, jobs: s.jobs || 0, repeats: s.repeats || 0, ...(s.unsure ? { unsure: true } : {}) } } : {});
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+/** 고르지 않은 추론 강도로 쓰는 단계(그 작업의 폴더로 푼 값). 없으면 칸을 넣지 않아요 */
+const usualOf = (r) => (r?.usualEffort ? { usualEffort: str(r.usualEffort, 20) } : {});
 /** 폰에서 승인한 물음의 표(askPhone 의 mark). 모양이 다르면 없는 것으로 봐요 */
 const agreeArg = (a) => (typeof a.agree === 'string' && FILE_HASH.test(a.agree) ? a.agree : '');
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -221,6 +224,7 @@ export function slimCommands(items, max = COMMANDS_BYTES) {
   const row = (i, desc) => ({
     group: str(i.group, 20), kind: str(i.kind, 20), name: str(i.name, 200), desc: str(i.desc, desc), hint: str(i.hint, 80), aliases: (Array.isArray(i.aliases) ? i.aliases : []).filter((x) => typeof x === 'string').slice(0, 5).map((x) => str(x, 200)),
     ...(i.act ? { act: str(i.act, 20) } : {}), ...(i.op ? { op: str(i.op, 20) } : {}),
+    ...(i.title ? { title: str(i.title, 120) } : {}), ...(i.tool ? { tool: { key: str(i.tool.key, 300), title: str(i.tool.title, 120) } } : {}), // 앱에 추가한 도구에서 온 줄(로고는 tools.logos)
   });
   const list = items.filter((i) => i && typeof i.name === 'string' && i.name).slice(0, COMMANDS_MAX);
   let out = [];
@@ -1004,6 +1008,7 @@ export class RemoteAi {
     this.replay = new RemoteReplay({ now });
     this.watchers = new Map(); // 범위 이름 → Map(폰 세션 번호 → 끝나는 시각)
     this.svcWatch = new Map(); // 서비스 봇 화면을 연 폰 → 끝나는 시각
+    this.toolWatch = new Map(); // 도구 화면을 연 폰 → 끝나는 시각
     this.svcRuns = ''; // 마지막으로 알린 도는 일(실행과 상태)
     this.svcDirty = false;
     this.svcTimer = null;
@@ -1194,6 +1199,7 @@ export class RemoteAi {
     if (this.soloTimer) { this.timers.clear(this.soloTimer); this.soloTimer = null; }
     if (this.svcTimer) { this.timers.clear(this.svcTimer); this.svcTimer = null; }
     this.svcWatch.clear();
+    this.toolWatch.clear();
     this.svcRuns = '';
     this.svcDirty = false;
     this.buf.clear();
@@ -1831,7 +1837,7 @@ export class RemoteAi {
         if (!d.wsOptions) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
         if (from) this.wsAware.add(from);
         const r = await d.wsOptions(roomId, a.ai, o, a.confirm === true);
-        return { model: str(r?.model, 160), effort: str(r?.effort, 20), ...this.#modeOf(r) };
+        return { model: str(r?.model, 160), effort: str(r?.effort, 20), ...usualOf(r), ...this.#modeOf(r) };
       }
       // 에이전트 작업의 모델·추론 강도·승인 방식(폰 작업 화면 입력칸 아래 칩, Mac 작업 화면 AiMeter 와 같은 칸). options 가 없으면 지금 값만 읽어요.
       // 값이 맞는지는 Mac 이 다시 봐요(#optionsArg, main.mjs soloOptions).
@@ -1841,7 +1847,7 @@ export class RemoteAi {
         if (!d.soloOptions) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
         const r = await d.soloOptions(key, o, a.confirm === true);
         const facts = d.soloFacts?.(key) || null; // 작업 정보의 되풀이·기록 길이(새 칸, 옛 폰은 읽지 않음)
-        return { model: str(r?.model, 160), effort: str(r?.effort, 20), ...this.#modeOf(r), ...slimFacts(facts) };
+        return { model: str(r?.model, 160), effort: str(r?.effort, 20), ...usualOf(r), ...this.#modeOf(r), ...slimFacts(facts) };
       }
       // 폰 입력칸의 "/" 목록: 그 자리의 Mac 입력칸과 같은 목록(main.mjs remoteCommands). 읽지 못했으면 null(빈 목록과 달라 폰이 다음에 다시 물음)
       case 'ai.commands': {
@@ -1965,6 +1971,14 @@ export class RemoteAi {
       }
       case 'approval.list': return { items: (d.approvalItems() || []).map((item) => this.approvalView(item)) };
       case 'approval.respond': return this.respond(a.id, a.answer, { parts: a.shows === 'parts' });
+      // 도구 화면(remoteTools.mjs): 화면을 연 폰에만 바뀜 이벤트(tools)를 보내요
+      case 'tools.catalog': case 'tools.search': case 'tools.logos': case 'tools.detail': case 'tools.mine': case 'tools.add': case 'tools.found': case 'tools.import':
+      case 'tools.foundHide': case 'tools.setOn': case 'tools.remove': case 'tools.update': case 'tools.retry': case 'tools.setFields': case 'tools.login': case 'tools.logout': {
+        const what = op.slice(6);
+        if (!d.tools?.has(what)) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        if (from) this.toolWatch.set(from, this.now() + WATCH_MS);
+        return d.tools.run(what, a);
+      }
       default: throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
     }
   }
@@ -2138,6 +2152,16 @@ export class RemoteAi {
     }, 1000);
   }
 
+  /** 도구가 바뀜(추가·켜기·로그인 끝남): 도구 화면을 연 폰에만 내 도구를 통째로 보내요 */
+  toolsChanged(mine) {
+    if (!this.deps.tools || !this.prefs().remoteAi) return;
+    const now = this.now();
+    for (const [sid, until] of this.toolWatch) if (until < now) this.toolWatch.delete(sid);
+    if (!this.toolWatch.size) return;
+    const view = this.deps.tools.mineView(mine);
+    for (const sid of this.toolWatch.keys()) this.event(sid, 'tools', { mine: view });
+  }
+
   /** 설정이 바뀜: 폰들에 알리고, 폰 승인 스위치가 바뀌었으면 대기 중인 요청을 새 모양으로 다시 보냅니다. */
   settingsChanged() {
     const p = this.prefs();
@@ -2145,7 +2169,7 @@ export class RemoteAi {
     this.lastPrefs = p;
     if (before && before.remoteAi === p.remoteAi && before.remoteApprovals === p.remoteApprovals) return;
     this.event(null, 'settings', p);
-    if (!p.remoteAi) { this.watchers.clear(); this.svcWatch.clear(); this.deps.askAbort?.(); return; }
+    if (!p.remoteAi) { this.watchers.clear(); this.svcWatch.clear(); this.toolWatch.clear(); this.deps.askAbort?.(); return; }
     if (!before || before.remoteApprovals !== p.remoteApprovals) for (const item of this.deps.approvalItems() || []) this.approval(item, true);
   }
 

@@ -15,7 +15,7 @@ export default {
     viewAll: '모두 보기',
     newTask: '새 작업',
   },
-  cal: { title: '달력', prev: '지난달', next: '다음 달', today: '오늘', big: '크게 보기', small: '작게 보기', memo: '메모', dayMemos: (p, h) => `${p.day}, 메모 ${h.number(p.n)}개` },
+  cal: { title: '달력', prev: '지난달', next: '다음 달', pick: '연도와 월 선택', prevYear: '지난해', nextYear: '다음 해', prevYears: '이전 12년', nextYears: '다음 12년', today: '오늘', big: '크게 보기', small: '작게 보기', memo: '메모', dayMemos: (p, h) => `${p.day}, 메모 ${h.number(p.n)}개` },
   memo: {
     edit: '메모 수정',
     locked: (p, h) => `열 수 없는 메모 ${h.number(p.n)}개`,

@@ -355,9 +355,11 @@ const AiEntry = memo(function AiEntry({ e: entry, sending = false, api, channel,
   const clean = useMemo(() => withoutDeliveryRow(entry), [entry]); // 복사·공유할 글에도 전달 항목 목록이 남지 않게(지난 기록·플랫폼 기록)
   // 알릴 내용 없이 끝난 Codex 자동화(quiet): 글은 기록을 만든 때의 언어라, 지금 화면 언어의 한 줄로 그려요.
   const e = entry.type === 'ai' && entry.quiet ? { ...entry, text: t('agents.codex.quietRun') } : clean;
-  const folder = useContext(FileOpener)?.folder;
+  const opener = useContext(FileOpener);
+  const folder = opener?.folder;
   const imported = useMemo(() => sessionHistoryFiles(api.home ? api.folder : null), [api.home, api.folder]);
   const historyFiles = e.files?.[0]?.imported || e.files?.[0]?.codex;
+  const onPicture = opener?.sent && ((f) => opener.sent(f, historyFiles ? imported : source, entry.id)); // 사진은 이 대화의 그림들과 함께 넘겨 봐요
   const openShare = useContext(PersonalReplyShare);
   const reply = useRef(null);
   const [box, setBox] = useState(null);
@@ -391,8 +393,8 @@ const AiEntry = memo(function AiEntry({ e: entry, sending = false, api, channel,
         {/* 방에서 고른 글: 요청과 함께 내 AI 에게 넘긴 것. 내용은 이 Mac 의 내 AI 기록에만 있습니다. */}
         {e.quotes?.length > 0 && <div className="ai-me-quotes">{sending && !e.text && <SendState state="sending" />}<QuoteFold quotes={e.quotes} members={channel?.members} /></div>}
         {/* 내가 붙인 파일: 이 Mac 에만 있고, 누르면 미리보기가 열립니다. 지난 기록에서 읽은 것(imported)은 원본이 없으면 이름만 보여요. */}
-        {e.files?.length > 0 && <div className="ai-me-files"><MessageFiles files={historyFiles ? e.files : logFiles(e)} source={historyFiles ? imported : source} onToast={onToast} /></div>}
-        {e.staged?.length > 0 && <div className="ai-me-files">{sending && !e.text && !e.quotes?.length && <SendState state="sending" />}<MessageFiles files={e.staged} source={source} onToast={onToast} /></div>}
+        {e.files?.length > 0 && <div className="ai-me-files"><MessageFiles files={historyFiles ? e.files : logFiles(e)} source={historyFiles ? imported : source} onPicture={onPicture} onToast={onToast} /></div>}
+        {e.staged?.length > 0 && <div className="ai-me-files">{sending && !e.text && !e.quotes?.length && <SendState state="sending" />}<MessageFiles files={e.staged} source={source} onPicture={onPicture} onToast={onToast} /></div>}
         {unanswered && <div className="ai-event"><Icon.Info size={14} /><span>{t('ai.chat.unanswered')}</span></div>}
       </>
     );
@@ -672,7 +674,7 @@ export function ReplyFiles({ e, parts, sid, api, working, onToast }) {
   return <ChangedFiles parts={all} changed={e.changed} sid={sid} bg={e.bgEdits} bgUndo={e.bgEdits ? (x) => <UndoButton e={x} api={api} working={working} onToast={onToast} /> : null} undo={{ button: undo.button, note, armed: undo.armed, kept: undo.armed || e.undo?.done ? undo.kept : null }} />;
 }
 
-// 내 AI 가 쓸 모델과 세부 설정(추론 강도·속도 등)을 고르고, 남은 사용 한도를 봅니다. 고르지 않은 모델은 목록 맨 위 모델이 골라져 보이고 그 모델로 실행해요(topAiOptions). 고르지 않은 추론 강도 등은 보내지 않고, 플랫폼이 실제 쓰는 값을 알면 보여 줘요(shownAiOptions).
+// 내 AI 가 쓸 모델과 세부 설정(추론 강도·속도 등)을 고르고, 남은 사용 한도를 봅니다. 고르지 않은 모델은 목록 맨 위 모델이 골라져 보이고 그 모델로 실행해요(topAiOptions). 고르지 않은 추론 강도 등도 골라져 보이는 값(보통)으로 실행해요(shownAiOptions).
 // 입력칸 도구 줄의 컨텍스트 링(16px, 보내기 단추 바로 왼쪽): 마지막으로 알려진 대화 길이. 누르면 사용량 창(Claude·Codex 앱의 사용량 화면 모양).
 // 창: 머리 "사용량" + 오른쪽 끝 ↻ 아이콘(다시 받는 동안 돌아요) · 기록 길이 칸(이름 · 퍼센트 / 막대 / 토큰 수) · 이 플랫폼 머리(아이콘 · 이름) 아래 5시간·주간 한도 칸.
 // ctx: lib/aiUsage.js 의 contextRing 값. onRefresh(Promise)가 없으면 ↻ 를 두지 않습니다. ai·name: 지금 플랫폼(한도 묶음의 머리).
@@ -880,9 +882,9 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, modelO
   // 모델에 맞지 않는 값을 지울 때 쓰는 목록: ACP 는 열린 세션의 목록일 때만(마지막에 받은 목록은 지난 것이라 고른 값을 지우지 않음)
   const fitModels = acp && info?.state !== 'live' ? [] : allModels;
   const opts = info?.options || Object.fromEntries(((Object.hasOwn(AI_KEYS, ai) && AI_KEYS[ai]) || []).map((k) => [k, k === 'model' ? info?.model || '' : k === 'config' ? {} : '']));
-  // 보일 값: "기본 설정"은 없어요(2026-12-18 소유자 결정). 고르지 않은 모델은 맨 위 모델(그 모델로 실행), 고르지 않은 추론 강도·요약·답 길이는
-  // 플랫폼이 실제 쓰는 값(ai:info 가 알려 줌, 보내지는 않음)이고 모르면 아무 단계에도 체크하지 않아요(shownAiOptions).
-  const shown = ai && info ? shownAiOptions(ai, opts, allModels, info.settings || [], info.ownOptions || {}) : opts;
+  // 보일 값: "기본 설정"은 없어요(2026-12-18 소유자 결정). 고르지 않은 모델은 맨 위 모델(그 모델로 실행), 고르지 않은 추론 강도와
+  // 답 길이는 짧게, 추론 요약은 끄기(내 Codex 설정에 적어 둔 값이 있으면 그것)이고 그 값으로 실행해요(shownAiOptions).
+  const shown = ai && info ? shownAiOptions(ai, opts, allModels, info.settings || []) : opts;
   const agentName = acp ? platformName(ai) : aiLabelOf(ai);
   const setConfig = (id, value) => {
     const next = { ...(optsRef.current.config || {}) };
@@ -1307,11 +1309,12 @@ const queueLine = (q, why) => `${queueNote(q, why)}${q.via === 'desk' ? ` · ${d
 // same: 바로 아래 요청의 안내와 글이 같아 여기서는 되풀이하지 않아요(맨 아래 한 번만). 단추는 요청마다 있어요
 function QueuedRequest({ q, why, same = false, steer = '', source, onAction, onToast }) {
   const { t } = useT();
+  const opener = useContext(FileOpener);
   const said = [q.text, q.quotes ? t('ai.chat.queuedQuotes', { n: q.quotes }) : ''].filter(Boolean).join(' · ');
   return (
     <div className="ai-queued">
       {said && <div className="ai-me queued selectable"><SaidText text={said} /></div>}
-      {q.files.length > 0 && <div className="ai-me-files"><MessageFiles files={logFiles(q)} source={source} onToast={onToast} /></div>}
+      {q.files.length > 0 && <div className="ai-me-files"><MessageFiles files={logFiles(q)} source={source} onPicture={opener?.sent && ((f) => opener.sent(f, source, q.id))} onToast={onToast} /></div>}
       <div className="ai-queue-note">{!same && <><Icon.Clock size={14} /><span>{queueLine(q, why)}</span></>}
         {q.held && <BusyButton className="btn sm" onClick={() => onAction(q, 'send')}>{t('ai.ask.send')}</BusyButton>}
         {steer && <BusyButton className="btn sm" onClick={() => onAction(q, 'steer')}>{t(steer === 'plan' ? 'ai.chat.sendPlan' : 'ai.chat.sendQueued')}</BusyButton>}
@@ -1675,6 +1678,10 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
     return carry ? [{ ...segs[0], parts: [...carriedParts(carry, segs[0].parts), ...segs[0].parts] }, ...segs.slice(1)] : segs;
   }, [todo, live.parts, steered, carry]);
 
+
+  // 크게 본 채 넘길 그림을 찾는 줄들: 화면에 보이는 차례대로(기록 → 쓰는 중인 답 → 줄 선 요청). 크게 보는 동안에만 불러요
+  const picRows = () => [...rows, ...(streaming ? liveSegs.flatMap((s, i) => [{ id: `${live.streamId}~${i}`, type: 'aiSteps', parts: s.parts }, ...(s.me ? [s.me] : [])]) : []),
+    ...queued.map((q) => ({ id: q.id, type: 'me', files: q.files, batch: q.batch })), ...waitingAsks];
 
   // 스크롤: 맨 아래를 보고 있을 때만 새 내용을 따라 내려갑니다. 위로 올려 읽는 중이면 멈추고 "새 내용 ↓"를 보입니다.
   // 범위마다 자리를 기억해 두었다가 돌아오면 그 자리로(맨 아래에 있었으면 맨 아래로) 갑니다.
@@ -2556,9 +2563,9 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
           <SaidAi.Provider value={ai || ''}>
           <AgentOpen.Provider value={api?.agentLog ? openAgent : null}>
           <ReviewOpen.Provider value={api?.reviewList ? reviewOpen : null}>
-          <AgentFiles files={api.folder} folder={folder} entries={entries} live={live} paneKey={scopeKey} onToast={onToast}>
+          <AgentFiles files={api.folder} folder={folder} entries={entries} live={live} paneKey={scopeKey} rows={picRows} whole={!older?.more} sent={source} home={!!api.home} onToast={onToast}>
           <KeepCodes rows={rows}>
-          <div className="ai-log-inner" ref={inner}>
+          <div className="ai-log-inner" ref={inner} data-pics>
             {/* 홈: 지난 대화가 더 있으면 맨 위에서 더 읽습니다(위로 올리면 저절로, 단추로도). */}
             {older?.more && <div className="ai-older"><BusyButton className="btn sm text" busy={older.loading} busyText={t('report.history.loading')} onClick={loadOlder}>{t('ai.chat.older')}</BusyButton></div>}
             {logFail && (blank && !startFirst ? <LoadFail local text={t('solo.ui.histFailed')} onRetry={logFail} /> : <FailRow local text={t('solo.ui.histFailed')} onRetry={logFail} />)}
@@ -2645,7 +2652,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
           <div className={`composer${ready ? '' : ' disabled'}${attach.dragging ? ' dragging' : ''}${shellMode ? ' shell' : ''}`}>
             <DropHint attach={attach} />
             {slashOpen && (
-              <FitMenu className="mention-list slash-list ai-slash" id={slashListId} role="listbox" aria-label={t('ai.chat.commands')}>
+              <FitMenu className="mention-list slash-list ai-slash tools-ui" id={slashListId} role="listbox" aria-label={t('ai.chat.commands')}>
                 <SlashRows id={slashListId} items={shown} pick={pick} onPick={setPick} onChoose={choose} waiting={aiItems === null ? t('ai.chat.commandsChecking', { name: aiLabelOf(ai) }) : ''} />
               </FitMenu>
             )}

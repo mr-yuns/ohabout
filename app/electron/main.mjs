@@ -53,7 +53,7 @@ import { mergeMe } from '../src/lib/meUpdate.js';
 import { wipeRetiredLlmData } from './retiredLlm.mjs';
 import { sessionBusy, sessionSlot } from './aiSession.mjs';
 import { planAnswer, planChoicesOf, refreshPlans } from './planChoices.mjs';
-import { AI_KEYS, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, botBaseOptions, prefsWithAiOptions, normalizeAiOptions, phoneTaskMode, rememberedAfterSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow, acpAgentModes, shownAiOptions } from './aiOptions.mjs';
+import { AI_KEYS, keptEffort, ownAfterPick, usualSetting, withUsualEffort, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, botBaseOptions, prefsWithAiOptions, normalizeAiOptions, phoneTaskMode, rememberedAfterSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow, acpAgentModes, shownAiOptions } from './aiOptions.mjs';
 import { acpSlashItems, appSlashItems, findRunnable, mergeSlashItems, shownSlashItems, typedCommand } from './aiCommands.mjs';
 import { appendFileSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -112,6 +112,10 @@ import { createIsolationPush } from './isolationPush.mjs';
 import { isolationSupported, onIsolationNotice, sweepIsolation } from './ai/isolation.mjs';
 import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, canContinueAgentTask, isAcpPlatform, isChatPlatform, cliName, platformCommands, platformName, platformOf, shortAiName } from './agentPlatforms.mjs';
 import { AcpPool } from './ai/acp.mjs';
+import { PICKS } from '../core/toolPicks.mjs';
+import { Tools } from './tools/ipc.mjs';
+import { ownOf } from './tools/own.mjs';
+import { setToolSource, withBotTools, withToolItems } from './tools/runs.mjs';
 import { answerText } from './ai/acpAsk.mjs';
 import { readSimHooks, setTestIsolation, testDocumentReader, FLOW_FAST, SIM_ISOLATION_LOG } from './simHooks.mjs';
 import { createScanner as programStatusScanner, nextStatus as nextProgramStatus, statusPhase, QUERY_REPLY as PROGRAM_STATUS_REPLY } from './programStatus.mjs';
@@ -193,6 +197,7 @@ import { sentenceLines } from './lines.mjs';
 import * as appLog from './appLog.mjs';
 import { AgentPush } from './agentPush.mjs';
 import { createRemoteSvc } from './remoteSvc.mjs';
+import { createRemoteTools } from './remoteTools.mjs';
 import { RemoteAi, remoteFolder, roomFolderFor, publicWorkspace, remoteSteerDeps } from './remoteAi.mjs';
 import { OwnerSeen } from './serviceBots/ownerSeen.mjs';
 import { SvcRunner, MAX_RUNS as SVC_MAX_RUNS } from './serviceBots/runner.mjs';
@@ -1213,6 +1218,29 @@ const acpPool = new AcpPool({
   ...(fakeAcp ? { spawnAgent: (_agent, cwd) => spawn(process.execPath, [fakeAcp], { cwd, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['pipe', 'pipe', 'pipe'] }) } : {}),
 });
 app.on('will-quit', () => { acpPool.closeAll(); approvalFiles.clear(); reopen.relaunch(); });
+// 도구(마켓플레이스, tools/): 앱에 한 번 추가하면 모든 에이전트에서 써요. 토큰·입력값은 이 Mac 의 키체인으로 잠가 <자료>/tools/secrets.bin 에만 둬요.
+const tools = new Tools({
+  dir: join(app.getPath('userData'), 'tools'), safeStorage: keychainStorage, env: () => childEnv(), warn: (text, e) => appLog.warn('tools', text, e),
+  openExternal: (url) => (devEnv('ROOM_TEST_OPEN_LOG') ? appendFileSync(devEnv('ROOM_TEST_OPEN_LOG'), `${url}\n`) : shell.openExternal(url)),
+  pickFolder: async () => {
+    const picked = devEnv('ROOM_TEST_PICK_FOLDER') || await dialog.showOpenDialog(win, { properties: ['openDirectory'], message: t('main.tools.pickFolder') }).then((r) => (r.canceled ? '' : r.filePaths[0] || ''));
+    if (!picked) return null;
+    const risk = folderRiskReal(picked);
+    if (risk.level === 'block') throw localError(risk.reason);
+    return picked;
+  },
+  // 큰 로고는 화면에 쓰는 크기로 줄여요(가장 크게 그리는 자리의 두 배)
+  shrink: (data, mime) => { const img = nativeImage.createFromBuffer(data); const { width, height } = img.getSize(); const edge = Math.max(width, height); return edge > 256 ? { data: img.resize({ width: Math.round((width * 256) / edge), height: Math.round((height * 256) / edge), quality: 'best' }).toPNG(), mime: 'image/png' } : { data, mime }; },
+  // 다른 앱에서도 사용: 내 Claude·Codex 의 설정이 바뀌는 일이라 시험용 실행(가짜 AI·격리)에서는 하지 않아요
+  share: fakeAi || simHooks.isolate ? null : { locate },
+  onCatalog: (c) => send('tools:catalogChanged', c), onChanged: (mine) => { send('tools:changed', mine); remoteAi.toolsChanged(mine); },
+});
+app.on('will-quit', () => tools.close());
+// 도구 화면을 처음 열어도 바로 보이게 미리 받아 둬요. 개발자 도구가 없는 Mac 에서 git 을 부르면 설치 창이 뜨므로 있을 때만요
+setTimeout(() => execFile('/usr/bin/xcode-select', ['-p'], (e) => { if (!e) tools.market.warm(PICKS).catch((err) => appLog.warn('tools', 'warm', err)); }), 15e3).unref();
+setTimeout(() => tools.shareLater(), 20e3).unref(); // 꺼진 사이 다 맞추지 못한 '다른 앱에서도 사용'을 이어 해요
+// 에이전트 실행(ai/*.mjs)이 싣는 도구의 재료(tools/runs.mjs). 켜 두었고 쓸 수 있는 것만 나와요
+setToolSource({ ready: () => (fakeAi && !devEnv('ROOM_TEST_TOOLS') ? [] : tools.ready()), bridge: (tool, mcp, o) => tools.links.bridge(tool, mcp, o), pending: () => tools.pending(), settled: () => tools.settled(), marks: (paths) => tools.links.marks(paths), heard: (marks, o) => tools.links.heard(marks, o), shared: (which) => tools.shared(which), own: (which) => (simHooks.isolate ? {} : ownOf(which)), warn: (what, e) => appLog.warn('tools', what, e) });
 // ACP 고를 목록 미리 받기(Orca 방식): 에이전트를 연결하는 순간, 그리고 앱이 켜질 때 목록이 없거나 오래됐으면 버릴 세션으로 받아 둡니다.
 // 빈 폴더(ai-empty)에서 열고, 프롬프트는 보내지 않고(사용량 없음), 권한은 모두 거절하고, 받으면 닫고 지웁니다(AcpPool.probe).
 // 상태: loading(받는 중) · failed(못 받음, error 에 까닭). 끝나면 화면에 알립니다(ai:acpCatalog).
@@ -1261,6 +1289,15 @@ const modelCatalog = createModelCatalog({
   stampOf: async (ai) => binStamp(await locate(ai)),
   fetchers: { claude: () => claudeInfo(true), codex: () => codexInfo() },
 });
+// 고르지 않은 추론 강도로 쓸 단계를 모델마다 적은 목록(aiOptions.mjs withUsualEffort): 내 Claude·Codex 설정에 적어 둔 단계, 없으면 보통. 화면·폰·실행·서비스 봇이 모두 이 목록을 봐요.
+// folder: 그 작업의 폴더(주면 그 폴더에 따로 둔 Claude·Codex 설정까지 봐요)
+const usualModels = async (ai, models, folder = '') => {
+  if (ai !== 'claude' && ai !== 'codex') return models;
+  if (ai === 'claude') return withUsualEffort(models, (id) => claudeEffortOf(id, folder));
+  const own = await codexOwnDefaults(folder);
+  return withUsualEffort(models, () => own.effort, own);
+};
+const agentModels = async (ai, folder = '') => usualModels(ai, await modelCatalog.models(ai), folder);
 // 내가 맡긴 일의 작업용 폴더(git worktree): 앱 전용 폴더에만 만들고, 일이 끝나면 지웁니다. 앱을 켤 때 오래된 것(3일)도 지웁니다.
 // ROOM_TASK_WORKTREES: 개발·시험용으로 다른 곳에 둘 때(앱 데이터가 /tmp 아래인 시험 환경에서 Codex 샌드박스 프로필이 너무 길어지는 문제를 피함).
 const taskWorktrees = new TaskWorktrees(process.env.ROOM_TASK_WORKTREES || join(app.getPath('userData'), 'task-worktrees'), { env: () => childEnv() });
@@ -1314,7 +1351,7 @@ const limitStore = {
 };
 // askReadyTest(개발 실행에서만, ROOM_TEST_ASK_ACP=assist): ACP 묻기를 안전 실행 확인 없이 대신 해 주기가 되는 것으로 봐요(확인용). 설치본에서는 devEnv 가 늘 빈 값이에요.
 // Dev-only sim hooks: ROOM_TEST_FLOW_FAST shortens the human waits (FLOW_FAST); ROOM_TEST_READ_DOCS reads channel links from that folder (otherwise readPlanDocument).
-const orchestrator = new Orchestrator({ connection: secureConn, askApproval, askChoice, askForm, askConfirm: askFlowConfirm, undoDir: join(app.getPath('userData'), 'undo'), deviceId: () => String(store.get('deviceId') || ''), attachRoot: join(app.getPath('userData'), 'attachments'), aiModels: async (ai) => (localAgentAllowed(ai) ? await modelCatalog.models(ai) : []), ...(simHooks.flowFast ? FLOW_FAST : {}),
+const orchestrator = new Orchestrator({ connection: secureConn, askApproval, askChoice, askForm, askConfirm: askFlowConfirm, undoDir: join(app.getPath('userData'), 'undo'), deviceId: () => String(store.get('deviceId') || ''), attachRoot: join(app.getPath('userData'), 'attachments'), aiModels: async (ai, folder) => (localAgentAllowed(ai) ? await agentModels(ai, folder) : []), ...(simHooks.flowFast ? FLOW_FAST : {}),
   deps: { localAgentAllowed, limitStore, limitPrecheck: (w) => (w.platform === 'codex' && !fakeAi ? codexUsageAllowed() : null), promptTap: simHooks.promptTap || undefined, readDocument: simHooks.readDocs ? testDocumentReader(simHooks.readDocs) : undefined, askReadyTest: devEnv('ROOM_TEST_ASK_ACP') === 'assist' ? () => ({ ready: 'ok', reason: '', assist: true }) : null, acpSettings: (ai, roomId) => acpSettingsFor(ai, roomId), worktrees: taskWorktrees, workspaces, workspaceMemory, runners: { acp: (o) => acpPool.run(o), acpPrepare: (o) => acpPool.prepare(o), acpClose: (key, opts) => acpPool.close(key, opts), acpOpen: () => acpPool.open(), acpList: (o) => acpPool.listSessions(o), acpRead: (o) => acpPool.readSession(o), ...(fakeAi ? { claude: fakeAi.run, codex: fakeAi.run, ...(fakeAi.side ? { claudeSide: fakeAi.side, codexSide: fakeAi.side } : {}) } : {}) }, ...(fakeAi?.sessionApi ? { sessionApi: fakeAi.sessionApi } : {}), ...(fakeAi?.codexApi ? { codexApi: fakeAi.codexApi } : {}), solo: { localAgentAllowed, store: soloStore, api: soloApi, chats: agentChats, front: () => !!BrowserWindow.getFocusedWindow(), confirm: (q) => confirmBox(q), roomTitle: (roomId) => search.rooms.get(roomId)?.title || '', dataDir: app.getPath('userData') } } });
 acpPool.onOwnWork = (key) => orchestrator.acpOwnWork(key);
 orchestrator.stopChildAgent = (scope, id) => acpPool.stopChild(isSolo(scope) ? scope : `room:${scope}`, id);
@@ -1439,9 +1476,9 @@ const svcOwnerSeen = new OwnerSeen({
 });
 const svcRunner = new SvcRunner({
   api: (method, path, body) => secureConn.api(method, path, body), me: svcKeys, device: () => String(store.get('deviceId') || ''), deviceName: () => macShownName(), home: svcHome,
-  execute: createSvcExecute({ runners: orchestrator.runners, available: (ai) => localAgentAllowed(ai), models: (ai) => modelCatalog.models(ai),
+  execute: createSvcExecute({ runners: orchestrator.runners, available: (ai) => localAgentAllowed(ai), models: agentModels,
     // 주인 방식 실행에 싣는 내 MCP 서버(Claude·Codex, 서버 정의만 옮김. 안전 모드·남의 글로 시작한 실행에는 싣지 않음: serviceBots/ownerMcp.mjs)
-    ownerMcp: (ai) => (fakeAi ? null : ownerMcpFor(ai)),
+    ownerMcp: (ai, o) => (fakeAi ? null : withBotTools(ai, ownerMcpFor(ai), o)),
     ownerPromptTools: () => (fakeAi ? [] : ownerPromptTools()),
     // ACP 안전 모드는 AI에게 묻기와 같이 도구 시험을 통과한 에이전트만, 묻지 않고 도구를 쓰면 그 에이전트를 막아요(보안 검토 2)
     acpReady: (ai, o) => orchestrator.askReady(ai, o), onAcpTools: (ai) => isolationStatus.markTools(ai, false),
@@ -1470,6 +1507,8 @@ const googlePoller = new GooglePoller({
   log: { info: (what, text, e) => appLog.info(what, text, e), warn: (what, text, e) => appLog.warn(what, text, e) },
 });
 orchestrator.googlePoller = googlePoller;
+// 우리 회사 마켓: 주소는 서버의 내 정보(toolMarket)에 실려 오고, 바꾸는 것은 회사 대표 관리자만. 이 칸을 모르는 옛 서버에서는 보이지 않아요
+orchestrator.onUser = (user) => tools.setCompany({ url: user?.toolMarket || '', admin: typeof user?.toolMarket === 'string' && user.orgRole === 'main' });
 svcRunner.on('changed', (list) => { send('svcBots:active', list); remoteAi.svcChanged(); });
 svcRunner.on('asks', (list) => send('svcBots:asks', list));
 svcRunner.on('notice', (n) => send('svcBots:notice', n));
@@ -1966,6 +2005,11 @@ const sendConsent = createSendConsent({ store, consents: myAiConsents, who: () =
 const consentOff = sendConsent.withdrawn;
 orchestrator.consentOff = consentOff;
 svcRunner.consentOff = consentOff;
+// 폰의 도구 화면(remoteTools.mjs)
+const remoteTools = createRemoteTools({
+  tools, bad: () => Object.assign(localError(t('main.remoteAi.couldntProcessRequest')), { code: 'bad_request' }), warn: (what, e) => appLog.warn('tools', `phone ${what}`, e),
+  smallLogo: (url) => { const img = nativeImage.createFromDataURL(url); return img.isEmpty() ? '' : img.resize({ width: 128 }).toDataURL(); },
+});
 // 화면의 보내기 → 그 일이 보내는 것(sendConsent.mjs workGrants). 거둔 것이 있으면 처리하기 전에 돌려보내고, 화면이 지금 있는 동의 창으로 물어 허용하면 같은 요청을 다시 불러요(src/lib/sendConsent.js).
 const roomWork = (roomId, files = []) => orchestrator.sends(roomNo(roomId), { files });
 const soloWork = (key, files = []) => orchestrator.sends(soloNo(key), { files });
@@ -1995,7 +2039,8 @@ const SENDS = {
 const BY_SENDER = new Set([...Object.keys(SENDS),
   'ai:shell', 'solo:shell', 'ai:summarize', 'ask:start', 'ai:share', 'ws:handoffPost', 'ws:platform', 'ws:taskChange', 'ai:adoptSession', 'solo:routine', 'scheduled:add',
   'tasks:add', 'tasks:update', 'flow:advance', 'flow:pass', 'flow:consultSend', 'flow:consultAnswer', 'flow:consultReask', 'flow:resolveAssigned', 'flow:claim', 'flow:resolvePlan',
-  'svcBots:ask', 'svcBots:runNow', 'svcBots:retry', 'svcBots:retryRun', 'svcBots:approve', 'svcBots:extAct', 'svcBots:resendReply', 'svcBots:create', 'svcBots:finish', 'svcBots:saveTrigger', 'svcBots:saveTriggerText']);
+  'svcBots:ask', 'svcBots:runNow', 'svcBots:retry', 'svcBots:retryRun', 'svcBots:approve', 'svcBots:extAct', 'svcBots:resendReply', 'svcBots:create', 'svcBots:finish', 'svcBots:saveTrigger', 'svcBots:saveTriggerText',
+  'tools:companyMarket']); // 회사 마켓은 AI 에게 보내지 않지만, 앞 계정에서 누른 주소가 새 계정의 회사에 들어가면 안 돼요
 function mustBeSender(channel, by) {
   if (orchestrator.me && BY_SENDER.has(channel) && !(by && sentBy(by))) throw localError(t('main.app.accountChangedSoPrevious'), { code: 'session_changed' });
 }
@@ -2054,6 +2099,7 @@ const remoteAi = new RemoteAi({
       return changed;
     },
     svc: remoteSvc,
+    tools: remoteTools,
     // 서비스 봇 실행 기록(폰 svcBots.runLog): 이 Mac 에 남은 기록과, 이 Mac 이 그 봇의 실행 Mac 인지(아니면 폰이 다른 Mac 에 물음)
     svcRunLog: async (botId, runId) => {
       needUser();
@@ -2175,8 +2221,7 @@ const remoteAi = new RemoteAi({
         const clean = aiOptionsPatch(ai, Object.fromEntries(keys.map((k) => [k, patch[k]])));
         const pick = Object.fromEntries(keys.map((k) => [k, clean[k] || '']));
         const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope, models), ...pick }, models);
-        const own = { ...(scopeOwn(scope, ai) || {}) };
-        for (const k of Object.keys(pick)) own[k] = merged[k];
+        const own = ownAfterPick(scopeOwn(scope, ai), pick, merged, effortKept(ai, scope, models));
         // 봇 칸은 기억한 값(다음 새 작업의 시작 값)에 옮기지 않아요(rememberOptions 는 내 에이전트의 작업에서 고른 것만).
         store.setRoom(scope.roomId, roomOptionsPatch(store.room(scope.roomId), ai, own, 'bot'), `bot:${scope.roomId}`);
       }
@@ -2250,14 +2295,13 @@ async function remoteInfo() {
   const choicesOf = async (id) => {
     if (!ai[id]?.available) return [];
     if (isAcpPlatform(id)) return koModels(id, acpModels(acpCatalog.get(id).settings)).slice(0, 50).map((m) => ({ id: m.id, name: m.name }));
-    // 기본 단계는 그 플랫폼이 고르지 않은 강도로 실제 쓰는 단계(ownEffortModels, 모르면 없음 → 폰은 단계에 체크하지 않음)
-    const models = ownEffortModels(id, await modelCatalog.models(id).catch(() => []), id === 'codex' ? (await codexOwnDefaults()).effort : '');
+    const models = await agentModels(id).catch(() => []);
     // Mac 의 모델 단추와 같은 목록: 계열끼리 모아 새 버전을 위로
-    // 추론 강도 단계(폰의 서비스 봇 모델 고르기가 씀): 그 모델이 아는 단계만, 기본 단계는 defaultEffort
+    // 추론 강도 단계(폰의 모델 고르기가 씀): 그 모델이 아는 단계만. defaultEffort 는 고르지 않았을 때 쓰는 단계
     const efforts = (m) => (Array.isArray(m.efforts) ? { efforts: m.efforts.filter((e) => typeof e === 'string' && /^[a-z]{1,20}$/.test(e)).slice(0, 10), ...(typeof m.defaultEffort === 'string' && m.defaultEffort ? { defaultEffort: m.defaultEffort } : {}) } : {});
     return sortModels(models.slice(0, 50).map(m => ({ id: m.id || m.value || m, name: m.name || m.displayName || m.id || m.value || m, ...efforts(m) })).filter(m => typeof m.id === 'string' && m.id !== 'default'));
   };
-  // 새 작업이 시작할 값(플랫폼마다 마지막으로 고른 모델·추론 강도, solo.create 와 같은 scopedAiOptions): 폰 새 작업 시트가 처음에 이 값을 골라 둬요(D20).
+  // 새 작업이 시작할 값(플랫폼마다 마지막으로 고른 모델·추론 강도, solo.create 와 같은 scopedAiOptions): 폰 새 작업 시트가 처음에 이 값을 골라 둬요(D20). 강도는 그 모델에 없는 단계여도 기억한 값 그대로(폰이 모델을 바꾸면 되살림).
   // mode: 새 작업이 시작할 승인 방식(Mac 새 작업 화면의 승인 방식 단추와 같은 값: 고른 것, 없으면 Claude 는 내 설정의 defaultMode, Codex 는 내 Codex 설정이 여는 방식). 폰 새 작업 시트의 승인 방식 칩(PH-018)
   // modes(Codex): 승인 방식을 고르지 않았고 폴더 신뢰에 따라 달라지면 그 폴더의 실제 값(mode 와 다른 폴더만, 폰이 고른 폴더로 보여 줌)
   const startFolders = [...new Set([...(defaultFolder && usable(defaultFolder) ? [defaultFolder] : []), ...soloStore.recentFolders().filter(usable).slice(0, 30)])];
@@ -2269,7 +2313,7 @@ async function remoteInfo() {
     const own = id === 'codex' && !o.approval ? await codexOwnDefaults() : null;
     const mode = isAcpPlatform(id) ? o.approval || '' : id === 'claude' ? claudeMode(o, FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '') : o.approval || own.mode || '';
     const modes = own ? [...startFolders, ...askFolders].map((f) => [f, own.modeIn(f)]).filter(([, m]) => m && m !== mode) : [];
-    return { model: o.model || '', ...(AI_KEYS[id].includes('effort') ? { effort: o.effort || '' } : {}), mode, ...(modes.length ? { modes: Object.fromEntries(modes) } : {}), ...agentModesFor(id, null, o) };
+    return { model: o.model || '', ...(AI_KEYS[id].includes('effort') ? { effort: o.effort || '', lastEffort: storedAiOptions(store.get('prefs') || {}, id).effort || '' } : {}), mode, ...(modes.length ? { modes: Object.fromEntries(modes) } : {}), ...agentModesFor(id, null, o) };
   };
   const ids = CHAT_PLATFORM_IDS.filter((id) => ai[id]?.connected === true);
   const lists = await Promise.all(ids.map(choicesOf));
@@ -2319,8 +2363,7 @@ async function remoteScopeOptions(ai, where, patch, fields = ['model', 'effort']
     const clean = aiOptionsPatch(ai, Object.fromEntries(keys.map((k) => [k, patch[k]])));
     const pick = Object.fromEntries(keys.map((k) => [k, clean[k] || '']));
     const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope, models), ...pick }, models);
-    const own = { ...(scopeOwn(scope, ai) || {}) };
-    for (const k of Object.keys(pick)) own[k] = merged[k];
+    const own = ownAfterPick(scopeOwn(scope, ai), pick, merged, effortKept(ai, scope, models));
     await saveScopeOptions(scope, ai, own);
     still();
     rememberOptions(ai, scope, pick);
@@ -2332,7 +2375,9 @@ async function remoteScopeOptions(ai, where, patch, fields = ['model', 'effort']
   const now = normalizeAiOptions(ai, currentOptions(ai, scope, models), models);
   // 고르지 않은 승인 방식: Claude 는 내 설정의 defaultMode, Codex 는 내 설정이 실제로 여는 방식(codexOwnMode 값, 폰이 이름을 붙임)
   const mode = isAcpPlatform(ai) ? now.approval || '' : ai === 'claude' ? claudeMode(now, FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '') : codexModeNow(now, now.approval || now.collab === 'plan' ? '' : (await codexOwnDefaults(scopeFolder(scope))).mode);
-  return { model: now.model || '', effort: now.effort || '', mode, ...agentModesFor(ai, scope, now) };
+  // usualEffort: 고르지 않은 추론 강도로 쓰는 단계. 폰이 받아 둔 모델 목록에는 폴더에 따로 둔 설정이 없어 여기서 이 작업의 폴더로 풀어 보내요(Mac 칩과 같은 값)
+  const usualEffort = now.effort || isAcpPlatform(ai) ? '' : shownAiOptions(ai, now, await usualModels(ai, models, scopeFolder(scope))).effort || '';
+  return { model: now.model || '', effort: now.effort || '', ...(usualEffort ? { usualEffort } : {}), mode, ...agentModesFor(ai, scope, now) };
 }
 // 폰의 승인 방식 칩이 함께 보일 에이전트의 자기 모드(Mac 칩과 같은 판정·같은 이름, acpAgentModes). 없으면 칸을 넣지 않아요.
 function agentModesFor(ai, scope, options) {
@@ -4777,11 +4822,11 @@ handle('ai:reviewAct', async (rawRoom, raw) => { needUser(); const roomId = room
 // force: 창을 새로 열었거나 AI 를 바꾼 뒤 처음 묻는 것이면 캐시를 건너뜁니다.
 // 읽지 못했으면(폴더가 아직 준비되지 않은 것 포함) 빈 목록이 아니라 null: 화면이 읽은 것으로 치지 않고 다음에 다시 물어요(solo:commands 도 같음).
 function slashItems(roomId, ai, force = false) {
-  if (isAcpPlatform(ai)) return Promise.resolve(acpSlashItems(acpPool.commands(`room:${roomId}`, ai))); // ACP: 그 채널 세션이 알린 명령
-  if (fakeAi?.commands) return Promise.resolve(fakeAi.commands(ai));
+  if (isAcpPlatform(ai)) return Promise.resolve(withToolItems(ai, acpSlashItems(acpPool.commands(`room:${roomId}`, ai)), { own: acpPool.ownTools(ai, store.room(roomId).folder) })); // ACP: 그 채널 세션이 알린 명령
+  if (fakeAi?.commands) return Promise.resolve(withToolItems(ai, fakeAi.commands(ai)));
   const folder = store.room(roomId).folder;
   if (!folder || orchestrator.folderState(roomId) !== 'ok') return Promise.resolve(null);
-  return (ai === 'codex' ? codexCommands(folder, { force }) : claudeCommands(folder, { force })).catch(() => null);
+  return (ai === 'codex' ? codexCommands(folder, { force }) : claudeCommands(folder, { force })).then((items) => withToolItems(ai, items)).catch(() => null);
 }
 handle('ai:commands', async (rawRoom, rawAi, force) => shownSlashItems(await slashItems(roomNo(rawRoom), optionAi(rawAi), force === true)));
 // 내가 쓴 글 속의 스킬을 실행에 붙일 때 읽는 목록(orchestrator.skillsFor). 화면의 "/" 목록과 같은 것이고 경로는 여기서만 써요.
@@ -5284,14 +5329,14 @@ function acpChoices(ai, scope) {
   return { models: acpModels(src.settings), settings, state: src.state, ...(probe ? { probe } : {}) };
 }
 // 화면(Mac·폰)에 넘길 모양: 설정·모델의 이름과 설명을 한국어 사전(ai/acpKo.mjs)으로 바꿔요. 위험 판정(risky)은 원문으로 이미 했어요.
-const acpView = (ai, c) => ({ ...c, models: koModels(ai, c.models), settings: koSettings(ai, c.settings) });
+const acpView = (ai, c) => ({ ...c, models: koModels(ai, c.models), settings: koSettings(ai, (c.settings || []).map((s) => ({ ...s, usual: usualSetting(s) }))) });
 const cliProvider = (ai, action) => {
   if (!CLI_PROVIDERS.has(ai)) throw localError(t('main.app.agentDoesntSupport', { action: t(`main.app.agentAction.${action}`) }));
   return ai;
 };
 // options: 모델과 세부 설정(추론 강도·속도 등). 모델 목록에 맞지 않게 된 값은 고르지 않음('')으로 돌려 보여 줍니다.
 // userMode: 승인 방식을 고르지 않았을 때 실제로 쓰는 것. Claude 는 내 Claude 설정의 권한 모드(따르는 것만, 없으면 ''), Codex 는 내 Codex 설정이 여는 방식(codexOwnMode 값).
-// models 의 defaultEffort: 고르지 않은 추론 강도로 그 플랫폼이 실제 쓰는 단계(ownEffortModels). ownOptions(Codex): 내 설정의 추론 요약·답 길이. 모두 화면 표시용이에요.
+// models 의 defaultEffort: 고르지 않은 추론 강도로 쓰는 단계(usualModels). Codex 는 추론 요약·답 길이도 같은 방법으로 적어요.
 // scope: 그 값을 쓰는 세션({ roomId } 채널의 세션, { key } 홈의 세션). 주면 그 세션에 기억한 값(없으면 AI 별 전역값)을 보고 그 세션에 저장합니다.
 const scopeOwn = (scope, ai) => {
   if (!scope) return undefined;
@@ -5307,23 +5352,11 @@ const saveScopeOptions = async (scope, ai, options) => {
   if (scope.use === 'bot') store.setRoom(scope.roomId, roomOptionsPatch(store.room(scope.roomId), ai, options, scope.use));
   else orchestrator.pickRoomOptions(scope.roomId, ai, options);
 };
-/**
- * 고르지 않은 추론 강도로 그 플랫폼이 실제 쓰는 단계를 모델마다 defaultEffort 에 적어요(화면 표시용, 실행에는 보내지 않음).
- * Claude: 실행 때 받은 값·내 Claude 설정(claudeEffortOf), 모르면 ''(SDK 목록에는 기본 단계가 없음). Codex: 내 설정의 model_reasoning_effort, 없으면 모델이 알려 준 기본값.
- * 그 모델이 모르는 단계면 적지 않아요.
- */
-function ownEffortModels(ai, models, codexEffort = '') {
-  if (ai !== 'claude' && ai !== 'codex') return models;
-  return (Array.isArray(models) ? models : []).map((m) => {
-    if (!m || typeof m !== 'object') return m;
-    const level = ai === 'claude' ? claudeEffortOf(m.id) : codexEffort;
-    const ok = !!level && Array.isArray(m.efforts) && m.efforts.includes(level);
-    if (ai === 'claude') return { ...m, defaultEffort: ok ? level : '' };
-    return ok ? { ...m, defaultEffort: level } : m;
-  });
-}
 // 채널 봇 칸(use 'bot')에서 고르지 않은 칸은 가장 가벼운 모델·가장 낮은 추론 강도(botBaseOptions). models: 그 플랫폼의 모델 목록
 const currentOptions = (ai, scope, models) => scopedAiOptions(store.get('prefs') || {}, ai, scopeOwn(scope, ai), ...(scope?.use === 'bot' ? [botBaseOptions(ai, models, isAcpPlatform(ai) ? acpChoices(ai, scope).settings : [])] : []));
+// 저장할 때 그 작업·채널에서 고른 추론 강도는 단계가 없는 모델로 바꿔도 남겨요(keptEffort). 채널 봇 칸은 그 칸에 고른 것만(물려받은 가장 낮은 단계는 적지 않음).
+const effortKept = (ai, scope, models) => (scope?.use === 'bot' ? scopeOwn(scope, ai) : currentOptions(ai, scope, models));
+const keepEffort = (ai, options, scope, models) => keptEffort(options, effortKept(ai, scope, models));
 /**
  * 플랫폼마다 마지막으로 고른 값을 기억해요(aiOptions.mjs rememberedAfterSave): 다음 새 작업(홈 작업·폰 새 작업)이 이 값으로 시작하고,
  * 따로 고르지 않은 채널 작업 공간·흐름 작업·곁가지 질문도 이 값을 따라요(가져온 작업의 방식은 가져올 때 그대로, orchestrator.adoptMode). 채널 봇 칸(use 'bot')은 기억하지 않아요(봇은 가장 가벼운 값에서 시작).
@@ -5355,10 +5388,10 @@ handle('ai:info', async (rawAi, force, rawScope) => {
   if (ai === 'codex' && !info.planMode) options.collab = '';
   if (ai === 'codex') {
     const own = await codexOwnDefaults(scopeFolder(scope));
-    return { ...info, models: ownEffortModels(ai, info.models, own.effort), model: options.model, options, userMode: own.mode, ownOptions: { summary: own.summary, verbosity: own.verbosity } };
+    return { ...info, models: withUsualEffort(info.models, () => own.effort, own), model: options.model, options, userMode: own.mode };
   }
   const userMode = ai === 'claude' && FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '';
-  return { ...info, models: ownEffortModels(ai, info.models), model: options.model, options, userMode };
+  return { ...info, models: await usualModels(ai, info.models, scopeFolder(scope)), model: options.model, options, userMode };
 });
 // 한 플랫폼의 사용 한도(대화 화면의 사용량 메뉴·/status). ACP 에이전트는 ai:info 와 따로 읽어 느린 CLI 가 모델 고르기를 막지 않게 해요.
 handle('ai:limits', async (rawAi, force) => {
@@ -5410,12 +5443,12 @@ handle('ai:setOptions', async (rawAi, raw, rawScope) => {
     }
   }
   const info = { models: isAcpPlatform(ai) ? (acpChoices(ai, scope).state === 'live' ? acpChoices(ai, scope).models : []) : await modelCatalog.models(ai) };
-  const options = normalizeAiOptions(ai, patch, info.models);
+  const stored = keepEffort(ai, normalizeAiOptions(ai, patch, info.models), scope, info.models), options = normalizeAiOptions(ai, stored, info.models);
   // 범위가 있으면 그 세션에 저장하고, 고른 값은 플랫폼마다 기억해 다음 새 작업이 그 값으로 시작해요(rememberOptions). 범위 없는 저장은 기억한 값을 그대로 바꿔요.
   if (scope) {
-    await saveScopeOptions(scope, ai, options);
-    rememberOptions(ai, scope, options);
-  } else store.set('prefs', prefsWithAiOptions(store.get('prefs') || {}, ai, options));
+    await saveScopeOptions(scope, ai, stored);
+    rememberOptions(ai, scope, stored);
+  } else store.set('prefs', prefsWithAiOptions(store.get('prefs') || {}, ai, stored));
   await applyPicked(ai, scope); // 켜져 있는 Claude 세션(/loop 포함)에도 바로
   if (scope && scope.use !== 'bot') remoteAi.optionsChanged(scope.key || scope.roomId); // 그 대화를 보고 있는 폰의 칩도
   // ACP: 그 대화(홈 대화·채널)의 세션이 열려 있으면 고른 값을 바로 에이전트에 씁니다(일하는 중이면 모드와 승인을 건너뛰는 값만 바로, 나머지는 그 차례가 끝난 뒤).
@@ -6574,6 +6607,36 @@ handle('solo:context', async (rawKey) => {
 // 이어 가는 세션은 그 플랫폼의 세션 저장소가 알려 준 폴더만 씁니다. 위험 폴더 판정·확인은 soloRunner.mjs 의 prepare·create 가 합니다.
 const needUser = () => { if (!orchestrator.me) throw localError(t('main.app.signUse')); };
 // home: 폴더 경로를 ~ 로 줄여 보이는 데 씁니다.
+// 도구 화면(window.room.tools*). 입력은 tools/ipc.mjs 가 확인해요
+handle('tools:catalog', (o) => { needUser(); return tools.catalog(o); });
+handle('tools:search', (o) => { needUser(); return tools.search(o); });
+handle('tools:logos', (keys) => { needUser(); return tools.logos(keys); });
+handle('tools:detail', (key) => { needUser(); return tools.detail(key); });
+handle('tools:add', (o) => { needUser(); return tools.add(o); });
+handle('tools:addDirect', (o) => { needUser(); return tools.addDirect(o); });
+handle('tools:mine', () => { needUser(); return tools.mine(); });
+handle('tools:setOn', (id, on) => { needUser(); return tools.setOn(id, on); });
+handle('tools:remove', (id) => { needUser(); return tools.remove(id); });
+handle('tools:update', (id) => { needUser(); return tools.update(id); });
+handle('tools:retry', (id) => { needUser(); return tools.retry(id); });
+handle('tools:setFields', (id, values) => { needUser(); return tools.setFields(id, values); });
+handle('tools:login', (id) => { needUser(); return tools.login(id); });
+handle('tools:loginCancel', (id) => { needUser(); return tools.loginCancel(id); });
+handle('tools:logout', (id) => { needUser(); return tools.logout(id); });
+handle('tools:found', () => { needUser(); return tools.found(); });
+handle('tools:import', (ids) => { needUser(); return tools.importFound(ids); });
+handle('tools:foundHide', (ids) => { needUser(); return tools.foundHide(ids); });
+handle('tools:marketAdd', (url) => { needUser(); return tools.marketAdd(url); });
+handle('tools:marketRemove', (id) => { needUser(); return tools.marketRemove(id); });
+handle('tools:share', (which, on) => { needUser(); return tools.share(which, on); });
+handle('tools:companyMarket', async (url) => {
+  needUser();
+  const userId = orchestrator.me.id;
+  const r = await conn.api('PATCH', '/api/org/settings', { toolMarket: tools.companyUrl(url) });
+  if (orchestrator.me?.id !== userId) throw localError(t('main.app.accountChangedSoPrevious'), { code: 'session_changed' });
+  adoptMe({ ...orchestrator.me, toolMarket: r?.settings?.toolMarket || '' });
+  return tools.companyMarket();
+});
 handle('solo:unread', () => { needUser(); return orchestrator.solo.unreadRows(); });
 handle('solo:failed', () => { needUser(); return orchestrator.solo.failedRows(); });
 handle('solo:list', async (force, cached) => { needUser(); return { ...(await orchestrator.solo.list({ force: force === true, cached: cached === true && force !== true })), home: orchestrator.solo.home || app.getPath('home'), noImport: acpCatalog.noList() }; });
@@ -6738,7 +6801,7 @@ handle('solo:live', (key) => { needUser(); return withTouched(soloNo(key), orche
 handle('solo:activity', () => Object.fromEntries([...orchestrator.running.keys()].filter(isSolo).map((k) => [k, orchestrator.activity(k)])));
 // 개발 실행에서 가짜 AI 가 commands 를 주면 그것을 씁니다(화면 확인에서 실제 Claude Code·Codex 를 띄우지 않게).
 // ACP 에이전트는 에이전트가 알린 명령(available_commands_update)을 씁니다: 그 대화의 열린 세션, 없으면 그 에이전트에서 이번 실행에 마지막으로 받은 목록.
-const soloSlash = (ai, cwd, force = false, key = '') => (isAcpPlatform(ai) ? Promise.resolve(acpSlashItems(acpPool.commands(key, ai))) : fakeAi?.commands ? Promise.resolve(fakeAi.commands(ai)) : cwd && existsSync(cwd) ? (ai === 'codex' ? codexCommands(cwd, { force }) : claudeCommands(cwd, { force })).catch(() => null) : Promise.resolve(null));
+const soloSlash = (ai, cwd, force = false, key = '') => (isAcpPlatform(ai) ? Promise.resolve(withToolItems(ai, acpSlashItems(acpPool.commands(key, ai)), { own: acpPool.ownTools(ai, cwd) })) : fakeAi?.commands ? Promise.resolve(withToolItems(ai, fakeAi.commands(ai))) : cwd && existsSync(cwd) ? (ai === 'codex' ? codexCommands(cwd, { force }) : claudeCommands(cwd, { force })).then((items) => withToolItems(ai, items)).catch(() => null) : Promise.resolve(null));
 // "/" 목록: 그 폴더에서 Claude Code·Codex 를 띄워 읽으므로, 실행과 같은 판정을 통과하고 이 앱에서 확인받은 폴더에서만 읽습니다(soloRunner.fileContext).
 handle('solo:commands', async (rawKey, force) => {
   needUser();

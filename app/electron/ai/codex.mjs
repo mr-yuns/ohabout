@@ -32,6 +32,8 @@ import { controlFail, isControlServer, whyText } from '../../core/browserUse.mjs
 import { codexStatus } from './statusLine.mjs';
 import { codexRuleChoice, codexRuleDecision } from './permissionRules.mjs';
 import { isolatedAiOptions, testIsolation } from '../simHooks.mjs';
+import { appTools, codexOwn, codexRoots, hasTools, toolDirs, withCodexTools } from '../tools/runs.mjs';
+import { ownSkills } from '../tools/places.mjs';
 import { codexMcpRows, CODEX_MCP_NAME } from '../sessionControl.mjs';
 import { liveFeed, subFeed, lineDiff } from './feed.mjs';
 import { codexReplyShown, codexReplyText } from './codexMarkup.mjs';
@@ -145,6 +147,8 @@ class CodexServer {
     this.settled = new Map(); // 스레드 → 좁혀 이어 가도 Codex 가 넓은 채로 돌려준 것(runCodexOnce). app-server 가 살아 있는 동안만
     this.late = new Set(); // 앞 차례가 끝난 뒤에도 도는 보조 에이전트를 맡은 실행(runCodexOnce keepLate): { owns, adopt, handle, release, missed, exit }
     this.closed = new Set(); // 앱이 멈춘 보조 에이전트: 멈추는 사이 온 요청은 묻지 않고 거절(#ownerOf)
+    this.toolSigs = new Map(); // 스레드 → 열 때 실은 앱 도구의 지문(tools/runs.mjs). app-server 가 살아 있는 동안만
+    this.toolRoots = '[]'; // 지금 걸어 둔 앱 도구의 스킬 폴더
     this.exitWaiters = new Set(); // 도는 작업(turn): app-server 가 끝나거나 내려지면 기다리지 않고 끝냄
     this.commands = new CodexCommands((method, params) => this.request(method, params, { timeout: CODEX_TIMEOUTS.infoMs, touch: false })); // 바쁠 때는 가벼운 답도 늦어요. 되감기는 따로 12초까지만 기다려요(REWIND_STOP_MS)
   }
@@ -1398,25 +1402,56 @@ export async function followedCodexAccess(s, signal, iso = testIsolation(), see 
 }
 
 /**
- * 고르지 않은 칸을 Codex 가 실제로 어떻게 쓰는지(화면 표시용, 실행에는 넘기지 않음): config/read 의 내 설정에서
+ * 고르지 않은 칸에 쓸 값: config/read 의 내 설정에서
  * mode(승인 방식, codexOwnMode. folder 를 주면 그 폴더의 신뢰로 푼 값, codexTrust.mjs) · modeIn(다른 폴더의 값) · effort(model_reasoning_effort) · summary(model_reasoning_summary) · verbosity(model_verbosity).
- * 설정에 없는 값은 ''(effort 는 그러면 모델의 기본 단계). 읽지 못하면 { mode: '' }(모름). sim 격리 훅이 켜져 있으면 앱의 안전한 값(CODEX_SIM_ACCESS = 자동).
+ * effort·summary·verbosity 는 화면에 보이고 그대로 실행에 넘겨요(aiOptions.mjs topAiOptions). mode 는 보이기만 해요.
+ * 설정에 없는 값은 ''(그러면 강도 보통·요약 끄기·길이 짧게). 읽지 못하면 mode 는 '', effort·summary·verbosity 는 앞서 읽은 값(없으면 ''). sim 격리 훅이 켜져 있으면 앱의 안전한 값(CODEX_SIM_ACCESS = 자동).
  */
+const ownKept = new Map(); // 폴더 → 마지막으로 읽은 강도·요약·길이(잠깐 읽지 못한 사이 다른 값으로 바뀌지 않게. 승인 방식은 기억하지 않아요)
 export async function codexOwnDefaults(folder = '') {
   if (testIsolation()) return { mode: 'auto', modeIn: () => 'auto', effort: '', summary: '', verbosity: '' };
+  const none = { mode: '', modeIn: () => '', effort: '', summary: '', verbosity: '' };
   try {
-    const c = (await (await getServer()).request('config/read', {}, info()))?.config;
-    if (!c || typeof c !== 'object') return { mode: '', modeIn: () => '', effort: '', summary: '', verbosity: '' };
+    const server = await getServer();
+    const c = (await server.request('config/read', {}, info()))?.config;
+    if (!c || typeof c !== 'object') return { ...none, ...ownKept.get(folder) };
+    // 모델 설정은 그 폴더에 따로 둔 .codex/config.toml(믿는 폴더만)까지 겹친 값. 승인 방식은 폴더의 신뢰로 푸는 codexFolderMode 가 내 설정에서 정해요.
+    // 폴더의 설정만 읽지 못하면 승인 방식은 그대로 알려 주고, 강도·요약·길이는 앞서 읽은 값(없으면 내 설정)
+    const layer = folder ? await folderConfig(server, folder).catch(() => null) : c;
+    const own = layer || c, kept = layer ? null : ownKept.get(folder);
     const str = (v) => (typeof v === 'string' ? v : '');
-    return { mode: codexFolderMode(c, folder), modeIn: (f) => codexFolderMode(c, f), effort: str(c.model_reasoning_effort), summary: str(c.model_reasoning_summary), verbosity: str(c.model_verbosity) };
+    const got = { mode: codexFolderMode(c, folder), modeIn: (f) => codexFolderMode(c, f), effort: str(own.model_reasoning_effort), summary: str(own.model_reasoning_summary), verbosity: str(own.model_verbosity) };
+    if (layer) ownKept.set(folder, { effort: got.effort, summary: got.summary, verbosity: got.verbosity });
+    return { ...got, ...kept };
   } catch {
-    return { mode: '', modeIn: () => '', effort: '', summary: '', verbosity: '' };
+    return { ...none, ...ownKept.get(folder) };
   }
 }
 
 /** 내 Codex 설정의 샌드박스·승인 방식(흐름 작업 확인 카드가 "기본 설정"이 묻지 않는 방식인지 볼 때, flowGate). 읽지 못하면 null. */
 export async function codexOwnAccess() {
   try { return await followedCodexAccess(await getServer()); } catch { return null; }
+}
+
+/** 앱에 추가한 도구 가운데 이 폴더의 내 대화에 실을 것. 내 Codex 에 이미 있는 이름은 빼고, 시험 격리(꺼 둔 것)에서는 이름만 비켜 가요 */
+async function codexAppTools(server, cwd, signal, off) {
+  if (!hasTools()) return null;
+  if (off) return appTools({ cwd, signal, avoid: off.mcpServers });
+  return appTools({ cwd, signal, ...codexOwn(await folderConfig(server, cwd, signal), ownSkills('codex', { env: process.env })) });
+}
+/** 스킬 폴더는 스레드가 아니라 app-server 하나에 걸려요. 차례마다 그 실행의 것으로 맞춰, 도구를 싣지 않는 실행(요약·질문)에는 보이지 않게 해요 */
+async function setToolRoots(s, roots, signal) {
+  const mark = JSON.stringify(roots);
+  if (s.toolRoots === mark) return;
+  try {
+    await s.request('skills/extraRoots/set', { extraRoots: roots }, { timeout: CODEX_TIMEOUTS.infoMs, signal });
+    s.toolRoots = mark;
+  } catch (e) {
+    if (e?.code === 'aborted') throw e;
+    s.toolRoots = ''; // 걸렸는지 모르니 다음에 다시
+    appLog.warn('codex', '앱 도구의 스킬 폴더를 걸지 못했어요', e); // hangul-ok: log line, not shown
+    if (!roots.length && !unknownMethod(e)) throw e;
+  }
 }
 
 /** 그 폴더에 따로 둔 설정(.codex/config.toml, 믿는 폴더만)까지 겹친 내 Codex 설정. 폴더를 받지 않는 옛 판이면 내 설정만 */
@@ -2167,7 +2202,10 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
   if (!personal && channelChat && mode === 'chat' && !work && system && !testIso) {
     threadSystem = await projectInstructions(s, cwd, system, signal);
   }
-  const threadOptions = codexThreadOptions({ mode, cwd, system: threadSystem, model, readDirs, extras, aiOptions, work, own, noRecord, mine: brief, botRun, ownerMcp: botRun ? ownerMcp : null, askMcp, web, testIsolate: testIso });
+  // 앱에 추가한 도구: 내가 시킨 대화·흐름 작업에만(질문·요약·서비스 봇에는 싣지 않음)
+  const tools = mode === 'chat' && !botRun ? await codexAppTools(early, cwd, signal, testIso ? extras : null) : null;
+  await setToolRoots(s, codexRoots(tools), signal);
+  const threadOptions = withCodexTools(codexThreadOptions({ mode, cwd, system: threadSystem, model, readDirs: tools ? [...readDirs, ...toolDirs(tools)] : readDirs, extras, aiOptions, work, own, noRecord, mine: brief, botRun, ownerMcp: botRun ? ownerMcp : null, askMcp, web, testIsolate: testIso }), tools, { version: s.version });
   const scope = { work, cwd, approval: aiOptions?.approval || '', own, mine: brief, readWork: work === true && workReadOnly(aiOptions?.approval, own) };
   const fileChanges = new Map(); // itemId -> 바꿀 파일과 diff (승인 창에 보여 주려고 보관)
   const cards = new Set(); // 승인 카드가 떠 있는 항목 번호
@@ -2352,6 +2390,10 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     let quiet = {};
     const resume = (more) => s.request('thread/resume', { threadId: tid, ...threadOptions, ...more, ...quiet }, { signal, stuck: true }).catch((e) => giveBackGoal(s, tid, e));
     s.goals.said(tid);
+    // 떠 있는 스레드는 이어 열어도 새 MCP 를 받지 않아요(실측 0.180). 앱의 도구가 바뀌었으면 한 번 내려놓고 이어 열어요. 도는 차례나 뒷일이 있으면 그대로 두고 다음 말에 다시 봐요
+    if (mode === 'chat' && !botRun && (s.toolSigs.get(tid) || '') !== (tools?.sig || '') && !turnNow(s, tid) && !await holdsWork(s, tid)) {
+      if (await s.request('thread/unsubscribe', { threadId: tid }, { signal, timeout: CODEX_TIMEOUTS.infoMs }).then(() => true, (e) => { if (e?.code === 'aborted') throw e; return false; })) s.toolSigs.set(tid, tools?.sig || '');
+    }
     try {
       if (mode === 'chat') quiet = await holdGoal(s, tid, signal, { config: threadOptions.config, ask: early, must: special === 'goal' });
       opened = await resume();
@@ -2451,13 +2493,14 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     const problem = threadScopeProblem(mode, started, { ...scope, own: brief ? own : null });
     if (problem) throw ownError(tr('agents.codex.startFailed', { problem }));
     tid = started.thread.id;
+    if (tools?.sig) s.toolSigs.set(tid, tools.sig);
   }
   // 강제 승인을 지키는 서비스 봇 실행(botForced, serviceBots/execute.mjs): 앱은 '자동'(네트워크 없음) 샌드박스로 열어 밖으로 나가는 명령이 승인 요청으로 오게 해요.
   // 관리 설정 등으로 네트워크가 열린 채 시작되면 바깥 쓰기를 실행 전에 볼 수 없으므로 일을 시키지 않고 주인에게 알려요(재검토 N2, 위 sbNetwork 와 같은 기준).
   if (botRun && botForced && opened?.sandbox?.networkAccess === true) throw ownError(tr('bots.fail.codex_network'), { code: 'codex_network' });
   // 안전 실행인데 MCP 서버가 붙어 있으면(끄지 못했으면) 여기서 멈춥니다.
   if (isolated || testIso) {
-    const live = await assertOnlyMcp(s, tid, signal, [...(askMcp && mode === 'summary' ? ['ohabout'] : []), ...(testIso && mode !== 'summary' && mode !== 'question' ? Object.keys(testIso.mcpServers || {}) : [])]);
+    const live = await assertOnlyMcp(s, tid, signal, [...(askMcp && mode === 'summary' ? ['ohabout'] : []), ...(testIso && mode !== 'summary' && mode !== 'question' ? [...Object.keys(testIso.mcpServers || {}), ...(tools?.mcps || []).map((m) => m.name)] : [])]);
     if (askMcp && mode === 'summary' && !live.includes('ohabout')) throw new CodexError(tr('agents.codex.noMcp'), 'nomcp');
   }
   turnMode = { sandbox: Object.keys(SANDBOX_TYPE).find((k) => SANDBOX_TYPE[k] === opened?.sandbox?.type) || '', approvalPolicy: opened?.approvalPolicy || '' };

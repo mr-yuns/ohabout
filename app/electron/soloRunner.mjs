@@ -1601,7 +1601,7 @@ export class SoloRunner {
     if (command && !cmd) throw friendly(t('notes.local.solo.wrongAgentCommand'));
     if (op && ai !== 'codex') throw friendly(t('notes.local.solo.codexOnly', { op }));
     const fullPrompt = cmd ? cmd.prompt : op === 'compact' || op === 'review' || op === 'goal' ? prompt : guardPrompt(prompt);
-    const models = o.aiModels ? await Promise.resolve().then(() => o.aiModels(ai)).catch(() => null) : null;
+    const models = o.aiModels ? await Promise.resolve().then(() => o.aiModels(ai, cwd)).catch(() => null) : null;
     const picked = scopedAiOptions(o.prefs(), ai, meta.options), pin = pinnedMode(ai, meta.options, picked);
     if (Object.keys(pin).length && gen === this.gen && this.store.get(key)) this.store.put(key, { options: { ...this.store.get(key).options, ...pin } }); // 다른 앱에서 만든 작업도 여기서 시작한 작업처럼: 뒤에 다른 작업에서 고른 값이 번지지 않게(S2A-82)
     const aiOptions = runAiOptions(ai, picked, models);
@@ -1668,7 +1668,7 @@ export class SoloRunner {
         // 그 세션을 이어 열지 못하면 앱의 기록으로 앞 대화를 넘겨요(채널의 sessionFallbackPrompt 와 같게). 명령(/…)은 앞에 글을 붙일 수 없어 넘기지 않아요.
         const earlier = before && !attach && !cmd ? earlierBlock(this.chats?.read(chatKey(ai, before)) || []) : '';
         // 모델·에이전트 설정(모드 등)은 보내기 전에 세션에 쓰고, 승인 방식(aiOptions.approval)대로 권한 요청에 답합니다(ai/acpOptions.mjs).
-        r = await o.runners.acp({ agent: ai, cwd, prompt: attach ? '' : fullPrompt, fallbackPrompt: earlier && guardPrompt([earlier, fullPrompt].join('\n\n')), attach, hurry: () => !!o.chatWaits?.(key), onBackgroundParts, onModes: (modes) => { if (gen === this.gen) this.keepAcpModes(key, ai, modes); }, configNow: () => scopedAiOptions(o.prefs(), ai, this.store.get(key)?.options).config, folderMcp: this.folderMcp(ai, cwd), sessionId: meta.sessionId || '', scope: key, model: aiOptions.model, config: aiOptions.config || {}, approval: aiOptions.approval || '', approvalNow: () => scopedAiOptions(o.prefs(), ai, this.store.get(key)?.options).approval || '', optionsNow: () => runAiOptions(ai, scopedAiOptions(o.prefs(), ai, this.store.get(key)?.options), models), images, askApproval: approval, askUser, onElicit: o.formAsker(key, title, ai, signal), onPart, onSession, signal });
+        r = await o.runners.acp({ agent: ai, cwd, tools: true, skills: joinSkills(cmd?.skills, skills), prompt: attach ? '' : fullPrompt, fallbackPrompt: earlier && guardPrompt([earlier, fullPrompt].join('\n\n')), attach, hurry: () => !!o.chatWaits?.(key), onBackgroundParts, onModes: (modes) => { if (gen === this.gen) this.keepAcpModes(key, ai, modes); }, configNow: () => scopedAiOptions(o.prefs(), ai, this.store.get(key)?.options).config, folderMcp: this.folderMcp(ai, cwd), sessionId: meta.sessionId || '', scope: key, model: aiOptions.model, config: aiOptions.config || {}, approval: aiOptions.approval || '', approvalNow: () => scopedAiOptions(o.prefs(), ai, this.store.get(key)?.options).approval || '', optionsNow: () => runAiOptions(ai, scopedAiOptions(o.prefs(), ai, this.store.get(key)?.options), models), images, askApproval: approval, askUser, onElicit: o.formAsker(key, title, ai, signal), onPart, onSession, signal });
         if (!r) return null; // 받아 갈 것이 없었음(다른 요청이 함께 받아 감)
         if (gen !== this.gen) return await done(r);
         const sid = normSessionId(String(r.sessionId || ''));

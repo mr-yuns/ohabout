@@ -231,12 +231,18 @@ test('하위 명령 찾기: 모르는 앞 옵션·모르는 worktree 동사면 �
   assert.deepEqual(guardArgs(['worktree', 'list', '--porcelain']), ['worktree', 'list', '--porcelain']);
 });
 
-test('앱에서 git 을 띄우는 자리는 표를 지나는 세 곳뿐이에요', async () => {
+test('앱에서 git 을 띄우는 자리는 표를 지나는 세 곳과 도구 마켓을 읽는 한 곳뿐이에요', async () => {
   const root = new URL('../electron/', import.meta.url).pathname;
   const files = readdirSync(root, { recursive: true }).filter((f) => /\.[cm]?js$/.test(f));
   const launch = files.filter((f) => /\w\(\s*['"`](?:\/usr\/bin\/)?git['"`]\s*,|file: 'git'/.test(readFileSync(join(root, f), 'utf8')));
   // codexGuard 는 rev-parse 만 불러요(작업 폴더의 상태를 보지 않음)
-  assert.deepEqual(launch.sort(), ['gitSandbox.mjs', 'serviceBots/codexGuard.mjs', 'serviceBots/worktree.mjs', 'taskWorktree.mjs'].sort());
+  assert.deepEqual(launch.sort(), ['gitSandbox.mjs', 'serviceBots/codexGuard.mjs', 'serviceBots/worktree.mjs', 'taskWorktree.mjs', 'tools/git.mjs'].sort());
+  // 도구 마켓(tools/git.mjs)은 작업 폴더가 없는 저장소(--bare)만 다뤄 제 표를 써요: 꺼내거나 바꾸는 명령이 없고, fetch 는 하위 저장소로 가지 않아요
+  const market = readFileSync(join(root, 'tools/git.mjs'), 'utf8');
+  assert.match(market, /const VERBS = new Set\(\['init', 'fetch', 'ls-tree', 'cat-file', 'rev-parse', 'ls-remote', 'config'\]\);/);
+  assert.match(market, /if \(!VERBS\.has\(verb\)\) throw/);
+  assert.match(market, /'init', '-q', '--bare', '--template='/);
+  assert.equal((market.match(/'fetch', '-q'/g) || []).length, (market.match(/'fetch', '-q'[^\n]*'--recurse-submodules=no'/g) || []).length);
   for (const f of ['gitSandbox.mjs', 'serviceBots/worktree.mjs', 'taskWorktree.mjs']) assert.match(readFileSync(join(root, f), 'utf8'), /guardArgs\(/, f);
   const guard = readFileSync(join(root, 'serviceBots/codexGuard.mjs'), 'utf8');
   for (const m of guard.matchAll(/\(\s*['"`]git['"`],\s*\[([^\]]*)\]/g)) assert.match(m[1], /'rev-parse'/, m[0]);

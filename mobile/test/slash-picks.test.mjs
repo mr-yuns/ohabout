@@ -23,7 +23,7 @@ const ITEMS = [
 test('폰에 화면이 없는 앱 명령은 빼고, 플랫폼의 스킬·MCP 는 그대로', () => {
   const can = { acts: { model() {} }, ops: ['compact'] };
   assert.deepEqual(phoneItems(ITEMS, can).map((i) => i.name), ['model', 'compact', 'mybook:개인-위키', 'figma']);
-  assert.deepEqual(slashRows(ITEMS, agentSlashAt('이걸로 /', 5), can).map((i) => i.name), ['mybook:개인-위키', 'figma', 'model']);
+  assert.deepEqual(slashRows(ITEMS, agentSlashAt('이걸로 /', 5), can).map((i) => i.name), ['mybook:개인-위키', 'model', 'figma']);
   assert.deepEqual(slashRows(null, agentSlashAt('/', 1), can), []);
 });
 
@@ -74,9 +74,9 @@ test('작업: 첫 "/"에서 한 번만 묻고, 글 가운데에서 골라 이어
   const v = await world(t, SoloChat, chat);
   await v.type('안녕'); assert.deepEqual(v.asks, []);
   await v.type('이거 /'); assert.deepEqual(v.asks, [{ key: KEY }]);
-  assert.deepEqual(v.rows(), ['/mybook:개인-위키', 'figma', '/model', '/permissions', '/plan']);
-  await v.type('이거 /my'); assert.deepEqual(v.rows(), ['/mybook:개인-위키']);
-  await v.pick('/mybook'); assert.equal(v.value(), '이거 /mybook:개인-위키 '); assert.deepEqual(v.rows(), []);
+  assert.deepEqual(v.rows(), ['mybook:개인-위키', '/model', '/permissions', '/plan', 'figma']);
+  await v.type('이거 /my'); assert.deepEqual(v.rows(), ['mybook:개인-위키']);
+  await v.pick('mybook'); assert.equal(v.value(), '이거 /mybook:개인-위키 '); assert.deepEqual(v.rows(), []);
   await v.type('이거 /없는것'); assert.deepEqual(v.rows(), []);
   await v.type('/usr/bin'); assert.deepEqual(v.rows(), []);
   await v.type('$ja'); assert.deepEqual(v.rows(), []);
@@ -123,7 +123,7 @@ test('새 작업: 고른 에이전트·폴더로 묻고, 압축처럼 시작한 
   Object.assign(newTaskAsk, { pending: true, at: Date.now() }); await v.s.run(() => v.p.status()); await v.settle();
   assert.match(v.box()?.getAttribute('class') || v.box()?.className, /task-compose/);
   await v.type('/'); assert.deepEqual(v.asks, [{ ai: 'claude', folder: '' }]);
-  assert.ok(v.rows().includes('/review') && v.rows().includes('/mybook:개인-위키')); assert.ok(!v.rows().includes('/compact') && !v.rows().includes('/clear'));
+  assert.ok(v.rows().includes('/review') && v.rows().includes('mybook:개인-위키')); assert.ok(!v.rows().includes('/compact') && !v.rows().includes('/clear'));
   await v.pick('/review'); assert.equal(v.value(), '/review ');
 });
 

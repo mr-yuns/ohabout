@@ -1,7 +1,7 @@
 {
   "name": "ohabout-mobile",
   "productName": "ohabout",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "license": "MIT",
   "description": "ohabout 폰 앱(iOS·Android, Capacitor). 방 처리는 app/core 를 그대로 씁니다",

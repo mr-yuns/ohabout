@@ -118,7 +118,7 @@ test('내 AI 입력칸: /명령·@ 자동완성이 combobox 로 목록과 고른
   assert.match(chat, /role="combobox" aria-autocomplete="list" aria-expanded=\{slashOpen \|\| mentionOpen\}/);
   assert.match(chat, /aria-controls=\{slashOpen \? slashListId : mentionOpen \? mentionListId : undefined\}/);
   assert.match(chat, /aria-activedescendant=\{slashOpen && shown\.length \? `\$\{slashListId\}-\$\{Math\.min\(pick, shown\.length - 1\)\}` : mentionOpen && mentionShown\.length \? `\$\{mentionListId\}-\$\{Math\.min\(pick, mentionShown\.length - 1\)\}` : undefined\}/);
-  assert.match(chat, /className="mention-list slash-list ai-slash" id=\{slashListId\} role="listbox" aria-label="명령"/);
+  assert.match(chat, /className="mention-list slash-list ai-slash tools-ui" id=\{slashListId\} role="listbox" aria-label="명령"/);
   assert.match(chat, /className="mention-list slash-list ai-mention" id=\{mentionListId\} role="listbox" aria-label="파일과 폴더"/);
   assert.match(chat, /<SlashRows id=\{slashListId\}/);
   assert.match(readKoSource(new URL('../src/components/AgentSlash.jsx', import.meta.url), 'utf8'), /<button type="button" role="option" id=\{`\$\{id\}-\$\{i\}`\} tabIndex=\{-1\} aria-selected=\{i === pick\}/);

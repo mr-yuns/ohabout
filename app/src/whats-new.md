@@ -30,6 +30,43 @@
   - en Notifications no longer arrive late after the connection drops. (#15)
 -->
 
+## 1.0.2 · 2026-12-31
+
+도구에서 플러그인·MCP·스킬을 찾아 연결한 에이전트에 한 번에 추가하고, 달력에서 원하는 달로 바로 이동하며, 눌리지 않던 설정 단추를 고쳤어요.
+  - en Find plugins, MCP and skills in Tools and add them to your connected agents at once, jump straight to any month in the calendar, and use the buttons in Settings that ignored clicks.
+
+### 주요 변경
+- **도구.** 새 도구 화면에서 GitHub, Notion 같은 도구를 찾아 한 번만 추가하면 연결한 에이전트에서 함께 사용할 수 있어요. (#28)
+  - en **Tools.** Find tools like GitHub and Notion on the new Tools screen, add them once, and use them with your connected agents. (#28)
+- **연결해 둔 도구 가져오기.** Claude나 Codex 같은 에이전트에 이미 연결해 둔 도구를 찾아 다른 에이전트에서도 사용할 수 있게 추가해요. (#28)
+  - en **Bring in tools you already use.** Find tools already connected to agents like Claude and Codex, and add them for your other agents too. (#28)
+- **연도와 월 고르기.** 달력의 달 이름을 누르면 열두 달이 보이고, 한 번 더 누르면 연도를 골라 원하는 달로 바로 이동할 수 있어요. (#25)
+  - en **Pick a year and month.** Click the month name in the calendar to choose from twelve months, or once more to choose a year. (#25)
+- **에이전트 사진 넘겨 보기.** 에이전트 작업의 사진과 보내기 전에 붙인 사진도 크게 연 채 옆으로 넘겨 볼 수 있어요. (#26)
+  - en **Swipe through agent pictures.** Pictures in agent chats and drafts now open large and page sideways. (#26)
+
+### 개선
+- 추론 강도가 처음에는 보통으로 골라져 있고, 바꾸면 마지막에 고른 값을 기억해요. (#24)
+  - en Reasoning effort starts at Medium, and your last choice is remembered. (#24)
+- (mac) Codex의 추론 요약과 답 길이도 지금 쓰는 값이 골라져 보여요. (#24)
+  - en Codex reasoning summary and answer length now show the value in use. (#24)
+- (mac) 설정에서 새로운 기능이나 처음 설정을 보고 닫으면 보던 설정으로 돌아와요. (#24)
+  - en Closing What's new or the setup guide takes you back to Settings. (#24)
+
+### 수정
+- Qwen Code와 Cline이 계획만 세우고 파일을 고치지 않던 문제를 고쳤어요. (#29)
+  - en Qwen Code and Cline no longer stop at planning and now edit files. (#29)
+- 봇이 자동 실행 허용을 기다릴 때 연결이 잠깐 끊기면 알림이 오지 않던 문제를 고쳤어요. (#29)
+  - en You now get notified when a bot is waiting for permission to run on its own, even after a brief disconnect. (#29)
+- (mac) 채널이나 에이전트 작업을 연 채 설정을 열면 모두 허용 같은 위쪽 단추가 눌리지 않던 문제를 고쳤어요. (#24)
+  - en Buttons near the top of Settings, such as Allow all, now respond when a channel or agent task is open behind it. (#24)
+- (mac) 알림 목록 위쪽의 단추와 알림이 눌리지 않을 때가 있던 문제를 고쳤어요. (#24)
+  - en Buttons and items near the top of the notification list no longer miss clicks. (#24)
+- (mac) 좁은 창에서 목록을 띄웠을 때 새 작업 같은 위쪽 단추가 눌리지 않던 문제를 고쳤어요. (#25)
+  - en Buttons near the top of the list, such as New task, now respond when the list floats over a narrow window. (#25)
+- (phone) 설정에서 계정 추가를 취소하면 첫 화면으로 나가던 문제를 고쳤어요. (#25)
+  - en Canceling Add account in Settings no longer drops you on the first screen. (#25)
+
 ## 1.0.1 · 2026-12-31
 
 홈이 달력과 메모장으로 바뀌었고, 에이전트의 답을 펼치지 않아도 모두 읽을 수 있으며, 봇이 웹을 찾아보고 답해요.

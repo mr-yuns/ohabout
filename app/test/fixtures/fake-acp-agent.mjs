@@ -10,6 +10,8 @@
 // "수정 승인"이 있으면 파일 수정(kind edit) 권한을("내용"도 있으면 바꿀 글까지 알림), "비밀 승인"이면 .env 수정 권한을 묻습니다. 받은 요청은 FAKE_ACP_LOG 파일에 한 줄씩 남깁니다.
 // FAKE_ACP_MCP=<JSON [{ tool, args, ask? }]>: session/new 의 첫 MCP 서버를 띄워 이어 두고, 차례에서 단계마다 그 ohabout 도구를 불러요
 // (tool_call → ask 면 권한 요청 → tools/call → completed). FAKE_ACP_NO_MCP=1 이면 MCP 서버가 든 session/new 를 오류로 답해요.
+// FAKE_ACP_DIE_MCP=1: MCP 서버가 든 session/new·load 를 받으면 프로세스가 끝나요.
+// FAKE_ACP_WAIT_MCP=1: 세션을 열기 전에(new·load) 준 MCP 서버가 모두 이어지기를 기다려요(답하지 않는 서버가 있으면 세션도 답하지 않음). 'always' 면 늘 답하지 않음.
 // FAKE_ACP_CANCEL_ON_REJECT: Grok 처럼(test/fixtures/acp-reads/grok-fetch.json 의 도구 알림·권한 선택지 그대로) 웹 읽기 권한을 묻고, 거절되면 도구를
 // failed(_meta.toolNotRun 'rejected')로 끝내고 stopReason 'cancelled' 로 차례를 끝내요. '1' 이면 그 세션의 다음 session/prompt 에는 글로 답하고, 'always' 면 다음에도 똑같이 끝내요.
 // 'silent' 면 다음 session/prompt 에 글 없이 end_turn 으로 끝내요. FAKE_ACP_URL: 그 읽기의 주소를 바꿔요. FAKE_ACP_REJECT_TEXT: 거절된 도구 뒤, cancelled 로 끝내기 전에 쓰는 글.
@@ -310,7 +312,7 @@ async function prompt(id, { sessionId, prompt: blocks }) {
   send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
 }
 
-createInterface({ input: process.stdin }).on('line', (line) => {
+createInterface({ input: process.stdin }).on('line', async (line) => {
   let m; try { m = JSON.parse(line); } catch { return; }
   if (m.id !== undefined && !m.method) { pending.get(m.id)?.(m.error ? { error: m.error } : m.result); pending.delete(m.id); return; }
   const { id, method, params = {} } = m;
@@ -342,6 +344,11 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     return setting(() => { SHAPE.modes.currentModeId = params.modeId; log({ method: 'now', mode: params.modeId }); if (SETS !== 'mute' && SETS !== 'serial-mute' && SETS !== `mute:${params.modeId}`) send({ jsonrpc: '2.0', id, result: {} }); });
   }
   if (method === 'authenticate') return send({ jsonrpc: '2.0', id, error: { code: -32000, message: 'Authentication required' } });
+  if (process.env.FAKE_ACP_DIE_MCP && /^session\/(new|load)$/.test(method) && params?.mcpServers?.length) process.exit(1);
+  if (process.env.FAKE_ACP_WAIT_MCP && /^session\/(new|load)$/.test(method)) {
+    if (process.env.FAKE_ACP_WAIT_MCP === 'always') return undefined;
+    await Promise.all((params.mcpServers || []).map((x) => connectMcp(x).catch(() => {})));
+  }
   if (method === 'session/new') {
     if (process.env.FAKE_ACP_AUTH) return send({ jsonrpc: '2.0', id, error: { code: -32000, message: 'Authentication required' } });
     const servers = Array.isArray(params.mcpServers) ? params.mcpServers : [];

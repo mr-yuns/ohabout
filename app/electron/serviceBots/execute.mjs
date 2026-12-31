@@ -183,9 +183,10 @@ export function createExecute({ runners, models: modelsOf = async () => [], owne
     const deny = async () => 'deny';
     // 추론 강도: Claude·Codex 만(ACP 는 모델 칸으로만 고름). 값은 claudeRunOptions·codexRunOptions 가 그 플랫폼의 단계인지 다시 봐요.
     // 고르지 않은 모델('')은 봇 칩이 보여 주는 맨 위 모델로 실행해요. 목록을 못 읽으면 '' 그대로(2026-12-18).
-    // 고르지 않은 추론 강도는 보내지 않아요(예전처럼 플랫폼이 정함, topAiOptions 는 강도를 채우지 않음).
-    if ((platform === 'claude' || platform === 'codex') && !model) {
-      model = topAiOptions(platform, { model }, await Promise.resolve().then(() => modelsOf(platform)).catch(() => [])).model || '';
+    // 고르지 않은 추론 강도도 봇 칩이 보여 주는 단계(보통, aiOptions.mjs usualEffort)로 실행해요(2026-12-31).
+    // 고른 강도가 그 모델에 없는 단계여도 같아요(봇 설정은 마지막에 고른 값을 남겨 둠).
+    if (platform === 'claude' || platform === 'codex') {
+      ({ model = '', effort = '' } = topAiOptions(platform, { model, effort }, await Promise.resolve().then(() => modelsOf(platform)).catch(() => [])));
     }
     const tuned = effort ? { effort } : {};
     const dirs = [...new Set([cwd, ...readDirs, ...readOnlyDirs].filter(Boolean))];
@@ -214,7 +215,7 @@ export function createExecute({ runners, models: modelsOf = async () => [], owne
     };
     const markedAsk = (req) => askApproval(mark(req));
     // 내 MCP 서버(D, 2026-12-21): 주인이 시작한 주인 방식 실행에만 실어요. 안전 모드·남의 글로 시작한 실행(foreign)에는 싣지 않아요.
-    const loadMcp = async (p) => (mode !== 'safe' && !foreign ? await Promise.resolve().then(() => ownerMcp(p)).catch((e) => { warn(`내 MCP 서버를 읽지 못했어요: ${e?.message || e}`); return null; }) : null); // hangul-ok: log
+    const loadMcp = async (p) => (mode !== 'safe' && !foreign ? await Promise.resolve().then(() => ownerMcp(p, { cwd, signal })).catch((e) => { warn(`내 MCP 서버를 읽지 못했어요: ${e?.message || e}`); return null; }) : null); // hangul-ok: log
     let r;
     if (isAcpPlatform(platform)) {
       if (typeof runners.acp !== 'function') throw friendly(t('main.execute.botsAgentPlatformCant'), 'platform_unavailable');
@@ -227,7 +228,7 @@ export function createExecute({ runners, models: modelsOf = async () => [], owne
       try {
         r = mode === 'safe'
           ? await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, safe: true, isolation: { readDirs: toolless ? [] : dirs }, approval: '', askApproval: deny, ...(toolless ? { noTools: true } : { toolGuard: true, web: foreign ? 'public' : true, onProgress }), signal })
-          : await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, approval: forcedAccess(platform, permission, !!forceAsk, lenient).approval, askApproval: markedAsk, memoryFile, signal, ...(procs ? { procs } : {}), ...(lenient && force ? { forceAsk: (title, call) => forcedAcpCall(title, call, { judge: force }), guardFree: true } : {}) });
+          : await runners.acp({ agent: platform, cwd, prompt, system, model, once: true, tools: 'mcp', approval: forcedAccess(platform, permission, !!forceAsk, lenient).approval, askApproval: markedAsk, memoryFile, signal, ...(procs ? { procs } : {}), ...(lenient && force ? { forceAsk: (title, call) => forcedAcpCall(title, call, { judge: force }), guardFree: true } : {}) });
       } catch (e) {
         if (mode === 'safe' && e?.code === 'tools') {
           if (e.autoRan === true) { try { onAcpTools(platform); } catch (err) { warn(`묻지 않고 도구를 쓴 에이전트를 막아 두지 못했어요: ${err?.message || err}`); } } // hangul-ok: log

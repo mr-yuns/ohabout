@@ -537,7 +537,7 @@ export function HelpDialog({ onClose }) {
   // 하는 일별로 묶어요(28개가 섞여 있어 처음부터 다 읽어야 했어요, DM-56). 메뉴 막대에 있는 단축키도 모두(MA2-05).
   const inChat = new Set(CHAT_TAB_SHORTCUTS.map(([key]) => key));
   const groups = [
-    ['go', [['⌘K', k('search')], ...roomKeys(), ['⌘⇧H', k('agents')], ['⌘⇧B', k('serviceBots')], ['⌘N', k('newChannel')], ['⌘⇧N', k('newTask')], ['⌘,', k('settings')]]],
+    ['go', [['⌘K', k('search')], ...roomKeys(), ['⌘⇧H', k('agents')], ['⌘⇧B', k('serviceBots')], ['⌘⇧M', k('tools')], ['⌘N', k('newChannel')], ['⌘⇧N', k('newTask')], ['⌘,', k('settings')]]],
     ['write', [['Enter', k('send')], ['Shift + Enter', k('newline')], ['@', k('mention')], ['@ → Shift + Enter', k('askThem')],
       ['/질문 · /q · /ask', k('ask')], // hangul-ok: the typed command itself
       ['/판정 · /decide', k('decide')], // hangul-ok: the typed command itself

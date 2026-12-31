@@ -1168,6 +1168,7 @@ export class Orchestrator extends EventEmitter {
     if (this.limitWait && !this.limitWait.started && user) { try { this.limitWait.start(); } catch (e) { appLog.warn('limit', '한도 기다림을 읽지 못했어요', e); } } // hangul-ok: 이 Mac 의 기록(appLog)
     else if (this.limitWait?.started && !same) this.limitWait.accountChanged();
     this.svc?.setUser(user); // 서비스 봇 실행기: 서버가 켜 둔 계정만 돌고, 로그아웃하면 받은 요청을 돌려놓아요
+    this.onUser?.(user); // 도구: 우리 회사 마켓플레이스 주소는 내 정보에 실려 와요(main.mjs)
     this.googlePoller?.setUser(user); // Gmail·Calendar 1분 확인: 로그인해 있는 동안만(로그아웃하면 멈추고 외부 이벤트는 다시 로그인할 때까지 멈춤)
     this.store.setScope(user ? this.handledKey() : '');
     for (const ai of CHAT_PLATFORM_IDS) if (!this.localAgentAllowed(ai)) {
@@ -4928,7 +4929,7 @@ export class Orchestrator extends EventEmitter {
     if (op === 'compact' || (me.ai === 'claude' && /^\/compact(?:\s|$)/.test(cmd?.prompt || ''))) onContextCompacted?.();
     // 모델과 세부 설정(추론 강도·속도 등)은 내 비공개 대화·질문 조사·요약 모두 같은 값을 씁니다.
     // 저장된 뒤 모델이 더 지원하지 않게 된 값(빠른 모드·추론 강도 등)은 넘기지 않게, 지금 모델 목록에 맞춰 다시 정리합니다.
-    const models = this.aiModels ? await Promise.resolve().then(() => this.aiModels(me.ai)).catch(() => null) : null;
+    const models = this.aiModels ? await Promise.resolve().then(() => this.aiModels(me.ai, mode === 'chat' || mine ? local.folder || '' : '')).catch(() => null) : null;
     // 기준 문서 조사(mine)도 이 채널에서 고른 값(승인 방식 포함)을 씁니다.
     if (!currentAccess() || signal?.aborted) throw friendly(t('notes.local.orch.requestStopped'));
     // 생각하는 일(question: 할 일 제안·기준 문서·다시 검토·받은 질문 조사)은 이 채널의 작업 공간 모델 칸(aiOptions)을 쓰되, 승인 방식은 전역값을 따릅니다(flowRunner.planOptions, R5).
@@ -5108,7 +5109,7 @@ export class Orchestrator extends EventEmitter {
           const { ready } = await this.askReady(me.ai);
           if (ready !== 'ok') throw Object.assign(friendly(t(ready === 'blocked' ? 'notes.local.orch.readBlocked' : 'notes.local.orch.readNeedsCheck', { name: shortAiName(me.ai) || platformName(me.ai) })), { code: 'isolation' });
         }
-        const send = () => this.runners.acp({ agent: me.ai, ...tapId, cwd, prompt: fullPrompt, fallbackPrompt: sessionFallbackPrompt, sessionId: sid0, scope: `room:${roomId}`, once: !slot, guardWide: guardWide(), watchWide: watchWide(),
+        const send = () => this.runners.acp({ agent: me.ai, ...tapId, cwd, prompt: fullPrompt, fallbackPrompt: sessionFallbackPrompt, sessionId: sid0, scope: `room:${roomId}`, once: !slot, ...(mode === 'chat' ? { tools: true, skills: joinSkills(cmd?.skills, slot && !work ? skills : []) } : {}), guardWide: guardWide(), watchWide: watchWide(),
           ...(isolated ? { isolation: { readDirs: mode === 'question' ? [cwd, ...readDirs].filter(Boolean) : [] }, toolGuard: true } : {}),
           model: aiOptions.model, config: safe ? {} : aiOptions.config || {}, safe, ...(isolated ? { answerFirst: true } : {}), ...(web ? { web, onProgress } : {}), ...(askNow && !safe ? { calm: true } : {}), approval: mode === 'chat' && !foreign ? aiOptions.approval || '' : policy, ...(mode === 'chat' && !foreign ? { approvalNow: () => this.pickedOptions(roomId, me.ai).approval || '', ...(askNow ? {} : { optionsNow: () => runAiOptions(me.ai, this.pickedOptions(roomId, me.ai), models) }) } : {}), system: cmd ? '' : sysText, // 명령(/이름)은 글 맨 앞이어야 해 지침은 다음 말에 붙여요
           ...(slot ? { systemSent: !!sid0 && local[sysSlot] === sysMark(sid0) } : {}),
@@ -6034,7 +6035,7 @@ export class Orchestrator extends EventEmitter {
       if (!cwd) throw friendly(t('notes.local.orch.cwdNeeded'));
       if (!this.localAgentAllowed(ai) || this.aiOk[ai] === false) throw friendly(t('notes.local.orch.connectAgent'));
       if (ai !== 'claude' && ai !== 'codex') throw friendly(t('notes.local.orch.sideOnlyCc'));
-      const models = (this.aiModels ? await Promise.resolve().then(() => this.aiModels(ai)).catch(() => null) : null);
+      const models = (this.aiModels ? await Promise.resolve().then(() => this.aiModels(ai, cwd)).catch(() => null) : null);
       const preferred = scopedAiOptions(this.prefs(), ai, options);
       const aiOptions = runAiOptions(ai, preferred, models);
       if (!ac.signal.aborted) sent = this.whileSending(workGrants(ai, { roomId: isSolo(scope) ? null : scope }), run.abort);
@@ -7020,11 +7021,14 @@ export class Orchestrator extends EventEmitter {
     }
     if (ai !== 'claude') return;
     const live = this.claudeLive;
-    const all = (models, modeOnly) => (live.openScopes?.() || []).map((scope) => live.retune(scope, runAiOptions(ai, this.pickedOptions(scope, ai), models), { modeOnly, again: modeOnly && scope === picked }));
+    const all = (modelsOf, modeOnly) => (live.openScopes?.() || []).map((scope) => live.retune(scope, runAiOptions(ai, this.pickedOptions(scope, ai), modelsOf?.(scope) || null), { modeOnly, again: modeOnly && scope === picked }));
     await Promise.all([...all(null, true), ...[...this.steers].filter(([, h]) => h.narrow).map(([scope, h]) => h.narrow(runAiOptions(ai, this.pickedOptions(scope, ai), null)))]);
     onMode?.();
-    const models = this.aiModels ? await Promise.resolve().then(() => this.aiModels(ai)).catch(() => null) : null;
-    await Promise.all(all(models, false));
+    // 폴더에 따로 둔 Claude 설정의 추론 강도까지 실행할 때와 같게(다르면 쉬는 세션이 괜히 다시 열려요)
+    const folderOf = (scope) => (isSolo(scope) ? this.solo.store?.get(scope)?.cwd : this.chatLocal(scope)?.folder) || '';
+    const lists = new Map();
+    for (const f of new Set((live.openScopes?.() || []).map(folderOf))) lists.set(f, this.aiModels ? await Promise.resolve().then(() => this.aiModels(ai, f)).catch(() => null) : null);
+    await Promise.all(all((scope) => lists.get(folderOf(scope)), false));
   }
 
   /**

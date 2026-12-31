@@ -301,7 +301,7 @@ test('새 작업 시트: "/" 목록은 글 칸 위에 여러 줄로 뜨고, 시�
   box.value = '/'; box.selectionStart = 1; box.selectionEnd = 1;
   await v.s.run(() => v.s.propsOf(box).onChange({ target: box, currentTarget: box, nativeEvent: {} })); await v.settle();
   const list = v.s.all('.slash-picks')[0];
-  assert.deepEqual(list.querySelectorAll('.pick-name').map((x) => x.textContent).sort(), ['/글-다듬기', '/표-만들기', '/init', '/review'].sort());
+  assert.deepEqual(list.querySelectorAll('.pick-name').map((x) => x.textContent).sort(), ['글-다듬기', '표-만들기', '/init', '/review'].sort());
   const seat = list.closest('.slash-seat');
   const kids = [...seat.parentNode.childNodes];
   assert.ok(kids.indexOf(seat) < kids.findIndex((x) => String(x.getAttribute?.('class') || '').includes('composer-card')), '입력창 앞(위)');

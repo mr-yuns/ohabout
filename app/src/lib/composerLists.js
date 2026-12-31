@@ -1,7 +1,7 @@
 // 에이전트 입력칸의 / · @ 목록 계산(순수 함수, components/AiChat.jsx)
 
 export const LIST_MAX = 252; // styles.css .mention-list 의 max-height
-export const SLASH_MAX = 320; // .ai-slash(명령·스킬·MCP)
+export const SLASH_MAX = 432; // .ai-slash(명령·스킬·MCP)
 const LIST_MIN = 96;
 const EDGE = 14; // 목록과 칸 끝 사이
 

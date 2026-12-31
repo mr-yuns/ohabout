@@ -197,6 +197,8 @@ export default {
     org_company_only_off: '{actor} turned off company-only sign-up for {detail} (new members also join All workspaces).',
     org_scope_close: '{actor} limited {target} to company workspaces (removed from All workspaces).',
     org_scope_open: '{actor} gave {target} access to All workspaces again.',
+    org_tool_market_set: "{actor} set {detail}'s tool marketplace address.",
+    org_tool_market_drop: "{actor} disconnected {detail}'s tool marketplace.",
     org_google_set: "{actor} set up {detail}'s Google connection.",
     org_google_change: "{actor} changed {detail}'s Google connection.",
     org_google_drop: "{actor} removed {detail}'s Google connection.",

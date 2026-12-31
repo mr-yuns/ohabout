@@ -1,6 +1,9 @@
 /* 처음 설정(Mac): 앱 위를 흐리게 덮고 가운데 큰 창 하나. 왼쪽은 고르는 곳, 오른쪽은 미리보기. 색·그림자·둥글기는 theme/tokens.css 토큰만 씁니다. */
 .ob { position: fixed; inset: 0; z-index: 45; font: 400 var(--fs-ui)/1.5 var(--font); color: var(--ink); }
-.ob::before { content: ""; position: absolute; inset: 0; background: var(--scrim); -webkit-backdrop-filter: blur(9px) saturate(.9); backdrop-filter: blur(9px) saturate(.9); }
+.ob::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--scrim); -webkit-backdrop-filter: blur(9px) saturate(.9); backdrop-filter: blur(9px) saturate(.9); }
+/* 처음 설정 동안에도 창을 옮길 수 있게: 맨 위 띠만 끌기 영역(.ob 은 styles.css 에서 no-drag). 끌기 영역은 나중에 그린 것이 이겨서,
+   띠는 맨 앞(::before)에 두고 안쪽 창은 no-drag 예요: 창이 낮아 띠와 겹쳐도 닫기 단추가 눌려요. */
+.ob::before { content: ""; position: absolute; inset: 0 0 auto 0; height: var(--top-h); -webkit-app-region: drag; }
 .ob * { box-sizing: border-box; }
 .ob b, .ob p, .ob small { margin: 0; }
 .ob svg { flex: none; }
@@ -20,7 +23,7 @@
 .ob .tone3, .ob-av.tone3 { background: var(--t3-bg); color: var(--t3-ink); } .ob .tone4, .ob-av.tone4 { background: var(--t4-bg); color: var(--t4-ink); } .ob .tone5, .ob-av.tone5 { background: var(--t5-bg); color: var(--t5-ink); }
 
 /* 창 */
-.ob-sheet { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(912px, calc(100% - 56px)); height: 584px; max-height: calc(100% - 24px); border-radius: var(--r-panel); display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: minmax(0, 1fr); overflow: hidden; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-pop); outline: none; animation: ob-pop .5s var(--ease-out) both; }
+.ob-sheet { -webkit-app-region: no-drag; position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(912px, calc(100% - 56px)); height: 584px; max-height: calc(100% - 24px); border-radius: var(--r-panel); display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: minmax(0, 1fr); overflow: hidden; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-pop); outline: none; animation: ob-pop .5s var(--ease-out) both; }
 @keyframes ob-pop { from { opacity: 0; transform: scale(.96) translateY(8px); } }
 .ob-left { padding: 26px 28px 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; }
 .ob-top { display: flex; align-items: center; gap: 10px; min-height: 22px; } .ob-top b { font-size: var(--fs-body); font-weight: 600; }

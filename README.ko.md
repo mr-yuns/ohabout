@@ -106,6 +106,7 @@
 
 - **채널과 다이렉트 메시지.** 스레드, 예약 전송, 북마크, 투표와 게임을 사용해요. 사진은 촬영 위치를 빼고 보내고, 연결이 끊긴 동안 보낸 메시지는 다시 연결되면 보내요. [메시지 안내](https://www.ohabout.com/ko/docs/threads-files-and-search)
 - **에이전트 작업.** 에이전트가 지금 하는 일을 한 줄로 보고, 바뀐 파일을 줄마다 검토하고, 정해 둔 시각에 같은 요청을 되풀이해요. 요청을 쓰다가 어디서든 /를 입력하면 스킬과 명령을 찾아요. [작업 공간 안내](https://www.ohabout.com/ko/docs/agent-workspace)
+- **도구.** 플러그인, MCP, 스킬을 한 번만 추가하면 연결한 에이전트에서 함께 사용해요. Claude나 Codex에서 쓰던 도구도 가져올 수 있어요. [도구 안내](https://www.ohabout.com/ko/docs/agent-workspace#tools)
 - **진행 단계.** 채널의 목표와 자료로 각자 작업을 시작하고, 끝난 일을 다음 담당자에게 넘겨요.
 - **봇.** 동료가 @로 내 봇을 불러요. 서비스 봇은 정해 둔 시각이나 GitHub, GitLab, Jira, Slack, Google의 소식에 맞춰 일해요. [서비스 봇 안내](https://www.ohabout.com/ko/docs/service-bots)
 - **iPhone(아직 App Store에 없어요).** 메시지에 답하고, 내 Mac이 하는 작업과 서비스 봇에 일을 시키고 승인해요.

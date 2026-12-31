@@ -1,4 +1,4 @@
-// 앱이 띄운 AI 자식 프로세스(claude, codex app-server)를 적어 두고 정리하는 곳입니다.
+// 앱이 띄운 자식 프로세스(claude, codex app-server, 추가한 도구의 MCP 서버 등)를 적어 두고 정리하는 곳입니다.
 // - 띄울 때: 프로세스 번호와 시작 시각을 파일에 적어 둡니다.
 // - 앱을 끌 때: 프로세스 묶음(그 프로세스가 띄운 것까지)을 함께 끝냅니다.
 // - 앱이 강제로 꺼졌다가 다시 켜질 때: 파일에 남은 것 가운데 아직 살아 있는 것을 찾아 끝냅니다.
@@ -11,7 +11,7 @@ const live = new Map(); // pid -> { pid, name, started }
 
 const ps = (pid, field) => {
   try {
-    return execFileSync('/bin/ps', ['-o', `${field}=`, '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 }).trim();
+    return execFileSync('/bin/ps', ['-o', `${field}=`, '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000, env: { ...process.env, LC_ALL: 'C' } }).trim(); // 시작 시각의 글이 앱을 연 곳의 언어에 따라 달라지지 않게
   } catch {
     return '';
   }
@@ -62,6 +62,8 @@ export function killAll() {
 /**
  * 지난번에 적어 둔 프로세스 가운데 아직 살아 있는 것을 끝냅니다(앱이 강제로 꺼졌을 때 남은 것).
  * 번호가 다른 프로그램에 다시 쓰였을 수 있으므로, 시작 시각과 실행 파일 이름이 적어 둔 것과 같을 때만 끝냅니다.
+ * 추가한 도구의 MCP 서버(mcp)는 명령이 저마다라 이름으로 가릴 수 없어요. 대신 앱이 띄울 때의 모습 그대로인지 봐요:
+ * 시작 시각이 같고, 스스로 묶음의 머리이고(detached), 띄운 앱이 없어져 launchd 에 맡겨진 것(부모 1)만 끝내요.
  * @returns {Array<{pid:number,name:string}>} 끝낸 프로세스
  */
 export function sweepLeftovers(path) {
@@ -75,7 +77,7 @@ export function sweepLeftovers(path) {
     const started = ps(pid, 'lstart');
     if (!started || started !== p.started) continue; // 이미 끝났거나 다른 프로세스
     const command = ps(pid, 'command');
-    if (!/(^|\/)(claude|codex)(\s|$)/.test(command) && !/claude|codex/i.test(command.split(' ')[0])) continue;
+    if (p.name === 'mcp') { if (ps(pid, 'ppid') !== '1' || ps(pid, 'pgid') !== String(pid)) continue; } else if (!/(^|\/)(claude|codex)(\s|$)/.test(command) && !/claude|codex/i.test(command.split(' ')[0])) continue;
     if (signal(pid, 'SIGTERM')) killed.push({ pid, name: p.name });
   }
   if (killed.length) setTimeout(() => { for (const { pid } of killed) signal(pid, 'SIGKILL'); }, 2000).unref?.();

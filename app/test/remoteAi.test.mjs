@@ -1036,7 +1036,7 @@ test('MA5b-23 폰 승인 방식 칩의 에이전트 모드: 이름과 묻지 않
   assert.deepEqual(slimAgentModes([{ name: 'Autopilot', risky: true, value: '/secret' }, { name: 'x'.repeat(100), risky: false }, null, { name: '' }]), { agentModes: [{ name: 'Autopilot', risky: true }, { name: 'x'.repeat(60) }] });
   for (const none of [undefined, null, [], 'x', [{}]]) assert.deepEqual(slimAgentModes(none), {});
   const main = readKoSource(new URL('../electron/main.mjs', import.meta.url), 'utf8');
-  assert.match(main, /return \{ model: now\.model \|\| '', effort: now\.effort \|\| '', mode, \.\.\.agentModesFor\(ai, scope, now\) \};/, 'Mac 칩과 같은 판정(acpAgentModes)');
+  assert.match(main, /return \{ model: now\.model \|\| '', effort: now\.effort \|\| '',[^\n]* mode, \.\.\.agentModesFor\(ai, scope, now\) \};/, 'Mac 칩과 같은 판정(acpAgentModes)');
 });
 
 test('작업 화면 모델 칩(폰): solo.options 는 모델·추론 강도·승인 방식(mode) 글자만 받아 그 작업의 칸으로', async () => {
@@ -1059,7 +1059,12 @@ test('작업 화면 모델 칩(폰): solo.options 는 모델·추론 강도·승
   assert.match(body, /const scope = aiOptionScope\(ai, where,[^\n]*\n\s*acpScopeOk\(ai, scope\);/, 'Mac 화면의 읽기·저장처럼 그 방의 작업 공간 플랫폼이 아니면 열린 세션에 닿기 전에 거절');
   assert.match(main, /async function remoteScopeOptions\(ai, where, patch, fields = \['model', 'effort'\], confirmed = false\)/, '폰이 보낸 모델·추론 강도만 고쳐요(승인 방식 칸은 Mac 이 확인한 것만)');
   assert.match(body, /fields\.filter\(\(k\) => Object\.hasOwn\(patch, k\)/);
-  assert.match(body, /own\[k\] = merged\[k\]/, '그 작업에 따로 둔 승인 방식은 그대로');
+  assert.match(body, /ownAfterPick\(scopeOwn\(scope, ai\), pick, merged,/, '그 작업에 따로 둔 승인 방식은 그대로(test/noDefaultChoice.test.mjs)');
+  assert.match(body, /usualModels\(ai, models, scopeFolder\(scope\)\)/, '고르지 않은 강도는 그 작업의 폴더로 풀어요');
+  for (const [op, where, name] of [['solo.options', { key }, 'soloOptions'], ['ws.options', { roomId: 3, ai: 'claude' }, 'wsOptions']]) {
+    t.deps[name] = async () => ({ model: 'claude-opus', effort: '', usualEffort: 'low', mode: 'default' });
+    assert.equal(t.resultOf(await t.ask(op, where)).value.usualEffort, 'low', op);
+  }
 });
 
 test('시작한 작업의 승인 방식(D-34): solo.options·ws.options 의 mode 와 확인 답을 그대로 넘기고, "폰에서도 승인 받기"를 끈 Mac 은 받지 않음', async () => {
@@ -1748,7 +1753,7 @@ test('폰 새 작업의 승인 방식(PH-018): Mac 은 목록에 있는 값만 �
   assert.match(start, /const modePatch = mode === undefined \? null : phoneTaskMode\(ai, mode, \{ confirmed \}\);[\s\S]*const key = await solo\.create/, '거절은 작업을 만들기 전에');
   // 폰 시트가 처음 보일 값: 새 작업이 시작할 승인 방식(ais[].last.mode)과 받는 Mac 표시(startMode)
   assert.match(main, /startMode: true,/);
-  assert.match(main, /return \{ model: o\.model \|\| '', \.\.\.\(AI_KEYS\[id\]\.includes\('effort'\) \? \{ effort: o\.effort \|\| '' \} : \{\}\), mode, \.\.\.\(modes\.length \? \{ modes: Object\.fromEntries\(modes\) \} : \{\}\), \.\.\.agentModesFor\(id, null, o\) \};/);
+  assert.match(main, /return \{ model: o\.model \|\| '', \.\.\.\(AI_KEYS\[id\]\.includes\('effort'\) \? \{ effort: o\.effort \|\| '', lastEffort: storedAiOptions\(store\.get\('prefs'\) \|\| \{\}, id\)\.effort \|\| '' \} : \{\}\), mode, \.\.\.\(modes\.length \? \{ modes: Object\.fromEntries\(modes\) \} : \{\}\), \.\.\.agentModesFor\(id, null, o\) \};/);
   // 기억: Mac 새 작업 화면처럼 플랫폼마다 마지막 값으로(보호를 크게 낮추는 방식은 rememberedAfterSave 가 기억하지 않음)
   assert.match(main, /rememberOptions\(ai, scope, pick\);/);
 });

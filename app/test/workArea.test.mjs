@@ -13,7 +13,7 @@ const memory = () => {
 };
 
 test('홈과 서비스 봇 화면에서만 방이나 작업을 열 때 가려진 책상을 다시 보여요', () => {
-  assert.deepEqual(LISTS.filter(coversDesks), ['home', 'svcbot']);
+  assert.deepEqual(LISTS.filter(coversDesks), ['home', 'svcbot', 'tools']);
   assert.equal(coversDesks(''), false);
 });
 
@@ -88,7 +88,7 @@ test('workReduce switch·focus·collapse·swap·orient·resize·list·reset', ()
   assert.equal(listed.show, 'both');
   // 다섯 목록(홈·채널·다이렉트 메시지·에이전트·서비스 봇)만, 책상 종류(show·first)는 그대로. 알림 목록 화면은 없어요(r2, 알림은 종 판)
   for (const l of LISTS) assert.equal(workReduce(both, { type: 'list', list: l }).list, l);
-  assert.deepEqual(LISTS, ['home', 'channel', 'dm', 'agent', 'svcbot']);
+  assert.deepEqual(LISTS, ['home', 'channel', 'dm', 'agent', 'svcbot', 'tools']);
   assert.equal(workReduce(both, { type: 'list', list: 'alerts' }), both);
   assert.equal(workReduce(both, { type: 'list', list: 'chat' }), both);
   assert.equal(workReduce(both, { type: 'list', kind: 'agent' }), both); // 옛 모양(kind)은 받지 않음

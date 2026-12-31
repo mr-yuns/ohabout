@@ -835,6 +835,7 @@ export default {
   org_home_delete: 'Choose another main workspace before you delete this one.',
   org_home_leave: "You can't leave the company's main workspace.",
   org_home_remove: "People from the company can't be removed from its main workspace.",
+  bad_tool_market: "Check the Git repository address. Only https:// and ssh addresses work, and the address can't include sign-in details.",
   org_home_required: "Choose the company's main workspace first.",
   org_home_main_only: "Only the company's main admin can choose its main workspace.",
   org_only_space: "Accounts limited to company workspaces can't join other workspaces.",

@@ -8,7 +8,7 @@ import { Icon } from '../lib/icons.jsx';
 import { DockPager, DockPagerCtx } from './DockPager.jsx';
 import { ChoiceCard } from '../dialogs/ChoiceDialog.jsx';
 import { FormCard } from '../dialogs/FormDialog.jsx';
-import { LocalFiles, Markdown, fileLink, localFileRef, looksLikeFile, namesAt } from '../lib/markdown.jsx';
+import { CodeRow, LocalFiles, Markdown, fileLink, localFileRef, looksLikeFile, namesAt } from '../lib/markdown.jsx';
 import { externalLinkProps, splitUrlTail } from '../lib/externalLink.js';
 import { aiImageSource, thumbOf } from '../lib/fileSource.js';
 import { sentenceLines } from '../lib/lines.js';
@@ -196,11 +196,12 @@ const ThinkingPart = memo(function ThinkingPart({ p, k }) {
 export function ToolImages({ images, label }) {
   const { t } = useT();
   const opener = useContext(FileOpener);
+  const row = useContext(CodeRow); // 어느 줄의 그림인지
   label = label || t('ai.parts.image');
   if (!images?.length) return null;
   return (
     <div className="part-images">
-      {images.map((im, i) => <ToolImage key={im.ref} im={im} name={`${label} ${i + 1}`} onOpen={opener?.image ? () => opener.image(im.ref, `${label} ${i + 1}`) : null} />)}
+      {images.map((im, i) => <ToolImage key={im.ref} im={im} name={`${label} ${i + 1}`} onOpen={opener?.image ? () => opener.image(im.ref, `${label} ${i + 1}`, row) : null} />)}
     </div>
   );
 }
@@ -216,7 +217,7 @@ function ToolImage({ im, name, onOpen }) {
   }, [im.ref]);
   if (failed) return <span className="part-image missing">{sentenceLines(t('ai.parts.imageMissing'))}</span>;
   const img = src ? <img src={src} alt={name} draggable={false} /> : <i className="part-image-wait" aria-label={t('ai.parts.imageLoading', { name })} />;
-  return onOpen ? <button type="button" className="part-image" title={t('ai.parts.imageOpen', { name })} onClick={onOpen}>{img}</button> : <span className="part-image">{img}</span>;
+  return onOpen ? <button type="button" className="part-image" data-pic={im.ref} title={t('ai.parts.imageOpen', { name })} onClick={onOpen}>{img}</button> : <span className="part-image">{img}</span>;
 }
 
 // 출력의 한 줄에서 웹 주소와 파일 경로(찾기·읽기·목록 결과의 "경로:줄:")를 눌러 열 수 있게 나눕니다(내 에이전트 대화에서만 파일).

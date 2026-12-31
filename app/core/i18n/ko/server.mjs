@@ -198,6 +198,8 @@ export default {
     org_company_only_off: '{actor} {detail} 회사 전용 가입을 껐어요(새 가입자는 전체 워크스페이스에도 들어가요).',
     org_scope_close: '{actor} {target}이 회사 워크스페이스만 쓰게 바꿨어요(전체 워크스페이스에서 빠짐).',
     org_scope_open: '{actor} {target}을 전체 워크스페이스에도 열었어요.',
+    org_tool_market_set: '{actor} {detail} 회사의 도구 마켓플레이스 주소를 정했어요.',
+    org_tool_market_drop: '{actor} {detail} 회사의 도구 마켓플레이스 연결을 해제했어요.',
     org_google_set: '{actor} {detail} 회사의 Google 연결을 만들었어요.',
     org_google_change: '{actor} {detail} 회사의 Google 연결을 바꿨어요.',
     org_google_drop: '{actor} {detail} 회사의 Google 연결을 삭제했어요.',

@@ -24,7 +24,7 @@ export { MBrand, MSpin }; // 시작 화면·처음 설정도 쓰는 작은 부�
 import ServiceLinks from '@app/components/ServiceLinks.jsx';
 import './authm.css';
 import './recovery.css';
-import { addingFrom, clearAdding } from './addAccount.js';
+import { addingFrom, clearAdding, returnToSettings } from './addAccount.js';
 import { useTopBackdrop } from './topBackdrop.js';
 import { enterToNext } from '@app/lib/enterNext.js';
 import { blockedText, CODE_LEN, TEMP_START, codeRefused, maskEmail, noDeviceText, passBlocked, resendAtOf, setResendAt, tempReset } from '@app/lib/tempReset.js';
@@ -205,7 +205,7 @@ export default function Auth({ room, prefs, notice, deletionNotice, invited = fa
   if (mode === 'login') {
     return (
       <Scr notice={far ? <AppNotice notice={{ kind: 'conn', tone: 'warn', text: far }} /> : null}>
-        <div className="head"><MBrand word />{addingBack ? <Busy className="m-link" onClick={async () => { const r = await room.switchTo(addingBack); if (r.status !== 'offline') { clearAdding(); if (r.status !== 'ok') doneAdding(); } if (r.status !== 'ok') { if (r.email) choose.current(r.email, { type: r.status !== 'offline' }); setProblem(t(SWITCH_FAIL[r.status] || SWITCH_FAIL.expired)); } }} onError={(e) => setProblem(errorText(e))}>{t('mobile.auth.cancelAdd')}</Busy> : null}</div>
+        <div className="head"><MBrand word />{addingBack ? <Busy className="m-link" onClick={async () => { returnToSettings(true); const r = await room.switchTo(addingBack).finally(() => returnToSettings(false)); if (r.status !== 'offline') { clearAdding(); if (r.status !== 'ok') doneAdding(); } if (r.status !== 'ok') { if (r.email) choose.current(r.email, { type: r.status !== 'offline' }); setProblem(t(SWITCH_FAIL[r.status] || SWITCH_FAIL.expired)); } }} onError={(e) => setProblem(errorText(e))}>{t('mobile.auth.cancelAdd')}</Busy> : null}</div>
         {/* 다른 계정을 더하는 중이면 제목도 그 일로(점검 PX-046) */}
         <h1>{addingBack ? t('nav.rail.addAccount') : t('auth.login.loginTitle')}</h1>{addingBack ? null : <p className="lead">{t('auth.login.loginSub')}</p>}
         {deletion}

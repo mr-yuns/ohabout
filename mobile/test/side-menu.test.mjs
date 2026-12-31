@@ -72,23 +72,23 @@ test('시트가 열려 있으면 Esc 는 목록이 아니라 시트의 것', asy
   v.s.doc.querySelector = find;
 });
 
-test('위에는 달력·메모·채널 둘러보기만, 누르면 그 화면으로 가며 닫혀요. 알림·질문·스레드·북마크·끝난 작업은 두지 않아요', async (t) => {
+test('위에는 달력·메모·채널 둘러보기·도구만, 누르면 그 화면으로 가며 닫혀요. 알림·질문·스레드·북마크·끝난 작업은 두지 않아요', async (t) => {
   const more = { counts: { activity: 6 }, turn: { list: { decisions: [{ id: 1 }], questions: [{ id: 2 }] } }, alertThreads: [{ unread: 4 }] };
   const v = await world(t, { features: { memos: true }, more });
   await v.openMenu();
   const menu = () => v.rows().filter((x) => !x.getAttribute('class').includes('recent'));
-  assert.deepEqual(menu().map(v.label), [ko('home.cal.title'), ko('mobile.side.memos'), ko('nav.browseChannels')]);
-  for (const [i, to] of ['calendar', 'memos', 'browseChannels'].entries()) {
+  assert.deepEqual(menu().map(v.label), [ko('home.cal.title'), ko('mobile.side.memos'), ko('nav.browseChannels'), ko('nav.lists.tools')]);
+  for (const [i, to] of ['calendar', 'memos', 'browseChannels', 'tools'].entries()) {
     await v.openMenu();
     await v.s.on(menu()[i], 'onClick'); await v.settle();
     assert.deepEqual([v.went.splice(0), v.isOpen()], [[['go', to]], false], to);
   }
 });
 
-test('메모를 쓰지 않는 사람은 채널 둘러보기만. 아래 톱니·검색', async (t) => {
+test('메모를 쓰지 않는 사람은 채널 둘러보기·도구만. 아래 톱니·검색', async (t) => {
   const v = await world(t, { open: true });
   await v.settle();
-  assert.deepEqual(v.rows().filter((x) => !x.getAttribute('class').includes('recent')).map(v.label), [ko('nav.browseChannels')]);
+  assert.deepEqual(v.rows().filter((x) => !x.getAttribute('class').includes('recent')).map(v.label), [ko('nav.browseChannels'), ko('nav.lists.tools')]);
   await v.s.press(ko('settings.title')); await v.settle();
   assert.deepEqual([v.went.splice(0), v.isOpen()], [[['go', 'settings']], false]);
   await v.openMenu();

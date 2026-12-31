@@ -158,7 +158,10 @@ export default function AgentPane({ api, scopeKey, request, entries, liveParts =
   const kind = shortAgentType(view.agentType);
   // 멈출 수 있는 것: 작업판의 줄(Claude), 멈추는 길을 준 조각(ACP task.stop). Codex 자식은 하나만 멈추는 길을 확인하기 전까지 두지 않아요.
   const canStop = view.live && !!api?.stopTask && (!!row || log?.source === 'claude' || !!hit?.part?.task?.stop);
-  const opener = useSharedOpener(scopeKey);
+  const shared = useSharedOpener(scopeKey);
+  const work = useRef(null);
+  work.current = { id: `agent:${view.id || ''}`, type: 'ai', parts: view.items, text: view.result || '' };
+  const opener = useMemo(() => shared?.of(() => [work.current]) || null, [shared]); // 이 칸의 그림은 이 보조 에이전트의 것끼리 넘겨요
   const sid = `agent:${scopeKey}:${view.id || request?.partId || ''}`;
   const reviewOpen = useCallback((files, scope = 'turn') => openReviewPane(scopeKey, { scope, files }), [scopeKey]);
   const loading = !log && !failed && !!api?.agentLog && !view.items.length;

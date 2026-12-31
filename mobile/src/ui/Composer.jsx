@@ -54,7 +54,7 @@ import { readLook, renameLook, videoAttachment } from './videoLook.js';
 import { VideoFace } from './FileList.jsx';
 import { aiLabelOf, MSG_LIMIT } from '@app/lib/format.js';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
-import { useMacs } from './AiParts.jsx';
+import { BigImage, draftPic, useMacs } from './AiParts.jsx';
 import { macWhy } from './macWhy.js';
 import { REWRITE_STYLES, rewriteDropReason, rewriteSourceMatches } from '@app/lib/rewrite.js';
 
@@ -83,7 +83,7 @@ export function PolishAction({ remote, onClick }) {
 /** 동영상을 줄이는 중: 올리는 중 표시와 같은 자리에 어디까지 했는지 */
 const Fitting = ({ id }) => <span className="up-busy" aria-hidden="true"><PartRing part={useFit([id]) || 0} /></span>;
 
-// onOpenFile({ name, mime, size, blob }): 붙여 둔 파일 타일을 누르면 받은 첨부와 같은 보기 화면(FileViewer)으로 엽니다.
+// onOpenFile({ name, mime, size, blob }): 붙여 둔 파일 타일을 누르면 받은 첨부와 같은 보기 화면(FileViewer)으로 엽니다. 사진은 여기서 크게 열고 같이 붙인 사진끼리 넘겨요(AiParts.jsx BigImage).
 // onPost(): 일반 글 보내기(낙관적: 입력칸을 바로 비우고 글은 목록 끝에 '보내는 중'으로, RoomScreen 의 post). 없으면 onSend 로 보내요.
 // onPhotos(files): ＋ 판에서 고른 사진을 [보내기]로 바로 보냄(RoomScreen postPhotos). 없으면 입력칸에 담아요.
 // onSend(fields): 질문하기. 서버가 받을 때까지 보내기 원 안에 처리 중(스피너)을 두고, 실패하면 입력칸 위에 오류 줄 + [다시 보내기].
@@ -95,6 +95,8 @@ const NONE = Object.freeze([]);
 export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onPhotos = null, onOpenFile, toast, autoFocus = 0, roomBot = null, bot = null, also = null, placed = NONE, offline = false, askReq = 0, onMentionNeed = null, waiting = false, heldAsk = 0, heldNote = '' }) {
   const { t } = useT();
   const { text, files, replyTo, askTo, aiPicks, macroPick, busy, error: sendError } = useSyncExternalStore(draft.subscribe, draft.snapshot, draft.snapshot);
+  const [pic, setPic] = useState(null); // 크게 보는 붙인 사진
+  const pics = files.filter((f) => f.blob && viewKind(f.blob.type || f.mime || '', f.name) === 'image').map((f) => draftPic(f.key, f));
   const [toolMenu, setToolMenu] = useState(false);
   const [emojiMenu, setEmojiMenu] = useState(false);
   const [askMenu, setAskMenu] = useState(false);
@@ -484,7 +486,9 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
               const meta = [extOf(f.name), size != null ? fileSize(size) : ''].filter(Boolean).join(' · ');
               // 글자 파일은 보기 화면이 바이트로 그리므로 그때만 읽어 넘깁니다.
               const fitting = needsFit(f.blob);
+              const shot = pics.find((x) => x.key === f.key); // 사진은 같이 붙인 사진끼리 넘겨 봐요
               const open = f.blob && !heldVideo(f.blob) && onOpenFile ? async () => {
+                if (shot) { setPic(shot); return; }
                 const mime = f.blob.type || f.mime || '';
                 const bytes = viewKind(mime, f.name) === 'text' ? new Uint8Array(await f.blob.arrayBuffer()) : undefined;
                 onOpenFile({ name: f.name, mime, size, blob: f.blob, ...(bytes ? { bytes } : {}) });
@@ -500,7 +504,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
               return (
                 <li key={f.key} ref={fades} className={`up-tile${f.preview || (!f.blob && imageAttachment(f)) ? ' is-image' : ' is-file'}${f.pending || fitting ? ' pending' : ''}`}>
                   {open ? (
-                    <button type="button" className="up-open" onClick={open} aria-label={t(f.pending || fitting ? 'mobile.composer.previewAriaPending' : 'mobile.composer.previewAria', { label })}>{face}</button>
+                    <button type="button" className="up-open" data-pic={shot?.key} onClick={open} aria-label={t(f.pending || fitting ? 'mobile.composer.previewAriaPending' : 'mobile.composer.previewAria', { label })}>{face}</button>
                   ) : (
                     <span className="up-open" role="img" aria-label={f.pending || fitting ? t('chat.attachUi.uploadingOf', { name: f.name }) : label}>{face}</span>
                   )}
@@ -509,6 +513,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
                 </li>
               );
             })}
+            {pic ? <BigImage start={pic} list={pics} box={document.body} onClose={() => setPic(null)} /> : null}
           </ul>
         ) : null}
         <div className="composer-text">

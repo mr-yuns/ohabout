@@ -3,15 +3,16 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Leave } from '../ui.jsx';
 import { useT } from '../lib/i18n.jsx';
-import { GROUP_LABEL } from '../../electron/aiCommands.mjs';
 import { agentSlashAt } from '../lib/agentSlash.js';
-import { keepSlashOff, pickSlash, slashOpens, slashShown } from '../lib/slashPick.js';
+import { keepSlashOff, pickSlash, slashOpens, slashShown, slashTitle } from '../lib/slashPick.js';
 import { SLASH_MAX, listFit } from '../lib/composerLists.js';
 import { aiLabelOf } from '../lib/format.js';
 import { composerTokens } from '../lib/composerToken.js';
 import { plainMarks } from '../lib/slashMark.js';
 import { learnSlash, useSlashWanted } from '../lib/slashKnown.js';
 import ComposerToken, { useMarks } from './ComposerToken.jsx';
+import { SlashMark, slashGroup, slashLogoKeys } from './SlashMark.jsx';
+import { toolStore, useLogos } from '../lib/tools.js';
 
 // 보통은 위로 열고, 위가 모자라면(새 작업 화면은 입력칸이 위쪽에 있음) 넓은 쪽으로 열어 그 높이 안에서 굴려요.
 function fitList(el) {
@@ -29,17 +30,21 @@ export function FitMenu(props) {
   return <Leave kind="menu" boxRef={box} {...props} />;
 }
 
-/** 목록의 줄들: 묶음 이름, 파란 이름과 회색 설명 한 줄. waiting: 아직 읽는 중이면 보일 글 */
+/** 목록의 줄들: 묶음 이름, 그림과 이름과 회색 설명 한 줄, 도구에서 온 스킬이면 오른쪽에 그 도구. waiting: 아직 읽는 중이면 보일 글 */
 export function SlashRows({ id, items, pick, onPick, onChoose, waiting = '' }) {
+  const { t } = useT();
+  const logos = useLogos(toolStore(), slashLogoKeys(items));
   return <>
     {items.map((c, i) => (
       <React.Fragment key={`${c.group}:${c.kind}:${c.name}`}>
-        {(i === 0 || items[i - 1].group !== c.group) && <div className="menu-label" role="presentation">{GROUP_LABEL[c.group]}</div>}
+        {(i === 0 || items[i - 1].group !== c.group) && <div className="menu-label" role="presentation">{slashGroup(c.group, t)}</div>}
         <button type="button" role="option" id={`${id}-${i}`} tabIndex={-1} aria-selected={i === pick} className={`mention-item slash-item${i === pick ? ' on' : ''}`} title={[c.hint && `/${c.name} ${c.hint}`, c.desc].filter(Boolean).join('\n')}
           ref={i === pick ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
           onMouseEnter={() => onPick(i)} onMouseDown={(e) => { e.preventDefault(); onChoose(c); }}>
-          <span className="slash-name">{c.kind === 'server' ? c.name : `/${c.name}`}</span>
+          <SlashMark item={c} logos={logos} size={28} />
+          <span className="slash-name">{slashTitle(c)}</span>
           <span className="slash-desc">{c.desc}</span>
+          {c.group !== 'tool' && c.tool?.title && <span className="slash-from">{c.tool.title}</span>}
         </button>
       </React.Fragment>
     ))}
@@ -117,7 +122,7 @@ export function useAgentSlash({ ai, scope, load, text, setText, input, lead = tr
     className: `token-field${tokens.length ? ' has-token' : ''}`,
     change: (el) => { setText(plainMarks(el.value)); look(el, text); },
     menu: open && (
-      <FitMenu className="mention-list slash-list ai-slash" id={id} role="listbox" aria-label={t('ai.chat.commands')}>
+      <FitMenu className="mention-list slash-list ai-slash tools-ui" id={id} role="listbox" aria-label={t('ai.chat.commands')}>
         <SlashRows id={id} items={shown} pick={on} onPick={setPick} onChoose={choose} waiting={waiting ? t('ai.chat.commandsChecking', { name: aiLabelOf(ai) }) : ''} />
       </FitMenu>
     ),

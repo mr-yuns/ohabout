@@ -236,7 +236,7 @@ export class SvcRunner extends EventEmitter {
     this.jobs = new Map(); // 요청 번호 → 하는 일
     this.askMap = new Map(); // 확인 필요 번호 → 항목
     this.askSeq = 0;
-    this.toldAsks = new Set(); // 허용을 기다린다고 폰에 알린 것(플랫폼/채널): 예약이 새 회차로 바뀔 때마다 다시 알리지 않게
+    this.toldAsks = new Map(); // 허용을 기다린다고 폰에 알린 것(플랫폼/채널 → 정말로 갔는지): 예약이 새 회차로 바뀔 때마다 다시 알리지 않게
     this.pumping = false;
     this.again = false;
     this.wakeTimer = null;
@@ -454,10 +454,12 @@ export class SvcRunner extends EventEmitter {
         await this.#lease(job); // 아직 시작하지 않았다고 알려요: Mac 이 자는 동안 임대가 끝나도 해 본 것으로 세지 않게
         if (first) this.wake();
       } else if (said === 'ask' && !job.told && this.now() - job.heldAt >= this.holdEveryMs) { // 바로 답하지 않으면 폰에도 알려요(서버 svc_needs_owner). 같은 허용은 한 번만
-        const quiet = this.toldAsks.has(key);
-        this.toldAsks.add(key);
-        job.told = true;
-        await this.#state(job, 'needs_owner', { quiet });
+        // 앞의 알림이 정말로 갔을 때만 조용히 해요: 가지 못했으면(연결이 끊김, 그 회차가 그사이 끝남) 이 회차가 알려요
+        const before = this.toldAsks.get(key);
+        const telling = (async () => { const quiet = !!before && await before.catch(() => false); return await this.#state(job, 'needs_owner', { quiet }) || quiet; })();
+        this.toldAsks.set(key, telling);
+        job.told = await telling;
+        if (!job.told && this.toldAsks.get(key) === telling) this.toldAsks.delete(key);
       }
       await this.#pause(job, nudged);
     }
@@ -1863,9 +1865,10 @@ export class SvcRunner extends EventEmitter {
   }
 
   async #state(job, state, { waitFor = '', quiet = false } = {}) {
-    await this.api('PATCH', `/api/svc-bots/runs/${job.item.runId}`, { state, ...this.#tok(job), ...(quiet ? { quiet } : {}) }).catch((e) => { this.log.warn('svc', '실행 상태를 알리지 못했어요', e); this.#checkLost(job, e); }); // hangul-ok: 이 Mac 의 기록(log)
-    if (job.lost) return;
+    const sent = await this.api('PATCH', `/api/svc-bots/runs/${job.item.runId}`, { state, ...this.#tok(job), ...(quiet ? { quiet } : {}) }).then(() => true, (e) => { this.log.warn('svc', '실행 상태를 알리지 못했어요', e); this.#checkLost(job, e); return false; }); // hangul-ok: 이 Mac 의 기록(log)
+    if (job.lost) return sent;
     await this.#editCard(job, state === 'needs_owner' ? cardNote({ state, waitFor }) : cardNote({ state: 'running', step: job.step, steps: job.steps.slice(0, -1) }), { now: true });
+    return sent;
   }
 
   /** 실행부가 물은 승인이 바깥 쓰기(병합·force push·메일 보내기 등)면 까닭을 붙이고 기억하지 않게(결정 19). 요청 모양은 플랫폼마다 달라 forcedRequest 로 봐요. */

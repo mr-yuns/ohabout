@@ -32,6 +32,8 @@ import { clearEdits } from '@app/lib/editDrafts.js';
 import { forgetAiDrafts } from './aiDraft.js';
 import { forgetReviewNotes } from './reviewNotes.js';
 import { forgetAiImages } from './aiImages.js';
+import { forgetTools, toolsOf } from './tools.js';
+import { setToolStore } from '@app/lib/tools.js';
 import { BotWaits, forgetSvcBots, svcOn } from './SvcBots.jsx';
 import Nav from './Nav.jsx';
 import { leaveThen } from './leaveThen.js';
@@ -56,6 +58,7 @@ import { connText, noteConn, noticeOf, onPullFail, retryFails, useAutoReconnect,
 import { refreshVisibleJobs } from '@app/lib/usePullRefresh.js';
 import { ApprovalContext, ApprovalSheet, useApprovals } from './Approvals.jsx';
 import { askScreen, namedAsks, stackTo, taskAsks, waitingTotal } from './aiState.js';
+import { takeReturn } from './addAccount.js';
 import { HOME, TABBED, dropRoomTabs, mapStacks, openIn, pickTab, settleDm, shownTab, startNav, withStack } from './tabStacks.js';
 import { TabBar } from './Tabs.jsx';
 import SideShell from './SideMenu.jsx';
@@ -92,7 +95,8 @@ import NewDeviceSheet from './NewDeviceSheet.jsx';
 import TrustSheet from './TrustSheet.jsx';
 import { askViewedRoom } from './ask.js';
 import { ImageOpener } from '@app/lib/markdown.jsx';
-import ImageViewer from './ImageViewer.jsx';
+import { dataPics } from '@app/lib/agentPics.js';
+import { BigImage } from './AiParts.jsx';
 const Setup = lazyScreen(() => import('./Setup.jsx'), { where: 'setup' });
 import { PHONE_FLOWS, accountAfter, cleanSetupPhone, decideSetup } from '@core/onboarding.mjs';
 const SETUP_WAIT_MS = 1500; // 처음 설정이 내 Mac 목록을 기다리는 가장 긴 시간
@@ -156,6 +160,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     return feed;
   }, [room]);
   const setRooms = useCallback((fn) => feedOf().edit(fn), [feedOf]);
+  useEffect(() => { setToolStore(() => toolsOf(room)); }, [room]); // "/" 목록·말풍선의 도구 로고
   useEffect(() => { room.drafts?.dropCleared(rooms); }, [room, rooms]);
   useEffect(() => { rememberProfiles([user, ...rooms.map((r) => r.dm)]); }, [user, rooms]); // 색·사진을 번호로만 아는 자리도 같은 얼굴(Mac App.jsx 와 같음)
   // want: 목록 칸이 주는 '보일 줄' 거르개(채널만·DM만). 주면 보일 줄이 늘 때까지 최대 5쪽을 차례로 이어 받아요(한 몸짓, lib/roomFeed.js more).
@@ -165,7 +170,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const [turn, setTurn] = useState(NO_TURN);
   // Markdown 속 그림(data URL)을 누르면 공용 이미지 보기로 크게(채널 글·에이전트 답·승인 계획 모두)
   const [mdImage, setMdImage] = useState(null);
-  const openImage = useCallback((src, name) => setMdImage({ src, name: name || t('chat.markdown.image') }), [t]);
+  const openImage = useCallback((src, name, _row, text) => setMdImage(dataPics(text, src, name || t('chat.markdown.image'))), [t]);
   const closeImage = useCallback(() => setMdImage(null), []);
   const topKey = stack.at(-1).key;
   useEffect(() => { setMdImage(null); }, [topKey, phase]); // 알림을 눌러 다른 화면이 열리면 그림도 닫아요
@@ -328,7 +333,11 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       const was = userRef.current;
       if (was && was.id !== u?.id) keepFace({ serverUrl: room.serverUrl, userId: was.id }, photoNow(was.id, was.photoV)); // 계정 목록에서도 같은 얼굴(목록에 없는 계정의 것은 목록이 버려요)
       setUser(u);
-      if (u) { setNotice(''); setDeletionStatus(''); setPhase('main'); return; }
+      if (u) {
+        setNotice(''); setDeletionStatus(''); setPhase('main');
+        if (takeReturn()) setNav((n) => openIn(n, n.tab, [entry('settings')], { slide: false }));
+        return;
+      }
       setPhase('auth');
       room.prefs?.set?.(LAST_SPACE_NAME, '');
       setNav(startNav());
@@ -343,6 +352,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       setTurn(NO_TURN);
       setListState({ loading: true, problem: '' });
       setAsks([]);
+      forgetTools();
       clearPhotos();
       clearInviteUrls();
       clearReads();
@@ -849,7 +859,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
           {needHome ? <OrgHomeGate room={room} org={org} toast={toast} onDone={() => refreshAll()} /> : null}
           {setupOpen ? <Setup key={`${user.id}-${setupOpen.flow}-${setupOpen.replay}`} room={room} rooms={rooms} spaces={spaces} spaceId={space?.id} listError={listState.problem} reloadList={loadList} push={push} user={user} shared={shared.values} setShared={shared.set} flow={setupOpen.flow} step={setupOpen.step} onUser={setUser} onProgress={(p) => setupProgress({ ...p, info: p.info })} onFinish={setupFinish} toast={toast} /> : null}
           {toastNode}
-          {mdImage ? <ImageViewer src={mdImage.src} alt={mdImage.name} onClose={closeImage} /> : null}
+          {mdImage ? <BigImage {...mdImage} box={document.body} onClose={closeImage} /> : null}
         </div>
         </ImageOpener.Provider>
       </ApprovalContext.Provider>

@@ -50,8 +50,8 @@ export function platformUnlinked(ais, ai) {
 
 /**
  * 고르지 않은 모델·추론 강도('')가 실제로 쓰는 값(Mac aiOptions.mjs shownAiOptions 와 같은 규칙, 2026-12-18 "기본 설정" 없음):
- * 모델은 Mac 이 알려 준 목록(맨 위가 첫째)의 첫 모델(그 모델로 실행), 추론 강도는 플랫폼이 실제 쓰는 단계(Mac 이 그 모델의 defaultEffort 로 알려 줌,
- * 보내지는 않음). 모르면 ''(단계를 지어내지 않음). 목록을 모르면 ''.
+ * 모델은 Mac 이 알려 준 목록(맨 위가 첫째)의 첫 모델(그 모델로 실행), 추론 강도는 Mac 이 그 작업의 폴더로 푼 단계(usualEffort), 없으면 그 모델의 defaultEffort 로 알려 준 단계(보통, 그 단계로 실행).
+ * 그 모델에 없는 단계는 보이지 않아요. 목록을 모르면 ''.
  * → { model, effort, entry: 그 모델 줄 }
  */
 export function topChoice(models, opts) {
@@ -59,7 +59,8 @@ export function topChoice(models, opts) {
   const id = opts?.model || list[0]?.id || '';
   const entry = list.find((m) => m.id === id) || null;
   const efforts = Array.isArray(entry?.efforts) ? entry.efforts : [];
-  const effort = opts?.effort || (efforts.includes(entry?.defaultEffort) ? entry.defaultEffort : '');
+  const picked = opts?.effort && (!entry || efforts.includes(opts.effort)) ? opts.effort : '';
+  const effort = picked || [opts?.usualEffort, entry?.defaultEffort].find((v) => efforts.includes(v)) || '';
   return { model: id, effort, entry };
 }
 
@@ -165,10 +166,14 @@ export function ModelPane({ remote = null, ai, ais, opts, save, withEffort = tru
   const top = topChoice(models, opts);
   const shown = top.entry;
   const steps = (Array.isArray(shown?.efforts) ? shown.efforts : []).map((v) => ({ value: v, label: EFFORT_LABEL[v] || v }));
+  // 단계가 없는 모델을 거쳤다 돌아와도 마지막에 고른 강도로(플랫폼이 바뀌면 잊어요)
+  const last = useRef({ ai, effort: '' });
+  if (last.current.ai !== ai) last.current = { ai, effort: '' };
+  if (opts?.effort) last.current.effort = opts.effort;
   const pickModel = async (id) => {
     if (id === cur) return;
-    const keep = (models.find((m) => m.id === id)?.efforts || []).includes(opts?.effort || '');
-    await save({ model: id, ...(keep ? {} : { effort: '' }) });
+    const want = last.current.effort;
+    await save({ model: id, effort: (models.find((m) => m.id === id)?.efforts || []).includes(want) ? want : '' });
   };
   const pickEffort = (v) => save({ effort: v });
   return (

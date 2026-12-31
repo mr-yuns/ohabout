@@ -85,4 +85,10 @@ export const ACP_SHAPES = {
     ],
   },
   none: {},
+  // 플랫폼이 목록 맨 위가 아닌 값을 스스로 쓰고 있는 모양(지어낸 자료): 고르지 않은 설정이 그 값을 따르는지 볼 때
+  owned: { configOptions: [
+    { id: 'think', name: 'Thinking', type: 'select', category: 'thought_level', currentValue: 'max', options: [{ value: 'off', name: 'Off' }, { value: 'low', name: 'Low' }, { value: 'max', name: 'Max' }] },
+    { id: 'style', name: 'Answer style', type: 'select', currentValue: 'brief', options: [{ value: 'full', name: 'Full' }, { value: 'brief', name: 'Brief' }] },
+    { id: 'approvals', name: 'Approvals', type: 'select', currentValue: 'never', options: [{ value: 'always', name: 'Always ask', description: 'Asks before every command' }, { value: 'never', name: 'Never ask', description: 'Runs every command without asking' }] },
+  ] },
 };

@@ -1,7 +1,7 @@
 // Mac 홈의 달력과 메모장(src/components/HomeBook.jsx): 쓰기·옮기기·겹침·지우기·크게 보기는 폰과 같은 장면(support/memoBook.mjs)으로 보고, 여기서는 Mac 에만 있는 것(메모 없는 서버, 계정 바꾸기, Esc, 시작 목록)을 봐요.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -98,4 +98,10 @@ test('저장하지 못한 것은 그 메모가 화면에 없을 때만 짧은 �
   await w.screen.settle();
   assert.deepEqual(w.told.map((x) => x.text), ['메모를 더 저장할 수 없어요']);
   assert.equal(w.kept.size, 1, '글은 이 Mac 에 남아요');
+});
+
+test('Mac 의 작은 달력은 늘 짧은 달 이름을 써요(영어 December 가 "Decem…"으로 잘렸음)', () => {
+  const css = readFileSync(new URL('../src/components/DayBook.css', import.meta.url), 'utf8');
+  const short = /\.cal:not\(\.big\) :is\(([^)]*)\) \.cal-title > b:not\(\.cal-year\)::after \{ content: attr\(data-short\)/.exec(css);
+  assert.deepEqual(short?.[1].split(', '), ['.book .cal-h', '.cal-h.away']);
 });

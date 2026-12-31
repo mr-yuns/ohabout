@@ -61,7 +61,7 @@ export const BigTitle = ({ title }) => <h1 className="big-title">{title}</h1>;
 
 // onActivate: 주면 칸은 누르는 단추처럼 쓰여요(키보드를 띄우지 않고 누르면 onActivate, 채널·DM 탭의 찾기 화면을 엽니다).
 // 보이는 글은 어디서나 "검색" 하나, label 은 무엇을 찾는 칸인지(화면 읽기 이름).
-export function SearchField({ value, onChange, label, autoFocus = false, onActivate = null }) {
+export function SearchField({ value, onChange, label, placeholder = '', autoFocus = false, onActivate = null }) {
   const { t } = useT();
   const input = useRef(null);
   useEffect(() => {
@@ -72,7 +72,7 @@ export function SearchField({ value, onChange, label, autoFocus = false, onActiv
   return (
     <label className="search">
       <Icon.Search size={18} />
-      <input ref={input} type="search" enterKeyHint="search" value={value} onChange={(e) => onChange(e.target.value)} onClick={onActivate || undefined} onKeyDown={onActivate ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onActivate(); } } : undefined} readOnly={!!onActivate} aria-haspopup={onActivate ? 'dialog' : undefined} placeholder={t('mobile.search.field')} aria-label={label} autoCapitalize="none" autoCorrect="off" />
+      <input ref={input} type="search" enterKeyHint="search" value={value} onChange={(e) => onChange(e.target.value)} onClick={onActivate || undefined} onKeyDown={onActivate ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onActivate(); } } : undefined} readOnly={!!onActivate} aria-haspopup={onActivate ? 'dialog' : undefined} placeholder={placeholder || t('mobile.search.field')} aria-label={label} autoCapitalize="none" autoCorrect="off" />
       {value ? <button type="button" className="search-clear" onClick={() => { onChange(''); input.current?.focus(); }} aria-label={t('ai.chat.clear')}><Icon.Close size={14} /></button> : null}
     </label>
   );

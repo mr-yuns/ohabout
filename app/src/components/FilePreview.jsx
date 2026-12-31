@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, IconButton, LoadFail, LoadingText, Modal } from '../ui.jsx';
 import { authorLabelIn } from '../../core/botName.mjs';
@@ -7,12 +7,13 @@ import { forgetFulls, fullOf, fullReady, leaveFull, lookOf, lookReady, onThisMac
 import { videoFile } from '../lib/shots.js';
 import { useThreadFiles } from '../lib/threadFiles.js';
 import { useShotStrip } from '../lib/shotStrip.js';
-import { useShotTurn } from '../lib/useShotTurn.js';
+import { NO_ENDS, useShotTurn } from '../lib/useShotTurn.js';
+import { dataPics, picCell } from '../lib/agentPics.js';
 import { imageLong, fitSize, imageShrunk, zoomLabel } from '../lib/previewZoom.js';
 import { copyText } from '../lib/copy.js';
 import { sentenceLines } from '../lib/lines.js';
 import { highlightLines, langOfFile, langLabel } from '../lib/highlight.js';
-import { Markdown } from '../lib/markdown.jsx';
+import { ImageOpener, Markdown } from '../lib/markdown.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { failWhy, failure } from '../lib/failure.js';
 import { previewKind } from '../../electron/previewKind.mjs';
@@ -24,6 +25,7 @@ import './filePane.css';
 // - PDF: 메인 프로세스가 쪽마다 그림으로 바꿔 준 것을 차례로 보여 줍니다(문서 안의 스크립트가 실행되지 않음)
 // - 텍스트: 글자 그대로(HTML 로 해석되지 않음). 줄 번호 칸과 파일 종류에 맞는 문법 강조, Markdown 파일은 [문서]·[원문] 보기
 // - 그 밖: 이름·크기와 "내려받기"만
+// 에이전트 대화의 그림·붙여 둔 첨부처럼 글이 없는 것은 PicturePreview 로 같은 창에서 넘겨요.
 // 채널·다이렉트 메시지의 사진·동영상은 ShotPreview 로 열어, 같은 창에서 앞뒤 사진으로 넘겨요(←·→, 양옆 단추, 트랙패드. lib/shotStrip.js).
 const BESIDE_MS = 80;
 /** 글이나 PDF 로 열릴 파일인지: 불러오는 동안에도 같은 너비로 열어, 다 받은 뒤 창이 줄거나 늘지 않게 해요 */
@@ -35,26 +37,33 @@ export async function readFileView(file, source) {
   const { bytes, mime } = await source.video(file);
   return { kind: 'video', size: bytes.length, blob: new Blob([bytes], { type: /^video\//.test(mime || '') ? mime : 'video/mp4' }) };
 }
-/** 파일을 읽어 온 모습({ kind: 'image'|'video'|'pdf'|'text'|'none', … }). null 이면 불러오는 중. 오른쪽 파일 칸(FilePane.jsx)도 함께 씁니다. wait 이면 아직 읽지 않아요(▶ 를 누르기 전의 동영상). beside: 옆 장이라 지금 장보다 조금 뒤에 받아요 */
+const drawnOf = (source, file) => (file.image ? thumbReady(source, file) : source.ready?.(file));
+/** 파일을 읽어 온 모습({ kind: 'image'|'video'|'pdf'|'text'|'none', … }). null 이면 불러오는 중. 오른쪽 파일 칸(FilePane.jsx)도 함께 씁니다. wait 이면 아직 읽지 않아요(▶ 를 누르기 전의 동영상). beside: 옆 장이라 지금 장보다 조금 뒤에 받아요. 'ready' 면 이미 받아 둔 작은 그림만 보이고 넘어온 뒤에 받아요 */
 export function useFileView(file, source, wait = false, beside = false) {
   const [view, setView] = useState(null);
   const hold = useRef({ here: !beside }).current; // 큰 그림은 지금 보는 장부터 줄이고, 지나간 장은 줄이지 않아요
   hold.here = !beside;
+  const later = beside === 'ready';
+  const got = useRef(null); // 다 읽은 파일: 옆 장이 되거나 돌아와도 그대로 둬요
   useEffect(() => {
-    if (wait) return undefined;
+    if (wait || (got.current?.id === file.id && got.current.source === source)) return undefined;
+    got.current = null;
     let alive = true;
     // 이미지는 목록에 쓰던 줄인 그림을 먼저 보이고, 큰 그림이 오면 바꿉니다.
     const done = file.image && source.full ? fullReady(source, file) : null;
     if (done) { void fullOf(source, file, hold); setView({ kind: 'image', src: done }); return undefined; }
     const quick = file.image && source.full ? thumbReady(source, file) : null;
-    setView(quick ? { kind: 'image', src: quick, small: true } : null); // small: 줄인 그림(원본이 아님. [복사]할 때 원본을 받아요)
+    const drawn = source.full ? null : drawnOf(source, file); // 원본이 따로 없는 그림: 대화에 이미 그렸으면 그것부터
+    const first = quick ? { kind: 'image', src: quick, small: true } : null;
+    setView(first || (drawn ? { kind: 'image', src: drawn } : null)); // small: 줄인 그림(원본이 아님. [복사]할 때 원본을 받아요)
+    if (later) return undefined;
     const image = () => (source.full ? fullOf(source, file, hold).then((src) => ({ src }), () => alive && thumbOf(source, file).then((src) => ({ src, small: true }))) : thumbOf(source, file).then((src) => ({ src })));
     // again: [다시 시도]. 다시 읽는 동안 실패 자리는 그대로예요
     const read = () => (file.image ? image().then((v) => ({ kind: 'image', ...v })) : readFileView(file, source))
-      .then((r) => { if (alive) setView(r); }, (e) => { if (alive) setView({ kind: 'failed', failed: true, error: failure(e, 'chat.filePreview.cantPreview'), again: read }); });
+      .then((r) => { if (alive) { got.current = { id: file.id, source }; setView(r); } }, (e) => { if (alive) setView({ kind: 'failed', failed: true, error: failure(e, 'chat.filePreview.cantPreview'), again: read }); });
     const soon = beside ? setTimeout(read, BESIDE_MS) : read();
     return () => { alive = false; leaveFull(source, file, hold); if (beside) clearTimeout(soon); };
-  }, [file.id, source, wait]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [file.id, source, wait, later]); // eslint-disable-line react-hooks/exhaustive-deps
   return useDecoded(view, file, source);
 }
 
@@ -64,7 +73,7 @@ function useDecoded(view, file, source) {
   const shown = useRef(null);
   const src = view?.kind === 'image' ? view.src : null;
   // 대화에 이미 보이는 그림은 풀려 있어 바로 보여요
-  const wait = !!src && src !== done && src !== thumbReady(source, file);
+  const wait = !!src && src !== done && src !== drawnOf(source, file);
   useEffect(() => {
     if (!wait) return undefined;
     let alive = true;
@@ -120,12 +129,13 @@ function fitRoom(el) {
 }
 
 // 파일 하나의 내용. here: 지금 보는 장(넘기는 줄의 앞뒤 장은 미리 받아 두기만 함) · play: 동영상을 바로 틂
+// later: 옆 장일 때 받지 않고 이미 받아 둔 작은 그림만 보여요
 // asDoc: Markdown 을 문서로 볼지(null 이면 줄을 가리킬 때만 원문) · onState: 머리 줄이 쓸 지금 모습 { view, kind, canZoom, big, img }
-function PreviewPane({ file, source, here = true, play = true, picked, zoom: flipped, asDoc = null, toggleZoom, onState }) {
+function PreviewPane({ file, source, here = true, later = false, play = true, picked, zoom: flipped, asDoc = null, toggleZoom, onState }) {
   const { t } = useT();
   const [opened, setOpened] = useState(play);
   const wait = !opened && !!source.video && videoFile(file);
-  const view = useFileView(file, source, wait, !here);
+  const view = useFileView(file, source, wait, !here && (later ? 'ready' : true));
   // 창에 맞추느라 그림이 줄어들었는지(원래 크기 > 보이는 크기). 이미 원래 크기로 보이는 작은 그림에는 확대 커서도 단추도 두지 않습니다.
   const [shrunk, setShrunk] = useState(false);
   // 세로로 아주 긴 그림(긴 화면 갈무리)은 폭에 맞춰 열고 아래로 굴려 봐요. 전환 단추는 거꾸로 [창에 맞춤]부터.
@@ -214,7 +224,6 @@ function useViewKeys(root, step, id) {
   return picked;
 }
 
-const NO_ENDS = { prev: null, next: null };
 /**
  * 대화의 사진·동영상을 앞뒤로 넘겨 보는 창. start: 누른 것 { key, m, f }(lib/shots.js shotsOf 의 줄) · list: 넘겨 볼 차례
  * ends: 그쪽 글을 더 받는 함수 { prev, next }(없으면 null) · newest·whole·seen·lost: lib/useShotTurn.js
@@ -224,6 +233,35 @@ export function ShotPreview({ start, list, ends = NO_ENDS, newest = false, whole
   const { m } = turn.now;
   useThreadFiles(window.room, m); // 채널에도 올린 사본이면 답글이 남아 있는지 물어요(지워졌으면 목록에서 빠짐)
   return <FilePreview file={turn.now.f} messageId={m.meta?.threadFiles?.reply ?? m.id} turn={turn} source={source} members={members} onWorkspaceFile={onWorkspaceFile} onClose={onClose} onToast={onToast} />;
+}
+
+/**
+ * 글 없이 그림만 앞뒤로 넘겨 보는 창(에이전트 대화의 그림, 붙여 둔 첨부, 한 글의 그림). start: 누른 것 · list: 넘겨 볼 차례 { key, f, source? }(source: 그 그림을 읽는 법, 없으면 창의 source)
+ * whole: 목록이 전부인지(아니면 '3 / 12' 를 두지 않음) · onClose(보던 줄): 닫을 때
+ * 닫으면 보던 그림의 작은 칸(area 안의 data-pic)으로 가요. 넘기지 않았거나 그 칸이 화면에 없으면 연 자리 그대로예요
+ */
+export function PicturePreview({ start, list, whole = true, source = null, area = '[data-pics]', onClose, ...rest }) {
+  const turn = useShotTurn({ start, list, ends: NO_ENDS, whole });
+  const [place] = useState(() => document.activeElement?.closest?.(area) || null);
+  const seen = useRef(start);
+  seen.current = turn.now;
+  useEffect(() => () => {
+    if (seen.current.f.id !== start.f.id) requestAnimationFrame(() => picCell(place, seen.current)?.focus()); // 창이 연 자리로 돌려준 뒤에
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <FilePreview file={turn.now.f} source={turn.now.source || source} turn={turn} onClose={() => onClose(turn.now)} {...rest} />;
+}
+
+const inText = { inline: true };
+/** 메시지·문서의 글에 든 그림(data 주소)을 누르면 크게, 같은 글의 그림끼리 넘겨요. 에이전트 대화는 그 대화의 그림들과 함께 AgentFiles.jsx 가 열어요 */
+export function TextPictures({ onToast, children }) {
+  const [open, setOpen] = useState(null); // { start, list }
+  const show = useCallback((src, name, _row, text) => setOpen(dataPics(text, src, name)), []);
+  return (
+    <ImageOpener.Provider value={show}>
+      {children}
+      {open && <PicturePreview {...open} source={inText} area=".selectable" onClose={() => setOpen(null)} onToast={onToast} />}
+    </ImageOpener.Provider>
+  );
 }
 
 const NOTHING = { view: null, kind: 'loading', canZoom: false, big: false, long: false, img: { current: null } };
@@ -278,7 +316,7 @@ export default function FilePreview({ file, messageId, onWorkspaceFile, source, 
   const wide = opensWide(file, source);
   const doc = text && isDocFile(file.name) && (asDoc ?? !view.line);
   const lang = text ? langOfFile(file.name) : '';
-  const about = [turn && turn.nth, turn && authorLabelIn(turn.now.m, members, t), turn && whenText(turn.now.m.createdAt), lang && langLabel(lang), size != null && fileSize(size), kind === 'pdf' && t('chat.filePreview.pages', { total: view.total })].filter(Boolean).join(' · ');
+  const about = [turn && turn.nth, turn?.now.m && authorLabelIn(turn.now.m, members, t), turn?.now.m && whenText(turn.now.m.createdAt), lang && langLabel(lang), size != null && fileSize(size), kind === 'pdf' && t('chat.filePreview.pages', { total: view.total })].filter(Boolean).join(' · ');
   return createPortal(
     <Modal bare size={`preview${turning ? ' turning' : ''} k-${kind}${wide ? ' wide' : ''}${big ? ' zoomed' : ''}${long ? ' long' : ''}`} title={t('chat.attachUi.previewOf', { name: file.name })} onClose={onClose}>
       <div ref={root} className="preview-view">
@@ -305,7 +343,7 @@ export default function FilePreview({ file, messageId, onWorkspaceFile, source, 
             <div ref={box} className="shot-strip">
               {slots.map((x) => (
                 <div key={x.key} className="shot-page" inert={x.key !== turn.now.key}>
-                  <PreviewPane file={x.f} source={source} here={x.key === turn.now.key} play={first.current === x.f.id} picked={picked} zoom={zoomed === x.f.id} toggleZoom={toggleZoom} onState={setState} />
+                  <PreviewPane file={x.f} source={x.source || source} here={x.key === turn.now.key} later={!x.m} play={first.current === x.f.id} picked={picked} zoom={zoomed === x.f.id} toggleZoom={toggleZoom} onState={setState} />
                 </div>
               ))}
             </div>

@@ -54,6 +54,7 @@ import { countBadge, countBadgeHeaders } from './ohabout-site/counts.mjs';
 import { createSiteCounts } from './siteCounts.js';
 import { OHABOUT_SITE_ORIGIN } from './ohabout-site/site-origin.mjs';
 import { mailWhen, renderMailHtml } from './mailTemplates.mjs';
+import { toolMarketUrl } from './toolMarket.mjs';
 import { trimSlash } from './trimSlash.mjs';
 import { installPage, installPageHeaders } from './installPage.mjs';
 import { notFoundPage, notFoundPageHeaders, wantsHtml } from './notFoundPage.mjs';
@@ -184,7 +185,7 @@ const ORG_AUDIT_PAGE = 50;
 // 회사 관리자에게 보일 일: 자기 회사 사람과 회사 설정·회사 워크스페이스를 관리자가 바꾼 것만이에요. 새 일은 여기 적기 전까지 보이지 않아요.
 // 앱 전체 설정(settings.*)·앱 관리자 지정(user.admin_*)·채널 일(room.*, 채널 이름이 실림)·본인의 비밀번호 재설정과 로그인·본인이 숨은 것은 넣지 않아요.
 const ORG_AUDIT = ['org.approve', 'org.reject', 'org.admin_grant', 'org.admin_revoke', 'org.sub_grant', 'org.sub_revoke', 'org.directory_hide', 'org.directory_show',
-  'org.scope_close', 'org.scope_open', 'org.auto_approve_on', 'org.auto_approve_off', 'org.company_only_on', 'org.company_only_off', 'org.home_set', 'signup.org_auto',
+  'org.scope_close', 'org.scope_open', 'org.auto_approve_on', 'org.auto_approve_off', 'org.company_only_on', 'org.company_only_off', 'org.tool_market_set', 'org.tool_market_drop', 'org.home_set', 'signup.org_auto',
   'user.approve', 'user.reject', 'user.disable', 'user.enable', 'user.reset_password', 'user.directory_hide', 'user.directory_show', 'space.delete', 'space.restore'];
 const REPORT_CONSENT_VERSION = 1;
 const REPORT_KEEP_DAYS = 90;
@@ -997,6 +998,8 @@ export function createRoomServer({
     if (out) out.orgAdminCandidate = isOrgCandidate(u);
     // companyPlace: 회사 사람이거나 회사 워크스페이스에 들어 있는지. 그러면 공개 여부가 회사 밖에만 적용돼서 앱이 스위치를 "회사 밖에도 공개"로 보여요.
     if (out) out.companyPlace = companyMember(u);
+    // toolMarket: 우리 회사 도구 마켓플레이스의 Git 주소(정하지 않았으면 빈 글, 회사가 없으면 칸이 없음). 앱이 '우리 회사' 목록으로 보여요
+    if (out && orgOf(u)) out.toolMarket = orgToolMarket(orgOf(u));
     // svcBotCreation: 봇 만들기가 만든 번호(creationId)를 알아, 답을 잃은 만들기를 다시 보내도 하나만 생겨요
     // svcBotStop: 채널의 진행 카드에서 주인·부른 사람이 멈추기(POST /api/svc-bots/runs/:id/stop)
     if (out?.features && serviceBots) Object.assign(out.features, { serviceBots: true, svcBotCreation: true, svcBotStop: true });
@@ -2021,6 +2024,8 @@ export function createRoomServer({
       ON CONFLICT(domain) DO UPDATE SET home_space = excluded.home_space, updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
     setOrgCompanyOnly: db.prepare(`INSERT INTO org_settings (domain, auto_approve, updated_at, updated_by, company_only) VALUES (?, 0, ?, ?, ?)
       ON CONFLICT(domain) DO UPDATE SET company_only = excluded.company_only, updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+    setOrgToolMarket: db.prepare(`INSERT INTO org_settings (domain, auto_approve, updated_at, updated_by, tool_market) VALUES (?, 0, ?, ?, ?)
+      ON CONFLICT(domain) DO UPDATE SET tool_market = excluded.tool_market, updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
     setOrgOnly: db.prepare('UPDATE users SET org_only = ? WHERE id = ?'),
     // 회사 전용 가입을 켤 때 함께 제한할 기존 계정: 회사 관리자(대표·서브)와 앱 관리자, 봇은 빼요.
     orgScopeTargets: db.prepare(`SELECT * FROM users WHERE status != 'deleted' AND bot_room IS NULL AND is_admin = 0 AND org_admin = 0 AND org_only = 0 AND ${DOMAIN_SQL} = ? ORDER BY id`),
@@ -4164,7 +4169,7 @@ export function createRoomServer({
   const orgAutoApprove = (org) => !!signupCode && !!org && !!q.orgSettings.get(org)?.auto_approve;
   // GET /api/org 의 settings. autoApproveAvailable: 이 서버에서 '승인 없이 바로 가입'을 고를 수 있는지(메일 인증번호를 받는 서버만).
   // companyOnly: 회사 전용 가입(새 가입자와 관리자가 아닌 기존 계정을 회사 워크스페이스 트리 안으로 제한). homeSpaceId: 회사 기본 워크스페이스.
-  const orgSettingsOut = (org) => ({ autoApprove: orgAutoApprove(org), autoApproveAvailable: !!signupCode, companyOnly: orgCompanyOnly(org), homeSpaceId: orgHomeId(org) });
+  const orgSettingsOut = (org) => ({ autoApprove: orgAutoApprove(org), autoApproveAvailable: !!signupCode, companyOnly: orgCompanyOnly(org), homeSpaceId: orgHomeId(org), toolMarket: orgToolMarket(org) });
   // 회사 기본 워크스페이스: 회사 대표가 처음 들어올 때 이름을 넣어 만들거나 고른 회사 워크스페이스예요. 그 회사 계정은 모두 자동으로 들어가요.
   // 지웠거나 다른 회사 것이 된 공간은 없는 것으로 봐요(그러면 회사 대표가 다시 정해요).
   const orgHomeId = (org) => {
@@ -4174,6 +4179,7 @@ export function createRoomServer({
   };
   const isOrgHome = (s) => !!s?.org && orgHomeId(s.org) === s.id;
   const orgCompanyOnly = (org) => !!org && !!q.orgSettings.get(org)?.company_only;
+  const orgToolMarket = (org) => (org && q.orgSettings.get(org)?.tool_market) || '';
   // 그 회사의 워크스페이스 트리 안인지: 이 공간이나 그 위 공간 가운데 하나가 그 회사 공간이면 안이에요(회사 공간 아래의 여러 회사 프로젝트 포함).
   // 전체 워크스페이스는 늘 밖이에요.
   function inOrgTree(space, org) {
@@ -9678,17 +9684,22 @@ export function createRoomServer({
     }),
     // 회사 가입 방식(대표 회사 관리자만): autoApprove 가 true 면 같은 회사 메일로 인증번호 확인을 마친 가입은 승인 없이 바로 들어옵니다.
     // 가입 때 메일 인증번호를 받지 않는 서버에서는 고를 수 없어요(409). 서브 관리자·앱 관리자는 바꾸지 못해요(403).
+    // toolMarket: 회사 도구 마켓플레이스의 Git 주소(빈 글이면 연결 해제). 회사 사람 모두의 앱에 나오므로 바뀌면 모두에게 알려요.
     R('PATCH', '/api/org/settings', (req, b) => {
       const user = orgAdminOnly(req);
       if (user.org_admin !== 1) throw new HttpError(403, 'not_org_admin', 'errors.not_org_admin_4');
       const hasAuto = b?.autoApprove !== undefined;
       const hasOnly = b?.companyOnly !== undefined;
-      if ((!hasAuto && !hasOnly) || (hasAuto && typeof b.autoApprove !== 'boolean') || (hasOnly && typeof b.companyOnly !== 'boolean')) throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
+      const hasMarket = b?.toolMarket !== undefined;
+      if ((!hasAuto && !hasOnly && !hasMarket) || (hasAuto && typeof b.autoApprove !== 'boolean') || (hasOnly && typeof b.companyOnly !== 'boolean') || (hasMarket && typeof b.toolMarket !== 'string')) throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
+      const market = hasMarket ? toolMarketUrl(b.toolMarket) : '';
+      if (hasMarket && b.toolMarket.trim() && !market) throw new HttpError(400, 'bad_tool_market', 'errors.bad_tool_market');
       if (hasAuto && b.autoApprove && !signupCode) throw new HttpError(409, 'signup_code_off', 'errors.signup_code_off');
       const org = orgOf(user);
       // 회사 전용 가입은 회사 기본 워크스페이스가 있어야 켤 수 있어요(제한된 계정이 들어갈 곳).
       if (hasOnly && b.companyOnly && !orgHomeId(org)) throw new HttpError(409, 'org_home_required', 'errors.org_home_required');
       let changed = false;
+      let moved = false;
       tx(() => {
         if (hasAuto && orgAutoApprove(org) !== b.autoApprove) {
           q.setOrgSettings.run(org, b.autoApprove ? 1 : 0, now(), user.id);
@@ -9702,8 +9713,14 @@ export function createRoomServer({
           if (b.companyOnly) batchSpaces(() => { for (const u of q.orgScopeTargets.all(org)) setCompanyOnly(user, u, true); });
           changed = true;
         }
+        if (hasMarket && orgToolMarket(org) !== market) {
+          q.setOrgToolMarket.run(org, now(), user.id, market);
+          audit(user, market ? 'org.tool_market_set' : 'org.tool_market_drop', { detail: org, org });
+          moved = true;
+        }
       });
-      if (changed) for (const a of q.orgAdmins.all(org)) sendTo(a.id, { type: 'org_changed' });
+      if (moved) for (const a of q.orgActiveIds.all(org)) sendTo(a.id, { type: 'org_changed' });
+      else if (changed) for (const a of q.orgAdmins.all(org)) sendTo(a.id, { type: 'org_changed' });
       return { settings: orgSettingsOut(org) };
     }),
     // 회사 기본 워크스페이스 정하기(대표 회사 관리자만): spaceId 로 기존 회사 워크스페이스(맨 위 단계)를 고르거나, name 으로 새로 만들어요.

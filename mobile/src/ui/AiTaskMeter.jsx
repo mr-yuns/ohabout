@@ -40,7 +40,7 @@ export function useMacOptions(remote, at, call, toast, onRead = null) {
   const [later, setLater] = useState(false); // 좁힌 승인 방식이 다음 답부터 적용됨(대화 화면이 알려 줌, AiChat onModeLater)
   const again = useReread();
   const spot = useRef({ place: '', turn: 0, known: false }); // turn: 저장이 시작되고 끝날 때마다 오름(그 앞에 떠난 읽기의 답은 버림) · known: 보이는 값이 있음
-  const show = (v) => { spot.current.known = true; setFailed(''); setError(null); onRead?.(v); setOpts({ model: v?.model || '', effort: v?.effort || '', mode: typeof v?.mode === 'string' ? v.mode : null, agentModes: agentModesOf(v), canMode: v?.setMode === true }); };
+  const show = (v) => { spot.current.known = true; setFailed(''); setError(null); onRead?.(v); setOpts({ model: v?.model || '', effort: v?.effort || '', usualEffort: v?.usualEffort || '', mode: typeof v?.mode === 'string' ? v.mode : null, agentModes: agentModesOf(v), canMode: v?.setMode === true }); };
   useEffect(() => {
     const moved = spot.current.place !== place;
     if (moved) { spot.current = { place, turn: 0, known: false }; setOpts(null); setFailed(''); setError(null); setSaving(false); onRead?.(null); } // 다시 읽는 동안에는 보이던 것·실패 줄을 그대로 둬요(↻ 만 돎)
