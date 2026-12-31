@@ -1474,7 +1474,7 @@ button.ai-auto-note:hover { background: var(--hover); color: var(--ink-2); }
 /* 알림 줄(토스트)의 자리·모양은 ui/toast.css 한 곳(폰과 같음) */
 /* 떠 있는 층(알림 줄·메뉴·창·핀볼 창)은 아래 머리 줄의 창 끌기 영역(app-region: drag) 위에 뜰 수 있어요. 끌기 영역은 위에 그린 요소가
    no-drag 로 덮지 않으면 그대로 남아, 실제 마우스로는 그 자리(알림의 [메시지 보기], 위쪽 메뉴 항목 등)가 눌리지 않고 창 끌기가 돼요. */
-.toast, .menu, .overlay, .page, .marble-win, .ob, .alerts-pop, .app-notice, .au-over { -webkit-app-region: no-drag; }
+.toast, .menu, .overlay, .page, .marble-win, .ob, .alerts-pop, .app-notice { -webkit-app-region: no-drag; }
 .toast-body { flex: 1; min-width: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; line-height: var(--lh-body); padding: 0; }
 .toast-x { flex: none; width: var(--h-xs); height: var(--h-xs); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-chip); color: inherit; opacity: .7; }
 .toast-x:hover { opacity: 1; background: color-mix(in srgb, currentColor 16%, transparent); }

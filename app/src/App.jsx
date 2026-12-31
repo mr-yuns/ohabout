@@ -849,7 +849,7 @@ export default function App() {
   // 처음 설정(core/onboarding.mjs): 서버 설정(prefs.onboarding)을 받았는지, 이 Mac 의 기록(undefined 읽는 중 · null 이 Mac 에서 시작 안 함), 지금 열려 있는 처음 설정, 이어 하기 카드를 이번 실행에서 닫았는지
   const [sharedFor, setSharedFor] = useState(null);
   const [setupMac, setSetupMac] = useState(undefined);
-  const [setupOpen, setSetupOpen] = useState(null); // { flow, step, resumed, replay }
+  const [setupOpen, setSetupOpen] = useState(null); // { flow, step, resumed, replay, back } back: 설정에서 열었으면 닫을 때 보던 설정으로
   const [setupLater, setSetupLater] = useState(false);
   const [firstTaskRequested, setFirstTaskRequested] = useState(false);
   const [orgHomeLater, setOrgHomeLater] = useState(null); // 회사 기본 워크스페이스를 저장하지 못해 미룬 계정(이번에 켠 동안만)
@@ -2023,13 +2023,13 @@ export default function App() {
     }
     finishing.current = false;
     setSetupOpen(null);
-    if (setupOpen?.replay) setOverlay({ type: 'settings', tab: 'about' }); // 설정에서 다시 본 것이면 보던 설정으로
+    if (setupOpen?.back) setOverlay({ type: 'settings', tab: 'about' }); // 설정에서 다시 본 것이면 보던 설정으로
   }, [setupOpen, saveOnboarding, writeSetupMac]);
   // 그만두기: 이 Mac 기록(quit)을 먼저 적고 닫아요(거꾸로면 기록이 오기 전 한순간에 처음 설정이 다시 열림).
   const setupQuit = useCallback(async (step) => {
     if (!setupOpen?.replay) await writeSetupMac({ flow: setupOpen?.flow, step, quit: true });
     setSetupOpen(null);
-    if (setupOpen?.replay) setOverlay({ type: 'settings', tab: 'about' });
+    if (setupOpen?.back) setOverlay({ type: 'settings', tab: 'about' });
   }, [setupOpen, writeSetupMac]);
   // 강조색 테마(설정 › 화면, 계정에 저장해 폰과 함께 씀): 파랑이 기본이라 속성을 두지 않습니다. 밝기는 메인 프로세스가 nativeTheme 로 바꿉니다.
   // 로그인한 뒤의 강조색은 이 Mac 에도 남겨, 다음에 켤 때 계정 설정을 받기 전부터 같은 색으로 그립니다(main.jsx).
@@ -5368,7 +5368,7 @@ export default function App() {
       )}
       {overlay?.type === 'feedback' && <FeedbackDialog onClose={close} onToast={notify} />}
       {overlay?.type === 'settings' && (
-        <Settings user={user} serverUrl={config.serverUrl} prefs={prefs} onOpenSpace={(spaceId) => setOverlay({ type: 'spaceSettings', spaceId, from: 'account' })} initialTab={overlay.tab} focusSection={overlay.focus || ''} deviceAsks={deviceAsks.asks.length} focusProfile={overlay.focusProfile} whatsNewDot={whatsNewDot} onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} onReplaySetup={() => { close(); setSetupOpen({ flow: 'full', step: 'welcome', resumed: false, replay: true }); }} pendingUsers={pendingUsers} org={org} orgPending={orgPending} onOrgRefresh={loadOrg} onSpaceLeaving={spaceLeaving} onOrgPending={setOrgPending} onClose={close} onToast={notify} rooms={rooms} onOpenRoomInfo={(id) => { close(); roomAction(id, 'info'); }} onMessageAdmin={messageAdmin}
+        <Settings user={user} serverUrl={config.serverUrl} prefs={prefs} onOpenSpace={(spaceId) => setOverlay({ type: 'spaceSettings', spaceId, from: 'account' })} initialTab={overlay.tab} focusSection={overlay.focus || ''} deviceAsks={deviceAsks.asks.length} focusProfile={overlay.focusProfile} whatsNewDot={whatsNewDot} onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} onReplaySetup={() => { close(); setSetupOpen({ flow: 'full', step: 'welcome', resumed: false, replay: true, back: true }); }} pendingUsers={pendingUsers} org={org} orgPending={orgPending} onOrgRefresh={loadOrg} onSpaceLeaving={spaceLeaving} onOrgPending={setOrgPending} onClose={close} onToast={notify} rooms={rooms} onOpenRoomInfo={(id) => { close(); roomAction(id, 'info'); }} onMessageAdmin={messageAdmin}
           onRoomMute={async (id, mute) => { try { const { prefs: p } = await api('PATCH', `/api/rooms/${id}/prefs`, { mute, muted: mute !== 'on' }); applyPrefs(id, p); return true; } catch (e) { notify(e.message, null, 'error'); return false; } }}
           onUser={setUser} onUsersChanged={() => { loadRooms(undefined, true).catch(() => {}); loadSpaces().catch(() => {}); }}
           onPrefs={async (patch) => {

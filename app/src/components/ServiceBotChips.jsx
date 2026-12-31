@@ -77,9 +77,9 @@ function Chip({ label, title, now = '', open, onOpen, children, className = '', 
  * 플랫폼·모델 칩 하나(2026-12-16 소유자: 채널·작업 공간 입력칸처럼 플랫폼과 모델을 한 번에): 채널 입력칸의 칩과 같은 두 칸 창(AiOptionsPanel)을 열어요.
  * 왼쪽은 이 Mac 에서 연결한 플랫폼(PlatformRows, 채널과 같은 줄·상태), 오른쪽은 고른 플랫폼의 모델·추론 강도. 고르면 봇 설정에 바로 저장하고 창은 그대로 둬요.
  * 봇 설정에 저장하는 것은 플랫폼·모델·추론 강도뿐이라 다른 세부 설정(빠르게·ACP 에이전트 설정 등)은 보이지 않아요.
- * 플랫폼을 바꾸면 모델·추론 강도는 고르지 않음('')으로, 모델을 바꾸면 그 모델이 모르는 추론 강도는 고르지 않음으로(에이전트 대화와 같은 규칙).
+ * 플랫폼을 바꾸면 모델·추론 강도는 고르지 않음('')으로, 모델을 바꾸면 추론 강도는 마지막에 고른 값 그대로(에이전트 대화와 같은 규칙).
  * 고르지 않은 모델은 "기본 모델"이 아니라 맨 위 모델이 골라져 보이고 봇도 그 모델로 실행해요(serviceBots/execute.mjs, 2026-12-18).
- * 고르지 않은 추론 강도는 보내지 않아 플랫폼이 정하고, 그 단계를 알 때만 보여요(모르면 막대에 체크 없음).
+ * 고르지 않은 추론 강도는 보통(내 Claude·Codex 설정에 적어 둔 단계가 있으면 그것)이고 그 단계로 실행해요(2026-12-31).
  */
 export function PlatformModelChip({ bot, save, onToast = () => {}, openKey = 0, onShut = null }) {
   const { t } = useT();
@@ -110,9 +110,6 @@ export function PlatformModelChip({ bot, save, onToast = () => {}, openKey = 0, 
   const steps = choices.effort || [];
   // 보일 값: 고르지 않은 모델은 맨 위 모델, 고르지 않은 추론 강도는 보통. 봇도 이 값으로 실행해요(serviceBots/execute.mjs).
   const shown = plat && raw ? shownAiOptions(plat, { model: s.model || '', effort }, raw) : { model: s.model || '', effort };
-  // 단계가 없는 모델을 거쳤다 돌아와도 마지막에 고른 강도로
-  const lastEffort = useRef('');
-  if (s.effort) lastEffort.current = s.effort;
   const nameOf = (id) => models.find((m) => m.id === id)?.name || id;
   const modelName = shown.model ? nameOf(shown.model) : '';
   const effortText = steps.length && shown.effort ? effortName(steps, shown.effort) : '';
@@ -126,14 +123,11 @@ export function PlatformModelChip({ bot, save, onToast = () => {}, openKey = 0, 
   useEffect(() => { if (openKey && btn.current) open(btn.current); }, [openKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const pickPlatform = (id) => {
     if (id === plat) return;
-    lastEffort.current = '';
     picked.current = save({ platform: id, model: '', effort: '' });
   };
   const pickModel = (id) => {
     if (id === (s.model || '')) return;
-    const next = acp ? {} : optionChoices(plat, raw || [], id);
-    const want = lastEffort.current;
-    void save({ model: id, effort: (next.effort || []).some((c) => c.value === want) ? want : '' });
+    void save({ model: id }); // 고른 추론 강도는 그대로 둬요: 그 모델에 없는 단계면 보통으로 보이고 실행하며(topAiOptions), 다시 있는 모델로 바꾸면 살아나요
   };
   // 막대를 끄는 동안은 화면만 바꾸고, 멈추면 한 번 저장해요
   const pickEffort = (v, drag) => {

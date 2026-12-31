@@ -5,14 +5,15 @@
 // - 켜고 끄는 칸의 ''는 실제 상태 이름(보통·생각하며 답하기).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   ACP_MODES, CLAUDE_MODES, CODEX_MODES, claudeRunOptions, codexModeNow, codexOwnMode, codexRunOptions, modeLabel, optionChoices, optionsParts, optionsSummary,
-  carriedEffort, pickerModels, rememberedAfterSave, runAiOptions, shownAiOptions, topAiOptions, usualEffort, withUsualEffort,
+  keptEffort, normalizeAiOptions, pickerModels, rememberedAfterSave, runAiOptions, shownAiOptions, topAiOptions, usualEffort, usualSetting, withUsualEffort,
 } from '../electron/aiOptions.mjs';
 import { acpTopWanted } from '../electron/ai/acpOptions.mjs';
+import { koSettings } from '../electron/ai/acpKo.mjs';
 import { chatAccess, ownAccess } from '../electron/ai/codex.mjs';
 import { claudeOptions, claudeUserEffort } from '../electron/ai/claude.mjs';
 import { t } from '../core/i18n/index.mjs';
@@ -119,7 +120,21 @@ test('Claude 추론 강도: 실행 전에는 내 Claude 설정의 modelSettings[
     assert.equal(claudeUserEffort('sonnet', file), 'medium');
     writeFileSync(file, JSON.stringify({ effortLevel: 'nope' }));
     assert.equal(claudeUserEffort('opus', file), '', '모르는 값은 버림');
-    assert.equal(claudeUserEffort('opus', join(dir, 'none.json')), '', '파일이 없으면 모름');
+    assert.equal(claudeUserEffort('opus', join(dir, 'none.json')), '', '파일이 없으면 정한 것이 없음');
+    writeFileSync(file, '{ 깨진 글');
+    assert.equal(claudeUserEffort('opus', file), null, '있는데 읽지 못하면 모름');
+    assert.equal(withUsualEffort(CLAUDE, () => null)[1].defaultEffort, '');
+    assert.equal(topAiOptions('claude', { model: 'opus', effort: '' }, withUsualEffort(CLAUDE, () => null)).effort, '', '모르면 정하지 않고 플랫폼에 맡김');
+    // 작업 폴더에 따로 둔 설정이 먼저(settings.local.json → settings.json → 내 설정)
+    writeFileSync(file, JSON.stringify({ effortLevel: 'medium', modelSettings: { 'claude-opus-5-6': { effortLevel: 'max' } } }));
+    const work = join(dir, 'work');
+    mkdirSync(join(work, '.claude'), { recursive: true });
+    assert.equal(claudeUserEffort('sonnet', file, work), 'medium', '폴더에 없으면 내 설정');
+    assert.equal(claudeUserEffort('opus', file), 'max', '긴 모델 이름으로 적은 것');
+    writeFileSync(join(work, '.claude', 'settings.json'), JSON.stringify({ effortLevel: 'high' }));
+    assert.equal(claudeUserEffort('sonnet', file, work), 'high');
+    writeFileSync(join(work, '.claude', 'settings.local.json'), JSON.stringify({ effortLevel: 'low' }));
+    assert.equal(claudeUserEffort('sonnet', file, work), 'low');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -170,11 +185,15 @@ test('마지막으로 고른 강도를 기억한다: 그 단계가 없는 모델
   const high = { aiOptions: { claude: { effort: 'high' } }, models: { claude: 'opus' } };
   assert.equal(rememberedAfterSave(high, 'claude', { model: 'haiku', effort: '' }).effort, 'high', '비워진 값으로 덮지 않음');
   assert.equal(rememberedAfterSave(high, 'claude', { model: 'opus', effort: 'low' }).effort, 'low');
-  assert.equal(carriedEffort('claude', { model: 'opus', effort: '' }, { was: 'haiku', remembered: 'high', models: HAIKU }).effort, 'high', '되살림');
-  assert.equal(carriedEffort('claude', { model: 'opus', effort: '' }, { was: 'opus', remembered: 'high', models: HAIKU }).effort, '', '모델을 바꾼 것이 아니면 그대로');
-  assert.equal(carriedEffort('claude', { model: 'opus', effort: 'low' }, { was: 'haiku', remembered: 'high', models: HAIKU }).effort, 'low');
-  assert.equal(carriedEffort('claude', { model: 'haiku', effort: '' }, { was: 'opus', remembered: 'high', models: HAIKU }).effort, '', '단계가 없는 모델');
-  assert.equal(carriedEffort('claude', { model: 'sonnet', effort: '' }, { was: 'opus', remembered: 'max', models: HAIKU }).effort, '', '그 모델에 없는 단계');
+  const task = { model: 'opus', effort: 'low' }; // 이 작업에서 고른 값. 다른 작업에서 고른 값(높음)은 여기로 오지 않아요
+  const toHaiku = keptEffort(normalizeAiOptions('claude', { model: 'haiku', effort: '' }, HAIKU), task);
+  assert.equal(toHaiku.effort, 'low', '단계가 없는 모델로 바꿔도 적어 둠');
+  assert.equal(runAiOptions('claude', toHaiku, HAIKU).effort, '', '보이고 실행하는 값에는 없음');
+  assert.equal(keptEffort({ model: 'opus', effort: '' }, toHaiku).effort, 'low', '되살림');
+  assert.equal(keptEffort({ model: 'opus', effort: 'max' }, toHaiku).effort, 'max', '새로 고른 값이 먼저');
+  assert.equal(keptEffort({ model: 'sonnet', effort: '' }, { model: 'opus', effort: '' }).effort, '', '고르지 않은 작업은 그대로(보통으로 보임)');
+  assert.deepEqual(keptEffort({ approval: 'auto' }, task), { approval: 'auto' }, '강도를 다루지 않는 저장');
+  assert.equal(topAiOptions('claude', { model: 'sonnet', effort: 'max' }, HAIKU).effort, 'medium', '그 모델에 없는 단계면 보통');
 });
 
 test('ACP 의 생각 수준도 고르지 않았으면 보통(없으면 맨 위 값), 화면과 실행이 같다', () => {
@@ -183,6 +202,9 @@ test('ACP 의 생각 수준도 고르지 않았으면 보통(없으면 맨 위 �
     assert.equal(topAiOptions('kiro', { config: {} }, [], thought(values)).config.think, want);
     assert.deepEqual(acpTopWanted(thought(values), {}).config, { mode: 'medium-safe', think: want });
   }
+  // 화면에 넘기는 목록은 이름이 한국어라, 바꾸기 전에 정한 값(usual)을 함께 보내요
+  const ko = koSettings('kiro', thought([{ value: 't0', name: 'Low' }, { value: 't1', name: 'Medium' }]).map((x) => ({ ...x, usual: usualSetting(x) })));
+  assert.equal(topAiOptions('kiro', { config: {} }, [], ko).config.think, 't1');
   assert.equal(topAiOptions('kiro', { config: { think: 'high' } }, [], thought(['low', 'medium', 'high'])).config.think, 'high');
 });
 

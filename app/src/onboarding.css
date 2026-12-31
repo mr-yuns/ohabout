@@ -1,6 +1,8 @@
 /* 처음 설정(Mac): 앱 위를 흐리게 덮고 가운데 큰 창 하나. 왼쪽은 고르는 곳, 오른쪽은 미리보기. 색·그림자·둥글기는 theme/tokens.css 토큰만 씁니다. */
 .ob { position: fixed; inset: 0; z-index: 45; font: 400 var(--fs-ui)/1.5 var(--font); color: var(--ink); }
 .ob::before { content: ""; position: absolute; inset: 0; background: var(--scrim); -webkit-backdrop-filter: blur(9px) saturate(.9); backdrop-filter: blur(9px) saturate(.9); }
+/* 처음 설정 동안에도 창을 옮길 수 있게: 맨 위 띠만 끌기 영역(.ob 은 styles.css 에서 no-drag). 창은 그 위에 그려 단추가 그대로 눌려요. */
+.ob::after { content: ""; position: absolute; inset: 0 0 auto 0; height: var(--top-h); -webkit-app-region: drag; }
 .ob * { box-sizing: border-box; }
 .ob b, .ob p, .ob small { margin: 0; }
 .ob svg { flex: none; }

@@ -433,27 +433,32 @@ export function modelInfo(models, id) {
 export const usualEffort = (efforts) => { const list = (Array.isArray(efforts) ? efforts : []).filter((e) => WORD.test(e)); return list.includes('medium') ? 'medium' : list[(list.length - 1) >> 1] || ''; };
 /**
  * 모델마다 고르지 않은 추론 강도로 쓸 단계를 defaultEffort 에 적어요(화면·폰·실행이 모두 이 값을 봐요).
- * ownOf(모델 id): 내 Claude·Codex 설정에 직접 적어 둔 단계(없으면 ''). 그 모델에 있으면 그것, 없으면 보통. 플랫폼이 알려 준 모델 기본값은 쓰지 않아요.
+ * ownOf(모델 id): 내 Claude·Codex 설정에 직접 적어 둔 단계(없으면 '', 설정을 읽지 못했으면 null: 정하지 않고 플랫폼에 맡김). 그 모델에 있으면 그것, 없으면 보통. 플랫폼이 알려 준 모델 기본값은 쓰지 않아요.
  * own(Codex): 내 Codex 설정에 적어 둔 추론 요약·답 길이. 고르지 않은 칸이 따르게 defaultSummary·defaultVerbosity 로 적어요.
  */
 export function withUsualEffort(models, ownOf = () => '', own = null) {
   return (Array.isArray(models) ? models : []).map((m) => {
     if (!m || typeof m !== 'object') return m;
     const level = ownOf(m.id);
+    if (level === null) return { ...m, defaultEffort: '' };
     return { ...m, defaultEffort: level && Array.isArray(m.efforts) && m.efforts.includes(level) ? level : usualEffort(m.efforts), ...(own ? { defaultSummary: own.summary || '', defaultVerbosity: own.verbosity || '' } : {}) };
   });
 }
-/** ACP 설정에서 고르지 않았을 때 쓸 값: 생각 수준은 보통(값이나 이름이 medium), 그 밖과 보통이 없는 것은 목록 맨 위 */
+/**
+ * ACP 설정에서 고르지 않았을 때 쓸 값: 생각 수준은 보통(값이나 이름이 medium), 그 밖과 보통이 없는 것은 목록 맨 위.
+ * usual: 화면에 넘기는 목록은 이름을 한국어로 바꾸므로, 바꾸기 전에 정한 값을 적어 보내요(main.mjs acpView).
+ */
 export function usualSetting(s) {
   const list = Array.isArray(s?.options) ? s.options : [];
+  if (s?.usual && list.some((o) => o?.value === s.usual)) return s.usual;
   const usual = s?.category === 'thought_level' ? list.find((o) => [o?.value, o?.name].some((v) => /^medium$/i.test(v || ''))) : null;
   return (usual || list[0])?.value || '';
 }
-/** 단계가 없는 모델을 거쳐 비워진 추론 강도를, 다시 그 단계가 있는 모델로 바꿀 때 마지막에 고른 값으로 되살려요. was: 바꾸기 전 모델 · remembered: 플랫폼마다 기억한 강도 */
-export function carriedEffort(ai, options, { was = '', remembered = '', models = [] } = {}) {
-  if (isAcpPlatform(ai) || options.effort || !remembered || (options.model || '') === (was || '')) return options;
-  return (modelInfo(models, options.model)?.efforts || []).includes(remembered) ? { ...options, effort: remembered } : options;
-}
+/**
+ * 저장할 값: 그 자리(own: 작업·채널·봇 칸)에 고른 추론 강도는 단계가 없는 모델로 바꿔도 지우지 않아요. 다시 그 단계가 있는 모델로 바꾸면 그대로 살아나요.
+ * 보이는 값과 실행하는 값은 normalizeAiOptions·topAiOptions 가 그때의 모델에 맞춰요. 다른 작업에서 고른 값은 가져오지 않아요.
+ */
+export const keptEffort = (options, own) => (Object.hasOwn(options, 'effort') && !options.effort && typeof own?.effort === 'string' && own.effort ? { ...options, effort: own.effort } : options);
 
 const isFast = (tier) => tier.id === 'priority' || /^fast$/i.test(tier.name);
 export function optionChoices(ai, models, model) {
@@ -502,7 +507,7 @@ export function topAiOptions(ai, opts = {}, models = [], settings = []) {
   }
   const m = out.model ? modelInfo(models, out.model) : null;
   if (!m) return out;
-  if (!out.effort) out.effort = (m.efforts || []).includes(m.defaultEffort) ? m.defaultEffort : usualEffort(m.efforts);
+  if (!out.effort || !(m.efforts || []).includes(out.effort)) out.effort = (m.efforts || []).includes(m.defaultEffort) ? m.defaultEffort : m.defaultEffort === '' ? '' : usualEffort(m.efforts);
   if (ai === 'codex') {
     if (!out.summary) out.summary = CODEX_SUMMARY[m.defaultSummary] ? m.defaultSummary : 'auto';
     if (!out.verbosity) out.verbosity = CODEX_VERBOSITY[m.defaultVerbosity] ? m.defaultVerbosity : 'medium';

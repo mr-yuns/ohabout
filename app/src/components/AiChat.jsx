@@ -672,7 +672,7 @@ export function ReplyFiles({ e, parts, sid, api, working, onToast }) {
   return <ChangedFiles parts={all} changed={e.changed} sid={sid} bg={e.bgEdits} bgUndo={e.bgEdits ? (x) => <UndoButton e={x} api={api} working={working} onToast={onToast} /> : null} undo={{ button: undo.button, note, armed: undo.armed, kept: undo.armed || e.undo?.done ? undo.kept : null }} />;
 }
 
-// 내 AI 가 쓸 모델과 세부 설정(추론 강도·속도 등)을 고르고, 남은 사용 한도를 봅니다. 고르지 않은 모델은 목록 맨 위 모델이 골라져 보이고 그 모델로 실행해요(topAiOptions). 고르지 않은 추론 강도 등은 보내지 않고, 플랫폼이 실제 쓰는 값을 알면 보여 줘요(shownAiOptions).
+// 내 AI 가 쓸 모델과 세부 설정(추론 강도·속도 등)을 고르고, 남은 사용 한도를 봅니다. 고르지 않은 모델은 목록 맨 위 모델이 골라져 보이고 그 모델로 실행해요(topAiOptions). 고르지 않은 추론 강도 등도 골라져 보이는 값(보통)으로 실행해요(shownAiOptions).
 // 입력칸 도구 줄의 컨텍스트 링(16px, 보내기 단추 바로 왼쪽): 마지막으로 알려진 대화 길이. 누르면 사용량 창(Claude·Codex 앱의 사용량 화면 모양).
 // 창: 머리 "사용량" + 오른쪽 끝 ↻ 아이콘(다시 받는 동안 돌아요) · 기록 길이 칸(이름 · 퍼센트 / 막대 / 토큰 수) · 이 플랫폼 머리(아이콘 · 이름) 아래 5시간·주간 한도 칸.
 // ctx: lib/aiUsage.js 의 contextRing 값. onRefresh(Promise)가 없으면 ↻ 를 두지 않습니다. ai·name: 지금 플랫폼(한도 묶음의 머리).

@@ -53,7 +53,7 @@ import { mergeMe } from '../src/lib/meUpdate.js';
 import { wipeRetiredLlmData } from './retiredLlm.mjs';
 import { sessionBusy, sessionSlot } from './aiSession.mjs';
 import { planAnswer, planChoicesOf, refreshPlans } from './planChoices.mjs';
-import { AI_KEYS, carriedEffort, withUsualEffort, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, botBaseOptions, prefsWithAiOptions, normalizeAiOptions, phoneTaskMode, rememberedAfterSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow, acpAgentModes, shownAiOptions } from './aiOptions.mjs';
+import { AI_KEYS, keptEffort, usualSetting, withUsualEffort, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, botBaseOptions, prefsWithAiOptions, normalizeAiOptions, phoneTaskMode, rememberedAfterSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow, acpAgentModes, shownAiOptions } from './aiOptions.mjs';
 import { acpSlashItems, appSlashItems, findRunnable, mergeSlashItems, shownSlashItems, typedCommand } from './aiCommands.mjs';
 import { appendFileSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -1262,13 +1262,14 @@ const modelCatalog = createModelCatalog({
   fetchers: { claude: () => claudeInfo(true), codex: () => codexInfo() },
 });
 // 고르지 않은 추론 강도로 쓸 단계를 모델마다 적은 목록(aiOptions.mjs withUsualEffort): 내 Claude·Codex 설정에 적어 둔 단계, 없으면 보통. 화면·폰·실행·서비스 봇이 모두 이 목록을 봐요.
-const usualModels = async (ai, models) => {
+// folder: 그 작업의 폴더(주면 그 폴더에 따로 둔 Claude·Codex 설정까지 봐요)
+const usualModels = async (ai, models, folder = '') => {
   if (ai !== 'claude' && ai !== 'codex') return models;
-  if (ai === 'claude') return withUsualEffort(models, claudeEffortOf);
-  const own = await codexOwnDefaults();
+  if (ai === 'claude') return withUsualEffort(models, (id) => claudeEffortOf(id, folder));
+  const own = await codexOwnDefaults(folder);
   return withUsualEffort(models, () => own.effort, own);
 };
-const agentModels = async (ai) => usualModels(ai, await modelCatalog.models(ai));
+const agentModels = async (ai, folder = '') => usualModels(ai, await modelCatalog.models(ai), folder);
 // 내가 맡긴 일의 작업용 폴더(git worktree): 앱 전용 폴더에만 만들고, 일이 끝나면 지웁니다. 앱을 켤 때 오래된 것(3일)도 지웁니다.
 // ROOM_TASK_WORKTREES: 개발·시험용으로 다른 곳에 둘 때(앱 데이터가 /tmp 아래인 시험 환경에서 Codex 샌드박스 프로필이 너무 길어지는 문제를 피함).
 const taskWorktrees = new TaskWorktrees(process.env.ROOM_TASK_WORKTREES || join(app.getPath('userData'), 'task-worktrees'), { env: () => childEnv() });
@@ -1322,7 +1323,7 @@ const limitStore = {
 };
 // askReadyTest(개발 실행에서만, ROOM_TEST_ASK_ACP=assist): ACP 묻기를 안전 실행 확인 없이 대신 해 주기가 되는 것으로 봐요(확인용). 설치본에서는 devEnv 가 늘 빈 값이에요.
 // Dev-only sim hooks: ROOM_TEST_FLOW_FAST shortens the human waits (FLOW_FAST); ROOM_TEST_READ_DOCS reads channel links from that folder (otherwise readPlanDocument).
-const orchestrator = new Orchestrator({ connection: secureConn, askApproval, askChoice, askForm, askConfirm: askFlowConfirm, undoDir: join(app.getPath('userData'), 'undo'), deviceId: () => String(store.get('deviceId') || ''), attachRoot: join(app.getPath('userData'), 'attachments'), aiModels: async (ai) => (localAgentAllowed(ai) ? await agentModels(ai) : []), ...(simHooks.flowFast ? FLOW_FAST : {}),
+const orchestrator = new Orchestrator({ connection: secureConn, askApproval, askChoice, askForm, askConfirm: askFlowConfirm, undoDir: join(app.getPath('userData'), 'undo'), deviceId: () => String(store.get('deviceId') || ''), attachRoot: join(app.getPath('userData'), 'attachments'), aiModels: async (ai, folder) => (localAgentAllowed(ai) ? await agentModels(ai, folder) : []), ...(simHooks.flowFast ? FLOW_FAST : {}),
   deps: { localAgentAllowed, limitStore, limitPrecheck: (w) => (w.platform === 'codex' && !fakeAi ? codexUsageAllowed() : null), promptTap: simHooks.promptTap || undefined, readDocument: simHooks.readDocs ? testDocumentReader(simHooks.readDocs) : undefined, askReadyTest: devEnv('ROOM_TEST_ASK_ACP') === 'assist' ? () => ({ ready: 'ok', reason: '', assist: true }) : null, acpSettings: (ai, roomId) => acpSettingsFor(ai, roomId), worktrees: taskWorktrees, workspaces, workspaceMemory, runners: { acp: (o) => acpPool.run(o), acpPrepare: (o) => acpPool.prepare(o), acpClose: (key, opts) => acpPool.close(key, opts), acpOpen: () => acpPool.open(), acpList: (o) => acpPool.listSessions(o), acpRead: (o) => acpPool.readSession(o), ...(fakeAi ? { claude: fakeAi.run, codex: fakeAi.run, ...(fakeAi.side ? { claudeSide: fakeAi.side, codexSide: fakeAi.side } : {}) } : {}) }, ...(fakeAi?.sessionApi ? { sessionApi: fakeAi.sessionApi } : {}), ...(fakeAi?.codexApi ? { codexApi: fakeAi.codexApi } : {}), solo: { localAgentAllowed, store: soloStore, api: soloApi, chats: agentChats, front: () => !!BrowserWindow.getFocusedWindow(), confirm: (q) => confirmBox(q), roomTitle: (roomId) => search.rooms.get(roomId)?.title || '', dataDir: app.getPath('userData') } } });
 acpPool.onOwnWork = (key) => orchestrator.acpOwnWork(key);
 orchestrator.stopChildAgent = (scope, id) => acpPool.stopChild(isSolo(scope) ? scope : `room:${scope}`, id);
@@ -2276,7 +2277,7 @@ async function remoteInfo() {
     const own = id === 'codex' && !o.approval ? await codexOwnDefaults() : null;
     const mode = isAcpPlatform(id) ? o.approval || '' : id === 'claude' ? claudeMode(o, FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '') : o.approval || own.mode || '';
     const modes = own ? [...startFolders, ...askFolders].map((f) => [f, own.modeIn(f)]).filter(([, m]) => m && m !== mode) : [];
-    return { model: o.model || '', ...(AI_KEYS[id].includes('effort') ? { effort: storedAiOptions(store.get('prefs') || {}, id).effort || '' } : {}), mode, ...(modes.length ? { modes: Object.fromEntries(modes) } : {}), ...agentModesFor(id, null, o) };
+    return { model: o.model || '', ...(AI_KEYS[id].includes('effort') ? { effort: o.effort || '', lastEffort: storedAiOptions(store.get('prefs') || {}, id).effort || '' } : {}), mode, ...(modes.length ? { modes: Object.fromEntries(modes) } : {}), ...agentModesFor(id, null, o) };
   };
   const ids = CHAT_PLATFORM_IDS.filter((id) => ai[id]?.connected === true);
   const lists = await Promise.all(ids.map(choicesOf));
@@ -2325,11 +2326,10 @@ async function remoteScopeOptions(ai, where, patch, fields = ['model', 'effort']
     const keys = fields.filter((k) => Object.hasOwn(patch, k) && AI_KEYS[ai].includes(k));
     const clean = aiOptionsPatch(ai, Object.fromEntries(keys.map((k) => [k, patch[k]])));
     const pick = Object.fromEntries(keys.map((k) => [k, clean[k] || '']));
-    const was = currentOptions(ai, scope, models).model;
     const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope, models), ...pick }, models);
     const own = { ...(scopeOwn(scope, ai) || {}) };
     for (const k of Object.keys(pick)) own[k] = merged[k];
-    if (Object.hasOwn(pick, 'effort')) own.effort = keepLastEffort(ai, merged, was, scope, models).effort;
+    if (Object.hasOwn(pick, 'effort')) own.effort = keepEffort(ai, merged, scope, models).effort;
     await saveScopeOptions(scope, ai, own);
     still();
     rememberOptions(ai, scope, pick);
@@ -5293,7 +5293,7 @@ function acpChoices(ai, scope) {
   return { models: acpModels(src.settings), settings, state: src.state, ...(probe ? { probe } : {}) };
 }
 // 화면(Mac·폰)에 넘길 모양: 설정·모델의 이름과 설명을 한국어 사전(ai/acpKo.mjs)으로 바꿔요. 위험 판정(risky)은 원문으로 이미 했어요.
-const acpView = (ai, c) => ({ ...c, models: koModels(ai, c.models), settings: koSettings(ai, c.settings) });
+const acpView = (ai, c) => ({ ...c, models: koModels(ai, c.models), settings: koSettings(ai, (c.settings || []).map((s) => ({ ...s, usual: usualSetting(s) }))) });
 const cliProvider = (ai, action) => {
   if (!CLI_PROVIDERS.has(ai)) throw localError(t('main.app.agentDoesntSupport', { action: t(`main.app.agentAction.${action}`) }));
   return ai;
@@ -5318,8 +5318,8 @@ const saveScopeOptions = async (scope, ai, options) => {
 };
 // 채널 봇 칸(use 'bot')에서 고르지 않은 칸은 가장 가벼운 모델·가장 낮은 추론 강도(botBaseOptions). models: 그 플랫폼의 모델 목록
 const currentOptions = (ai, scope, models) => scopedAiOptions(store.get('prefs') || {}, ai, scopeOwn(scope, ai), ...(scope?.use === 'bot' ? [botBaseOptions(ai, models, isAcpPlatform(ai) ? acpChoices(ai, scope).settings : [])] : []));
-// 모델을 바꾸며 비워진 추론 강도를 마지막에 고른 값으로(carriedEffort). 채널 봇 칸은 기억한 값을 쓰지 않아 그대로예요.
-const keepLastEffort = (ai, options, was, scope, models) => (scope?.use === 'bot' ? options : carriedEffort(ai, options, { was, remembered: storedAiOptions(store.get('prefs') || {}, ai).effort, models }));
+// 저장할 때 그 작업·채널에서 고른 추론 강도는 단계가 없는 모델로 바꿔도 남겨요(keptEffort). 채널 봇 칸은 그 칸에 고른 것만(물려받은 가장 낮은 단계는 적지 않음).
+const keepEffort = (ai, options, scope, models) => keptEffort(options, scope?.use === 'bot' ? scopeOwn(scope, ai) : currentOptions(ai, scope, models));
 /**
  * 플랫폼마다 마지막으로 고른 값을 기억해요(aiOptions.mjs rememberedAfterSave): 다음 새 작업(홈 작업·폰 새 작업)이 이 값으로 시작하고,
  * 따로 고르지 않은 채널 작업 공간·흐름 작업·곁가지 질문도 이 값을 따라요(가져온 작업의 방식은 가져올 때 그대로, orchestrator.adoptMode). 채널 봇 칸(use 'bot')은 기억하지 않아요(봇은 가장 가벼운 값에서 시작).
@@ -5354,7 +5354,7 @@ handle('ai:info', async (rawAi, force, rawScope) => {
     return { ...info, models: withUsualEffort(info.models, () => own.effort, own), model: options.model, options, userMode: own.mode };
   }
   const userMode = ai === 'claude' && FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '';
-  return { ...info, models: await usualModels(ai, info.models), model: options.model, options, userMode };
+  return { ...info, models: await usualModels(ai, info.models, scopeFolder(scope)), model: options.model, options, userMode };
 });
 // 한 플랫폼의 사용 한도(대화 화면의 사용량 메뉴·/status). ACP 에이전트는 ai:info 와 따로 읽어 느린 CLI 가 모델 고르기를 막지 않게 해요.
 handle('ai:limits', async (rawAi, force) => {
@@ -5406,12 +5406,12 @@ handle('ai:setOptions', async (rawAi, raw, rawScope) => {
     }
   }
   const info = { models: isAcpPlatform(ai) ? (acpChoices(ai, scope).state === 'live' ? acpChoices(ai, scope).models : []) : await modelCatalog.models(ai) };
-  const options = keepLastEffort(ai, normalizeAiOptions(ai, patch, info.models), currentOptions(ai, scope, info.models).model, scope, info.models);
+  const stored = keepEffort(ai, normalizeAiOptions(ai, patch, info.models), scope, info.models), options = normalizeAiOptions(ai, stored, info.models);
   // 범위가 있으면 그 세션에 저장하고, 고른 값은 플랫폼마다 기억해 다음 새 작업이 그 값으로 시작해요(rememberOptions). 범위 없는 저장은 기억한 값을 그대로 바꿔요.
   if (scope) {
-    await saveScopeOptions(scope, ai, options);
-    rememberOptions(ai, scope, options);
-  } else store.set('prefs', prefsWithAiOptions(store.get('prefs') || {}, ai, options));
+    await saveScopeOptions(scope, ai, stored);
+    rememberOptions(ai, scope, stored);
+  } else store.set('prefs', prefsWithAiOptions(store.get('prefs') || {}, ai, stored));
   await applyPicked(ai, scope); // 켜져 있는 Claude 세션(/loop 포함)에도 바로
   if (scope && scope.use !== 'bot') remoteAi.optionsChanged(scope.key || scope.roomId); // 그 대화를 보고 있는 폰의 칩도
   // ACP: 그 대화(홈 대화·채널)의 세션이 열려 있으면 고른 값을 바로 에이전트에 씁니다(일하는 중이면 모드와 승인을 건너뛰는 값만 바로, 나머지는 그 차례가 끝난 뒤).

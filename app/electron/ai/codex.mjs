@@ -1398,19 +1398,24 @@ export async function followedCodexAccess(s, signal, iso = testIsolation(), see 
 }
 
 /**
- * 고르지 않은 칸을 Codex 가 실제로 어떻게 쓰는지(화면 표시용, 실행에는 넘기지 않음): config/read 의 내 설정에서
+ * 고르지 않은 칸에 쓸 값: config/read 의 내 설정에서
  * mode(승인 방식, codexOwnMode. folder 를 주면 그 폴더의 신뢰로 푼 값, codexTrust.mjs) · modeIn(다른 폴더의 값) · effort(model_reasoning_effort) · summary(model_reasoning_summary) · verbosity(model_verbosity).
- * 설정에 없는 값은 ''(effort 는 그러면 모델의 기본 단계). 읽지 못하면 { mode: '' }(모름). sim 격리 훅이 켜져 있으면 앱의 안전한 값(CODEX_SIM_ACCESS = 자동).
+ * effort·summary·verbosity 는 화면에 보이고 그대로 실행에 넘겨요(aiOptions.mjs topAiOptions). mode 는 보이기만 해요.
+ * 설정에 없는 값은 ''(그러면 보통·자동). 읽지 못하면 { mode: '', effort: null }(모름: 강도를 정하지 않음). sim 격리 훅이 켜져 있으면 앱의 안전한 값(CODEX_SIM_ACCESS = 자동).
  */
 export async function codexOwnDefaults(folder = '') {
   if (testIsolation()) return { mode: 'auto', modeIn: () => 'auto', effort: '', summary: '', verbosity: '' };
+  const none = { mode: '', modeIn: () => '', effort: null, summary: '', verbosity: '' };
   try {
-    const c = (await (await getServer()).request('config/read', {}, info()))?.config;
-    if (!c || typeof c !== 'object') return { mode: '', modeIn: () => '', effort: '', summary: '', verbosity: '' };
+    const server = await getServer();
+    const c = (await server.request('config/read', {}, info()))?.config;
+    if (!c || typeof c !== 'object') return none;
+    // 모델 설정은 그 폴더에 따로 둔 .codex/config.toml(믿는 폴더만)까지 겹친 값. 승인 방식은 폴더의 신뢰로 푸는 codexFolderMode 가 내 설정에서 정해요.
+    const own = folder ? (await folderConfig(server, folder)) || c : c;
     const str = (v) => (typeof v === 'string' ? v : '');
-    return { mode: codexFolderMode(c, folder), modeIn: (f) => codexFolderMode(c, f), effort: str(c.model_reasoning_effort), summary: str(c.model_reasoning_summary), verbosity: str(c.model_verbosity) };
+    return { mode: codexFolderMode(c, folder), modeIn: (f) => codexFolderMode(c, f), effort: str(own.model_reasoning_effort), summary: str(own.model_reasoning_summary), verbosity: str(own.model_verbosity) };
   } catch {
-    return { mode: '', modeIn: () => '', effort: '', summary: '', verbosity: '' };
+    return none;
   }
 }
 

@@ -4928,7 +4928,7 @@ export class Orchestrator extends EventEmitter {
     if (op === 'compact' || (me.ai === 'claude' && /^\/compact(?:\s|$)/.test(cmd?.prompt || ''))) onContextCompacted?.();
     // 모델과 세부 설정(추론 강도·속도 등)은 내 비공개 대화·질문 조사·요약 모두 같은 값을 씁니다.
     // 저장된 뒤 모델이 더 지원하지 않게 된 값(빠른 모드·추론 강도 등)은 넘기지 않게, 지금 모델 목록에 맞춰 다시 정리합니다.
-    const models = this.aiModels ? await Promise.resolve().then(() => this.aiModels(me.ai)).catch(() => null) : null;
+    const models = this.aiModels ? await Promise.resolve().then(() => this.aiModels(me.ai, mode === 'chat' || mine ? local.folder || '' : '')).catch(() => null) : null;
     // 기준 문서 조사(mine)도 이 채널에서 고른 값(승인 방식 포함)을 씁니다.
     if (!currentAccess() || signal?.aborted) throw friendly(t('notes.local.orch.requestStopped'));
     // 생각하는 일(question: 할 일 제안·기준 문서·다시 검토·받은 질문 조사)은 이 채널의 작업 공간 모델 칸(aiOptions)을 쓰되, 승인 방식은 전역값을 따릅니다(flowRunner.planOptions, R5).
@@ -6034,7 +6034,7 @@ export class Orchestrator extends EventEmitter {
       if (!cwd) throw friendly(t('notes.local.orch.cwdNeeded'));
       if (!this.localAgentAllowed(ai) || this.aiOk[ai] === false) throw friendly(t('notes.local.orch.connectAgent'));
       if (ai !== 'claude' && ai !== 'codex') throw friendly(t('notes.local.orch.sideOnlyCc'));
-      const models = (this.aiModels ? await Promise.resolve().then(() => this.aiModels(ai)).catch(() => null) : null);
+      const models = (this.aiModels ? await Promise.resolve().then(() => this.aiModels(ai, cwd)).catch(() => null) : null);
       const preferred = scopedAiOptions(this.prefs(), ai, options);
       const aiOptions = runAiOptions(ai, preferred, models);
       if (!ac.signal.aborted) sent = this.whileSending(workGrants(ai, { roomId: isSolo(scope) ? null : scope }), run.abort);
@@ -7020,11 +7020,14 @@ export class Orchestrator extends EventEmitter {
     }
     if (ai !== 'claude') return;
     const live = this.claudeLive;
-    const all = (models, modeOnly) => (live.openScopes?.() || []).map((scope) => live.retune(scope, runAiOptions(ai, this.pickedOptions(scope, ai), models), { modeOnly, again: modeOnly && scope === picked }));
+    const all = (modelsOf, modeOnly) => (live.openScopes?.() || []).map((scope) => live.retune(scope, runAiOptions(ai, this.pickedOptions(scope, ai), modelsOf?.(scope) || null), { modeOnly, again: modeOnly && scope === picked }));
     await Promise.all([...all(null, true), ...[...this.steers].filter(([, h]) => h.narrow).map(([scope, h]) => h.narrow(runAiOptions(ai, this.pickedOptions(scope, ai), null)))]);
     onMode?.();
-    const models = this.aiModels ? await Promise.resolve().then(() => this.aiModels(ai)).catch(() => null) : null;
-    await Promise.all(all(models, false));
+    // 폴더에 따로 둔 Claude 설정의 추론 강도까지 실행할 때와 같게(다르면 쉬는 세션이 괜히 다시 열려요)
+    const folderOf = (scope) => (isSolo(scope) ? this.solo.store?.get(scope)?.cwd : this.chatLocal(scope)?.folder) || '';
+    const lists = new Map();
+    for (const f of new Set((live.openScopes?.() || []).map(folderOf))) lists.set(f, this.aiModels ? await Promise.resolve().then(() => this.aiModels(ai, f)).catch(() => null) : null);
+    await Promise.all(all((scope) => lists.get(folderOf(scope)), false));
   }
 
   /**

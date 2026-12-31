@@ -351,17 +351,22 @@ export function asksShell(cwd, home = homedir(), { managed = MANAGED_DIRS, profi
 const CLAUDE_EFFORT_LEVELS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 /**
  * 내 Claude 설정(~/.claude/settings.json)에서 그 모델의 추론 강도: modelSettings[모델].effortLevel, 없으면 effortLevel(/effort 가 저장하는 자리).
- * 읽기만 하고, 없거나 읽지 못하면 ''. 앱에서 추론 강도를 고르지 않으면 이 값(없으면 보통)을 보여 주고 그 값으로 실행해요(aiOptions.mjs withUsualEffort).
+ * folder 를 주면 그 폴더의 .claude/settings.local.json·settings.json 을 먼저 봐요(Claude 가 겹치는 차례).
+ * 읽기만 하고, 없으면 '', 파일이 있는데 읽지 못하면 null(모름: 앱이 정하지 않아요). 앱에서 추론 강도를 고르지 않으면 이 값(없으면 보통)을 보여 주고 그 값으로 실행해요(aiOptions.mjs withUsualEffort).
  */
-export function claudeUserEffort(model = '', file = join(homedir(), '.claude', 'settings.json')) {
-  try {
-    const c = JSON.parse(readFileSync(file, 'utf8')) || {};
-    const own = model && c.modelSettings && typeof c.modelSettings === 'object' ? c.modelSettings[model]?.effortLevel : undefined;
-    const level = own || c.effortLevel;
-    return CLAUDE_EFFORT_LEVELS.has(level) ? level : '';
-  } catch {
-    return '';
+export function claudeUserEffort(model = '', file = join(homedir(), '.claude', 'settings.json'), folder = '') {
+  const files = [...(folder ? ['settings.local.json', 'settings.json'].map((f) => join(folder, '.claude', f)) : []), file];
+  for (const f of files) {
+    let c;
+    try { c = JSON.parse(readFileSync(f, 'utf8')); } catch (e) { if (e?.code === 'ENOENT' || e?.code === 'ENOTDIR') continue; return null; }
+    if (!c || typeof c !== 'object') continue;
+    const of = c.modelSettings && typeof c.modelSettings === 'object' ? c.modelSettings : {};
+    // 앱의 모델 값이 별칭(opus)이면 그 모델의 긴 이름(claude-opus-5-6)으로 적은 것도 봐요. 여럿이면 어느 것인지 모르니 쓰지 않아요.
+    const named = /^[a-z]+$/.test(model) ? Object.keys(of).filter((k) => k.split('-').includes(model)) : [];
+    const level = (model && of[model]?.effortLevel) || (named.length === 1 && of[named[0]]?.effortLevel) || c.effortLevel;
+    if (CLAUDE_EFFORT_LEVELS.has(level)) return level;
   }
+  return '';
 }
 
 /**
@@ -1511,7 +1516,7 @@ const LIMIT_RESULT = /usage limit|rate.?limit|session limit|hit your [a-z0-9' -]
 // userMode: under the dev-only sim isolation hook the person's ~/.claude/settings.json defaultMode is never read (the app's own default).
 export const followedClaudeUserMode = () => (testIsolation() ? '' : claudeUserMode());
 /** 내 Claude 설정에 적어 둔 그 모델의 추론 강도(없으면 ''). 시험 격리에서는 내 설정을 읽지 않아요. */
-export const claudeEffortOf = (model = '') => (testIsolation() ? '' : claudeUserEffort(model));
+export const claudeEffortOf = (model = '', folder = '') => (testIsolation() ? '' : claudeUserEffort(model, undefined, folder));
 const claudeDeps = { query, locate, userMode: () => followedClaudeUserMode(), summariesUnset: () => claudeSummariesUnset(), userLogin: () => claudeUserLogin(), chrome: () => claudeChromeOn(), isolate: (platform, opts) => prepareIsolation(platform, opts) };
 // 안전 실행: SDK 가 띄우려는 Claude Code 를 sandbox-exec 로 감싸요. 환경은 격리의 것(임시 홈 등)에 SDK 가 붙인 표지 변수만 더해요.
 const SDK_ENV = /^(CLAUDE_CODE_ENTRYPOINT|CLAUDE_AGENT_SDK_\w+|CLAUDE_CODE_SDK_\w+|CLAUDE_CODE_DISABLE_\w+|DISABLE_\w+)$/;

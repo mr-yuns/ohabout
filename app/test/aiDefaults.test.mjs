@@ -108,8 +108,8 @@ test('기본값: 대화·채널에서 고르지 않으면 설정의 기본 모�
 test('메인·화면 연결: 모델 목록은 설치된 앱에서 읽어 보관하고, 설정 › 에이전트 연결에는 플랫폼마다의 기본 모델·승인 방식 줄이 없음', () => {
   const main = read('electron/main.mjs');
   // API 키로 연결한 모델(llm)을 없애 모델 목록은 Claude·Codex 의 것만 읽습니다.
-  assert.match(main, /aiModels: async \(ai\) => \(localAgentAllowed\(ai\) \? await agentModels\(ai\) : \[\]\)/, '연결한 계정에만 적용하는 실행 전 모델 목록');
-  assert.match(main, /const agentModels = async \(ai\) => usualModels\(ai, await modelCatalog\.models\(ai\)\);/, '고르지 않은 추론 강도로 쓸 단계를 적은 같은 목록을 화면·폰·실행이 함께 봄');
+  assert.match(main, /aiModels: async \(ai, folder\) => \(localAgentAllowed\(ai\) \? await agentModels\(ai, folder\) : \[\]\)/, '연결한 계정에만 적용하는 실행 전 모델 목록');
+  assert.match(main, /const agentModels = async \(ai, folder = ''\) => usualModels\(ai, await modelCatalog\.models\(ai\), folder\);/, '고르지 않은 추론 강도로 쓸 단계를 적은 같은 목록을 화면·폰·실행이 함께 봄');
 
   assert.match(main, /const info = await modelCatalog\.take\(ai, live\);/);
   assert.match(main, /modelCatalog\.refresh\(ai\)/, '앱을 연 뒤 뒤에서 새로 읽음');

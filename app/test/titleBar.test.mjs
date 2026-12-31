@@ -46,5 +46,9 @@ test('앱 화면을 덮는 층은 모두 창 끌기를 막는다(그 안에서 �
   const layers = rules.filter((r) => /position: fixed/.test(r.body) && !/pointer-events: none/.test(r.body)).flatMap((r) => r.sels).filter((x) => !still.has(x));
   assert.ok(layers.includes('.page') && layers.includes('.overlay') && layers.includes('.menu'), layers.join(' '));
   assert.deepEqual(layers.filter((x) => !noDrag.has(x)), []);
-  assert.ok(noDrag.has('.au-over'), '앱 위에 여는 계정 화면');
+  // 앱 위에 여는 계정 화면은 화면 전체가 끌기 자리(drag)이고 카드만 no-drag 라, 덮는 층의 no-drag 가 그것을 이기면 안 돼요
+  assert.ok(!noDrag.has('.au-over'));
+  assert.match(readFileSync(new URL('components/Auth.jsx', root), 'utf8'), /auth au-shell drag/);
+  // 처음 설정·설정 화면은 맨 위 띠로 창을 옮겨요
+  for (const top of ['.ob::after', '.page.settings::before']) assert.ok(rules.some((r) => r.sels.includes(top) && /-webkit-app-region: drag/.test(r.body)), top);
 });
