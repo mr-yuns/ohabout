@@ -1719,8 +1719,9 @@ export class SoloRunner {
       if (undo && err && typeof err === 'object') err.undo = undo;
       // ACP 대화는 기록을 ohabout 이 들고 있어, 보낸 말과 실패·멈춤도 남깁니다(다시 열었을 때 빠진 줄이 없게).
       // Claude·Codex 는 끝맺은 글만 기록에 남겨, 쓰다 만 글은 여기서 남겨요.
-      const cut = !isAcpPlatform(ai) && turnRef && gen === this.gen && this.store.get(key) ? cutText(live()?.slice(turnFrom)) : '';
-      if (cut) this.store.put(key, { cuts: [...(this.store.get(key).cuts || []), { turn: turnRef, text: cut, at: Date.now(), ...(signal?.aborted ? { stopped: true } : {}) }].slice(-CUTS_MAX) });
+      // 앱을 끄며 멈춘 차례는 플랫폼이 멈춤을 적을 틈이 없을 수 있어, 쓰다 만 글이 없어도 멈춘 것을 남겨요.
+      const own = !isAcpPlatform(ai) && turnRef && gen === this.gen && this.store.get(key), cut = own ? cutText(live()?.slice(turnFrom)) : '';
+      if (cut || (own && signal?.aborted && o.quitting?.(signal))) this.store.put(key, { cuts: [...(this.store.get(key).cuts || []), { turn: turnRef, text: cut, at: Date.now(), ...(signal?.aborted ? { stopped: true } : {}) }].slice(-CUTS_MAX) });
       const acpSid = isAcpPlatform(ai) && gen === this.gen ? normSessionId(this.store.get(key)?.sessionId || '') : '';
       if (acpSid) {
         if (!attach) this.chats?.append(chatKey(ai, acpSid), { type: 'me', text: nameHint || (sent ? '' : prompt), ...sent });

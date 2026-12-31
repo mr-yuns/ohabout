@@ -46,7 +46,7 @@
 .room-find mark.found { background: var(--found-bg); color: inherit; border-radius: 3px; padding: 0 0; }
 .room-find .room-search-note { margin: 8px calc(16px + var(--left)); }
 
-.room-find-filters { display: flex; flex: none; flex-wrap: wrap; gap: 12px 8px; align-items: center; padding: 8px calc(16px + var(--right)) 8px calc(16px + var(--left)); }
+.room-find-filters { position: relative; z-index: 3; display: flex; flex: none; flex-wrap: wrap; gap: 12px 8px; align-items: center; padding: 8px calc(16px + var(--right)) 8px calc(16px + var(--left)); }
 .room-find-filters > :is(button, select) { min-height: var(--h-chip); max-width: 100%; padding: 2px var(--sp-3); border: 0; border-radius: var(--r-pill); background-color: var(--fill); color: var(--sub); font: 500 var(--fs-sub)/var(--lh-tight) var(--font); position: relative; } /* 켜고 끄는 거르기: 채널·DM 목록 거르기 칩(.chat-chip)과 같은 채운 알약(보이는 32) */
 .room-find-filters > button::after { content: ''; position: absolute; inset: -6px 0; } /* 누름 자리 44(32 + 위아래 6) */
 .room-find-filters select { width: auto; max-width: 48%; padding-right: 32px; }

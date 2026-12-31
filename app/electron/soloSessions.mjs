@@ -651,11 +651,11 @@ function withCutPlan(rows, first, last, cut) {
   return rows.toSpliced(last + 1, 0, { id: `h-${cut.turn}-cut`, type: 'error', ...why, ...(Number.isFinite(cut.at) ? { at: new Date(cut.at).toISOString() } : {}), history: true, turnRef: cut.turn, parts: [card], userEntryId: id });
 }
 
-/** 플랫폼 기록 줄에 쓰다 만 글을 되살려요: 그 차례의 멈춘 줄에 조각으로(멈춘 직후의 줄과 같은 모양). cuts: [{ turn, text, at, stopped, plan(답을 받지 못한 계획), quit(앱을 끄며 멈춤) }], ai: 그 기록의 플랫폼 */
+/** 플랫폼 기록 줄에 쓰다 만 글을 되살려요: 그 차례의 멈춘 줄에 조각으로(멈춘 직후의 줄과 같은 모양). cuts: [{ turn, text(없으면 멈춘 것만), at, stopped, plan(답을 받지 못한 계획), quit(앱을 끄며 멈춤) }], ai: 그 기록의 플랫폼 */
 export function withCuts(entries, cuts, { ai = 'claude' } = {}) {
   let out = entries || [];
   for (const cut of Array.isArray(cuts) ? cuts : []) {
-    if (!cut?.turn || !cut.text) continue;
+    if (!cut?.turn || (!cut.text && !cut.stopped)) continue;
     const first = out.findIndex((e) => e.turnRef === cut.turn);
     if (first < 0) continue; // 이 쪽에 없는 차례
     let last = out.findLastIndex((e) => e.turnRef === cut.turn);
@@ -665,13 +665,14 @@ export function withCuts(entries, cuts, { ai = 'claude' } = {}) {
     while (ai === 'claude' && out[last].type !== 'error' && out[last + 1] && !isStop(out[last + 1]) && within(out[last + 1])) last += 1;
     if (cut.plan) { out = withCutPlan(out, first, last, cut); continue; }
     const texts = out.slice(first, last + 1).filter((e) => e.type === 'ai').flatMap((e) => [e.text, ...(e.parts || []).filter((p) => p.kind === 'text').map((p) => p.text)]);
-    if (texts.some((x) => String(x || '').includes(cut.text))) continue; // 플랫폼도 남긴 글
     const end = out[last];
-    const parts = [{ id: 'cut', kind: 'text', text: cut.text }];
+    const kept = !cut.text || texts.some((x) => String(x || '').includes(cut.text)); // 플랫폼도 남긴 글(또는 쓰다 만 글이 없음)
+    if (kept && (!cut.stopped || end.type === 'error' || (out[last + 1]?.type === 'error' && out[last + 1].stopped && !isStop(out[last + 1])))) continue; // 멈춤도 이미 적혀 있음
+    const parts = kept ? [] : [{ id: 'cut', kind: 'text', text: cut.text }];
     const at = Number.isFinite(cut.at) ? { at: new Date(cut.at).toISOString() } : {};
     out = end.type === 'error'
       ? out.with(last, { ...end, parts: [...(end.parts || []), ...parts] })
-      : out.toSpliced(last + 1, 0, { id: `h-${cut.turn}-cut`, type: 'error', ...(cut.stopped ? { stopped: true } : {}), text: cut.stopped ? tr('main.soloSessions.taskStopped') : tr('main.soloSessions.taskDidntFinish', { detail: '' }), ...at, history: true, turnRef: cut.turn, parts });
+      : out.toSpliced(last + 1, 0, { id: `h-${cut.turn}-cut`, type: 'error', ...(cut.stopped ? { stopped: true } : {}), text: cut.stopped ? tr('main.soloSessions.taskStopped') : tr('main.soloSessions.taskDidntFinish', { detail: '' }), ...at, history: true, turnRef: cut.turn, ...(parts.length ? { parts } : {}) });
   }
   return out;
 }

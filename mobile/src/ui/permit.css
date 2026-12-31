@@ -3,6 +3,7 @@
 .ap-card.pm-card { border-color: var(--line-strong); background: var(--surface); }
 .ap-card.pm-card.danger { border-color: var(--warn); }
 .pm-card .ap-card-icon { width: 20px; height: 20px; background: none; color: var(--accent); }
+.pm-card .ap-card-icon::after { inset: -1px; } /* 바탕 없는 작은 방패: 번지는 고리가 제목에 닿지 않게(motion.css) */
 .pm-card.danger .ap-card-icon { color: var(--warn); }
 .pm-card .ap-card-head > b { font-size: var(--fs-body); line-height: var(--lh-ui, 1.4); }
 .pm-card-body { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }

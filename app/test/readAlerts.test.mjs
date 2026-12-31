@@ -129,7 +129,7 @@ test('알림 목록: 읽은 내 차례 줄은 점만 없어지고, 누르면 읽
   await show();
   assert.deepEqual(dots(), [1, 1]);
   await ui.press(rows()[0]); await show();
-  assert.deepEqual([opened, dots()], [[11], [0, 1]]);
+  assert.deepEqual([opened, dots()], [[11], [1, 0]], '안 읽은 줄이 위로');
   await show({ unreadOnly: true });
   assert.equal(rows().length, 1);
   seen = withAskSeen(seen, turn.mine.flatMap(turnSeenKeys));

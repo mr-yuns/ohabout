@@ -71,12 +71,14 @@ export default function AlertsList({ turn, turnLoading = false, turnError = '', 
       {!nothing && !loading && (
         <>
           {turnRows.length + svcRows.length + extRows.length > 0 && <div className="side-label">{t('chat.turn.title')}</div>}
-          {svcRows.map(({ a, row }) => <AlertRow key={row.key} icon="ServiceBot" tone="warn" title={row.title} sub={row.sub} fresh={!askSeen.includes(askKey(a))} onOpen={() => { onSeeAsk?.(askKey(a)); onSvcAsk?.(a); }} />)}
-          {extRows.map((a) => <AlertRow key={`ext-${a.id}`} icon="ServiceBot" tone="warn" title={extAskTitle(a)} sub={[t('home.svc.outsideList'), shortWhen(a.createdAt)].filter(Boolean).join(' · ')} fresh={!askSeen.includes(extAskKey(a))} onOpen={() => { onSeeAsk?.(extAskKey(a)); onSvcExt?.(a); }} />)}
-          {turnRows.map(({ item, fresh }) => {
-            const p = turnRowParts(item);
-            return <AlertRow key={turnKey(item)} icon={p.icon} tone={p.tone} title={p.title} sub={[p.kind, p.where].filter(Boolean).join(' · ')} fresh={fresh} onOpen={() => { onSeeAsk?.(turnSeenKeys(item)); onTurn(item); }} />;
-          })}
+          {[
+            ...svcRows.map(({ a, row }) => <AlertRow key={row.key} icon="ServiceBot" tone="warn" title={row.title} sub={row.sub} fresh={!askSeen.includes(askKey(a))} onOpen={() => { onSeeAsk?.(askKey(a)); onSvcAsk?.(a); }} />),
+            ...extRows.map((a) => <AlertRow key={`ext-${a.id}`} icon="ServiceBot" tone="warn" title={extAskTitle(a)} sub={[t('home.svc.outsideList'), shortWhen(a.createdAt)].filter(Boolean).join(' · ')} fresh={!askSeen.includes(extAskKey(a))} onOpen={() => { onSeeAsk?.(extAskKey(a)); onSvcExt?.(a); }} />),
+            ...turnRows.map(({ item, fresh }) => {
+              const p = turnRowParts(item);
+              return <AlertRow key={turnKey(item)} icon={p.icon} tone={p.tone} title={p.title} sub={[p.kind, p.where].filter(Boolean).join(' · ')} fresh={fresh} onOpen={() => { onSeeAsk?.(turnSeenKeys(item)); onTurn(item); }} />;
+            }),
+          ].sort((a, b) => b.props.fresh - a.props.fresh) /* 안 읽은 줄 먼저(그 안의 차례는 그대로): 새로 온 것이 읽고 남겨 둔 줄 아래에 묻히지 않게 */}
           {threadRows.length > 0 && <div className="side-label">{t('nav.quick.threads')}<span className="side-label-n">{num(threadRows.length)}</span></div>}
           {threadRows.map((item) => (
             <AlertRow key={`${item.roomId}:${item.threadId}`} icon="Reply" fresh
