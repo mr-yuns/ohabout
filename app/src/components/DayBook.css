@@ -29,7 +29,7 @@
 .cal-cell.has > span::after { content: ''; position: absolute; left: 50%; bottom: 3px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent); }
 .cal-cell.on.has > span::after { background: currentColor; }
 /* 앱 공통 네모 초점 테두리(styles.css html[data-input="key"]) 대신 달력 모양을 따르는 고리 하나만 */
-html[data-input="key"] :is(button.cal-title, button.cal-cell, button.cal-day):focus-visible { outline: none; }
+html[data-input="key"] .cal :is(button.cal-title, button.cal-cell, button.cal-day):focus-visible { outline: none; }
 .cal-cell:focus-visible > span { box-shadow: var(--ring); }
 @media (hover: hover) { .cal-cell:not(.on):hover > span { background: var(--hover); } }
 .cal-today { flex: none; white-space: nowrap; height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-chrome); background: none; color: var(--accent-ink); font: inherit; font-size: var(--fs-ui); font-weight: 500; }

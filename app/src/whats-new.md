@@ -32,8 +32,12 @@
 
 ## 1.0.2 · 2026-12-31
 
-눌리지 않던 설정 단추를 고치고, 에이전트의 추론 강도가 처음부터 골라져 보여요.
-  - en Buttons in Settings that ignored clicks now work, and reasoning effort is set from the start.
+달력에서 원하는 달로 바로 이동하고, 눌리지 않던 설정 단추를 고쳤으며, 에이전트의 추론 강도가 처음부터 골라져 보여요.
+  - en Jump straight to any month in the calendar, buttons in Settings that ignored clicks now work, and reasoning effort is set from the start.
+
+### 주요 변경
+- **연도와 월 고르기.** 달력의 달 이름을 누르면 열두 달이 보이고, 한 번 더 누르면 연도를 골라 원하는 달로 바로 이동할 수 있어요. (#25)
+  - en **Pick a year and month.** Click the month name in the calendar to choose from twelve months, or once more to choose a year. (#25)
 
 ### 개선
 - 추론 강도가 처음에는 보통으로 골라져 있고, 바꾸면 마지막에 고른 값을 기억해요. (#24)
@@ -48,6 +52,10 @@
   - en Buttons near the top of Settings, such as Allow all, now respond when a channel or agent task is open behind it. (#24)
 - (mac) 알림 목록 위쪽의 단추와 알림이 눌리지 않을 때가 있던 문제를 고쳤어요. (#24)
   - en Buttons and items near the top of the notification list no longer miss clicks. (#24)
+- (mac) 좁은 창에서 목록을 띄웠을 때 새 작업 같은 위쪽 단추가 눌리지 않던 문제를 고쳤어요. (#25)
+  - en Buttons near the top of the list, such as New task, now respond when the list floats over a narrow window. (#25)
+- (phone) 설정에서 계정 추가를 취소하면 첫 화면으로 나가던 문제를 고쳤어요. (#25)
+  - en Canceling Add account in Settings no longer drops you on the first screen. (#25)
 
 ## 1.0.1 · 2026-12-31
 
