@@ -12,6 +12,10 @@ export const releases = [
             {
               "name": "연도와 월 고르기",
               "text": "달력의 달 이름을 누르면 열두 달이 보이고, 한 번 더 누르면 연도를 골라 원하는 달로 바로 이동할 수 있어요. (#25)"
+            },
+            {
+              "name": "에이전트 사진 넘겨 보기",
+              "text": "에이전트 대화의 사진과 보내기 전에 붙인 사진도 크게 연 채 옆으로 넘겨 볼 수 있어요. (#26)"
             }
           ]
         },
@@ -63,6 +67,10 @@ export const releases = [
             {
               "name": "Pick a year and month",
               "text": "Click the month name in the calendar to choose from twelve months, or once more to choose a year. (#25)"
+            },
+            {
+              "name": "Swipe through agent pictures",
+              "text": "Pictures in agent chats and drafts now open large and page sideways. (#26)"
             }
           ]
         },
