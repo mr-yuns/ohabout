@@ -72,8 +72,8 @@ test('첫 설정: 단계 화면·이어 하기 카드·시작 목록(줄 목록)
 
 test('새 소식 창: 영어로는 한글 없음(릴리스 본문은 자료라 영어 견본)', () => {
   const releases = [
-    { id: '1.2.0', date: '2026-12-01', features: [{ name: 'Faster search', body: 'Search is quicker.' }], fixes: ['Fixed a crash'] },
-    { id: '1.1.0', date: '2026-11-01', features: [{ name: 'Themes', body: 'New colors.' }], fixes: [] },
+    { id: '1.2.0', date: '2026-12-01', features: [{ name: 'Faster search', text: 'Search is quicker.' }], improvements: [{ text: 'Lists load sooner.' }], fixed: [{ text: 'Fixed a crash.' }], fixes: true },
+    { id: '1.1.0', date: '2026-11-01', features: [{ name: 'Themes', text: 'New colors.' }], fixes: false },
   ];
   const en = draw('en', m.WhatsNewDialog, { releases, onClose() {} });
   assert.match(en, /Faster search/);

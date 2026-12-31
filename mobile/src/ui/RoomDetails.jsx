@@ -26,6 +26,7 @@ import RoomInvite from './RoomInvite.jsx';
 import RoomShelf, { OlderEnd, Photo, shelfOf, useShelfFile } from './RoomShelf.jsx';
 import { RoomMembers, lettersOf } from './RoomMembers.jsx';
 import { Fence } from './Fence.jsx';
+import { DotLine } from './tabParts.jsx';
 import './roomDetails.css';
 
 export { RoomMembers };
@@ -205,7 +206,7 @@ function ThreadBody({ m, alias, open }) {
     <button type="button" className="nav-row" data-post={m.id} onClick={() => { haptic('tap'); open.current(m.id); }}>
       <span className="nav-text">
         <span className="nav-title">{plainPreview(messageText(m, t)).split('\n').find((l) => l.trim()) || t('chat.threadPanel.title')}</span>
-        <span className="nav-sub">{[authorLabelOf(m, { botAlias: alias }, t), t('chat.msg.repliesN', { n: m.thread.count }), m.thread.unread ? t('chat.msg.newReplies', { n: m.thread.unread }) : '', `${dayLabel(when)} ${clock(when)}`].filter(Boolean).join(' · ')}</span>
+        <DotLine items={[authorLabelOf(m, { botAlias: alias }, t), t('chat.msg.repliesN', { n: m.thread.count }), m.thread.unread ? t('chat.msg.newReplies', { n: m.thread.unread }) : '', <time dateTime={when}>{dayLabel(when)} {clock(when)}</time>]} />
       </span>
       <Icon.Right size={16} />
     </button>

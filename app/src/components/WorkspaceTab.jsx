@@ -32,8 +32,9 @@ import { useWorkspaceShown } from '../lib/shownRooms.js';
 const TERMINAL_AIS = new Set(['claude', 'codex']); // 공식 CLI 로 세션을 이어 여는 플랫폼(main.mjs terminalLaunch 'resume')
 
 // 터미널을 열 수 없는 까닭(없으면 ''): 지원하지 않는 플랫폼 · 아직 세션 없음 · 일하는 중
-export function deskTermBlock({ ai, has, working }, t) {
+export function deskTermBlock({ ai, has, working, off = '' }, t) {
   if (!TERMINAL_AIS.has(ai)) return unsupportedText();
+  if (off) return off; // 보관한 방: 물어볼 수도 없으니 "먼저 물어보세요"가 아니라 그 까닭을
   if (!has) return wsDeskText(t).termNeedFirst;
   if (working) return wsDeskText(t).termBusy;
   return '';
@@ -111,7 +112,8 @@ export default function WorkspaceTab({ visible = true, skey, channel, sessionAi 
   const other = !!ws?.has && !!sessionAi && isChatPlatform(sessionAi) && sessionAi !== ws.platform;
   const switchBack = () => preview.request(sessionAi, true);
 
-  const termBlock = deskTermBlock({ ai: wsAi, has: !!session?.has, working }, t);
+  const archivedOff = archived ? t('workspace.archivedOff', { room: roomWord(place, '', t) }) : '';
+  const termBlock = deskTermBlock({ ai: wsAi, has: !!session?.has, working, off: archivedOff }, t);
   const openTerminal = () => {
     if (termBlock) { onToast(termBlock, null, 'note'); return undefined; }
     return desk.open(roomId, 'resume').then(focusDeskInput).catch((e) => onToast(e.message, null, 'error'));
@@ -161,7 +163,7 @@ export default function WorkspaceTab({ visible = true, skey, channel, sessionAi 
               approvals={approvals} approvalFocus={approvalFocus} draftKey={draftKey} usageWarnAt={usageWarnAt} folder={ws?.folder || local?.folder} channel={chan} focused={focused} reviewKey={skey} onToast={onToast}
               // 대화 칸 새로고침(U-041): 최신 끝에서 더 내리기·⌘R. 이 Mac 의 방 상태·작업 공간 정보를 다시 읽고(못 읽으면 실패 줄), 모델·사용량은 AiChat 이 읽어요.
               onRefresh={async () => { setLocal(await window.room.local(roomId)); await readWs(); }}
-              idleText={wsDeskText(t).idle(name)} offText={archived ? t('workspace.archivedOff', { room: roomWord(place, '', t) }) : wsDeskText(t).off(place)}
+              idleText={wsDeskText(t).idle(name)} offText={archivedOff || wsDeskText(t).off(place)}
               empty={<EmptyState title={wsDeskText(t).emptyTitle}>{wsDeskText(t).readRule(place)}</EmptyState>}
               top={other ? (
                 <div className="ai-need" role="status">

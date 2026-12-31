@@ -23,7 +23,7 @@ function SheetRow({ x, busy, onPick }) {
   const { t } = useT();
   const Glyph = x.icon ? Icon[x.icon] : null;
   const label = x.text ?? t(x.label);
-  const hint = x.hint ? t(x.hint) : '';
+  const hint = x.hint ? t(x.hint) : x.why || ''; // why: 흐린 항목의 까닭. 그 항목 바로 아래에 둬요(따로 두면 무엇의 까닭인지 몰라요)
   return (
     <button type="button" className={`sheet-item${x.danger ? ' danger' : ''}${hint ? ' has-sub' : ''}`} disabled={!!x.disabled || (!!busy && busy !== x.id)} aria-busy={busy === x.id || undefined}
       onClick={() => { if (busy) return; haptic('tap'); onPick(x.id); }}>
@@ -34,13 +34,12 @@ function SheetRow({ x, busy, onPick }) {
   );
 }
 
-/** 시트 항목 목록(구분선·작은 제목 포함). busy: 눌러서 기다리는 항목(아이콘 자리가 돌고 나머지는 잠김). notes: 흐린 항목의 까닭. Mac 메뉴처럼 항목 위에 둬요(맨 아래면 [삭제]의 까닭으로 읽혀요) */
-export function SheetItems({ items, notes = [], busy = '', onPick }) {
+/** 시트 항목 목록(구분선·작은 제목 포함). busy: 눌러서 기다리는 항목(아이콘 자리가 돌고 나머지는 잠김). */
+export function SheetItems({ items, busy = '', onPick }) {
   const { t } = useT();
-  const list = items.map((x, i) => (x.sep ? <hr key={`sep${i}`} className="sheet-sep" />
+  return items.map((x, i) => (x.sep ? <hr key={`sep${i}`} className="sheet-sep" />
     : x.title ? <div key={`title${i}`} className="sheet-label">{t(x.title)}</div>
       : <SheetRow key={x.id} x={x} busy={busy} onPick={onPick} />));
-  return notes.length ? <><p className="sheet-note">{notes.join(' ')}</p>{list}</> : list;
 }
 
 // 확인 시트: Mac 확인 창과 같은 글(첫 "?" 까지가 제목, 나머지가 설명)과 같은 단추(질문의 동사로 이름·빨강을 정함, confirmText.js)
@@ -271,7 +270,7 @@ export function useTaskActions({ remote, toast, onOpen, reload }) {
   const elements = (
     <>
       <Sheet open={!!menu} onClose={() => setMenu(null)} title={menu ? nameOf(menu) : ''}>
-        <SheetItems items={items.items} notes={items.notes} onPick={(id) => { const row = menu; if (!row) return; setMenu(null); void run(row, id); }} />
+        <SheetItems items={items.items} onPick={(id) => { const row = menu; if (!row) return; setMenu(null); void run(row, id); }} />
       </Sheet>
       <AskSheet ask={ask} onClose={() => setAsk(null)} onError={(e) => { setAsk(null); fail(e); reload?.(); }}
         onConfirm={async () => { const a = ask; if (!a) return; await manage(a.action, a.row, repeatsOf([a.row])); setAsk(null); reload?.(a.action); }} />

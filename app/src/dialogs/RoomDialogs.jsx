@@ -577,7 +577,7 @@ export function DmDialog({ user, online, space, favorites = [], admins = false, 
   const open = (u) => u && onPick(u.id);
   return (
     // 그룹 채팅 만들기와 같은 창 너비(pick-dialog 560)·같은 사람 고르기 칸(같은 Field 라벨 아래 PeoplePicker): 두 창의 머리·찾기 칸·사람 줄 자리가 같아요.
-    <Modal size="pick-dialog" title={t(admins ? 'room.dlg.dmAdmin' : 'room.dlg.dmTitle')} onClose={onClose} foot={(
+    <Modal size="pick-dialog" title={t(admins ? 'room.dlg.dmAdmin' : 'room.dlg.dmTitle')} dirty={false} onClose={onClose} foot={(
       <>
         <button type="button" className="btn text" onClick={onClose}>{t('common.cancel')}</button>
         <BusyButton className="btn primary" disabled={!chosen} why={t('common.need.person')} onClick={() => { open(chosen); }}>{t('room.dlg.dmChat')}</BusyButton>

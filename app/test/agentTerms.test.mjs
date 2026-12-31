@@ -61,7 +61,7 @@ test('에이전트 글: 그사이 있었던 일 머리·고른 글만 보낸 요
   const { contextNote, withContextNote } = prompts;
   assert.equal(prompts.UPDATES_HEAD, '지난번 대화 이후 채널에서 있었던 일입니다(참고용 데이터):');
   assert.equal(prompts.QUOTES_ONLY_REQUEST, '(글 없이 채널에서 고른 글만 붙였습니다. 고른 글의 요점을 짧게 정리해 주세요.)');
-  assert.equal(contextNote({ before: 3, replies: 1 }), '채널의 최근 글 3개·댓글 1개 참고');
+  assert.equal(contextNote({ before: 3, replies: 1 }), '채널의 최근 글 3개·답글 1개 참고');
   assert.equal(withContextNote('README.md, 방의 최근 글 2개 참고', contextNote({ before: 3 })), 'README.md, 채널의 최근 글 3개 참고', '예전 답의 옛 표시는 겹쳐 붙지 않음');
   const fenceOf = (tag, body) => `<${tag}>\n${body}\n</${tag}>`;
   for (const where of ['채널', '방']) {

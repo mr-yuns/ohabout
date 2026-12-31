@@ -237,6 +237,7 @@ export default function EmojiPicker({ onPick, selected = new Set(), menu = false
     <div className="emoji-top menu-search">
       <Icon.Search size={14} />
       <input className="input emoji-search" aria-label={t('chat.emoji.search')} placeholder={findText || t('chat.emoji.search')} value={query} onChange={(e) => { setQuery(e.target.value); setScroll(0); if (box.current) box.current.scrollTop = 0; }} onKeyDown={onSearchKey} autoFocus={menu} />
+      {quickFit && query && <button type="button" className="search-clear" aria-label={t('ai.chat.clear')} onClick={(e) => { setQuery(''); setScroll(0); e.currentTarget.parentNode.querySelector('input').focus(); }}><Icon.Close size={14} /></button>}
     </div>
     {!search && <div className="emoji-tabs" role="group" aria-label={t('chat.emoji.category')}>
       {[['frequent', 'Clock'], ...SECTIONS].map(([id, icon]) => {

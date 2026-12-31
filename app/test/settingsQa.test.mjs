@@ -204,7 +204,7 @@ test('MA7-02 내 신고: 줄은 까닭이 제목이고, 펼치면 진행·번호
   assert.doesNotMatch(page.text(), /31|Record removal/);
   await page.on('.rep-toggle', 'onClick');
   assert.match(page.text(), /Message from 송태오광고예요/);
-  assert.match(page.text(), /Report number#31.*Record removalAfter Feb 8, 2027/);
+  assert.match(page.text(), /Report number#31.*Record removalAfter Feb 8/);
   assert.doesNotMatch(page.text(), /김하늘|윤서아/);
   assert.equal(page.all('.rep-track')[0].querySelectorAll('li').filter((x) => x.className === 'now').length, 1);
 });
@@ -218,7 +218,8 @@ test('신고 관리: 신고한 글이 먼저 보이고 번호·신고한 사람�
   assert.match(page.text(), /송태오님의 메시지\(신고한 사람이 옮긴 글\)프로필 보기광고예요신고한 사람의 설명여러 채널에 올렸어요처리 상태/);
   const more = page.all('.rep-more')[0];
   assert.equal(more.hasAttribute('open'), false);
-  for (const x of ['신고 번호#7', '신고한 사람윤서아', '최근 담당자김하늘', '기록 삭제2027']) assert.ok(more.textContent.includes(x), `${x}: ${more.textContent}`);
+  for (const x of ['신고 번호#7', '신고한 사람윤서아', '최근 담당자김하늘']) assert.ok(more.textContent.includes(x), `${x}: ${more.textContent}`);
+  assert.match(more.textContent, /기록 삭제(2027년 )?2월 8일/); // 올해면 연도를 빼고 보여요
 });
 
 test('MA7-08 자료 보내기: 내부 번호 대신 이름으로 보이고, 바꾸지 못하면 읽기 실패와 다르게 말하며 같은 단추를 다시 누르면 된다', async (t) => {
@@ -744,4 +745,24 @@ test('에이전트 연결: 연결하면 다시 확인하는 동안에도 [연결
     assert.equal(looks, 2, '뒤에서 다시 확인해요');
     assert.doesNotMatch(row().textContent, /연결/);
   });
+});
+
+test('[모두 연결]: 살피는 동안에도 끝난 에이전트부터 연결됨으로 보인다', async (t) => {
+  const off = { connected: false, available: false, login: 'disconnected' };
+  let tell, done, left = 0;
+  const page = await mac(t, mods, { room: agentsRoom({
+    checkAi: async () => ({ claude: { connected: true, available: true, login: 'ok' }, codex: off, gemini: off }),
+    onAiReady: (fn) => { tell = fn; return () => { left += 1; }; },
+    connectLocalAgents: () => new Promise((ok) => { done = ok; }),
+  }) });
+  await open(page, { initialTab: 'ai' });
+  const row = (name) => page.all('.agent-row').find((x) => name.test(x.textContent));
+  if (!row(/Gemini/)) await page.press(/^다른 에이전트 \d+개 보기$/);
+  await page.press(/^모두 연결$/);
+  await page.run(() => tell('gemini'));
+  assert.doesNotMatch(row(/Gemini/).textContent, /연결 안 됨/);
+  assert.match(row(/Codex/).textContent, /연결 안 됨/, '아직 살피는 것은 그대로');
+  await page.run(() => done({ connected: ['gemini'], missing: [] }));
+  await page.settle();
+  assert.equal(left, 1, '끝나면 듣기를 그만둬요');
 });

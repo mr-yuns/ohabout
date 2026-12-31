@@ -275,6 +275,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   getLocale: () => call('locale:get'), // 메인이 정한 실제 언어(등록된 언어 팩 코드, auto 는 메인이 풀어 줌)
   onLocale: (fn) => on('locale:changed', fn),
   onAiChanged: (fn) => on('ai:changed', fn),
+  onAiReady: (fn) => on('ai:ready', fn), // [모두 연결] 중 살피기가 끝나 연결할 에이전트 하나
   onDefaultAiSet: (fn) => on('ai:defaultSet', fn),
   reminderList: () => call('reminders:list'),
   reminderSet: (roomId, messageId, threadId, at) => call('reminders:set', roomId, messageId, threadId, at),

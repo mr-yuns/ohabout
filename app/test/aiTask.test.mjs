@@ -16,7 +16,11 @@ test('옛 카드의 이름·글: 보낼 곳마다 제목, 맡긴 메시지 이�
   assert.equal(taskTitle({ dest: 'decision', origin: {} }), '판정 초안');
   assert.equal(originLabel({ kind: 'ai_draft', authorName: '나래', authorIsAi: true }), '나래님의 봇의 봇 답');
   assert.equal(originLabel({ composer: true, threadId: 3 }), '이 스레드');
-  assert.match(rangeText({ from: '2026-11-28T00:00:00.000Z', to: '2026-11-29T09:30:00.000Z' }), /^11월 2\d일 오[전후] \d+:\d\d ~ 11월 29일 오[전후] \d+:\d\d$/);
+  // 올해면 월·일만, 다른 해면 연도까지(해가 바뀌어도 맞게 올해와 지난해를 셈해서 봄)
+  const year = new Date().getFullYear();
+  const range = (y) => rangeText({ from: `${y}-06-10T00:00:00.000Z`, to: `${y}-06-11T09:30:00.000Z` });
+  assert.match(range(year), /^6월 \d+일 오[전후] \d+:\d\d ~ 6월 11일 오[전후] \d+:\d\d$/);
+  assert.match(range(year - 1), new RegExp(`^${year - 1}년 6월 \\d+일 오[전후] \\d+:\\d\\d ~ ${year - 1}년 6월 11일 오[전후] \\d+:\\d\\d$`));
   assert.equal(rangeText({ from: 'x', to: 'y' }), '');
   assert.equal(taskLegacyKey('3f2a-9c1e'), 'l3f2a9c1e');
 });

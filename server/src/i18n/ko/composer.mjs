@@ -210,6 +210,7 @@ export default {
   polish: '문장 다듬기',
   polishNeedsBot: '문장을 다듬으려면 이 채널에서 쓸 봇의 플랫폼을 선택해 주세요.',
   alsoChannel: '채널에도 보내기',
+  alsoDm: '다이렉트 메시지에도 보내기',
   schedule: '예약 전송',
   scheduleNoBody: '메시지를 작성하면 예약해서 보낼 수 있어요.',
   count: '{a} / {b}자',

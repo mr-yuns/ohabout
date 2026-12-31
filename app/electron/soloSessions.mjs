@@ -621,6 +621,12 @@ export function codexHistory(list, { cutAt = 0, own = null, cwd = '', onImage, n
 export const adoptableRow = (e) => ['me', 'ai'].includes(e?.type) || (e?.type === 'error' && Array.isArray(e.parts) && e.parts.length > 0) || isStop(e);
 
 export const CUTS_MAX = 3; // 세션마다 남기는 멈춘 글 수(최근 것)
+/** 멈춘 것 하나 더하기: 넘치면 앞의 글 없는 표시부터, 없으면 가장 오래된 글을 빼요. 방금 넣은 것은 늘 남아요 */
+export function addCut(cuts, cut) {
+  const next = [...(cuts || []), cut];
+  while (next.length > CUTS_MAX) next.splice(Math.max(0, next.findIndex((x, i) => !x.text && i < next.length - 1)), 1);
+  return next;
+}
 export const CUT_TEXT_MAX = 20000;
 
 /** 멈추거나 실패한 차례에서 쓰다 만 끝 글(플랫폼은 끝맺은 글만 기록에 남겨요). 없으면 '' */
@@ -651,11 +657,11 @@ function withCutPlan(rows, first, last, cut) {
   return rows.toSpliced(last + 1, 0, { id: `h-${cut.turn}-cut`, type: 'error', ...why, ...(Number.isFinite(cut.at) ? { at: new Date(cut.at).toISOString() } : {}), history: true, turnRef: cut.turn, parts: [card], userEntryId: id });
 }
 
-/** 플랫폼 기록 줄에 쓰다 만 글을 되살려요: 그 차례의 멈춘 줄에 조각으로(멈춘 직후의 줄과 같은 모양). cuts: [{ turn, text, at, stopped, plan(답을 받지 못한 계획), quit(앱을 끄며 멈춤) }], ai: 그 기록의 플랫폼 */
+/** 플랫폼 기록 줄에 쓰다 만 글을 되살려요: 그 차례의 멈춘 줄에 조각으로(멈춘 직후의 줄과 같은 모양). cuts: [{ turn, text(없으면 멈춘 것만), at, stopped, plan(답을 받지 못한 계획), quit(앱을 끄며 멈춤) }], ai: 그 기록의 플랫폼 */
 export function withCuts(entries, cuts, { ai = 'claude' } = {}) {
   let out = entries || [];
   for (const cut of Array.isArray(cuts) ? cuts : []) {
-    if (!cut?.turn || !cut.text) continue;
+    if (!cut?.turn || (!cut.text && !cut.stopped)) continue;
     const first = out.findIndex((e) => e.turnRef === cut.turn);
     if (first < 0) continue; // 이 쪽에 없는 차례
     let last = out.findLastIndex((e) => e.turnRef === cut.turn);
@@ -665,13 +671,14 @@ export function withCuts(entries, cuts, { ai = 'claude' } = {}) {
     while (ai === 'claude' && out[last].type !== 'error' && out[last + 1] && !isStop(out[last + 1]) && within(out[last + 1])) last += 1;
     if (cut.plan) { out = withCutPlan(out, first, last, cut); continue; }
     const texts = out.slice(first, last + 1).filter((e) => e.type === 'ai').flatMap((e) => [e.text, ...(e.parts || []).filter((p) => p.kind === 'text').map((p) => p.text)]);
-    if (texts.some((x) => String(x || '').includes(cut.text))) continue; // 플랫폼도 남긴 글
     const end = out[last];
-    const parts = [{ id: 'cut', kind: 'text', text: cut.text }];
+    const kept = !cut.text || texts.some((x) => String(x || '').includes(cut.text)); // 플랫폼도 남긴 글(또는 쓰다 만 글이 없음)
+    if (kept && (!cut.stopped || end.type === 'error' || (out[last + 1]?.type === 'error' && out[last + 1].stopped && !isStop(out[last + 1])))) continue; // 멈춤도 이미 적혀 있음
+    const parts = kept ? [] : [{ id: 'cut', kind: 'text', text: cut.text }];
     const at = Number.isFinite(cut.at) ? { at: new Date(cut.at).toISOString() } : {};
     out = end.type === 'error'
       ? out.with(last, { ...end, parts: [...(end.parts || []), ...parts] })
-      : out.toSpliced(last + 1, 0, { id: `h-${cut.turn}-cut`, type: 'error', ...(cut.stopped ? { stopped: true } : {}), text: cut.stopped ? tr('main.soloSessions.taskStopped') : tr('main.soloSessions.taskDidntFinish', { detail: '' }), ...at, history: true, turnRef: cut.turn, parts });
+      : out.toSpliced(last + 1, 0, { id: `h-${cut.turn}-cut`, type: 'error', ...(cut.stopped ? { stopped: true } : {}), text: cut.stopped ? tr('main.soloSessions.taskStopped') : tr('main.soloSessions.taskDidntFinish', { detail: '' }), ...at, history: true, turnRef: cut.turn, ...(parts.length ? { parts } : {}) });
   }
   return out;
 }
@@ -712,7 +719,7 @@ export function channelTraces(log, ai, sid) {
     const cut = { turn: of.ref, at, ...(e.stopped ? { stopped: true } : {}), ...(e.quit ? { quit: true } : {}) };
     const plan = (e.parts || []).findLast((p) => p.plan && p.state === 'stopped' && p.planText), text = cutText(e.parts);
     if (plan) out.cuts.push({ ...cut, plan: true, text: plan.planText.slice(0, CUT_TEXT_MAX) });
-    if (text) out.cuts.push({ ...cut, text });
+    if (text || (!plan && e.stopped && e.quit)) out.cuts.push({ ...cut, text });
   }
   return out;
 }
@@ -1032,9 +1039,9 @@ export class SessionSource {
   /**
    * 지난 대화 한 쪽: 최근 것부터, cursor 를 주면 그 앞쪽을 이어 읽습니다. → { entries(오래된 것부터), cursor(더 없으면 null) }
    * Claude: 세션 파일을 한 번 읽어 바꿔 두고(마지막으로 연 몇 개) 뒤에서부터 잘라 줍니다. Codex: thread/turns/list 로 뒤에서부터 읽습니다.
-   * stops: 앱을 끄며 멈춘 백그라운드 작업(withStops). 이번 실행의 것(cutAt 뒤)은 ohabout 의 줄로 보이니 빼요.
+   * cuts: 쓰다 만 글(withCuts, Claude 만 여기서 넣고 Codex 는 차례가 쪽에 나뉘지 않아 부른 쪽이 넣어요). stops: 앱을 끄며 멈춘 백그라운드 작업(withStops). 이번 실행의 것(cutAt 뒤)은 ohabout 의 줄로 보이니 빼요.
    */
-  async page(ai, id, { cursor = null, cutAt = 0, own = null, dir = '', stops = null } = {}) {
+  async page(ai, id, { cursor = null, cutAt = 0, own = null, dir = '', stops = null, cuts = null } = {}) {
     if (!this.connected(ai)) return { entries: [], cursor: null };
     const past = cutAt ? stops?.filter((x) => x.at < cutAt) : stops;
     if (ai === 'claude') {
@@ -1050,7 +1057,7 @@ export class SessionSource {
         this.history.set(id, hit);
         while (this.history.size > 3) this.history.delete(this.history.keys().next().value);
       }
-      const all = withStops(hit.entries, past);
+      const all = withCuts(withStops(hit.entries, past), cuts); // 자르기 전에: 쪽 사이에 걸린 차례의 멈춘 줄이 두 번 보이지 않게
       const end = cursor === null ? all.length : Math.max(0, Math.min(all.length, Number(cursor) || 0));
       const start = Math.max(0, end - HISTORY_PAGE);
       let entries = all.slice(start, end);

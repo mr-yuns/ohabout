@@ -157,3 +157,49 @@ test('Codex: 이번 실행에서 돌린 차례는 지난 대화에 또 나오지
   assert.deepEqual((await x.orch.solo.history(key)).entries.map((e) => e.text), ['앞 말', '앞 말 답']);
   x.orch.stop();
 });
+
+test('앱을 끄며 멈춘 차례: 쓰다 만 글이 없어도 다시 켜면 멈춘 줄이 하나 보임(플랫폼이 이미 적었으면 겹치지 않음)', async (t) => {
+  const at = new Date(Date.now() - 1000).toISOString();
+  const said = { id: 'h-u1', type: 'me', text: '써 줘', at, history: true, turnRef: 'u1' };
+  const did = { id: 'h-a1', type: 'ai', text: '', at, history: true, turnRef: 'u1', parts: [tool] };
+  const cut = { turn: 'u1', text: '', at: Date.now(), stopped: true };
+  const rows = sessions.withCuts([said, did], [cut]);
+  assert.deepEqual(rows.map((e) => [e.type, !!e.stopped, e.text]), [['me', false, '써 줘'], ['ai', false, ''], ['error', true, '작업을 멈췄어요.']]);
+  assert.equal(rows.at(-1).parts, undefined);
+  assert.equal(sessions.withCuts([said, { ...did, text: '다 썼어요' }], [{ ...cut, text: '다 썼어요' }]).length, 3, '플랫폼이 글은 남겼어도 멈춤은 적지 못함');
+  const own = { id: 'h-s', type: 'error', stopped: true, text: '작업을 멈췄어요.', at, history: true, turnRef: 'u1' };
+  assert.equal(sessions.withCuts([said, did, own], [cut]).length, 3, '이미 적힌 멈춤');
+  assert.equal(sessions.withCuts([said, did], [{ turn: 'u1', text: '', at: Date.now() }]).length, 2, '멈춘 것이 아니면 그대로');
+
+  const dir = join(home, `t${++seq}`);
+  const a = open(t, { ai: 'claude', run: writing('0b7c1f7e-0000-4000-8000-000000000001', [{ id: 'u1', parts: [tool] }]), dir });
+  const key = await a.orch.solo.create('claude', a.work);
+  (async () => a.orch.solo.chat(await a.orch.solo.prepare(key), '써 줘'))().catch(() => {});
+  await until(() => a.orch.live.parts(key)?.length, 4000);
+  await a.orch.stopForQuit(2000);
+  await until(() => a.store.get(key)?.cuts?.length, 4000);
+  assert.deepEqual(a.store.get(key).cuts.map(({ text: x, stopped }) => [x, stopped]), [['', true]]);
+});
+
+test('Claude 지난 대화를 나눠 읽어도 멈춘 줄은 맨 끝에 하나만', async () => {
+  const from = Date.now() - 100_000, when = (i) => new Date(from + i * 1000).toISOString();
+  const messages = Array.from({ length: 20 }, (_, i) => [
+    { type: 'user', uuid: `u${i}`, timestamp: when(i * 2), message: { role: 'user', content: `말 ${i}` } },
+    { type: 'assistant', uuid: `a${i}`, timestamp: when(i * 2 + 1), message: { id: `m${i}`, role: 'assistant', content: [{ type: 'text', text: `답 ${i}` }] } },
+  ]).flat();
+  const source = new sessions.SessionSource({ api: { claudeMessages: async () => messages } });
+  const opts = { cuts: [{ turn: 'u0', text: '', at: Date.now(), stopped: true }] };
+  const last = await source.page('claude', 's1', opts), first = await source.page('claude', 's1', { ...opts, cursor: last.cursor });
+  assert.ok(first.entries.length > 1);
+  assert.deepEqual([first, last].map((x) => x.entries.filter((e) => e.stopped).length), [0, 1]);
+  assert.equal(last.entries.at(-1).stopped, true);
+});
+
+test('멈춘 것이 넘치면 글 없는 표시부터 빼고, 방금 멈춘 것은 늘 남음', () => {
+  const add = (list, x) => sessions.addCut(list, x), of = (list) => list.map((x) => x.turn).join('');
+  const text = ['a', 'b', 'c'].map((turn) => ({ turn, text: '글' })), mark = (turn) => ({ turn, text: '' });
+  assert.equal(of(add(text, mark('d'))), 'bcd'); // 글만 셋이면 가장 오래된 글
+  assert.equal(of(add([text[0], mark('m'), text[1]], text[2])), 'abc');
+  assert.equal(of(add([text[0], mark('m'), text[1]], mark('n'))), 'abn');
+  assert.equal(of(add(undefined, mark('a'))), 'a');
+});

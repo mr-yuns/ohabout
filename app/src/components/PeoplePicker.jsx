@@ -133,7 +133,7 @@ export default function PeoplePicker({ user, spaceId, online, favorites = [], mo
           title={t('nav.people.keysTip')} /></label>
       {error && !users && <div className={`pick-list pick-fail${compact ? ' compact' : ''}`}><LoadFail onRetry={again.reread} /></div>}
       {answer?.error && <FailRow error={answer.error} onRetry={refind.reread} />}
-      <ul id="pick-list" hidden={error && !users} ref={listRef} className={`pick-list${compact ? ' compact' : ''}`} role="listbox" aria-multiselectable={mode === 'multi' || undefined} aria-label={t('nav.people.list')} aria-busy={!users && !error}>
+      <ul id="pick-list" hidden={error && !users} ref={listRef} onMouseDown={mode === 'single' ? (e) => { if (!e.target.closest('button')) e.preventDefault(); } : undefined /* 줄을 눌러도 찾기 칸의 초점을 그대로 둬서 고른 뒤 바로 Enter 로 열려요 */} className={`pick-list${compact ? ' compact' : ''}`} role="listbox" aria-multiselectable={mode === 'multi' || undefined} aria-label={t('nav.people.list')} aria-busy={!users && !error}>
         {favRows.length > 0 && <li className="pick-label" role="presentation"><Icon.Star size={11} filled />{t('room.people.favorites')}</li>}
         {favRows.map(row)}
         {favRows.length > 0 && others.length > 0 && <li className="pick-label" role="presentation">{t('nav.people.everyone')}</li>}

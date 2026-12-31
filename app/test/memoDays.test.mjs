@@ -98,6 +98,7 @@ test('이름: 한국어와 영어의 달·요일·날, 올해가 아니면 해�
   assert.equal(dayTitle('2026-12-30', now), '12월 30일 수요일');
   assert.equal(dayTitle('2027-01-01', now), '2027년 1월 1일 금요일');
   assert.equal(dayShort('2026-12-30', '2026-12-30'), '오늘');
+  assert.deepEqual([dayShort('2026-12-31', '2027-01-01'), dayShort('2027-01-01', '2026-12-31')], ['어제', '내일'], '해가 바뀌어도');
   setLocale('en');
   assert.deepEqual([monthName('2026-09-01'), monthName('2026-09-01', 'short')], ['September', 'Sep']);
   assert.deepEqual(weekNames(), ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);

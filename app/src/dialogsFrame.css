@@ -59,3 +59,4 @@
 .empty .ws-entry-list .btn { margin: 0; }
 .empty .ws-entry-all { margin-top: 8px; }
 .ai-panel .ai-log-wrap:has(.ws-entry) { margin-top: 0; border-top: 0; } /* 머리 줄의 선 하나만(두 줄로 겹쳐 보였음) */
+.ai-panel :is(.panel-head, .ws-head) + .ai-log-wrap, .ai-panel .ai-log-wrap:not(:has(.ai-log-inner > :not([hidden]))) { margin-top: 0; border-top: 0; } /* 머리 바로 아래에서 두 겹이 되거나, 아직 대화가 없어 가를 것이 없는 선 */

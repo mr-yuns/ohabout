@@ -85,11 +85,10 @@ export function taskSwipe(row) {
 
 /** 작업 줄 시트: Mac sessionMenuItems 에서 폰이 할 수 있는 항목만(순서·글·막힌 까닭은 Mac 그대로) → { items(text: 이미 번역된 Mac 글), notes } */
 export function taskSheetItems(row) {
-  if (!row) return { items: [], notes: [] };
-  const { items, notes } = sessionMenuItems(taskTarget(row));
+  if (!row) return { items: [] };
+  const { items } = sessionMenuItems(taskTarget(row));
   const kept = tidySeps(items.filter((x) => x.sep || TASK_SHEET_IDS.includes(x.id)));
-  const why = new Set(kept.filter((x) => !x.sep && x.why).map((x) => (/[.?!]$/.test(x.why) ? x.why : `${x.why}.`)));
-  return { items: kept.map((x) => (x.sep ? x : { id: x.id, text: x.label, danger: !!x.danger, disabled: !!x.disabled, icon: TASK_ICON[x.id] })), notes: notes.filter((n) => why.has(n)) };
+  return { items: kept.map((x) => (x.sep ? x : { id: x.id, text: x.label, danger: !!x.danger, disabled: !!x.disabled, icon: TASK_ICON[x.id], ...(x.disabled && x.why && { why: x.why }) })) };
 }
 /** 작업 화면 ⋯ 시트: 목록에서 길게 누를 때와 같은 것·같은 차례(열어 본 작업이라 읽음 표시만 뺌). 고정·보관하러 목록으로 되돌아가지 않게 */
 export const TASK_SCREEN_SKIP = Object.freeze(['read']);

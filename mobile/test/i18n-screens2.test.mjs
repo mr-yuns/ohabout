@@ -174,9 +174,9 @@ test('신고(ReportDetail)·차단·봇 기억: en 은 영어, ko 는 원래 글
     has(detail('ko', { ...item, expiresAt: nextYear }), ['오늘', `${y}년 2월 3일 이후`]);
     const lists = { items: [{ ...item, id: 9 }, { ...item, id: 8, kind: 'user', status: 'resolved', expiresAt: undefined }], next: null };
     const list = (locale) => draw(locale, React.createElement(r.ReportsList, { api: async () => lists, initial: lists }));
-    has(list('en'), ['Spam or scam', 'Message · ', 'User · ', 'Under review', 'Resolved', "The person you report isn't told who reported them."]);
+    has(list('en'), ['Spam or scam', 'Message', 'User', 'Under review', 'Resolved', "The person you report isn't told who reported them."]);
     assert.doesNotMatch(all(list('en')), hangul);
-    has(list('ko'), ['스팸·사기', '메시지 · ', '사용자 · ', '검토 중', '처리 완료', '누가 신고했는지 상대에게 알리지 않아요.']);
+    has(list('ko'), ['스팸·사기', '메시지', '사용자', '검토 중', '처리 완료', '누가 신고했는지 상대에게 알리지 않아요.']);
     const blocked = { items: [{ userId: 4, name: 'Jiwon', createdAt: nextYear }] };
     const blocks = (locale) => draw(locale, React.createElement(r.BlockedList, { api: async () => blocked, initial: blocked.items }));
     has(blocks('en'), ['Jiwon', `Blocked Feb 3, ${y}`, 'Unblock', "People you block aren't told."]);

@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { Avatar, Busy, Choice, ConfirmSheet, ErrorState, FailRow, HelpFold, Icon, IconButton, MoreRow, Sheet, SheetFooter, errorText, haptic } from './parts.jsx';
 import { softFocus } from './softFocus.js';
 import { SwipeRow } from './SwipeRow.jsx';
+import { DotLine } from './tabParts.jsx';
 import LoadingText from '@app/components/LoadingText.jsx';
 import { REPORT_NOTE_MAX, REPORT_REASONS, REPORT_STATES, canSuspend, movedText, refused, reportMoved, reporterText, saveReview, suspended } from '@app/lib/reports.js';
 import { settleDraft, useReviewForm, useTargetUse } from '@app/lib/reportTarget.js';
@@ -259,7 +260,7 @@ export function ReportsList({ api, me, toast = noop, initial = null, admin = fal
                 <button type="button" className="nav-row rep-row" key={item.id} aria-haspopup="dialog" onClick={() => { haptic('tap'); if (admin) setReview(item); else setDetail(item); }}>
                   <span className="nav-text">
                     <span className="nav-title">{reasonOf(item)}</span>
-                    <span className="nav-sub">{[t(item.kind === 'message' ? 'report.history.message' : 'report.history.user'), targetOf(item, t)].filter(Boolean).join(' · ')} · <time dateTime={item.createdAt}>{whenText(item.createdAt)}</time></span>
+                    <DotLine items={[t(item.kind === 'message' ? 'report.history.message' : 'report.history.user'), targetOf(item, t), <time dateTime={item.createdAt}>{whenText(item.createdAt)}</time>]} />
                   </span>
                   <span className={`rep-state ${item.status}`}>{REPORT_STATES[item.status]}</span>
                 </button>

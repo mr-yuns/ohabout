@@ -26,13 +26,14 @@ export default function Sources({ label, text, refs, roomId, dm = null, source =
       <span className="src-label">{label}</span>
       {items.map((it) => {
         const Mark = MARK[it.kind];
-        const inner = <>{Mark && <Mark size={11} />}<span>{it.label}</span></>;
+        const label = it.context ? t('misc.sources.context', it.context) : it.label;
+        const inner = <>{Mark && <Mark size={11} />}<span>{label}</span></>;
         if (it.kind === 'url') return <a key={it.text} className="src-chip" title={it.text} {...externalLinkProps(it.text, (u) => window.room.openExternal(u))}>{inner}</a>;
         if (it.kind === 'file' && files) {
           const name = it.text.replace(/:\d+(-\d+)?$/, '').split('/').pop() || it.text;
           return <button key={it.text} type="button" className="src-chip" title={`${it.text}\n${fileTip}`} onClick={() => setViewing({ id: it.text, name })}>{inner}</button>;
         }
-        return <span key={it.text} className="src-chip selectable" title={it.kind === 'search' ? t('misc.sources.search', { text: it.text }) : it.text}>{inner}</span>;
+        return <span key={it.text} className="src-chip selectable" title={it.kind === 'search' ? t('misc.sources.search', { text: it.text }) : it.context ? label : it.text}>{inner}</span>;
       })}
       {viewing && <FilePreview file={viewing} source={files} onClose={() => setViewing(null)} onToast={onToast} />}
     </div>

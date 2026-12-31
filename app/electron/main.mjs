@@ -151,7 +151,7 @@ import { remoteRoomFiles } from './remoteRoomFiles.mjs';
 import { explainSensitive } from './secrets.mjs';
 import { resumeCommand, resumeScript, desktopPtyArgs, desktopResult, PTY_BIN, validSessionId, mcpLoginCommand, aiLoginCommand } from './resume.mjs';
 import { cachedPreview } from './linkPreview.mjs';
-import { shouldNotify, shouldBounce, shouldNotifyAiDone, osNotifyAllowed, badgeLabel, deliverNotify, notificationKey, passGap, badgeAllowed, badgeCount, badgeDelta, shouldTellMain, RoomStates, joinedIn, knownRooms, notifyHoursOf, keywordList } from './notifyRules.mjs';
+import { shouldNotify, shouldBounce, shouldNotifyAiDone, osNotifyAllowed, badgeLabel, deliverNotify, notificationKey, passGap, badgeAllowed, badgeCount, badgeDelta, shouldTellMain, RoomStates, joinedIn, whenListed, knownRooms, notifyHoursOf, keywordList } from './notifyRules.mjs';
 import { KeyVault, trustAnswerApplies } from './keys.mjs';
 import * as account from './account.mjs';
 import { Content, FILE_MAX, TEXT_MAX } from './content.mjs';
@@ -1997,8 +1997,9 @@ const myAiConsents = async () => { needUser(); return conn.api('GET', '/api/me/a
 const askNotice = createAskNotice({ store, consents: myAiConsents, who: () => accountMark(orchestrator), changed: () => send('prefs:changed', prefsNow()) });
 // 이 Mac 에서 시작한 일의 철회 확인: 보내기 바로 앞(orchestrator.checkConsent)과 화면에서 보내기를 누른 때(askConsent). 새로 읽을 때마다 도는 일 가운데 거둔 것을 멈춰요
 const sendConsent = createSendConsent({ store, consents: myAiConsents, who: () => accountMark(orchestrator), online: () => conn.connected, changed: (now) => {
-  orchestrator.withdraw(now);
-  svcRunner.withdraw(now.grants, now.off);
+  // 한쪽이 실패해도 다른 쪽은 그대로 멈춰요
+  try { orchestrator.withdraw(now); } catch (e) { appLog.warn('ai', '보내기 동의를 거둔 일을 다 멈추지 못했어요', e); } // hangul-ok: 이 Mac 의 기록(appLog)
+  try { svcRunner.withdraw(now.grants, now.off); } catch (e) { appLog.warn('ai', '보내기 동의를 거둔 서비스 봇을 멈추지 못했어요', e); } // hangul-ok: 이 Mac 의 기록(appLog)
   const asks = [...askRuns.values()].filter((run) => askNotice.seen(run.agent, run.assist));
   if (asks.length) void askNotice.sync().then(() => { for (const run of asks) if (!askNotice.seen(run.agent, run.assist)) run.ac.abort('consent'); });
 } });
@@ -4526,11 +4527,17 @@ handle('ai:connectLocal', async (requested = 'all') => {
   const epoch = orchestrator.epoch;
   const owner = orchestrator.me.id;
   forgetLocations();
-  const { ready: found, missing } = await probeLocalAgents(localAgentProbes, requested === 'all' ? LOCAL_AGENTS : [requested]);
-  if (epoch !== orchestrator.epoch || owner !== orchestrator.me?.id) throw localError(t('main.app.ohaboutAccountChangedSo'));
   const existing = localAgentIds(store.scopedPrefs().localAgents);
+  // 살피기가 끝난 것부터 바로 저장해요: 느린 것을 기다리는 동안 사람이 끊은 것을 마지막 저장이 되살리지 않게
+  const { ready, missing } = await probeLocalAgents(localAgentProbes, requested === 'all' ? LOCAL_AGENTS : [requested], (id) => {
+    if (epoch !== orchestrator.epoch || owner !== orchestrator.me?.id) return;
+    // 전부터 연결돼 있던 것은 다시 저장하지 않아요(살피는 사이 끊었으면 그대로)
+    if (!existing.includes(id)) store.setScopedPrefs({ localAgents: localAgentIds([...localAgentIds(store.scopedPrefs().localAgents), id]) });
+    if (localAgentIds(store.scopedPrefs().localAgents).includes(id)) send('ai:ready', id);
+  });
+  if (epoch !== orchestrator.epoch || owner !== orchestrator.me?.id) throw localError(t('main.app.ohaboutAccountChangedSo'));
+  const kept = localAgentIds(store.scopedPrefs().localAgents), found = ready.filter((id) => kept.includes(id));
   if (found.length) {
-    store.setScopedPrefs({ localAgents: localAgentIds([...existing, ...found]) });
     aiChanged();
     orchestrator.emit('soloList', { cached: false });
   }
@@ -5372,6 +5379,7 @@ function rememberOptions(ai, scope, picked) {
 handle('ai:info', async (rawAi, force, rawScope) => {
   const ai = optionAi(rawAi);
   if (!localAgentAllowed(ai)) return { available: false, connected: false, models: [], options: {}, userMode: '' };
+  if (rawScope?.roomId) await whenListed(search, roomStates, roomNo(rawScope.roomId));
   const scope = aiOptionScope(ai, rawScope, soloStore, myRooms);
   acpScopeOk(ai, scope);
   if (isAcpPlatform(ai)) {
