@@ -10,18 +10,18 @@ import { slashNamesIn } from './agentSlash.js';
 function leadCommand(text, items) {
   const m = /^\/([^\s/]+)(?=\s|$)/.exec(text);
   const hit = m && (findRunnable(items, m[1]) || items.find((i) => i.kind === 'app' && i.name === m[1]));
-  if (!hit || ((hit.kind === 'skill' || hit.group === 'skill') && hit.name === m[1])) return null; // 스킬은 아래에서 그림과 함께
+  if (!hit || ((hit.kind === 'skill' || hit.group === 'skill' || hit.tool) && hit.name === m[1])) return null; // 스킬은 아래에서 그림과 함께
   return { start: 0, end: m[0].length, kind: 'command' };
 }
 
 /**
  * 글 맨 앞의 명령과, 글 어디든 적힌 스킬·MCP 서버를 모두 찾습니다(앞에서부터, 겹치지 않게).
- * @returns {Array<{ start: number, end: number, kind: 'skill'|'command'|'mcp' }>}
+ * @returns {Array<{ start: number, end: number, kind: 'skill'|'command'|'mcp', tool?: string }>} tool: 도구 화면에서 더한 도구면 그 key(로고를 그려요)
  */
 export function composerTokens(text, items) {
   const s = String(text || '');
   if (!s.includes('/') || !Array.isArray(items) || !items.length) return [];
   const lead = leadCommand(s, items);
-  const rest = slashNamesIn(s, items).filter((x) => !lead || x.start > 0).map(({ start, end, item }) => ({ start, end, kind: item.kind === 'server' ? 'mcp' : 'skill' }));
+  const rest = slashNamesIn(s, items).filter((x) => !lead || x.start > 0).map(({ start, end, item }) => ({ start, end, kind: item.kind === 'server' ? 'mcp' : 'skill', ...(item.tool?.key ? { tool: item.tool.key } : {}) }));
   return lead ? [lead, ...rest] : rest;
 }

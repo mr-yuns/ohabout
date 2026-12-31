@@ -1,9 +1,15 @@
-/* 에이전트 입력칸의 "/" 목록(SlashPicks.jsx): @ 목록(.mention-picks)과 같은 카드에, 파란 이름 아래 회색 설명 한 줄.
-   네 줄 남짓 보이고 나머지는 카드 안에서만 굴러요. --slash-room: 머리줄 아래까지 남은 높이 */
-.slash-picks { max-height: min(15.5rem, var(--slash-room, 15.5rem)); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+/* 에이전트 입력칸의 "/" 목록(SlashPicks.jsx): @ 목록(.mention-picks)과 같은 카드에, 묶음 이름과 도구의 그림, 이름 아래 회색 설명 한 줄.
+   다섯 줄 남짓 보이고 나머지는 카드 안에서만 굴러요. --slash-room: 머리줄 아래까지 남은 높이 */
+.slash-picks { max-height: min(19rem, var(--slash-room, 19rem)); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .mention-picks.slash-picks button { flex-direction: column; align-items: stretch; justify-content: center; gap: 0; padding: 6px var(--sp-3); }
 .mention-picks.slash-picks :is(.pick-name, button > small) { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.slash-picks .pick-name { color: var(--accent-ink); font-family: var(--mono); font-size: var(--fs-sub); }
+.slash-picks .pick-name { font-size: var(--fs-body); font-weight: 600; }
+.mention-picks.slash-picks button.slash-row { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; min-height: 52px; }
+.slash-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mention-picks.slash-picks :is(.slash-tx > small, .slash-from) { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.mention-picks.slash-picks .slash-from { max-width: 34%; }
+.slash-group { padding: 10px var(--sp-3) 4px; color: var(--sub); font-size: var(--fs-sm); font-weight: 600; }
+.slash-group:first-child { padding-top: 6px; }
 .slash-wait { display: grid; place-items: center; min-height: var(--tap); color: var(--sub); }
 /* 새 작업 시트: 아래 도구 줄 바로 위에 떠요 */
 .slash-seat { position: relative; z-index: 5; height: 0; margin-bottom: -8px; }

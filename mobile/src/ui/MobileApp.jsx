@@ -32,6 +32,8 @@ import { clearEdits } from '@app/lib/editDrafts.js';
 import { forgetAiDrafts } from './aiDraft.js';
 import { forgetReviewNotes } from './reviewNotes.js';
 import { forgetAiImages } from './aiImages.js';
+import { forgetTools, toolsOf } from './tools.js';
+import { setToolStore } from '@app/lib/tools.js';
 import { BotWaits, forgetSvcBots, svcOn } from './SvcBots.jsx';
 import Nav from './Nav.jsx';
 import { leaveThen } from './leaveThen.js';
@@ -158,6 +160,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     return feed;
   }, [room]);
   const setRooms = useCallback((fn) => feedOf().edit(fn), [feedOf]);
+  useEffect(() => { setToolStore(() => toolsOf(room)); }, [room]); // "/" 목록·말풍선의 도구 로고
   useEffect(() => { room.drafts?.dropCleared(rooms); }, [room, rooms]);
   useEffect(() => { rememberProfiles([user, ...rooms.map((r) => r.dm)]); }, [user, rooms]); // 색·사진을 번호로만 아는 자리도 같은 얼굴(Mac App.jsx 와 같음)
   // want: 목록 칸이 주는 '보일 줄' 거르개(채널만·DM만). 주면 보일 줄이 늘 때까지 최대 5쪽을 차례로 이어 받아요(한 몸짓, lib/roomFeed.js more).
@@ -349,6 +352,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       setTurn(NO_TURN);
       setListState({ loading: true, problem: '' });
       setAsks([]);
+      forgetTools();
       clearPhotos();
       clearInviteUrls();
       clearReads();

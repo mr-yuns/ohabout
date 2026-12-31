@@ -2,6 +2,7 @@
 // 채널·다이렉트 메시지 묶음과 같은 규칙: 찾는 말이 있으면 묶음마다 PAL_GROUP_MAX 줄까지, 넘치면 끝에 [n개 더 보기], 입력 전에는 몇 줄만.
 // 화면과 떼어 시험해요(test/unifiedRefreshBar.test.mjs).
 import { filterSessions, sessionName } from './soloList.js';
+import { filterItems } from './tools.js';
 import { bestFirst, contentQuery, matchesQuery, nameNeedle, nameRank } from '../../electron/choseong.mjs';
 
 export const PAL_GROUP_MAX = 8; // 묶음마다 보이는 줄 수(채널·다이렉트 메시지와 같음)
@@ -29,6 +30,16 @@ export function botGroup(bots = [], { query = '', max = PAL_GROUP_MAX } = {}) {
   const { text, only } = nameNeedle(query);
   if ((!text && !only) || only === 'channel' || !Array.isArray(bots)) return { hits: [], extra: 0 };
   const all = bestFirst(text ? bots.filter((b) => matchesQuery(String(b.name || ''), text) || matchesQuery(String(b.handle || ''), text)) : bots, text, (b) => b.name);
+  return { hits: all.slice(0, max), extra: Math.max(0, all.length - max) };
+}
+
+/** '도구' 묶음: 찾는 말이 있을 때만. 내 도구를 먼저, 그다음 받아 둔 목록에서 이름이 맞는 것(설명만 맞는 것은 도구 화면에서) */
+export function toolGroup({ catalog = null, mine = null } = {}, { query = '', max = PAL_GROUP_MAX } = {}) {
+  const { text, only } = nameNeedle(query);
+  if (!text || only) return { hits: [], extra: 0 };
+  const own = filterItems(mine?.tools || [], { q: text }, () => '').map((x) => ({ ...x, own: true }));
+  const rest = filterItems(catalog?.items || [], { q: text }, () => '').filter((x) => !own.some((o) => o.key === x.key));
+  const all = [...own, ...rest];
   return { hits: all.slice(0, max), extra: Math.max(0, all.length - max) };
 }
 

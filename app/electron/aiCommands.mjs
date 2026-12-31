@@ -13,7 +13,7 @@ import { skillsIn } from '../src/lib/agentSlash.js';
 
 // 이름표는 읽을 때 말(t)로 찾아요(모듈이 열릴 때 t 를 부르지 않음).
 export const GROUP_LABEL = Object.defineProperties({ ohabout: 'ohabout', mcp: 'MCP' }, { command: { enumerable: true, get: () => t('main.aiCommands.group.command') }, skill: { enumerable: true, get: () => t('main.aiCommands.group.skill') } });
-const GROUP_ORDER = ['ohabout', 'command', 'skill', 'mcp'];
+const GROUP_ORDER = ['ohabout', 'tool', 'command', 'skill', 'mcp']; // tool: 앱의 도구 화면에서 추가한 도구(tools/runs.mjs)
 
 // 이름: 글자(한글 포함)·숫자로 시작하고 글자·숫자·_ . : - 만(플러그인 접두어 "plugin:skill", 한글 스킬 이름 "mybook:개인-위키",
 // MCP 프롬프트 "mcp__서버__프롬프트" 포함). 빈칸·경로 기호·제어 문자는 받지 않습니다.
@@ -259,14 +259,14 @@ export function mcpFillText(server, { lead = true, items = [] } = {}) {
 const ownWords = (text) => LOCALES.reduce((own, l) => own.split(i18nFor(l).t('ai.ask.handoffText', { q: '', text: '' }).split('\n')[0])[0], String(text || ''));
 const SKILL_MARK = /(?:^|\s)\/[\p{L}\p{N}]/u;
 /**
- * 내가 쓴 글 속의 스킬들을 Codex 입력 항목({ type: 'skill', name, path })으로 넘길 모양으로 찾습니다.
- * 글의 "/이름"은 그대로 두어요(Codex 는 이 항목으로 스킬을 실어요). 이름과 경로는 화면·폰이 준 것이 아니라 그 작업의 실제 목록(read)에서만 와요. Claude·ACP 는 글자 그대로 에이전트가 알아보므로 찾지 않아요.
+ * 내가 쓴 글 속의 스킬들을 Codex 입력 항목({ type: 'skill', name, path })이나 ACP 실행(skills)에 넘길 모양으로 찾습니다.
+ * 글의 "/이름"은 그대로 두어요(Codex 는 이 항목으로 스킬을 실어요). 이름과 경로는 화면·폰이 준 것이 아니라 그 작업의 실제 목록(read)에서만 와요. Claude 는 글자 그대로 알아보므로 찾지 않고, ACP 에이전트는 앱에 추가한 도구의 스킬(path 가 있는 줄)만 찾아 본문을 함께 보내요(ai/acp.mjs).
  * 목록을 읽지 못하거나 늦으면(ms) 글만 보내요.
  * @returns {Promise<Array<{ name: string, path: string }>>|null} null: 찾을 것이 없는 글(기다리지 않아도 됨)
  */
 export function typedSkills(ai, text, read, { ms = 8000 } = {}) {
   const own = ownWords(text);
-  if (ai !== 'codex' || !SKILL_MARK.test(own)) return null;
+  if (ai === 'claude' || !SKILL_MARK.test(own)) return null;
   let timer;
   const late = new Promise((r) => { timer = setTimeout(r, ms, null); });
   return Promise.race([Promise.resolve().then(read).catch(() => null), late]).then((items) => {
@@ -306,5 +306,6 @@ export function commandRequest(ai, item, args = '', extra = '') {
     if (item.kind !== 'skill' || typeof item.path !== 'string') throw localError(t('main.aiCommands.onlySkillsSelectedCodex'));
     return { prompt: `/${item.name}${tail ? ` ${tail}` : ''}`, skills: [{ name: item.name, path: item.path }] };
   }
-  return { prompt: `/${item.name}${tail ? ` ${tail}` : ''}`, skills: [] };
+  // ACP 에이전트는 앱에 추가한 도구의 스킬을 스스로 모르므로 파일의 자리를 함께 넘겨요(ai/acp.mjs 가 본문을 붙임)
+  return { prompt: `/${item.name}${tail ? ` ${tail}` : ''}`, skills: ai !== 'claude' && item.tool && typeof item.path === 'string' ? [{ name: item.name, path: item.path }] : [] };
 }

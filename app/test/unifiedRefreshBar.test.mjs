@@ -145,7 +145,7 @@ test('⌘K 묶음 차례: AI에게 묻기 → 채널 → 다이렉트 메시지 
   // 줄 아래 흐린 글은 '플랫폼 · 폴더 이름'(folderName 은 { name, path } 라 이름만)
   assert.match(pal, /const meta = \[agentNameOf\(historyAgent\(row\)\), folderName\(row\.cwd\)\.name\]\.filter\(Boolean\)\.join\(' · '\);/);
   // 결과 없음 줄은 어느 묶음에도 맞는 줄이 없을 때만
-  assert.match(pal, /const bare = searchable && !\(rootId && prepared\?\.error\) && !hits\.length && !roomGroups\.length && !agentG\.hits\.length && !botG\.hits\.length && !failed/);
+  assert.match(pal, /const bare = searchable && !\(rootId && prepared\?\.error\) && !hits\.length && !roomGroups\.length && !agentG\.hits\.length && !botG\.hits\.length && !toolG\.hits\.length && !failed/);
   const app = read('src/App.jsx');
   // 따로 띄운 창도 같은 ⌘K 로 작업을 찾고 열어요(행동은 lib/agentJump.js 시험)
   assert.match(app, /onAgent=\{\(row, jump\) => \{ close\(\); void openBoardAgent\(row, jump\); \}\}/);

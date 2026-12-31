@@ -1,15 +1,13 @@
 // 폰 에이전트 입력칸의 "/" 목록에서 쓰는 순수 함수(SlashPicks.jsx). "/"를 알아보고 글을 바꾸는 것은 Mac 과 같은 @app/lib/agentSlash.js.
-import { filterSlashItems, mcpFillText } from '../../../app/electron/aiCommands.mjs';
+import { mcpFillText } from '../../../app/electron/aiCommands.mjs';
 import { replaceSlash, slashItemsAt } from '@app/lib/agentSlash.js';
+import { slashSorted } from '@app/lib/slashPick.js';
 
 /** 이 자리에서 되는 것만: 앱 명령은 폰에 그 화면이 있거나(acts 의 이름) 바로 보낼 수 있는 것(ops)만 남겨요. 플랫폼의 명령·스킬·MCP 는 모두 */
 export const phoneItems = (items, { acts = {}, ops = [] } = {}) => (items || []).filter((i) => i.kind !== 'app' || (i.act ? typeof acts[i.act] === 'function' : ops.includes(i.op)));
 
-const ROWS_MAX = 300; // 스킬이 많아도 뒤의 MCP 서버까지 굴려서 볼 수 있게
-/** 지금 친 "/글자"에 맞는 줄 */
-export const slashRows = (items, at, can) => (at && items ? filterSlashItems(slashItemsAt(phoneItems(items, can), at), at.query, ROWS_MAX) : []);
-
-export const slashLabel = (i) => (i.kind === 'server' ? i.name : `/${i.name}`);
+/** 지금 친 "/글자"에 맞는 줄(묶음 차례는 Mac 과 같음) */
+export const slashRows = (items, at, can) => (at && items ? slashSorted(slashItemsAt(phoneItems(items, can), at), at.query) : []);
 
 /**
  * 고른 줄이 할 일 → { text, caret, act?, send? }: 치던 글자를 바꾼 글과 커서, 바로 할 앱 명령(act)이나 바로 보낼 말(send).

@@ -32,10 +32,14 @@
 
 ## 1.0.2 · 2026-12-31
 
-달력에서 원하는 달로 바로 이동하고, 눌리지 않던 설정 단추를 고쳤으며, 에이전트의 추론 강도가 처음부터 골라져 보여요.
-  - en Jump straight to any month in the calendar, buttons in Settings that ignored clicks now work, and reasoning effort is set from the start.
+도구에서 플러그인·MCP·스킬을 찾아 모든 에이전트에 한 번에 추가하고, 달력에서 원하는 달로 바로 이동하며, 눌리지 않던 설정 단추를 고쳤어요.
+  - en Find plugins, MCP and skills in Tools and add them to every agent at once, jump straight to any month in the calendar, and use the buttons in Settings that ignored clicks.
 
 ### 주요 변경
+- **도구.** 새 도구 화면에서 Figma, Notion 같은 도구를 찾아 한 번만 추가하면 모든 에이전트에서 사용할 수 있어요. (#28)
+  - en **Tools.** Find tools like Figma and Notion on the new Tools screen, add them once, and use them with every agent. (#28)
+- **연결해 둔 도구 가져오기.** Claude나 Codex 같은 에이전트에 이미 연결해 둔 도구를 찾아 다른 에이전트에서도 사용할 수 있게 추가해요. (#28)
+  - en **Bring in tools you already use.** Find tools already connected to agents like Claude and Codex, and add them for your other agents too. (#28)
 - **연도와 월 고르기.** 달력의 달 이름을 누르면 열두 달이 보이고, 한 번 더 누르면 연도를 골라 원하는 달로 바로 이동할 수 있어요. (#25)
   - en **Pick a year and month.** Click the month name in the calendar to choose from twelve months, or once more to choose a year. (#25)
 - **에이전트 사진 넘겨 보기.** 에이전트 작업의 사진과 보내기 전에 붙인 사진도 크게 연 채 옆으로 넘겨 볼 수 있어요. (#26)

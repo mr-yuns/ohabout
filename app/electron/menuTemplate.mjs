@@ -23,6 +23,7 @@ export function menuTemplate({ t, appName, isPackaged, send, changeChatFont, app
         { label: t('desktop.menu.agents'), accelerator: 'CmdOrCtrl+Shift+H', click: command('home') },
         // 서비스 봇(서비스 봇 설계안 7.1): 막대의 [서비스 봇] 단추와 같게 둘째 칸 목록만 바꿔요. 서버가 서비스 봇을 끈 계정에서는 화면이 무시해요.
         { label: t('desktop.menu.serviceBots'), accelerator: 'CmdOrCtrl+Shift+B', click: command('svcBots') },
+        { label: t('nav.lists.tools'), accelerator: 'CmdOrCtrl+Shift+M', click: command('tools') },
         { label: t('desktop.menu.newChannel'), accelerator: 'CmdOrCtrl+N', click: command('newRoom') },
         { label: t('desktop.menu.newDm'), click: command('newDm') },
         { label: t('desktop.menu.newTask'), accelerator: 'CmdOrCtrl+Shift+N', click: command('newTask') },

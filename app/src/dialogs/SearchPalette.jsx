@@ -22,7 +22,10 @@ import { l10nLang, messageText } from '../../core/l10n.mjs';
 import { topBarCols, paletteBox } from '../lib/topBar.js';
 import { askState, askExamples } from '../lib/askAvailable.js';
 import { agentIconOf, agentNameOf, platformSearchKeys } from '../lib/agentCatalog.js';
-import { PAL_AGENT_IDLE, PAL_AGENT_SCOPED, agentGroup, botGroup, contentSearchOn, leadGroup, pickAt } from '../lib/paletteGroups.js';
+import { PAL_AGENT_IDLE, PAL_AGENT_SCOPED, agentGroup, botGroup, contentSearchOn, leadGroup, pickAt, toolGroup } from '../lib/paletteGroups.js';
+import { macTools, useLogos, useToolState } from '../lib/tools.js';
+import { pickText } from '../../core/toolPicks.mjs';
+import { ToolLogo } from '../components/ToolsParts.jsx';
 import { folderName, historyAgent, sessionName } from '../lib/soloList.js';
 import { useBusyState } from '../lib/busyBar.js';
 import { SHOW_DELAY_MS, useShownWhile } from '../lib/loadPhase.js';
@@ -141,6 +144,19 @@ export function SvcBotRow({ id, on = false, b, query = '', onPick, onChoose }) {
   );
 }
 
+/** 도구 줄: 로고 · 이름과 하는 일 · 추가한 것이면 ✓. 누르면 그 도구의 상세로 가요. */
+export function ToolPalRow({ id, on = false, item, src, query = '', onPick, onChoose }) {
+  const { t } = useT();
+  const name = item.title || item.name;
+  return (
+    <button role="option" id={id} aria-selected={on} tabIndex={-1} className={`palette-item tools-ui${on ? ' on' : ''}`} onMouseMove={onPick} onClick={onChoose}>
+      <span className="palette-face" aria-hidden="true"><ToolLogo item={item} src={src} size={26} /></span>
+      <span className="palette-main"><span className="palette-title"><span className="palette-name" title={name}>{highlight(name, query)}</span><span className="palette-tool-desc">{pickText(t, item.key)?.short || item.desc}</span></span></span>
+      {item.own && <span className="palette-meta">{t('tools.added')}</span>}
+    </button>
+  );
+}
+
 /** 묶음 끝의 [n개 더 보기]: 누르면 그 묶음을 모두 펼쳐요(창은 그대로) */
 export function MoreRow({ id, on = false, n, onPick, onChoose }) {
   const { t } = useT();
@@ -158,7 +174,7 @@ const HIT_MAX = 1000;
 const FILL_CHECK_MS = 1500; // 이전 메시지를 받는 동안 얼마나 받았는지 다시 보는 간격
 
 // findRooms(query): 방 목록을 쪽으로 받는 중(설계 H4c)이면 App 이 줘요. 아직 받지 않은 방 가운데 이름이 맞는 방 줄을 돌려줘요(Promise).
-export default function SearchPalette({ rooms, space, spaces = [], connected = true, onClose, onOpen, threadScope = null, roomScope = null, agentScope = false, sideW = 0, winW = 0, onAction = null, onAsk = null, onAgents = null, onSafety = null, svcOn = true, onAgent = null, bots = null, onBot = null, findRooms = null }) {
+export default function SearchPalette({ rooms, space, spaces = [], connected = true, onClose, onOpen, threadScope = null, roomScope = null, agentScope = false, sideW = 0, winW = 0, onAction = null, onAsk = null, onAgents = null, onSafety = null, svcOn = true, onAgent = null, bots = null, onBot = null, onTool = null, findRooms = null }) {
   const { t } = useT();
   const [askStatus, setAskStatus] = useState(lastAsk);
   useEffect(() => {
@@ -247,7 +263,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
   // [n개 더 보기]로 펼친 묶음(찾는 말이 바뀌면 다시 접어요)
   const [opened, setOpened] = useState({ query: '', ids: [] });
   const isOpen = (id) => opened.query === query && opened.ids.includes(id);
-  const openChats = isOpen('channel'), openPeople = isOpen('dm'), openTasks = isOpen('agent'), openBots = isOpen('bot');
+  const openChats = isOpen('channel'), openPeople = isOpen('dm'), openTasks = isOpen('agent'), openBots = isOpen('bot'), openTools = isOpen('tool');
   useEffect(() => {
     let active = true;
     if (!prep.again.current) setPrepared(null);
@@ -343,6 +359,12 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
     ? agentGroup(agentRows, { query, contentHits, idle: inAgents ? PAL_AGENT_SCOPED : PAL_AGENT_IDLE, max: openTasks ? Infinity : inAgents ? 40 : undefined })
     : { hits: [], extra: 0 }), [agentsOn, agentRows, query, contentHits, inAgents, openTasks]);
   const botG = useMemo(() => (!inAgents && !threadScope && !inRoom && !filtered && onBot ? botGroup(bots || [], { query, max: openBots ? Infinity : undefined }) : { hits: [], extra: 0 }), [bots, query, inAgents, threadScope, inRoom, filtered, onBot, openBots]);
+  // 도구: 찾는 말이 처음 생겼을 때 받아 둔 목록을 읽어요(lib/tools.js, 도구 화면과 같은 자료)
+  const toolsOn = !inAgents && !threadScope && !inRoom && !filtered && !!onTool;
+  const tools = useToolState(macTools);
+  useEffect(() => { if (toolsOn && query && !tools.catalog && !tools.catalogError) { void macTools.loadCatalog(); void macTools.loadMine(); } }, [toolsOn, !query]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toolG = useMemo(() => (toolsOn ? toolGroup(tools, { query, max: openTools ? Infinity : undefined }) : { hits: [], extra: 0 }), [toolsOn, tools.catalog, tools.mine, query, openTools]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toolLogos = useLogos(macTools, toolG.hits.filter((x) => x.hasLogo).map((x) => x.key));
   // 읽는 중 막대 하나: 앱 어디선가 목록을 새로 읽는 중(lib/busyBar.js)이거나 여기서 대화 내용을 아직 읽는 중이면 입력 영역 아래 선에 흘러요.
   // '작업 기록에서 찾기' 줄: 전체 ⌘K 에서 이름으로 맞는 작업이 없을 때(기록 찾기를 돌리지 않은 때)만
   const historyFind = agentsOn && !inAgents && !named.only && !!agentRows && !!text && nameHits === 0;
@@ -400,6 +422,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
   const items = [
     ...order.flatMap(itemsOf),
     ...botG.hits.map((b) => ({ key: `b${b.id}`, type: 'bot', b })), ...moreOf('bot', botG.extra),
+    ...toolG.hits.map((x) => ({ key: `t${x.key}`, type: 'tool', x })), ...moreOf('tool', toolG.extra),
     ...selectableHits.map((m) => ({ key: `m${m.id}`, type: 'msg', m })),
     ...acts.map((a) => ({ key: `x${a.id}`, type: 'act', a })),
   ];
@@ -425,6 +448,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
     else if (it.type === 'room') onOpen(it.r.id);
     else if (it.type === 'agent') onAgent?.(it.row, it.hit ? { key: it.row.key, entryId: it.hit.entryId, query, n: Date.now() } : null);
     else if (it.type === 'bot') onBot?.(it.b.id);
+    else if (it.type === 'tool') onTool?.(it.x.key);
     else if (it.type === 'more') { setPicked({ key: `+${it.id}`, type: 'more', index: items.findIndex((x) => x.key === `+${it.id}`) }); setOpened({ query, ids: [...(opened.query === query ? opened.ids : []), it.id] }); input.current?.focus(); }
     else if (it.type === 'history') { setInAgents(true); input.current?.focus(); }
     else onOpen(it.m.roomId, it.m.id, it.m.threadId); // 스레드 댓글이면 원글로 가서 스레드를 엽니다.
@@ -440,7 +464,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
 
   const loadingNow = searching || pending || (farOn && farRooms.query !== query) || (rootId && connected && !prepared);
   const filling = !rootId && !!status?.filling; // 이전 메시지를 아직 받는 중이면 "없어요"라고 하지 않아요
-  const bare = searchable && !(rootId && prepared?.error) && !hits.length && !roomGroups.length && !agentG.hits.length && !botG.hits.length && !failed && !prepared?.denied;
+  const bare = searchable && !(rootId && prepared?.error) && !hits.length && !roomGroups.length && !agentG.hits.length && !botG.hits.length && !toolG.hits.length && !failed && !prepared?.denied;
   // 채널·스레드 안에서 찾기를 막 열었을 때: 보일 것이 없으니 빈 상자와 아래 줄 없이 입력칸만
   const blank = (inRoom || threadScope) && !q.trim() && !filtered && !picking && !items.length && !failed && !prepared?.error;
   let index = -1;
@@ -547,6 +571,17 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
                 return <SvcBotRow key={b.id} id={`${listId}-${i}`} on={pick === i} b={b} query={named.text} onPick={() => setPick(i)} onChoose={() => choose({ type: 'bot', b })} />;
               })}
               {drawMore('bot', botG.extra)}
+            </>
+          )}
+          {toolG.hits.length > 0 && (
+            <>
+              <div className="palette-label">{t('nav.lists.tools')}</div>
+              {toolG.hits.map((x) => {
+                index += 1;
+                const i = index;
+                return <ToolPalRow key={x.key} id={`${listId}-${i}`} on={pick === i} item={x} src={x.hasLogo ? toolLogos[x.key] : ''} query={named.text} onPick={() => setPick(i)} onChoose={() => choose({ type: 'tool', x })} />;
+              })}
+              {drawMore('tool', toolG.extra)}
             </>
           )}
           {/* 찾지 못함: 다른 묶음이 하나도 없으면 가운데 한 번, 있으면 그 아래 한 줄. 더 내려 받다 실패하면 받아 둔 결과의 끝에 한 줄. 누르는 동안에도 찾기 칸이 초점을 지켜요. */}

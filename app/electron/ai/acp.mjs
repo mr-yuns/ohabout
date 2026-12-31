@@ -36,6 +36,7 @@ import { webCalls, webUrls } from './acpWeb.mjs';
 import { insideUrl } from '../linkPreview.mjs';
 import { sayProgress } from './progressInfo.mjs';
 import { ompMcpEnv } from './ompMcp.mjs';
+import { NO_SKILLS, acpOwn, acpServers, acpSkillBodies, acpSkillText, appTools, hasTools, toolReads } from '../tools/runs.mjs';
 import { strongerKind } from '../workspaceJournal.mjs';
 import { acpMcpProblems, isolatedAiOptions } from '../simHooks.mjs';
 import * as appLog from '../appLog.mjs';
@@ -133,7 +134,7 @@ export class AcpPeer {
       const quit = (err) => { if (late) { late.kept = true; this.pending.set(id, late); } else this.pending.delete(id); done(reject)(err); };
       const onAbort = () => quit(ownError(t('agents.stopped'), { code: 'stopped' }));
       this.pending.set(id, { resolve: done((r) => { onAnswer?.(r); resolve(r); }), reject: done(reject) });
-      if (timeoutMs) timer = setTimeout(() => quit(friendly(t('agents.acp.noReply', { n: Math.round(timeoutMs / 1000) }))), timeoutMs);
+      if (timeoutMs) timer = setTimeout(() => quit(friendly(t('agents.acp.noReply', { n: Math.round(timeoutMs / 1000) }), 'no_reply')), timeoutMs);
       signal?.addEventListener?.('abort', onAbort, { once: true });
       this.send({ jsonrpc: '2.0', id, method, params });
     });
@@ -1181,19 +1182,36 @@ class AcpAgent {
   /**
    * 세션 열기: 이어 갈 번호가 있으면 load·resume, 안 되면 새로.
    * mcpServers: 이 세션에 붙일 MCP 서버(묻기의 실행별 ohabout 서버, 그 밖의 실행은 빈 목록). 붙일 서버가 있는데 에이전트가
-   * session/new 를 오류로 답하거나 연결을 닫으면 mcp_refused 로 알려요(부른 쪽이 설명만 하는 묻기로 돌아감). 로그인·시간 초과는 그대로예요.
+   * session/new 를 오류로 답하거나 연결을 닫으면 mcp_refused 로 알려요(부른 쪽이 설명만 하는 묻기로 돌아감). 로그인·시간 초과는 그대로예요
+   * (앱에 추가한 도구 appServers 를 실었다가 시간이 넘으면 ensure 가 도구 없이 한 번 더 열어요).
    * must: 이어 열지 못하면 새 세션으로 넘어가지 않고 실패해요(앱이 스스로 다시 연 세션의 대화를 잃지 않게).
    */
-  async open(sessionId, { signal, mcpServers = [], must = false }) {
+  async open(sessionId, { signal, mcpServers = [], appServers = [], must = false, waitMs = START_MS }) {
     const base = { cwd: this.cwd, mcpServers };
+    let extra = appServers; // 앱에 추가한 도구. 에이전트가 거절하면 그것만 빼고 이어 가요
     const call = async (method, params) => {
-      try { return await this.peer.request(method, params, { signal, timeoutMs: START_MS }); } catch (e) {
+      if (!appServers.length) return ask(method, params);
+      for (extra = appServers; ;) {
+        try {
+          const r = await ask(method, { ...params, mcpServers: [...mcpServers, ...extra] });
+          this.refused = appServers.filter((s) => !extra.includes(s)).map((s) => s.name);
+          return r;
+        } catch (e) {
+          if (!extra.length || e?.friendly || signal?.aborted || this.dead) throw e;
+          const said = `${e?.message || ''} ${JSON.stringify(e?.data ?? '')}`;
+          const kept = extra.filter((s) => !said.includes(s.name));
+          extra = kept.length < extra.length ? kept : []; // 어느 것인지 말하지 않으면 모두 빼요
+        }
+      }
+    };
+    const ask = async (method, params) => {
+      try { return await this.peer.request(method, params, { signal, timeoutMs: waitMs }); } catch (e) {
         if (!isAuthRequired(e)) throw e;
         // CLI 로그인으로 되는 방법만 시도합니다(키 입력·터미널 로그인 방식은 건너뜀).
         const m = this.authMethods.find((x) => !x.type || x.type === 'agent');
         if (!m) throw friendly(loginHint(this.agent), 'login');
-        try { await this.peer.request('authenticate', { methodId: m.id }, { signal, timeoutMs: START_MS }); } catch { throw friendly(loginHint(this.agent), 'login'); }
-        try { return await this.peer.request(method, params, { signal, timeoutMs: START_MS }); } catch (e2) { throw isAuthRequired(e2) ? friendly(loginHint(this.agent), 'login') : e2; }
+        try { await this.peer.request('authenticate', { methodId: m.id }, { signal, timeoutMs: waitMs }); } catch { throw friendly(loginHint(this.agent), 'login'); }
+        try { return await this.peer.request(method, params, { signal, timeoutMs: waitMs }); } catch (e2) { throw isAuthRequired(e2) ? friendly(loginHint(this.agent), 'login') : e2; }
       }
     };
     if (sessionId && this.caps.loadSession) {
@@ -1366,7 +1384,8 @@ export class AcpPool {
    *  MCP config files absent or empty (otherwise fail closed, never spawn); sessions get only the file's MCP servers (tool-less runs get none).
    *  null leaves everything unchanged. */
   /** sessionRules: 예약이 남은 세션의 승인 규칙을 두는 곳 { get(agent, 세션 번호), set(agent, 세션 번호, scope, 값|null) }. 이어 열면 예약이 되살아나므로 거기서 시작해요. get 이 { lost: true } 면 적어 둔 것을 잃어 알 수 없음. */
-  constructor({ spawnAgent = spawnPlatform, clientInfo = { name: 'ohabout', title: BRAND_NAME, version: '1.0.0' }, idleMs = ACP_IDLE_MS, onSettings = null, knownIds = null, allowRisky = null, onAuth = null, onList = null, testIsolation = null, mcpCheck = (agent, cwd) => acpMcpProblems(agent, { cwd }), sessionRules = null } = {}) {
+  constructor({ spawnAgent = spawnPlatform, clientInfo = { name: 'ohabout', title: BRAND_NAME, version: '1.0.0' }, idleMs = ACP_IDLE_MS, onSettings = null, knownIds = null, allowRisky = null, onAuth = null, onList = null, testIsolation = null, mcpCheck = (agent, cwd) => acpMcpProblems(agent, { cwd }), sessionRules = null, openMs = START_MS } = {}) {
+    this.openMs = openMs; // 세션 열기(new·load·resume)를 기다리는 만큼
     this.sessionRules = sessionRules;
     this.costs = new CostMarks(); // 세션마다 앞 차례까지의 누적 비용
     this.prior = new Map(); // 세션 번호 → 닫았지만 아직 끝나지 않은 프로세스(대화를 마저 적는 중)
@@ -1390,6 +1409,7 @@ export class AcpPool {
     this.wideKillMs = CANCEL_WAIT_MS; // watchWide 로 멈춘 뒤 이 안에 차례를 끝내지 않으면 그 세션 프로세스를 끝내요
     this.map = new Map(); // scope → { a: AcpAgent, timer }
     this.cut = new Map(); // scope → 설정을 좁히지 못해 세션을 닫으며 끊은 뒷일의 수(다음 말에 한 번 알림)
+    this.skillsTold = new Map(); // 세션 → 알린 앱 스킬 글(이 실행 동안만)
     this.lastCommands = new Map(); // 에이전트 → 마지막에 받은 / 명령 목록(이 실행 동안만)
   }
   /** 그 범위의 세션이 알린 / 명령 목록. 열린 세션이 없으면 그 에이전트에서 마지막에 받은 목록(없으면 []). */
@@ -1482,8 +1502,10 @@ export class AcpPool {
    * wider(a): 보낼 말이 그 프로세스의 승인 규칙보다 넓은지. 넓으면 닫고 같은 세션을 이어 열어요(reopens 일 때만, 아니면 좁은 채로 둠).
    * spare: 이어 열지 못할 때 새 세션에 넘길 글이 있는지. 없으면 스스로 다시 연 것(must)이 실패해도 새 세션으로 넘어가지 않아요.
    */
-  async ensure(key, { agent, cwd, sessionId = '', signal = null, ask = null, isolation = null, procs = null, mcpServers = [], toolless = false, mine = false, folderMcp = [], wider = null, spare = false, must = false }) {
+  async ensure(key, { agent, cwd, sessionId = '', signal = null, ask = null, isolation = null, procs = null, mcpServers = [], toolless = false, mine = false, folderMcp = [], wider = null, spare = false, must = false, tools = null }) {
     let e = this.map.get(key);
+    // 앱의 도구가 바뀌었으면(추가·끄기·업데이트) 같은 세션을 다시 열어 실어요. 이어 열 수 없는 에이전트이거나 뒷일이 남았으면 다음에 열 때 실어요
+    if (e && tools && e.a.toolSig !== tools.sig && !e.a.dead && (e.a.blank ? !e.a.busy : e.a.reopens)) { must = !e.a.blank; sessionId = must ? e.a.sessionId : ''; this.close(key); e = null; }
     // 승인한 폴더의 MCP 서버가 이 세션을 연 뒤에 늘었으면(목록 받기로 연 것도) 다시 열어요. 아직 말을 보내지 않은 세션이면 이어 갈 것이 없어요. 뒷일이 남았으면 다음에 열 때 실어요.
     if (e?.a.mine && folderMcp.some((n) => !e.a.folderMcp.includes(n)) && (e.a.blank ? !e.a.busy : e.a.reopens)) { must = !e.a.blank; sessionId = must ? e.a.sessionId : ''; this.close(key); e = null; }
     if (e && (e.a.dead || e.a.agent !== agent || (e.a.cwd !== cwd && !e.a.isolation) || !!e.a.isolation !== !!isolation || (sessionId && e.a.sessionId && e.a.sessionId !== sessionId))) { this.close(key); e = null; }
@@ -1500,6 +1522,8 @@ export class AcpPool {
     const a = new AcpAgent({ agent, cwd, spawnAgent: this.spawnAgent, clientInfo: this.clientInfo });
     a.mine = mine && !isolation && !this.testIsolation;
     a.folderMcp = a.mine ? folderMcp : [];
+    a.toolSig = tools?.sig || '';
+    const appServers = isolation ? [] : acpServers(tools);
     if (procs) a.procs = procs;
     a.prior = this.prior.get(sessionId);
     if (a.mine) a.save = () => this.keepRules(key, a);
@@ -1518,7 +1542,8 @@ export class AcpPool {
     try {
       await a.start({ signal });
       this.lists(agent, a);
-      const opened = await a.open(sessionId, { signal, mcpServers, must: must && !spare });
+      a.opening = true;
+      const opened = await a.open(sessionId, { signal, mcpServers, appServers, must: must && !spare, waitMs: this.openMs });
       a.turnCost = a.cost ?? this.costs.at(a.sessionId, a.blank);
       this.auth(agent, true);
       if (signal?.aborted) throw ownError(t('agents.stopped'), { code: 'stopped' });
@@ -1534,12 +1559,23 @@ export class AcpPool {
       } else a.save?.(); // 새 대화에는 남은 예약이 없음
       return { a, restarted: !!sessionId && !opened.resumed, fresh: true };
     } catch (err) {
+      // 앱의 도구를 받다가 꺼졌거나, 도구가 이어지기를 기다리느라 세션을 열지 못한 에이전트: 도구 없이 한 번 더(로그인·멈춤은 도구 때문이 아님)
+      const fell = a.opening && appServers.length > 0 && !signal?.aborted && (err?.code === 'no_reply' || (a.dead && err?.code !== 'login'));
       this.close(key);
+      if (fell) {
+        const again = await this.ensure(key, { agent, cwd, sessionId, signal, ask, isolation, procs, mcpServers, toolless, mine, folderMcp, wider, spare, must, tools: { ...tools, mcps: [] } });
+        again.a.refused = appServers.map((s) => s.name);
+        return again;
+      }
       throw this.explain(err, a, agent, signal);
     } finally {
       a.busy = false;
     }
   }
+  /** 앱에 추가한 도구 가운데 이 에이전트에 실을 것. 에이전트가 스스로 싣는 같은 이름의 MCP 가 있으면 앱의 것을 빼요. only 'mcp': 서비스 봇(스킬은 싣지 않음) */
+  async toolsFor(agent, cwd, only = '') { return appTools({ cwd, own: this.ownTools(agent, cwd), only }); }
+  /** 그 에이전트가 스스로 싣는 MCP 의 이름 */
+  ownTools(agent, cwd = '') { return hasTools() && !this.testIsolation ? acpOwn(agent, { cwd }) : {}; }
   /**
    * 보내기 전에 세션을 열어 고를 목록을 받습니다(화면의 "목록 받기"). 고른 값도 바로 씁니다. 열린 세션은 그대로 두고 쉬면 닫습니다.
    * 폴더에 적힌 MCP 서버는 여기서 싣지 않고, 말을 보낼 때 실어요(ensure 의 folderMcp).
@@ -1547,7 +1583,7 @@ export class AcpPool {
    */
   async prepare({ agent, cwd, sessionId = '', scope = '', model = '', config = {}, signal = null }) {
     const key = scope || `${agent}:${cwd}`;
-    const { a } = await this.ensure(key, { agent, cwd, sessionId, signal, mine: true });
+    const { a } = await this.ensure(key, { agent, cwd, sessionId, signal, mine: true, tools: await this.toolsFor(agent, cwd) });
     await a.queue(() => a.applyOptions({ model, config }, { signal }));
     if (!a.dead) this.idle(key);
     return { sessionId: a.sessionId, settings: a.settings() };
@@ -1592,7 +1628,7 @@ export class AcpPool {
    * hurry(): 내 말이 줄에서 기다리는지(이어 한 일을 일찍 끝낸 것으로 봄). onBackgroundParts: 차례가 끝난 뒤에 끝난 도구의 줄. onModes({ 설정: 값 }): 사람이 허용한 모드 바꾸기가 적용된 때. 답의 modes 는 이것으로 알리지 못한 것뿐이에요. configNow(): 부른 쪽에 지금 적힌 config(그사이 사람이 고른 모드를 덮지 않게).
    * → { text, texts, sessionId, parts, refs, usage, restarted, stopReason, title, commands, settings }
    */
-  async run({ agent, cwd, prompt, fallbackPrompt = '', sessionId = '', scope = '', model = '', config = {}, approval = '', approvalNow = null, optionsNow = null, system = '', systemSent, safe = false, calm = false, guardWide = false, watchWide = false, once = false, isolation = null, noTools = false, toolWatch = false, toolGuard = false, answerFirst = false, mcp = null, images = [], askApproval, askUser = null, onElicit = null, onPart, onSession, signal, forceAsk = null, guardFree = false, attach = false, hurry = null, onBackgroundParts = null, onModes = null, configNow = null, procs = null, noRemember = false, foreign = '', bind = false, onForeign = null, folderMcp = [], memoryFile = '', web = false, onProgress = null }) {
+  async run({ tools = false, skills = [], agent, cwd, prompt, fallbackPrompt = '', sessionId = '', scope = '', model = '', config = {}, approval = '', approvalNow = null, optionsNow = null, system = '', systemSent, safe = false, calm = false, guardWide = false, watchWide = false, once = false, isolation = null, noTools = false, toolWatch = false, toolGuard = false, answerFirst = false, mcp = null, images = [], askApproval, askUser = null, onElicit = null, onPart, onSession, signal, forceAsk = null, guardFree = false, attach = false, hurry = null, onBackgroundParts = null, onModes = null, configNow = null, procs = null, noRemember = false, foreign = '', bind = false, onForeign = null, folderMcp = [], memoryFile = '', web = false, onProgress = null }) {
     // isolation: 안전 실행({ readDirs }). 일회용(once)·safe 실행에만 받아요(이어 쓰는 내 대화 세션은 격리하지 않음).
     if (isolation && (!once || !safe)) throw friendly(t('agents.acp.safeOnceOnly'));
     // noTools: 도구 알림이 하나라도 오면 바로 끊음(AI에게 묻기). toolWatch: 끊지 않고 도구마다 권한 요청 없이 끝났는지를 모아 돌려줌(안전 실행 확인의 도구 시험). 둘 다 안전 실행 안에서만 받아요.
@@ -1612,7 +1648,7 @@ export class AcpPool {
     const key = once ? `once:${agent}:${randomUUID()}` : scope || `${agent}:${cwd}`;
     // calm: [묻고 실행](3a-2). 이 차례만 승인을 건너뛰게 하는 에이전트 설정을 묻는 값으로 바꿔요(calmRunPlan). 바꾸지 못하면 보내지 않아요.
     // guardWide: 확인 카드 없이 도는 남의 글이 든 차례(3a-2, 남의 지침·링크가 든 내 말도). 설정을 맞춘 뒤 세션의 지금 값이 묻지 않게 하면 보내지 않아요(code flow_gate).
-    const o = { key, agent, cwd, prompt, fallbackPrompt, sessionId: once ? '' : sessionId, model, config, approval, approvalNow, optionsNow, system, systemSent, safe, calm, guardWide, watchWide, isolation, noTools, toolWatch, toolGuard, answerFirst, mcp, images, askApproval, askUser: once ? null : askUser, onElicit: once ? null : onElicit, onPart, onSession, signal, once, forceAsk, guardFree, attach, hurry, onBackgroundParts, onModes, configNow, noRemember, foreign, bind, onForeign, folderMcp, memoryFile: safe ? '' : memoryFile, web, onProgress, procs: once && !isolation ? procs : null, persist: !safe && !once };
+    const o = { tools, skills, key, agent, cwd, prompt, fallbackPrompt, sessionId: once ? '' : sessionId, model, config, approval, approvalNow, optionsNow, system, systemSent, safe, calm, guardWide, watchWide, isolation, noTools, toolWatch, toolGuard, answerFirst, mcp, images, askApproval, askUser: once ? null : askUser, onElicit: once ? null : onElicit, onPart, onSession, signal, once, forceAsk, guardFree, attach, hurry, onBackgroundParts, onModes, configNow, noRemember, foreign, bind, onForeign, folderMcp, memoryFile: safe ? '' : memoryFile, web, onProgress, procs: once && !isolation ? procs : null, persist: !safe && !once };
     // reopen: 묻는 값으로 바뀐 것을 확인하지 못한 열린 세션. 아무것도 보내지 않았으니 닫고, 같은 세션을 한 번 다시 열어 보내요.
     try { return await this.turn(o).catch((e) => { if (!e?.reopen) throw e; return this.turn({ ...o, ...e.reopen }); }); } finally { if (once) await this.discard(key); }
   }
@@ -1630,7 +1666,7 @@ export class AcpPool {
     this.close(key);
   }
 
-  async turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId, model, config, approval, approvalNow = null, optionsNow = null, system, systemSent, safe, calm = false, guardWide = false, watchWide = false, isolation = null, noTools = false, toolWatch = false, toolGuard = false, answerFirst = false, mcp = null, images, askApproval, askUser = null, onElicit = null, onPart, onSession, signal, once = false, persist = true, forceAsk = null, guardFree = false, attach = false, hurry = null, onBackgroundParts = null, onModes = null, configNow = null, procs = null, noRemember = false, foreign = '', bind = false, onForeign = null, folderMcp = [], must = false, memoryFile = '', web = false, onProgress = null }) {
+  async turn({ tools = false, skills = [], key, agent, cwd, prompt, fallbackPrompt, sessionId, model, config, approval, approvalNow = null, optionsNow = null, system, systemSent, safe, calm = false, guardWide = false, watchWide = false, isolation = null, noTools = false, toolWatch = false, toolGuard = false, answerFirst = false, mcp = null, images, askApproval, askUser = null, onElicit = null, onPart, onSession, signal, once = false, persist = true, forceAsk = null, guardFree = false, attach = false, hurry = null, onBackgroundParts = null, onModes = null, configNow = null, procs = null, noRemember = false, foreign = '', bind = false, onForeign = null, folderMcp = [], must = false, memoryFile = '', web = false, onProgress = null }) {
     const repick = () => { if (optionsNow) ({ model = '', config = {} } = optionsNow()); };
     repick();
     const memory = memoryFileWrite(memoryFile); // 앱이 적으라고 시킨 기억 파일(memoryFile.mjs)
@@ -1658,10 +1694,14 @@ export class AcpPool {
     // persist: 남의 글이 실리는 실행(safe)·일회용 실행의 도구 결과 이미지는 디스크에 보관하지 않아요(aiStore.mjs).
     const feed = liveFeed(onPart, { persist });
     const state = {};
-    const { a, restarted, fresh } = attach ? { a: this.map.get(key).a, restarted: false, fresh: false } : await this.ensure(key, { agent, cwd, sessionId, signal, isolation, procs, mcpServers: mcp?.servers || [], toolless: noTools || toolWatch, mine: persist, folderMcp, wider, spare: !!fallbackPrompt, must });
+    // tools: 앱에 추가한 도구를 실을지(true·'mcp'). 내가 시킨 대화·흐름 작업과 주인 방식 봇만 부른 쪽이 넘겨요
+    const kit = tools && !attach && !isolation && !safe ? await this.toolsFor(agent, cwd, tools === 'mcp' ? 'mcp' : '') : null;
+    const { a, restarted, fresh } = attach ? { a: this.map.get(key).a, restarted: false, fresh: false } : await this.ensure(key, { agent, cwd, sessionId, signal, isolation, procs, mcpServers: mcp?.servers || [], toolless: noTools || toolWatch, mine: persist, folderMcp, wider, spare: !!fallbackPrompt, must, tools: kit });
     const halt = () => { if (signal?.aborted) { a.busy = false; this.idle(key); throw ownError(t('agents.stopped'), { code: 'stopped' }); } };
     halt();
     cwd = a.cwd; // 안전 실행은 세션 폴더가 격리의 빈 작업 폴더로 바뀔 수 있음(승인 판단도 그 폴더로)
+    if (kit) a.toolReads = toolReads(kit);
+    if (fresh && a.refused?.length) feed.notice(t('main.tools.agentRefused', { agent: platformName(agent), names: a.refused.join(', ') }), 'warn');
     if (restarted) feed.notice(t('agents.acp.restarted', { agent: platformName(agent) }), 'warn');
     if (this.cut.has(key)) feed.notice(t('agents.claude.restarted', { n: this.cut.get(key) }), 'warn');
     this.cut.delete(key);
@@ -1975,7 +2015,7 @@ export class AcpPool {
       if (forceAsk && full.toolCall?.kind !== 'switch_mode') { try { forced = forceAsk(String(full.toolCall?.title || ''), full.toolCall || {}); } catch { forced = { what: '', reason: '' }; } }
       // 승인 방식대로 저절로 답할 수 있으면 묻지 않습니다(비밀·보호 파일, 모드 바꾸기는 늘 물음. guardFree 면 보호 파일은 승인 방식대로).
       noteAsks();
-      const judge = (call) => acpAutoAnswer(rules.approval, call, params?.options || [], { cwd, realCwd: realOf(cwd), guardFree, memory: a.asksMemory || planningNow(a.settings()) ? null : memory });
+      const judge = (call) => acpAutoAnswer(rules.approval, call, params?.options || [], { cwd, realCwd: realOf(cwd), guardFree, reads: a.toolReads, memory: a.asksMemory || planningNow(a.settings()) ? null : memory });
       let auto = forced ? null : judge(full.toolCall);
       const yes = (x) => (params?.options || []).some((o) => o.optionId === x?.optionId && String(o.kind || '').startsWith('allow'));
       if (guess && yes(auto)) auto = judge(given); // 짐작한 내용으로는 저절로 허용하지 않아요: 온 그대로 봐도 허용일 때만
@@ -2055,10 +2095,19 @@ export class AcpPool {
     };
     // ACP 에는 지침(system) 자리가 없어 첫 말 앞에 붙입니다. 이어 가거나 옮겨 온 세션은 부른 쪽이 보냈는지 알려 줍니다(systemSent).
     const needSystem = !attach && !!system && (systemSent === undefined ? a.blank : !systemSent);
-    const lead = needSystem ? `${system}\n\n---\n\n` : '';
+    const asked = String((restarted && fallbackPrompt) || prompt || '');
+    // 앱의 스킬: 쓸 수 있는 것의 이름과 자리를 세션에 한 번(바뀌면 다시) 알리고, 내가 "/이름"으로 부른 것은 본문을 함께 보내요.
+    // 에이전트 자신의 명령("/이름")은 글 맨 앞이어야 해 앞에 붙이지 않고 다음 말에 알려요
+    const bodies = kit ? acpSkillBodies(kit, skills) : '';
+    let listed = '';
+    if (kit && (bodies || !/^\s*\//.test(asked))) {
+      const text = acpSkillText(kit), had = this.skillsTold.get(a.sessionId) || '';
+      if (text !== had) { listed = text || NO_SKILLS; this.skillsTold.set(a.sessionId, text); }
+    }
+    const lead = [needSystem ? `${system}\n\n---` : '', listed && `${listed}\n\n---`, bodies].filter(Boolean).map((x) => `${x}\n\n`).join('');
     a.blank = false;
     // 이어 가던 세션을 잃고 새로 시작했으면 바뀐 것만 담은 말 대신 완성된 말(fallbackPrompt)을 보냅니다.
-    const prompts = [{ type: 'text', text: `${lead}${String((restarted && fallbackPrompt) || prompt || '')}` }];
+    const prompts = [{ type: 'text', text: `${lead}${asked}` }];
     if (images?.length && a.caps?.promptCapabilities?.image) prompts.push(...imageBlocks(images));
     let stopReason = '';
     const onAbort = () => { weCancelled = true; a.peer?.notify('session/cancel', { sessionId: a.sessionId }); };

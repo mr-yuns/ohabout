@@ -240,7 +240,7 @@ test('Codex runner: with the hook it reads the installed extras for every mode, 
   assert.match(src, /const testIso = testIsolation\(\);\n  const extras = isolated \|\| testIso \? await installedExtras\(s, signal\) : \{\};/);
   assert.equal((src.match(/testIsolate: testIso \}\)/g) || []).length, 1, 'start/resume');
   assert.match(src, /narrowOptions = \{ \.\.\.threadOptions, \.\.\.over \};/, 'the narrowed resume keeps the same options');
-  assert.match(src, /if \(isolated \|\| testIso\) \{\n    const live = await assertOnlyMcp\(s, tid, signal, \[\.\.\.\(askMcp && mode === 'summary' \? \['ohabout'\] : \[\]\), \.\.\.\(testIso && mode !== 'summary' && mode !== 'question' \? Object\.keys\(testIso\.mcpServers \|\| \{\}\) : \[\]\)\]\);/);
+  assert.match(src, /if \(isolated \|\| testIso\) \{\n    const live = await assertOnlyMcp\(s, tid, signal, \[\.\.\.\(askMcp && mode === 'summary' \? \['ohabout'\] : \[\]\), \.\.\.\(testIso && mode !== 'summary' && mode !== 'question' \? \[\.\.\.Object\.keys\(testIso\.mcpServers \|\| \{\}\), \.\.\.\(tools\?\.mcps \|\| \[\]\)\.map\(\(m\) => m\.name\)\] : \[\]\)\]\);/);
   assert.match(src, /channelChat && mode === 'chat' && !work && system && !testIso\) \{\n    threadSystem = await projectInstructions/);
 });
 
@@ -319,7 +319,7 @@ test('fix 4: Codex question runs under the hook get no file servers (like Claude
   assert.deepEqual(q.config.mcp_servers, { jira: { enabled: false } });
   assert.ok(codexThreadOptions({ mode: 'question-own', cwd: '/w', system: 'S', extras, testIsolate: ISO }).config.mcp_servers.intranet);
   const src = readFileSync(new URL('../electron/ai/codex.mjs', import.meta.url), 'utf8');
-  assert.match(src, /testIso && mode !== 'summary' && mode !== 'question' \? Object\.keys\(testIso\.mcpServers/);
+  assert.match(src, /testIso && mode !== 'summary' && mode !== 'question' \? \[\.\.\.Object\.keys\(testIso\.mcpServers/);
 });
 
 test('fix 5: under the hook ACP session list/read return empty without starting the agent', async () => {

@@ -10,7 +10,7 @@ import { askingDir } from '../protectedDirs.mjs';
 const read = (file) => { try { return readFileSync(file, 'utf8'); } catch { return ''; } };
 // YAML 의 주석을 뺌. 따옴표가 든 줄의 것은 글의 일부일 수 있어 그대로 둠
 const noNotes = (text) => text.replace(/^(?!.*["'])(.*?)(?:^|[ \t])#.*$/gm, '$1');
-const json = (text) => {
+export const json = (text) => {
   // OpenCode 의 .jsonc: 글 밖의 주석과 끝 쉼표를 뺌
   // 닫지 않은 글과 주석은 끝까지 그대로 둬요(JSON 으로 읽히지 않음)
   const plain = text.replace(/^\uFEFF/, '').replace(/("(?:\\.|[^"\\])*"|"[\s\S]*)|\/\/[^\n]*|\/\*[\s\S]*?\*\/|(\/\*[\s\S]*)/g, (_, str, open) => str || open || '').replace(/("(?:\\.|[^"\\])*"|"[\s\S]*)|,(?=\s*[}\]])/g, (_, str) => str || '');

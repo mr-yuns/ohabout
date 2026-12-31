@@ -52,8 +52,9 @@ test('메인: 읽지 못했거나 폴더가 준비되지 않았으면 화면에 
   const main = readKoSource(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   const part = (a, b) => { const i = main.indexOf(a); const j = main.indexOf(b, i); assert.ok(i > 0 && j > i, a); return main.slice(i, j); };
   const fails = async () => { throw new Error('끊김'); };
-  const slash = (state, commands) => new Function('isAcpPlatform', 'fakeAi', 'store', 'orchestrator', 'codexCommands', 'claudeCommands', `${part('function slashItems(', "handle('ai:commands'")}\nreturn slashItems;`)(() => false, null, { room: () => ({ folder: '/w' }) }, { folderState: () => state }, commands, commands);
-  const solo = (exists, commands) => new Function('isAcpPlatform', 'fakeAi', 'existsSync', 'codexCommands', 'claudeCommands', `${part('const soloSlash = ', '// "/" 목록: 그 폴더에서')}\nreturn soloSlash;`)(() => false, null, () => exists, commands, commands);
+  const tooled = (_ai, items) => items; // 앱의 도구를 더하는 자리(aiCommands.mjs, toolsRuns.test.mjs)
+  const slash = (state, commands) => new Function('isAcpPlatform', 'fakeAi', 'store', 'orchestrator', 'codexCommands', 'claudeCommands', 'withToolItems', `${part('function slashItems(', "handle('ai:commands'")}\nreturn slashItems;`)(() => false, null, { room: () => ({ folder: '/w' }) }, { folderState: () => state }, commands, commands, tooled);
+  const solo = (exists, commands) => new Function('isAcpPlatform', 'fakeAi', 'existsSync', 'codexCommands', 'claudeCommands', 'withToolItems', `${part('const soloSlash = ', '// "/" 목록: 그 폴더에서')}\nreturn soloSlash;`)(() => false, null, () => exists, commands, commands, tooled);
   return Promise.all([[fails, 'ok', null], [async () => [], 'ok', []], [async () => [], 'missing', null]].flatMap(([commands, state, want]) => ['claude', 'codex'].map(async (ai) => {
     assert.deepEqual(await slash(state, commands)(1, ai), want);
     assert.deepEqual(await solo(state === 'ok', commands)(ai, '/w'), want);

@@ -112,6 +112,10 @@ import { createIsolationPush } from './isolationPush.mjs';
 import { isolationSupported, onIsolationNotice, sweepIsolation } from './ai/isolation.mjs';
 import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, canContinueAgentTask, isAcpPlatform, isChatPlatform, cliName, platformCommands, platformName, platformOf, shortAiName } from './agentPlatforms.mjs';
 import { AcpPool } from './ai/acp.mjs';
+import { PICKS } from '../core/toolPicks.mjs';
+import { Tools } from './tools/ipc.mjs';
+import { ownOf } from './tools/own.mjs';
+import { setToolSource, withBotTools, withToolItems } from './tools/runs.mjs';
 import { answerText } from './ai/acpAsk.mjs';
 import { readSimHooks, setTestIsolation, testDocumentReader, FLOW_FAST, SIM_ISOLATION_LOG } from './simHooks.mjs';
 import { createScanner as programStatusScanner, nextStatus as nextProgramStatus, statusPhase, QUERY_REPLY as PROGRAM_STATUS_REPLY } from './programStatus.mjs';
@@ -193,6 +197,7 @@ import { sentenceLines } from './lines.mjs';
 import * as appLog from './appLog.mjs';
 import { AgentPush } from './agentPush.mjs';
 import { createRemoteSvc } from './remoteSvc.mjs';
+import { createRemoteTools } from './remoteTools.mjs';
 import { RemoteAi, remoteFolder, roomFolderFor, publicWorkspace, remoteSteerDeps } from './remoteAi.mjs';
 import { OwnerSeen } from './serviceBots/ownerSeen.mjs';
 import { SvcRunner, MAX_RUNS as SVC_MAX_RUNS } from './serviceBots/runner.mjs';
@@ -1213,6 +1218,29 @@ const acpPool = new AcpPool({
   ...(fakeAcp ? { spawnAgent: (_agent, cwd) => spawn(process.execPath, [fakeAcp], { cwd, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['pipe', 'pipe', 'pipe'] }) } : {}),
 });
 app.on('will-quit', () => { acpPool.closeAll(); approvalFiles.clear(); reopen.relaunch(); });
+// 도구(마켓플레이스, tools/): 앱에 한 번 추가하면 모든 에이전트에서 써요. 토큰·입력값은 이 Mac 의 키체인으로 잠가 <자료>/tools/secrets.bin 에만 둬요.
+const tools = new Tools({
+  dir: join(app.getPath('userData'), 'tools'), safeStorage: keychainStorage, env: () => childEnv(), warn: (text, e) => appLog.warn('tools', text, e),
+  openExternal: (url) => (devEnv('ROOM_TEST_OPEN_LOG') ? appendFileSync(devEnv('ROOM_TEST_OPEN_LOG'), `${url}\n`) : shell.openExternal(url)),
+  pickFolder: async () => {
+    const picked = devEnv('ROOM_TEST_PICK_FOLDER') || await dialog.showOpenDialog(win, { properties: ['openDirectory'], message: t('main.tools.pickFolder') }).then((r) => (r.canceled ? '' : r.filePaths[0] || ''));
+    if (!picked) return null;
+    const risk = folderRiskReal(picked);
+    if (risk.level === 'block') throw localError(risk.reason);
+    return picked;
+  },
+  // 큰 로고는 화면에 쓰는 크기로 줄여요(가장 크게 그리는 자리의 두 배)
+  shrink: (data, mime) => { const img = nativeImage.createFromBuffer(data); const { width, height } = img.getSize(); const edge = Math.max(width, height); return edge > 256 ? { data: img.resize({ width: Math.round((width * 256) / edge), height: Math.round((height * 256) / edge), quality: 'best' }).toPNG(), mime: 'image/png' } : { data, mime }; },
+  // 다른 앱에서도 사용: 내 Claude·Codex 의 설정이 바뀌는 일이라 시험용 실행(가짜 AI·격리)에서는 하지 않아요
+  share: fakeAi || simHooks.isolate ? null : { locate },
+  onCatalog: (c) => send('tools:catalogChanged', c), onChanged: (mine) => { send('tools:changed', mine); remoteAi.toolsChanged(mine); },
+});
+app.on('will-quit', () => tools.close());
+// 도구 화면을 처음 열어도 바로 보이게 미리 받아 둬요. 개발자 도구가 없는 Mac 에서 git 을 부르면 설치 창이 뜨므로 있을 때만요
+setTimeout(() => execFile('/usr/bin/xcode-select', ['-p'], (e) => { if (!e) tools.market.warm(PICKS).catch((err) => appLog.warn('tools', 'warm', err)); }), 15e3).unref();
+setTimeout(() => tools.shareLater(), 20e3).unref(); // 꺼진 사이 다 맞추지 못한 '다른 앱에서도 사용'을 이어 해요
+// 에이전트 실행(ai/*.mjs)이 싣는 도구의 재료(tools/runs.mjs). 켜 두었고 쓸 수 있는 것만 나와요
+setToolSource({ ready: () => (fakeAi && !devEnv('ROOM_TEST_TOOLS') ? [] : tools.ready()), bridge: (tool, mcp, o) => tools.links.bridge(tool, mcp, o), shared: (which) => tools.shared(which), own: (which) => (simHooks.isolate ? {} : ownOf(which)), warn: (what, e) => appLog.warn('tools', what, e) });
 // ACP 고를 목록 미리 받기(Orca 방식): 에이전트를 연결하는 순간, 그리고 앱이 켜질 때 목록이 없거나 오래됐으면 버릴 세션으로 받아 둡니다.
 // 빈 폴더(ai-empty)에서 열고, 프롬프트는 보내지 않고(사용량 없음), 권한은 모두 거절하고, 받으면 닫고 지웁니다(AcpPool.probe).
 // 상태: loading(받는 중) · failed(못 받음, error 에 까닭). 끝나면 화면에 알립니다(ai:acpCatalog).
@@ -1450,7 +1478,7 @@ const svcRunner = new SvcRunner({
   api: (method, path, body) => secureConn.api(method, path, body), me: svcKeys, device: () => String(store.get('deviceId') || ''), deviceName: () => macShownName(), home: svcHome,
   execute: createSvcExecute({ runners: orchestrator.runners, available: (ai) => localAgentAllowed(ai), models: agentModels,
     // 주인 방식 실행에 싣는 내 MCP 서버(Claude·Codex, 서버 정의만 옮김. 안전 모드·남의 글로 시작한 실행에는 싣지 않음: serviceBots/ownerMcp.mjs)
-    ownerMcp: (ai) => (fakeAi ? null : ownerMcpFor(ai)),
+    ownerMcp: (ai, o) => (fakeAi ? null : withBotTools(ai, ownerMcpFor(ai), o)),
     ownerPromptTools: () => (fakeAi ? [] : ownerPromptTools()),
     // ACP 안전 모드는 AI에게 묻기와 같이 도구 시험을 통과한 에이전트만, 묻지 않고 도구를 쓰면 그 에이전트를 막아요(보안 검토 2)
     acpReady: (ai, o) => orchestrator.askReady(ai, o), onAcpTools: (ai) => isolationStatus.markTools(ai, false),
@@ -1479,6 +1507,8 @@ const googlePoller = new GooglePoller({
   log: { info: (what, text, e) => appLog.info(what, text, e), warn: (what, text, e) => appLog.warn(what, text, e) },
 });
 orchestrator.googlePoller = googlePoller;
+// 우리 회사 마켓: 주소는 서버의 내 정보(toolMarket)에 실려 오고, 바꾸는 것은 회사 대표 관리자만. 이 칸을 모르는 옛 서버에서는 보이지 않아요
+orchestrator.onUser = (user) => tools.setCompany({ url: user?.toolMarket || '', admin: typeof user?.toolMarket === 'string' && user.orgRole === 'main' });
 svcRunner.on('changed', (list) => { send('svcBots:active', list); remoteAi.svcChanged(); });
 svcRunner.on('asks', (list) => send('svcBots:asks', list));
 svcRunner.on('notice', (n) => send('svcBots:notice', n));
@@ -1975,6 +2005,11 @@ const sendConsent = createSendConsent({ store, consents: myAiConsents, who: () =
 const consentOff = sendConsent.withdrawn;
 orchestrator.consentOff = consentOff;
 svcRunner.consentOff = consentOff;
+// 폰의 도구 화면(remoteTools.mjs)
+const remoteTools = createRemoteTools({
+  tools, bad: () => Object.assign(localError(t('main.remoteAi.couldntProcessRequest')), { code: 'bad_request' }), warn: (what, e) => appLog.warn('tools', `phone ${what}`, e),
+  smallLogo: (url) => { const img = nativeImage.createFromDataURL(url); return img.isEmpty() ? '' : img.resize({ width: 128 }).toDataURL(); },
+});
 // 화면의 보내기 → 그 일이 보내는 것(sendConsent.mjs workGrants). 거둔 것이 있으면 처리하기 전에 돌려보내고, 화면이 지금 있는 동의 창으로 물어 허용하면 같은 요청을 다시 불러요(src/lib/sendConsent.js).
 const roomWork = (roomId, files = []) => orchestrator.sends(roomNo(roomId), { files });
 const soloWork = (key, files = []) => orchestrator.sends(soloNo(key), { files });
@@ -2004,7 +2039,8 @@ const SENDS = {
 const BY_SENDER = new Set([...Object.keys(SENDS),
   'ai:shell', 'solo:shell', 'ai:summarize', 'ask:start', 'ai:share', 'ws:handoffPost', 'ws:platform', 'ws:taskChange', 'ai:adoptSession', 'solo:routine', 'scheduled:add',
   'tasks:add', 'tasks:update', 'flow:advance', 'flow:pass', 'flow:consultSend', 'flow:consultAnswer', 'flow:consultReask', 'flow:resolveAssigned', 'flow:claim', 'flow:resolvePlan',
-  'svcBots:ask', 'svcBots:runNow', 'svcBots:retry', 'svcBots:retryRun', 'svcBots:approve', 'svcBots:extAct', 'svcBots:resendReply', 'svcBots:create', 'svcBots:finish', 'svcBots:saveTrigger', 'svcBots:saveTriggerText']);
+  'svcBots:ask', 'svcBots:runNow', 'svcBots:retry', 'svcBots:retryRun', 'svcBots:approve', 'svcBots:extAct', 'svcBots:resendReply', 'svcBots:create', 'svcBots:finish', 'svcBots:saveTrigger', 'svcBots:saveTriggerText',
+  'tools:companyMarket']); // 회사 마켓은 AI 에게 보내지 않지만, 앞 계정에서 누른 주소가 새 계정의 회사에 들어가면 안 돼요
 function mustBeSender(channel, by) {
   if (orchestrator.me && BY_SENDER.has(channel) && !(by && sentBy(by))) throw localError(t('main.app.accountChangedSoPrevious'), { code: 'session_changed' });
 }
@@ -2063,6 +2099,7 @@ const remoteAi = new RemoteAi({
       return changed;
     },
     svc: remoteSvc,
+    tools: remoteTools,
     // 서비스 봇 실행 기록(폰 svcBots.runLog): 이 Mac 에 남은 기록과, 이 Mac 이 그 봇의 실행 Mac 인지(아니면 폰이 다른 Mac 에 물음)
     svcRunLog: async (botId, runId) => {
       needUser();
@@ -4785,11 +4822,11 @@ handle('ai:reviewAct', async (rawRoom, raw) => { needUser(); const roomId = room
 // force: 창을 새로 열었거나 AI 를 바꾼 뒤 처음 묻는 것이면 캐시를 건너뜁니다.
 // 읽지 못했으면(폴더가 아직 준비되지 않은 것 포함) 빈 목록이 아니라 null: 화면이 읽은 것으로 치지 않고 다음에 다시 물어요(solo:commands 도 같음).
 function slashItems(roomId, ai, force = false) {
-  if (isAcpPlatform(ai)) return Promise.resolve(acpSlashItems(acpPool.commands(`room:${roomId}`, ai))); // ACP: 그 채널 세션이 알린 명령
-  if (fakeAi?.commands) return Promise.resolve(fakeAi.commands(ai));
+  if (isAcpPlatform(ai)) return Promise.resolve(withToolItems(ai, acpSlashItems(acpPool.commands(`room:${roomId}`, ai)), { own: acpPool.ownTools(ai, store.room(roomId).folder) })); // ACP: 그 채널 세션이 알린 명령
+  if (fakeAi?.commands) return Promise.resolve(withToolItems(ai, fakeAi.commands(ai)));
   const folder = store.room(roomId).folder;
   if (!folder || orchestrator.folderState(roomId) !== 'ok') return Promise.resolve(null);
-  return (ai === 'codex' ? codexCommands(folder, { force }) : claudeCommands(folder, { force })).catch(() => null);
+  return (ai === 'codex' ? codexCommands(folder, { force }) : claudeCommands(folder, { force })).then((items) => withToolItems(ai, items)).catch(() => null);
 }
 handle('ai:commands', async (rawRoom, rawAi, force) => shownSlashItems(await slashItems(roomNo(rawRoom), optionAi(rawAi), force === true)));
 // 내가 쓴 글 속의 스킬을 실행에 붙일 때 읽는 목록(orchestrator.skillsFor). 화면의 "/" 목록과 같은 것이고 경로는 여기서만 써요.
@@ -6570,6 +6607,36 @@ handle('solo:context', async (rawKey) => {
 // 이어 가는 세션은 그 플랫폼의 세션 저장소가 알려 준 폴더만 씁니다. 위험 폴더 판정·확인은 soloRunner.mjs 의 prepare·create 가 합니다.
 const needUser = () => { if (!orchestrator.me) throw localError(t('main.app.signUse')); };
 // home: 폴더 경로를 ~ 로 줄여 보이는 데 씁니다.
+// 도구 화면(window.room.tools*). 입력은 tools/ipc.mjs 가 확인해요
+handle('tools:catalog', (o) => { needUser(); return tools.catalog(o); });
+handle('tools:search', (o) => { needUser(); return tools.search(o); });
+handle('tools:logos', (keys) => { needUser(); return tools.logos(keys); });
+handle('tools:detail', (key) => { needUser(); return tools.detail(key); });
+handle('tools:add', (o) => { needUser(); return tools.add(o); });
+handle('tools:addDirect', (o) => { needUser(); return tools.addDirect(o); });
+handle('tools:mine', () => { needUser(); return tools.mine(); });
+handle('tools:setOn', (id, on) => { needUser(); return tools.setOn(id, on); });
+handle('tools:remove', (id) => { needUser(); return tools.remove(id); });
+handle('tools:update', (id) => { needUser(); return tools.update(id); });
+handle('tools:retry', (id) => { needUser(); return tools.retry(id); });
+handle('tools:setFields', (id, values) => { needUser(); return tools.setFields(id, values); });
+handle('tools:login', (id) => { needUser(); return tools.login(id); });
+handle('tools:loginCancel', (id) => { needUser(); return tools.loginCancel(id); });
+handle('tools:logout', (id) => { needUser(); return tools.logout(id); });
+handle('tools:found', () => { needUser(); return tools.found(); });
+handle('tools:import', (ids) => { needUser(); return tools.importFound(ids); });
+handle('tools:foundHide', (ids) => { needUser(); return tools.foundHide(ids); });
+handle('tools:marketAdd', (url) => { needUser(); return tools.marketAdd(url); });
+handle('tools:marketRemove', (id) => { needUser(); return tools.marketRemove(id); });
+handle('tools:share', (which, on) => { needUser(); return tools.share(which, on); });
+handle('tools:companyMarket', async (url) => {
+  needUser();
+  const userId = orchestrator.me.id;
+  const r = await conn.api('PATCH', '/api/org/settings', { toolMarket: tools.companyUrl(url) });
+  if (orchestrator.me?.id !== userId) throw localError(t('main.app.accountChangedSoPrevious'), { code: 'session_changed' });
+  adoptMe({ ...orchestrator.me, toolMarket: r?.settings?.toolMarket || '' });
+  return tools.companyMarket();
+});
 handle('solo:unread', () => { needUser(); return orchestrator.solo.unreadRows(); });
 handle('solo:failed', () => { needUser(); return orchestrator.solo.failedRows(); });
 handle('solo:list', async (force, cached) => { needUser(); return { ...(await orchestrator.solo.list({ force: force === true, cached: cached === true && force !== true })), home: orchestrator.solo.home || app.getPath('home'), noImport: acpCatalog.noList() }; });
@@ -6734,7 +6801,7 @@ handle('solo:live', (key) => { needUser(); return withTouched(soloNo(key), orche
 handle('solo:activity', () => Object.fromEntries([...orchestrator.running.keys()].filter(isSolo).map((k) => [k, orchestrator.activity(k)])));
 // 개발 실행에서 가짜 AI 가 commands 를 주면 그것을 씁니다(화면 확인에서 실제 Claude Code·Codex 를 띄우지 않게).
 // ACP 에이전트는 에이전트가 알린 명령(available_commands_update)을 씁니다: 그 대화의 열린 세션, 없으면 그 에이전트에서 이번 실행에 마지막으로 받은 목록.
-const soloSlash = (ai, cwd, force = false, key = '') => (isAcpPlatform(ai) ? Promise.resolve(acpSlashItems(acpPool.commands(key, ai))) : fakeAi?.commands ? Promise.resolve(fakeAi.commands(ai)) : cwd && existsSync(cwd) ? (ai === 'codex' ? codexCommands(cwd, { force }) : claudeCommands(cwd, { force })).catch(() => null) : Promise.resolve(null));
+const soloSlash = (ai, cwd, force = false, key = '') => (isAcpPlatform(ai) ? Promise.resolve(withToolItems(ai, acpSlashItems(acpPool.commands(key, ai)), { own: acpPool.ownTools(ai, cwd) })) : fakeAi?.commands ? Promise.resolve(withToolItems(ai, fakeAi.commands(ai))) : cwd && existsSync(cwd) ? (ai === 'codex' ? codexCommands(cwd, { force }) : claudeCommands(cwd, { force })).then((items) => withToolItems(ai, items)).catch(() => null) : Promise.resolve(null));
 // "/" 목록: 그 폴더에서 Claude Code·Codex 를 띄워 읽으므로, 실행과 같은 판정을 통과하고 이 앱에서 확인받은 폴더에서만 읽습니다(soloRunner.fileContext).
 handle('solo:commands', async (rawKey, force) => {
   needUser();

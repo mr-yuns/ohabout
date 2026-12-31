@@ -31,6 +31,7 @@ export default {
     dm: 'Direct messages',
     agent: 'Agents',
     svcbot: 'Service bots',
+    tools: 'Tools',
     alerts: 'Notifications',
   },
   rail: {

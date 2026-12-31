@@ -7,16 +7,22 @@ import { Icon } from '../lib/icons.jsx';
 import { composerTokens } from '../lib/composerToken.js';
 import { saysSlash, useKnownSlash, wantSlash } from '../lib/slashKnown.js';
 import { MARK, loadMarkFont, markBefore, markedAt, plainMarks, showMarks } from '../lib/slashMark.js';
+import { toolStore, useLogos } from '../lib/tools.js';
 import './composerToken.css';
 
 const COPY = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'wordSpacing', 'tabSize', 'textIndent', 'textTransform',
   'whiteSpace', 'wordBreak', 'overflowWrap', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'];
 const PICTURE = { skill: Icon.Skill, mcp: Icon.Plug };
 
-/** 그림과 이름. 그림 자리는 MARK 한 글자의 폭이라 입력칸과 줄이 똑같이 나뉘어요 */
-export function SlashName({ kind, name }) {
+/** 이름 앞의 그림: 도구 화면에서 더한 도구면 그 로고, 로고가 없거나 아직이면 종류의 그림 */
+function TokenPicture({ kind, tool }) {
+  const src = useLogos(toolStore(), tool ? [tool] : [])[tool];
   const Picture = PICTURE[kind];
-  return <span className={`composer-token ${kind}`}>{Picture && <span className="token-pic">{MARK}<Picture sw={1.8} /></span>}{name}</span>;
+  return src ? <img src={src} alt="" draggable="false" /> : <Picture sw={1.8} />;
+}
+/** 그림과 이름. 그림 자리는 MARK 한 글자의 폭이라 입력칸과 줄이 똑같이 나뉘어요 */
+export function SlashName({ kind, name, tool = '' }) {
+  return <span className={`composer-token ${kind}`}>{PICTURE[kind] && <span className="token-pic">{MARK}<TokenPicture kind={kind} tool={tool} /></span>}{name}</span>;
 }
 
 /** 말풍선이 있는 대화의 플랫폼 */
@@ -32,11 +38,11 @@ export function SaidText({ text, ai: given = '' }) {
   if (!tokens.length) return text;
   return <span className="said-text">{/* 대화 안 찾기가 이 안을 이어진 글로 봐요(lib/chatFind.js) */}
     {tokens.map((x, i) => {
-      const Picture = PICTURE[x.kind];
+      const pictured = !!PICTURE[x.kind];
       return (
         <React.Fragment key={x.start}>
           {text.slice(i ? tokens[i - 1].end : 0, x.start)}
-          <span className={`composer-token said ${x.kind}`}>{Picture && <span className="said-pic">/<Picture sw={1.8} /></span>}{text.slice(Picture ? x.start + 1 : x.start, x.end)}</span>
+          <span className={`composer-token said ${x.kind}`}>{pictured && <span className="said-pic">/<TokenPicture kind={x.kind} tool={x.tool} /></span>}{text.slice(pictured ? x.start + 1 : x.start, x.end)}</span>
         </React.Fragment>
       );
     })}
@@ -67,7 +73,7 @@ export default function ComposerToken({ tokens, text, input }) {
         return (
           <React.Fragment key={x.start}>
             {text.slice(i ? tokens[i - 1].end : 0, x.start)}
-            <SlashName kind={drawn ? x.kind : 'command'} name={text.slice(drawn ? x.start + 1 : x.start, x.end)} />
+            <SlashName kind={drawn ? x.kind : 'command'} tool={x.tool} name={text.slice(drawn ? x.start + 1 : x.start, x.end)} />
           </React.Fragment>
         );
       })}

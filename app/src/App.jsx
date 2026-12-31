@@ -146,7 +146,7 @@ import { releaseHistory, notesForApp, notesUnseen, NO_NOTES } from './lib/whatsN
 import whatsNewText from './whats-new.md?raw';
 const SearchPalette = lazyScreen(() => import('./dialogs/SearchPalette.jsx'), { where: 'search' });
 const AskPanel = lazyScreen(() => import('./dialogs/AskPanel.jsx'), { where: 'ask' });
-import { holdAskHandoff, takeAskHandoff } from './lib/askHandoff.js';
+import { holdAskHandoff, holdDraft, takeAskHandoff } from './lib/askHandoff.js';
 const Settings = lazyScreen(() => import('./dialogs/Settings.jsx'), { where: 'settings' });
 import './components/serviceLinks.css';
 const FeedbackDialog = lazyScreen(() => import('./dialogs/FeedbackDialog.jsx'), { where: 'feedback' });
@@ -228,6 +228,9 @@ import { jumpBox, openAgentTask } from './lib/agentJump.js';
 import { svcNoticeToast } from './lib/svcNotice.js';
 const ServiceBots = lazyScreen(() => import('./components/ServiceBots.jsx'), { where: 'svcbots' });
 import './components/serviceBots.css';
+const Tools = lazyScreen(() => import('./components/Tools.jsx'), { where: 'tools' }); // 도구(마켓플레이스)
+import './components/tools.css';
+import { TOOLS_HOME, macTools } from './lib/tools.js';
 import HomeBook from './components/HomeBook.jsx';
 const ServiceBotsRoom = lazyScreen(() => import('./components/ServiceBotDialogs.jsx'), { pick: (m) => m.ServiceBotsRoom, where: 'svcbotRoom' }); // 대화 목록 마지막 글: 투표·사다리 블록은 "[투표 제안]"으로(줄을 합치기 전에 바꿈)
 
@@ -421,6 +424,7 @@ export default function App() {
   const [autoAskOpen, setAutoAskOpen] = useState(null); // 봇이 기다리는 줄의 [보기]로 다시 연 자동 실행의 보내기 물음
   const svc = { openAsk: (a) => (a?.botIds ? setAutoAskOpen(a) : setSvcAskOpen(a?.approvalId ?? null)), ...useServiceBots(config.windowRoomId || switchingAccount ? null : user, config.serverUrl, sessionGen, (n) => { const t = svcNoticeToast(n); if (t) notify(t.text, null, t.tone, t.action); }), approveService: botConsent.service, approveGrants: botConsent.work };
   const [svcView, setSvcView] = useState({ botId: null, tab: 'home' });
+  const [toolsView, setToolsView] = useState(TOOLS_HOME); // 도구 화면이 지금 보는 곳(다른 목록에 다녀와도 그대로)
   const list = config.windowRoomId ? 'home' : work.list === 'svcbot' && !svc.enabled ? 'home' : work.list;
   const listRef = useRef(list); // 메뉴 명령(⌘I)이 지금 구역을 읽을 때
   listRef.current = list;
@@ -446,6 +450,7 @@ export default function App() {
   const seeAsk = (keys) => setAskRead((cur) => { const seen = withAskSeen(cur.seen, keys); return seen === cur.seen ? cur : { ...cur, seen }; });
   const showAgentListRef = useRef(null);
   const showSvcListRef = useRef(null);
+  const openToolsRef = useRef(null);
   const newTaskRef = useRef(null);
   const runMenuRef = useRef(null);
   const toggleLookRef = useRef(null);
@@ -2333,7 +2338,7 @@ export default function App() {
     });
   }, [user?.id, config.windowRoomId, loadRooms, loadSpaces, enterSpace, notify, refreshTurn, shared]); // eslint-disable-line react-hooks/exhaustive-deps
   // 방 목록이 그려져 있지 않은 동안(홈·에이전트 목록·서비스 봇·접어 둔 목록): 다시 읽어 줄 줄(FailRow)이 없어 말없이 다시 읽어요. 막대와 종의 배지가 멈춰 있지 않고, 그사이 초대된 채널을 놓치지 않게
-  useQuietRetry((roomsStale || (boardOn && roomsLoad === 'failed')) && !config.windowRoomId && (sideClosed || boardOn || list === 'agent' || list === 'svcbot'), () => (roomsLoad === 'failed' ? retryRooms() : loadRooms(undefined, true).catch(() => {})));
+  useQuietRetry((roomsStale || (boardOn && roomsLoad === 'failed')) && !config.windowRoomId && (sideClosed || boardOn || list === 'agent' || list === 'svcbot' || list === 'tools'), () => (roomsLoad === 'failed' ? retryRooms() : loadRooms(undefined, true).catch(() => {})));
   useQuietRetry(popoutMissed, () => {
     const generation = sessionGen.current;
     return Promise.all([loadRooms(undefined, true), loadSpaces()]).then(([list, mySpaces]) => enterSpace(generation, list, mySpaces)).then((ok) => { if (ok) setPopoutMissed(false); }, () => {});
@@ -4290,6 +4295,7 @@ export default function App() {
       if (cmd === 'refresh' && !refreshVisible() && snapRef.current) reloadHere(snapRef.current.room.id).catch((e) => notify(e.message, null, 'error')); // ⌘R·F5·보기 › 새로고침: 보이는 칸 모두(U-003), 등록된 칸이 없으면 지금 대화
       if (cmd === 'home') showAgentListRef.current?.(); // ⌘⇧H: 막대의 에이전트 단추와 같게 둘째 칸 목록만 바꿈
       if (cmd === 'svcBots') showSvcListRef.current?.(); // ⌘⇧B: 막대의 서비스 봇 단추와 같음(서비스 봇을 끈 계정이면 아무것도 안 함)
+      if (cmd === 'tools') openToolsRef.current?.();
       if (cmd === 'newRoom') setOverlay({ type: 'new' });
       if (cmd === 'newDm') setOverlay({ type: 'dm' });
       if (cmd === 'newTask') newTaskRef.current?.();
@@ -4545,7 +4551,7 @@ export default function App() {
   // 창 전체 알림 띠(topStrip)는 한 곳에만(연결 끊김은 앱 맨 위 안내 띠 AppNotice 가 알려요): 실제 채팅(Room)이 보이면 그 카드 안, 아니면(에이전트만 보이거나, 두 책상에서 에이전트 쪽 포커스라 채팅 칸이 모두 미리보기,
   // 채팅 책상이 비어 있음) 에이전트 쪽 카드 안. 두 책상이 함께 보일 때 두 번 뜨지 않게.
   // 홈 보드·서비스 봇 화면은 채팅·에이전트 책상을 숨기므로 띠를 그 화면 맨 위 한 곳에(U-017: 끊긴 채 옛 숫자만 보이지 않게).
-  const shellStripsOn = boardOn || (svc.enabled && list === 'svcbot');
+  const shellStripsOn = boardOn || list === 'tools' || (svc.enabled && list === 'svcbot');
   const stripAt = shellStripsOn ? 'shell' : stripPlace({ roomOpen: !!snap && !homeShown && (!!config.windowRoomId || snap.room.id === currentId), popout: !!config.windowRoomId, chatFocus: chatShown, chatShown: view.chat, deskShown: !!(agentShown ?? homeShown) }); // 에이전트 쪽(Home)이 실제로 보이는지(.home-workarea 의 hidden 과 같은 식)
   const stripsInRoom = stripAt === 'room';
   const shellStrips = stripAt === 'shell' && topStrip ? topStrip : null;
@@ -4664,6 +4670,13 @@ export default function App() {
     showList('svcbot');
   };
   showSvcListRef.current = () => openSvc();
+  // 도구 화면 열기(막대·메뉴·⌘K 의 도구 줄). key 를 주면 그 도구의 상세로
+  const openTools = (key = '') => {
+    if (config.windowRoomId) return;
+    if (key) setToolsView({ ...TOOLS_HOME, key });
+    showList('tools');
+  };
+  openToolsRef.current = openTools;
   // 서비스 봇의 결과 메시지로 이동(채널·다이렉트 메시지 공통).
   const openSvcRoom = (roomId, messageId) => openRoom(roomId, messageId || null);
   // 서비스 봇 화면의 roomTitle: 그릴 때마다 새 함수를 주면 묶음 계산(useMemo)이 매번 다시 돌아요. 방 목록이 바뀔 때만 새로 만들어요.
@@ -5008,7 +5021,7 @@ export default function App() {
     <TextPictures onToast={notify}>
     <TerminalWorkspace closed={closedTabs} onNextUnread={openNextUnread} onNextRequest={nextSoloRequest} onOpenAi={openAi} key={`${config.serverUrl}:${user.id}`} state={desk} dispatch={dispatchDesk} scope={homeShown ? soloKey || null : roomId} visible={!!homeShown} covered={!config.windowRoomId && coversDesks(list)} closeBlocked={!!overlay} termStatus={termStatus} onTermStatus={setTermStatus} onHome={config.windowRoomId ? () => setPopoutDesk(true) : goHome} onToast={notify} onChatCommand={runChat} onActivate={config.windowRoomId ? null : () => setMainView('work')}
       shown={config.windowRoomId ? !!homeShown : view.agent} onCollapse={view.show === 'both' ? () => workCtl.hide('agent') : null}>
-    <div className={`app${list === 'svcbot' ? ' svc-view' : ''}${boardOn ? ' home-view' : ''}${prefs.compactChat ? ' compact-chat' : ''}${config.windowRoomId ? ' popout' : ''}${!config.windowRoomId && sideClosed ? ' side-hidden' : ''}${sideMotion ? ' list-moving' : ''}${desksSet ? ' growing' : ''}${view.show === 'both' ? ` work-both first-${view.first}${view.dir === 'rows' ? ' work-rows' : ''}` : ''}`} style={{ minWidth: growing ? winW : undefined, minHeight: growing ? winH : undefined, '--work-w': desksSet ? `${workWidth}px` : undefined, '--ovl-w': `${layout.overlay}px`, '--side-w': `${sideColW}px`, '--work-a': shareA, '--work-b': shareB, '--work-min-a': view.dir === 'rows' ? undefined : `${floorA}px`, '--work-min-b': view.dir === 'rows' ? undefined : `${floorB}px`, '--work-rows': `minmax(0, ${shareA}fr) 0px minmax(0, ${shareB}fr)` }} ref={appRefCb}>
+    <div className={`app${list === 'svcbot' || list === 'tools' ? ' svc-view' : ''}${boardOn ? ' home-view' : ''}${prefs.compactChat ? ' compact-chat' : ''}${config.windowRoomId ? ' popout' : ''}${!config.windowRoomId && sideClosed ? ' side-hidden' : ''}${sideMotion ? ' list-moving' : ''}${desksSet ? ' growing' : ''}${view.show === 'both' ? ` work-both first-${view.first}${view.dir === 'rows' ? ' work-rows' : ''}` : ''}`} style={{ minWidth: growing ? winW : undefined, minHeight: growing ? winH : undefined, '--work-w': desksSet ? `${workWidth}px` : undefined, '--ovl-w': `${layout.overlay}px`, '--side-w': `${sideColW}px`, '--work-a': shareA, '--work-b': shareB, '--work-min-a': view.dir === 'rows' ? undefined : `${floorA}px`, '--work-min-b': view.dir === 'rows' ? undefined : `${floorB}px`, '--work-rows': `minmax(0, ${shareA}fr) 0px minmax(0, ${shareB}fr)` }} ref={appRefCb}>
       {/* 위 막대: 워크스페이스 칸 + 입력창 칸(누르면 ⌘K 찾기 창). 칸 자리는 목록 칸 너비(sideColW)와 창 너비로(lib/topBar.js). 별도 창에는 없어요. */}
       {!config.windowRoomId && <ErrorBoundary where="topbar" className="sidebar-error"><TopBar sideW={sideColW} winW={winW} onSearch={() => setOverlay({ type: 'search' })} defaultAi={prefs.defaultAi}
         alerts={alertsProps} alertsCount={alertsTotal} onAlertsOpen={loadTurnNow}
@@ -5023,7 +5036,7 @@ export default function App() {
         onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} whatsNewDot={whatsNewDot} onLogout={() => logout()} onSwitchAccount={switchAccount} onAccounts={() => setAccountsOpen(true)} deviceAsks={deviceAsks.asks.length}
         update={update} updateProgress={updateProg} onUpdate={() => (update?.moveNeeded ? moveApp() : update?.canInstall && [...Object.values(activity), ...Object.values(soloActivity)].some(Boolean) ? startUpdate(true) : setOverlay({ type: 'update' }))} onUpdateRetry={retryUpdate} onlineCount={onlineCount} onlineTotal={spaceOnline.total} onlinePeople={connected && spaceOnline.fresh ? spaceOnline.rows : null} onlineLegacy={spaceOnline.legacy}
           onlineHasMore={spaceOnline.hasMore} onlineLoadingMore={spaceOnline.loadingMore} onlineMoreFailed={spaceOnline.moreFailed} onOnlineMore={spaceOnline.more} onlineIds={spaceOnline.onlineIds} onOnlineSearch={spaceOnline.search} onlineRuns={spaceOnline.runs} offline={!connected} onDm={openPerson} theme={prefs.theme} onTheme={(theme) => savePrefs({ theme })} /></ErrorBoundary>}
-      {!config.windowRoomId && (!sideClosed || floating || sideMotion === 'closing') && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list={list} float={floating} motion={floating ? null : sideMotion} onMotionEnd={endSideMotion} navRef={sidebarNav} resize={floating ? null : sideHandle} onRetryRooms={retryRooms} aiStates={aiStates} drafts={drafts} user={user} rooms={spaceRooms} roomsLoad={roomsLoad} roomsStale={roomsStale} roomsMore={roomsMore} mainEmpty={!homeShown && !currentId} liveCounts={liveCounts} onRefreshRooms={() => Promise.all([loadRooms(undefined, true), loadSpaces()])} archived={spaceArchived} currentId={currentId} connected={connected} keyAsks={keyAsks}
+      {!config.windowRoomId && (!sideClosed || floating || sideMotion === 'closing') && list !== 'agent' && list !== 'svcbot' && list !== 'tools' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list={list} float={floating} motion={floating ? null : sideMotion} onMotionEnd={endSideMotion} navRef={sidebarNav} resize={floating ? null : sideHandle} onRetryRooms={retryRooms} aiStates={aiStates} drafts={drafts} user={user} rooms={spaceRooms} roomsLoad={roomsLoad} roomsStale={roomsStale} roomsMore={roomsMore} mainEmpty={!homeShown && !currentId} liveCounts={liveCounts} onRefreshRooms={() => Promise.all([loadRooms(undefined, true), loadSpaces()])} archived={spaceArchived} currentId={currentId} connected={connected} keyAsks={keyAsks}
         space={space} spaces={spaces} onNewInSpace={(id) => setOverlay({ type: 'new', spaceId: id })}
         online={online}
         onRoomAction={roomAction} canBeside={workCtl?.canBeside('chat')} onReadAll={readRoomsAll} onNewDm={() => setOverlay({ type: 'dm' })}
@@ -5044,6 +5057,10 @@ export default function App() {
       {svc.enabled && list === 'svcbot' && <ErrorBoundary key={JSON.stringify([config.serverUrl, user.id, sessionGen.current])} where="svcbots" className="sidebar-error"><ServiceBots svc={svc} user={user} onOpenApp={(tab) => setOverlay({ type: 'settings', tab })} onMessageAdmin={messageAdmin} view={svcView} onView={setSvcView} rooms={rooms} roomTitle={svcRoomTitle}
         strips={shellStrips}
         listHidden={sideHidden && !floating} listFloat={floating} onListFloat={setListFloat} listResize={floating ? null : sideHandle} onOpenRoom={openSvcRoom} onToast={notify} /></ErrorBoundary>}
+      {/* 도구(마켓플레이스): 서비스 봇 화면과 같은 틀(둘째 칸 + 본문 카드) */}
+      {!config.windowRoomId && list === 'tools' && <ErrorBoundary key={`tools:${sessionGen.current}`} where="tools" className="sidebar-error"><Tools view={toolsView} onView={setToolsView} strips={shellStrips} onToast={notify}
+        listHidden={sideHidden && !floating} listFloat={floating} onListFloat={setListFloat} listResize={floating ? null : sideHandle}
+        onTry={(text) => { holdDraft(text); newBoardAgent(); }} /></ErrorBoundary>}
       {/* 홈(달력과 메모장): 둘째 칸 목록 없이 오른쪽 전체. 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.home-view, homeBoard.css). */}
       {boardOn && <ErrorBoundary where="home-board" className="sidebar-error"><HomeBook key={sessionGen.current} session={sessionGen.current} memos={user.features?.memos === true} draftBase={memoDraftBase(config.serverUrl, user.id)} allowed={memoAllowed(sessionGen.current)}
         switchingAccount={switchingAccount} onRefresh={refreshHome} onToast={notify} strips={shellStrips} start={startCard} /></ErrorBoundary>}
@@ -5161,6 +5178,7 @@ export default function App() {
       {overlay?.type === 'search' && <SearchPalette svcOn={svc.enabled} key={overlay.threadScope ? `thread:${overlay.threadScope.roomId}:${overlay.threadScope.rootId}` : overlay.roomScope ? `room:${overlay.roomScope.roomId}` : overlay.agentScope ? 'agent' : 'global'} threadScope={overlay.threadScope} roomScope={overlay.roomScope} agentScope={!!overlay.agentScope} rooms={spaceRooms} findRooms={roomsPage.partial ? findFarRooms : null} space={space} spaces={spaces} connected={connected} onClose={close} onOpen={openSearchResult}
         sideW={config.windowRoomId ? 0 : sideColW} winW={winW} onAction={searchActions} onAsk={config.windowRoomId ? null : openAsk} onAgents={() => setOverlay({ type: 'settings', tab: 'ai' })} onSafety={() => setOverlay({ type: 'settings', tab: 'bot' })}
         onAgent={(row, jump) => { close(); void openBoardAgent(row, jump); }}
+        onTool={config.windowRoomId ? null : (key) => { close(); openTools(key); }}
         bots={svc.enabled && !config.windowRoomId ? svc.bots : null} onBot={svc.enabled && !config.windowRoomId ? (id) => { close(); openSvc({ botId: id, tab: 'home' }); } : null} />}
       {ask && <AskPanel key={ask.key} question={ask.question} spaceId={space && !space.isDefault ? space.id : null} status={ask.status} box={ask.box} rooms={spaceRooms.filter((r) => !r.dm && !r.archived).slice(0, 4)}
         onClose={() => setAsk(null)} onOpenSource={(r) => { setAsk(null); return r.kind === 'guide' ? setOverlay({ type: 'settings', tab: guideSettingsTab(r.open, { hasOrg: hasOrg(org) }) }) : openRoom(r.roomId, r.id, r.threadId || undefined); }} onShare={shareAsk} onTask={taskFromAsk}

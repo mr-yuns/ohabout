@@ -1,5 +1,5 @@
 // 왼쪽 목록: 첫 화면의 ☰ 를 누르거나 왼쪽 가장자리에서 끌면, 보던 화면이 오른쪽으로 밀리며 나와요(2026-12-30 확정).
-// 워크스페이스 바꾸기 · 달력·메모·채널 둘러보기 · 채널·다이렉트 메시지·에이전트·서비스 봇마다 최근 몇 줄 · 설정·검색·새로 만들기(소유자 결정 2026-12-30).
+// 워크스페이스 바꾸기 · 달력·메모·채널 둘러보기·도구 · 채널·다이렉트 메시지·에이전트·서비스 봇마다 최근 몇 줄 · 설정·검색·새로 만들기(소유자 결정 2026-12-30).
 import React, { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { ApprovalContext } from './Approvals.jsx';
@@ -40,6 +40,7 @@ function SideMenu({ c, open, close }) {
     memos ? { id: 'calendar', icon: 'Calendar', label: 'home.cal.title' } : null,
     memos ? { id: 'memos', icon: 'Edit', label: 'mobile.side.memos' } : null,
     { id: 'browseChannels', icon: 'Globe', label: 'nav.browseChannels' },
+    { id: 'tools', icon: 'Puzzle', label: 'nav.lists.tools' },
   ].filter(Boolean);
   const openRecent = (x) => {
     if (x.kind === 'ai') c.openAt('ai', ...taskPlace(x.row));

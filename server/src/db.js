@@ -706,7 +706,7 @@ function fillAuditOrg(db) {
     const org = `CASE
       WHEN space_id IS NOT NULL THEN COALESCE((SELECT org FROM spaces WHERE spaces.id = audit.space_id), '')
       WHEN target_email != '' THEN ${mailOrg('target_email')}
-      WHEN action IN ('org.auto_approve_on', 'org.auto_approve_off', 'org.company_only_on', 'org.company_only_off', 'org.admin_grant', 'org.admin_revoke',
+      WHEN action IN ('org.auto_approve_on', 'org.auto_approve_off', 'org.company_only_on', 'org.company_only_off', 'org.tool_market_set', 'org.tool_market_drop', 'org.admin_grant', 'org.admin_revoke',
         'org.sub_grant', 'org.sub_revoke', 'org.scope_close', 'org.scope_open', 'org.directory_hide', 'org.directory_show') THEN lower(detail)
       WHEN action = 'signup.org_auto' THEN ${mailOrg('actor_email')}
       ELSE '' END`;
@@ -1274,6 +1274,8 @@ export function openDb(path, { privateProfiles = privateProfilesByDefault() } = 
   const ocols = db.prepare('PRAGMA table_info(org_settings)').all().map((c) => c.name);
   if (!ocols.includes('home_space')) db.exec('ALTER TABLE org_settings ADD COLUMN home_space INTEGER');
   if (!ocols.includes('company_only')) db.exec('ALTER TABLE org_settings ADD COLUMN company_only INTEGER NOT NULL DEFAULT 0');
+  // tool_market: 회사 도구 마켓플레이스의 Git 주소(없으면 빈 글). 그 회사 사람의 앱이 '우리 회사' 목록으로 보여 줘요.
+  if (!ocols.includes('tool_market')) db.exec("ALTER TABLE org_settings ADD COLUMN tool_market TEXT NOT NULL DEFAULT ''");
   if (!db.prepare("SELECT 1 AS x FROM meta WHERE key = 'org_auto_approve_reset_1'").get()) {
     const reset = db.prepare('UPDATE org_settings SET auto_approve = 0 WHERE auto_approve != 0').run().changes;
     db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run('org_auto_approve_reset_1', String(reset));

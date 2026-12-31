@@ -25,6 +25,8 @@ const [AboutPage, AccountDeletionPage, AccountPage, AiPermissionsPage, BlocksPag
 const Settings = later(() => import('./Me.jsx'), 'default');
 const RoomSettings = later(() => import('./RoomSettings.jsx'), 'default');
 const BrowseChannels = later(() => import('./BrowseChannels.jsx'), 'default');
+const Tools = later(() => import('./Tools.jsx'), 'default');
+const ToolDetail = later(() => import('./Tools.jsx'), 'ToolDetail');
 const Ask = later(() => import('./Ask.jsx'), 'default');
 const [BotMemoryPage, BotMemoryRoomsPage] = ['BotMemoryPage', 'BotMemoryRoomsPage'].map((name) => later(() => import('./BotMemory.jsx'), name));
 const AgentConnectionsPage = later(() => import('./AgentConnections.jsx'), 'AgentConnectionsPage');
@@ -62,6 +64,9 @@ export const ROUTES = {
   dmPick: (p, c) => <DmPick c={c} />,
   groupPick: (p, c) => <GroupPick c={c} />,
   browseChannels: (p, c) => <BrowseChannels c={c} />, // 왼쪽 목록의 '채널 둘러보기': 공개 채널 찾아 참여
+  tools: (p, c) => <Tools c={c} active={p.active} />, // 왼쪽 목록의 '도구'(Mac 의 도구 화면과 같은 것)
+  toolsAll: (p, c) => <Tools c={c} active={p.active} all />, // 추천 도구의 [모두 보기]
+  tool: (p, c) => <ToolDetail c={c} itemKey={p.key} active={p.active} />,
   roomSettings: (p, c) => <RoomSettings c={c} roomId={p.roomId} start={p.page || ''} />, // 채널 설정(채널 정보·줄 시트의 [채널 설정], Mac 채널 설정 창과 같은 칸)
   chatGroup: (p, c) => <GroupEdit c={c} fields={p.fields} groupId={p.groupId} kind={p.kind} />,
   approvals: (p, c) => <ApprovalsScreen rooms={c.rooms} onBack={c.back} />,

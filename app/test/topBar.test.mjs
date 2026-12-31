@@ -137,7 +137,7 @@ test('찾기 창 조립: 입력창 칸 자리에서 펼침·AI 줄은 askAvailab
   assert.match(pal, /askMode === 'check'[^\n]*onSafety/, '안전 실행 확인이 필요하면 설정 › 봇으로 안내');
   assert.match(pal, /askMode === 'blocked'/, '묻지 않고 도구를 쓰면 쓰지 않는다고 안내');
   const app = read('src/App.jsx');
-  assert.match(app, /<SearchPalette [^\n]*onOpen=\{openSearchResult\}\n\s+sideW=\{config\.windowRoomId \? 0 : sideColW\} winW=\{winW\} onAction=\{searchActions\} onAsk=\{config\.windowRoomId \? null : openAsk\} onAgents=\{[^\n]*\}\n\s+onAgent=\{[^\n]*\}\n\s+bots=\{[^\n]*\} \/>\}/);
+  assert.match(app, /<SearchPalette [^\n]*onOpen=\{openSearchResult\}\n\s+sideW=\{config\.windowRoomId \? 0 : sideColW\} winW=\{winW\} onAction=\{searchActions\} onAsk=\{config\.windowRoomId \? null : openAsk\} onAgents=\{[^\n]*\}\n\s+onAgent=\{[^\n]*\}\n\s+onTool=\{[^\n]*\}\n\s+bots=\{[^\n]*\} \/>\}/);
   assert.match(read('src/shell.css'), /\.overlay\.top\.pinned > \.palette \{ position: absolute;/);
 });
 
