@@ -621,6 +621,12 @@ export function codexHistory(list, { cutAt = 0, own = null, cwd = '', onImage, n
 export const adoptableRow = (e) => ['me', 'ai'].includes(e?.type) || (e?.type === 'error' && Array.isArray(e.parts) && e.parts.length > 0) || isStop(e);
 
 export const CUTS_MAX = 3; // 세션마다 남기는 멈춘 글 수(최근 것)
+/** 멈춘 것 하나 더하기: 넘치면 앞의 글 없는 표시부터, 없으면 가장 오래된 글을 빼요. 방금 넣은 것은 늘 남아요 */
+export function addCut(cuts, cut) {
+  const next = [...(cuts || []), cut];
+  while (next.length > CUTS_MAX) next.splice(Math.max(0, next.findIndex((x, i) => !x.text && i < next.length - 1)), 1);
+  return next;
+}
 export const CUT_TEXT_MAX = 20000;
 
 /** 멈추거나 실패한 차례에서 쓰다 만 끝 글(플랫폼은 끝맺은 글만 기록에 남겨요). 없으면 '' */

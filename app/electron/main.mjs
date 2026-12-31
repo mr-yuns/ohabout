@@ -4531,8 +4531,9 @@ handle('ai:connectLocal', async (requested = 'all') => {
   // 살피기가 끝난 것부터 바로 저장해요: 느린 것을 기다리는 동안 사람이 끊은 것을 마지막 저장이 되살리지 않게
   const { ready, missing } = await probeLocalAgents(localAgentProbes, requested === 'all' ? LOCAL_AGENTS : [requested], (id) => {
     if (epoch !== orchestrator.epoch || owner !== orchestrator.me?.id) return;
-    store.setScopedPrefs({ localAgents: localAgentIds([...localAgentIds(store.scopedPrefs().localAgents), id]) });
-    send('ai:ready', id);
+    // 전부터 연결돼 있던 것은 다시 저장하지 않아요(살피는 사이 끊었으면 그대로)
+    if (!existing.includes(id)) store.setScopedPrefs({ localAgents: localAgentIds([...localAgentIds(store.scopedPrefs().localAgents), id]) });
+    if (localAgentIds(store.scopedPrefs().localAgents).includes(id)) send('ai:ready', id);
   });
   if (epoch !== orchestrator.epoch || owner !== orchestrator.me?.id) throw localError(t('main.app.ohaboutAccountChangedSo'));
   const kept = localAgentIds(store.scopedPrefs().localAgents), found = ready.filter((id) => kept.includes(id));

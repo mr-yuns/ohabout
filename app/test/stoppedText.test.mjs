@@ -1,7 +1,7 @@
 // 답을 멈추고 앱을 다시 켜도 멈추기 전까지 쓴 글과 한 일이 남는지(S2A-23). 플랫폼 기록(Claude·Codex)에는 끝맺은 글만 있고, ACP 의 기록은 앱이 들고 있어요.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeServer, fakeDisk, until } from './support/flowHarness.mjs';
@@ -195,7 +195,11 @@ test('Claude 지난 대화를 나눠 읽어도 멈춘 줄은 맨 끝에 하나�
   assert.equal(last.entries.at(-1).stopped, true);
 });
 
-test('글이 없는 멈춤 표시가 앞서 쓰다 만 글을 밀어내지 않음', () => {
-  const run = readFileSync(new URL('../electron/soloRunner.mjs', import.meta.url), 'utf8');
-  assert.match(run, /while \(next\.length > CUTS_MAX\) next\.splice\(Math\.max\(0, next\.findIndex\(\(x\) => !x\.text\)\), 1\);/);
+test('멈춘 것이 넘치면 글 없는 표시부터 빼고, 방금 멈춘 것은 늘 남음', () => {
+  const add = (list, x) => sessions.addCut(list, x), of = (list) => list.map((x) => x.turn).join('');
+  const text = ['a', 'b', 'c'].map((turn) => ({ turn, text: '글' })), mark = (turn) => ({ turn, text: '' });
+  assert.equal(of(add(text, mark('d'))), 'bcd'); // 글만 셋이면 가장 오래된 글
+  assert.equal(of(add([text[0], mark('m'), text[1]], text[2])), 'abc');
+  assert.equal(of(add([text[0], mark('m'), text[1]], mark('n'))), 'abn');
+  assert.equal(of(add(undefined, mark('a'))), 'a');
 });

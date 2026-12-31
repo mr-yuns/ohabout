@@ -53,7 +53,7 @@ export function folderCounts(rows, folders, real = (p) => { try { return realpat
   for (const row of rows) if (row.cwd && !row.archived) counts.set(keyOf(row.cwd), (counts.get(keyOf(row.cwd)) || 0) + 1);
   return Object.fromEntries(folders.map((f) => [f, counts.get(keyOf(f)) || 0]));
 }
-import { SessionSource, adoptableRow, isStop, sessionRows, workedAt, claudeHistory, compactIds, codexHistory, acpRows, cutText, withCuts, withStops, CUTS_MAX, CUT_TEXT_MAX, STOPS_MAX } from './soloSessions.mjs';
+import { SessionSource, adoptableRow, isStop, sessionRows, workedAt, claudeHistory, compactIds, codexHistory, acpRows, cutText, withCuts, withStops, addCut, CUTS_MAX, CUT_TEXT_MAX, STOPS_MAX } from './soloSessions.mjs';
 import { isAcpPlatform, platformName, shortAiName } from './agentPlatforms.mjs';
 import { SessionContentIndex } from './sessionContent.mjs';
 import { actionRows, scopeRows } from './soloRange.mjs';
@@ -1723,9 +1723,7 @@ export class SoloRunner {
       const own = !isAcpPlatform(ai) && turnRef && gen === this.gen && this.store.get(key), cut = own ? cutText(live()?.slice(turnFrom)) : '';
       const was = own?.cuts || [];
       if (cut || (own && signal?.aborted && o.quitting?.(signal) && !was.some((x) => x.turn === turnRef))) {
-        const next = [...was, { turn: turnRef, text: cut, at: Date.now(), ...(signal?.aborted ? { stopped: true } : {}) }];
-        while (next.length > CUTS_MAX) next.splice(Math.max(0, next.findIndex((x) => !x.text)), 1); // 넘치면 글이 없는 표시부터 빼요
-        this.store.put(key, { cuts: next });
+        this.store.put(key, { cuts: addCut(was, { turn: turnRef, text: cut, at: Date.now(), ...(signal?.aborted ? { stopped: true } : {}) }) });
       }
       const acpSid = isAcpPlatform(ai) && gen === this.gen ? normSessionId(this.store.get(key)?.sessionId || '') : '';
       if (acpSid) {
