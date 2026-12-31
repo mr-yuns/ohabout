@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { addDays, addMonths, dayByKey, dayDate, dayKey, dayShort, dayTitle, memoLines, memoList, memosByDay, monthName, monthWeeks, sameMonth, weekNames } from '../src/lib/memoDays.js';
+import { calPage, calPick, addDays, addMonths, dayByKey, dayDate, dayKey, dayShort, dayTitle, memoLines, memoList, memosByDay, monthName, monthWeeks, sameMonth, weekNames } from '../src/lib/memoDays.js';
 import { setLocale } from '../core/i18n/index.mjs';
 
 test('날 옮기기: 윤년 2월·달 끝·해 넘김', () => {
@@ -105,4 +105,12 @@ test('이름: 한국어와 영어의 달·요일·날, 올해가 아니면 해�
   assert.equal(dayTitle('2027-01-01', now), 'Friday, January 1, 2027');
   assert.equal(dayShort('2025-12-30', '2026-12-30'), 'Dec 30, 2025');
   assert.equal(dayKey(now), '2026-12-30');
+});
+
+test('연도와 월 고르기: 달 열둘, 그 해가 든 열두 해. 한 쪽은 한 해 또는 열두 해이고 네 자리 연도를 벗어나지 않아요', () => {
+  assert.deepEqual(calPick({ of: 'month', year: 2026 }), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  for (const year of [2016, 2026, 2027]) assert.deepEqual([calPick({ of: 'year', year })[0], calPick({ of: 'year', year }).at(-1)], [2016, 2027]);
+  assert.equal(calPage({ of: 'month', year: 2026 }, 1).year, 2027);
+  assert.equal(calPage({ of: 'year', year: 2026 }, -1).year, 2014);
+  assert.equal(calPage({ of: 'year', year: 9995 }, 1).year, 9999);
 });

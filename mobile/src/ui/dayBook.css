@@ -5,7 +5,12 @@
 .memo-screen .cal { padding: 14px 12px 10px; }
 .memo-screen .cal-h { padding: 0 0 8px 8px; }
 .memo-screen .cal-h h2 { --cal-h: var(--fs-screen); height: auto; font-size: var(--cal-h); line-height: 1.35; }
-.memo-screen .cal-h h2 > span { font-size: var(--fs-md); }
+.memo-screen .cal-title > span { font-size: var(--fs-md); }
+.memo-screen .cal-title { height: auto; min-height: 44px; align-items: center; border-radius: var(--r-ctl); }
+.memo-screen .cal-title:active, .memo-screen .cal-cell:not(.on):active { background: var(--press); }
+.memo-screen .cal:not(.big) .cal-pick { height: calc(24px + 6 * max(44px, 2.75rem)); }
+.memo-screen .cal-cell { font-size: var(--fs-lg); }
+.memo-screen .cal-cell.has > span::after { margin-top: 28px; }
 .memo-screen .cal-today { height: 44px; font-size: var(--fs-md); }
 .memo-screen .cal-week > span { font-size: min(var(--fs-sm), 4vw); white-space: nowrap; }
 .memo-screen .cal:not(.big) .cal-row > div { height: max(44px, 2.75rem); }
@@ -45,8 +50,8 @@
 .memo-screen .cal-more { height: 16px; padding-left: 3px; font-size: .625rem; line-height: 16px; }
 /* 좁은 폰·화면 확대: 긴 달 이름(September)은 짧은 이름으로, 더 좁으면 달 이름과 단추를 두 줄로 */
 @media (max-width: 389px) {
-  .memo-screen .cal-h h2 > b { font-size: 0; }
-  .memo-screen .cal-h h2 > b::after { content: attr(data-short) / ''; font-size: var(--cal-h); }
+  .memo-screen .cal-title > b:not(.cal-year) { font-size: 0; }
+  .memo-screen .cal-title > b:not(.cal-year)::after { content: attr(data-short) / ''; font-size: var(--cal-h); }
 }
 @media (max-width: 359px) {
   .memo-screen .cal-h { flex-wrap: wrap; justify-content: flex-end; }
