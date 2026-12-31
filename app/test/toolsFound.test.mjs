@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { Tools } from '../electron/tools/ipc.mjs';
 import { defOf, lockDef, sameAs, scan } from '../electron/tools/found.mjs';
 import { ownOf } from '../electron/tools/own.mjs';
-import { ownSkills } from '../electron/tools/places.mjs';
+import { ownSkills, readConf, serversIn } from '../electron/tools/places.mjs';
 import { pickTools } from '../electron/tools/runs.mjs';
 import { createRemoteTools } from '../electron/remoteTools.mjs';
 
@@ -279,4 +279,74 @@ test('그 에이전트가 싣지 않는 것 때문에 앱의 도구가 빠지지
   assert.deepEqual(load('gemini', cwd), ['linear', 'c7']);
   assert.deepEqual(load('claude', cwd), ['c7'], 'Claude 는 저장소의 것을 읽음');
   assert.deepEqual(load('gemini', join(home, 'yes')), ['linear'], '그 폴더에서만 다시 켠 확장');
+});
+
+test('YAML 의 빈 값은 가져오기를 막지 않아요', async (t) => {
+  const { tools } = await setup(t, () => ({ '.config/goose/config.yaml': 'extensions:\n  memo: { enabled: true, type: stdio, cmd: npx, args: null, envs: { A: null } }\n', '.hermes/config.yaml': 'mcp_servers:\n  wikis: { command: uvx, args: ~, url: null, enabled: null }\n' }));
+  await tools.importFound((await tools.found()).map((r) => r.id));
+  assert.deepEqual(tools.store.tools.map((x) => [x.title, x.mcps[0].def.command, x.mcps[0].def.args, x.mcps[0].def.env.A || '']).sort(), [['Memo', 'npx', [], ''], ['Wikis', 'uvx', [], '']]);
+});
+
+test('YAML 로 적는 앱(Goose·Hermes)의 MCP 도 찾아 가져와요: 기본 제공과 꺼 둔 것은 빼고, 키체인에 둔 값은 물어요', async (t) => {
+  const { tools } = await setup(t, () => ({
+    '.config/goose/config.yaml': `GOOSE_PROVIDER: x
+extensions:
+  developer: { enabled: true, type: builtin, name: developer }
+  off: { enabled: false, type: stdio, cmd: npx, args: [off-mcp] }
+  ledger:
+    enabled: true
+    type: stdio
+    cmd: npx
+    args: ["-y", "ledger-mcp"]
+    envs: { LEDGER_TOKEN: "${SECRET}" }
+    env_keys: [LEDGER_KEY]
+  notes:
+    enabled: true
+    type: streamable_http
+    uri: https://notes.example/mcp
+`,
+    '.hermes/config.yaml': `model: x
+mcp_servers:
+  wikis:
+    command: uvx
+    args: [wikis-mcp]
+  files:
+    url: "https://files.example/mcp"
+    headers:
+      Authorization: "Bearer ${SECRET}"
+`,
+  }));
+  const rows = await tools.found();
+  assert.deepEqual(rows.map((r) => [r.title, r.from]).sort(), [['Files', ['hermes']], ['Ledger', ['goose']], ['Notes', ['goose']], ['Wikis', ['hermes']]]);
+  assert.ok(!JSON.stringify(rows).includes(SECRET));
+  const mine = await tools.importFound(rows.map((r) => r.id));
+  const of = (title) => tools.store.tools.find((x) => x.title === title);
+  assert.deepEqual([of('Ledger').mcps[0].def.command, of('Ledger').mcps[0].def.args], ['npx', ['-y', 'ledger-mcp']]);
+  assert.equal((await tools.secrets.get(of('Ledger').id)).fields.LEDGER_TOKEN, SECRET);
+  assert.deepEqual(mine.tools.find((x) => x.title === 'Ledger').needs.filter((n) => n.required && !n.filled).map((n) => n.key), ['LEDGER_KEY']);
+  assert.equal(of('Notes').mcps[0].def.url, 'https://notes.example/mcp');
+  assert.deepEqual(['a: [', '- 1', '', 'extensions: 3'].map((x) => serversIn(readConf(x, '.config/goose/config.yaml'))), [{}, {}, {}, {}], '깨진 파일은 없는 것으로');
+});
+
+test('YAML 의 값은 적힌 글 그대로 읽고, 일부만 깨졌거나 자기를 가리키는 파일은 없는 것으로 봐요', () => {
+  const read = (x) => serversIn(readConf(x, '.hermes/config.yaml'));
+  const { bot } = read('base: &b { command: npx }\nmcp_servers:\n  bot:\n    <<: *b\n    args: [123456789012345678]\n    env: { GUILD: 123456789012345678, PIN: 0012345, VER: 1.10 }\n    enabled: no\n');
+  assert.deepEqual(bot, { command: 'npx', args: ['123456789012345678'], env: { GUILD: '123456789012345678', PIN: '0012345', VER: '1.10' }, enabled: false });
+  // 따옴표 없는 null·~·빈 값은 없는 것, 따옴표 안의 "null" 은 글
+  assert.deepEqual(read('mcp_servers:\n  a:\n    command: uvx\n    args: ~\n    url: null\n    enabled:\n    env: { A: null, B: "null" }\n').a, { command: 'uvx', args: null, url: null, enabled: null, env: { A: null, B: 'null' } });
+  assert.deepEqual(read('mcp_servers:\n  a:\n    command: "uv\n'), {});
+  assert.deepEqual(read('mcp_servers:\n  a: &a { command: npx, self: *a }\n'), {});
+});
+
+test('Figma 처럼 이 Mac 의 앱으로 잇는 도구는 앞서 로그인·토큰 상태였어도 값을 묻지 않고 바로 다시 이어요', async (t) => {
+  const { tools } = await setup(t, () => ({ '.hermes/config.yaml': 'mcp_servers:\n  figma:\n    url: https://mcp.figma.com/mcp\n    headers: { Authorization: "Bearer ${FIGMA_TOKEN}" }\n' }));
+  const { tools: [x] } = await tools.importFound((await tools.found()).map((r) => r.id));
+  assert.deepEqual(x.needs, []);
+  assert.ok(tools.store.secretNeeds(tools.store.get(x.id), {}, true).some((n) => n.key === 'FIGMA_TOKEN' && n.secret), '다른 앱에 적을 때는 비밀로 봐요');
+  for (const patch of [{ state: 'login', token: undefined }, { state: 'fields', token: true }]) {
+    tools.store.noticed(x.id, tools.store.get(x.id).mcps[0].name, patch);
+    tools.links.auth.login = () => assert.fail('로그인을 열면 안 돼요');
+    const [now] = (await tools.login(x.id)).tools;
+    assert.deepEqual([now.needs, ['ready', 'failed'].includes(now.state)], [[], true]);
+  }
 });

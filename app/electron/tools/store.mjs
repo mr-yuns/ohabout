@@ -14,6 +14,7 @@ import { localError, spaceKey } from '../localError.mjs';
 import { readKept } from '../readKept.mjs';
 import { keyOf, looksSecret, needsOf, originOf, parseJson, safeName, serverName } from './format.mjs';
 import { packReady, sweepPacks, writePack } from './packs.mjs';
+import { serviceOf } from './services.mjs';
 
 export const fail = (key, params) => localError(t(`main.tools.${key}`, params), { key: `main.tools.${key}`, ...(params ? { params } : {}) });
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -81,9 +82,10 @@ export class ToolStore {
       account: Object.values(kept.auth || {}).some((a) => a?.tokens), needs, commands: tool.pack.commands.length,
     };
   }
-  needs(tool) { return [...(tool.needs || []), ...tool.mcps.filter((m) => m.token).map((m) => ({ key: `${TOKEN}${m.name}`, label: t('main.tools.tokenLabel'), secret: true, hint: t('main.tools.tokenHint', { name: tool.title }), value: '', required: true }))]; }
+  /** all: 화면에서 묻지 않는 것까지(비밀 여부를 가릴 때, share.mjs) */
+  needs(tool, all = false) { const local = (m) => !all && !!serviceOf(m.def)?.local; /* 이 Mac 의 앱으로 잇는 것은 받을 값이 없어요 */ return [...(tool.mcps.length && tool.mcps.every(local) ? [] : tool.needs || []).map((n) => { const hint = !n.hint && n.secret && tool.mcps.length === 1 && serviceOf(tool.mcps[0].def)?.hint; return hint ? { ...n, hint: t(`main.tools.${hint}`) } : n; }), ...tool.mcps.filter((m) => m.token && !local(m)).map((m) => ({ key: `${TOKEN}${m.name}`, label: t('main.tools.tokenLabel'), secret: true, hint: t(`main.tools.${serviceOf(m.def)?.hint || 'tokenHint'}`, { name: tool.title }), value: '', required: true }))]; }
   /** 묻는 값들. secret 은 이름뿐 아니라 넣은 값도 보고 정해요: 화면·폰에 보일지, 다른 앱의 폴더에 적을지(share.mjs)가 모두 이 기준이에요 */
-  secretNeeds(tool, fields = {}) { return this.needs(tool).map((n) => ({ ...n, secret: !!n.secret || looksSecret(fields?.[n.key]) })); }
+  secretNeeds(tool, fields = {}, all = false) { return this.needs(tool, all).map((n) => ({ ...n, secret: !!n.secret || looksSecret(fields?.[n.key]) })); }
   state(tool, needs) {
     const err = (e) => (e?.key ? t(`main.tools.${e.key}`, e.params) : '');
     if (tool.ver && !packReady(this.verDir(tool))) return { state: 'failed', error: t('main.tools.filesMissing') };

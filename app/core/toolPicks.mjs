@@ -2,14 +2,14 @@
 // 이름(key)은 공식 목록에 실제로 있는 것만: anthropics/claude-plugins-official, openai/plugins 의 marketplace.json (2026-12-31 확인).
 
 /** 둘러보기 맨 위 무대에 차례로 서는 넷 */
-export const STAGE = ['linear', 'notion', 'sentry', 'figma'];
+export const STAGE = ['linear', 'notion', 'sentry', 'github'];
 /** 추천 도구. 둘러보기에는 앞의 PICKS_HOME 개, [모두 보기]에는 전부 */
-export const PICKS = ['figma', 'github', 'notion', 'sentry', 'slack', 'vercel', 'linear', 'supabase', 'atlassian', 'stripe', 'airtable', 'canva', 'cloudflare', 'expo'];
+export const PICKS = ['github', 'notion', 'sentry', 'linear', 'atlassian', 'vercel', 'figma', 'slack', 'supabase', 'stripe', 'airtable', 'canva', 'cloudflare', 'expo'];
 export const PICKS_HOME = 6;
 /** 함께 쓰면 좋은 도구 */
 export const PAIRS = [
   { id: 'ship', keys: ['figma', 'github', 'vercel'] },
-  { id: 'fix', keys: ['slack', 'linear', 'sentry'] },
+  { id: 'fix', keys: ['linear', 'sentry', 'github'] },
 ];
 
 /**

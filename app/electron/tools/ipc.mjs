@@ -9,6 +9,7 @@ import { ToolLinks } from './link.mjs';
 import { ToolMarket, dataUrl, gitProblem, hostOf, openPack, packDetail, repoName, takeFiles } from './market.mjs';
 import { each, loadFolder } from './packs.mjs';
 import { ToolSecrets } from './secrets.mjs';
+import { serviceOf } from './services.mjs';
 import { ToolShare } from './share.mjs';
 import { ToolStore, fail } from './store.mjs';
 
@@ -349,7 +350,7 @@ export class Tools {
   async login(id) {
     const i = this.#id(id);
     const tool = this.store.get(i);
-    for (const m of tool.mcps.filter((x) => x.state !== 'ready' && x.def.type !== 'stdio')) {
+    for (const m of tool.mcps.filter((x) => x.state !== 'ready' && x.def.type !== 'stdio' && !serviceOf(x.def)?.local)) {
       const r = await this.links.login(tool, m);
       if (r.token) { this.store.noticed(i, m.name, { token: true, state: 'fields', error: { key: 'loginNeedsToken', params: { name: tool.title } } }); return this.mine(); }
     }

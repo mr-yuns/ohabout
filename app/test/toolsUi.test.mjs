@@ -366,7 +366,7 @@ test('다른 앱에서도 사용: 누르면 바뀐 값으로 바로 보이고 �
 
 test('이름 없는 칸과 단추가 없어요: 링크·마켓 창의 입력칸, 무대의 추가', async (t) => {
   const v = await open(t);
-  assert.ok(v.s.button(ko('tools.addName', { name: 'Figma' })), '무대와 줄 모두 도구 이름으로');
+  assert.ok(v.s.button(ko('tools.addName', { name: 'GitHub' })), '무대와 줄 모두 도구 이름으로');
   assert.ok(!v.s.all('.tool-stage-cta').some((b) => !b.getAttribute('aria-label')));
   const m = await (async () => { await v.s.press(ko('tools.mine')); await v.settle(); return v; })();
   await openAdd(m, ko('tools.addMenu.link'));

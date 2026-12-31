@@ -26,7 +26,8 @@ export const keyOf = (name) => String(name || '').trim().toLowerCase();
 export const safeName = (name) => String(name || '').normalize('NFC').replace(/[^\p{L}\p{N}_.-]+/gu, '-').replace(/^[-_.]+|[-_.]+$/g, '').slice(0, 64);
 export const serverName = (name) => String(name || '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'mcp';
 /** linear-issues → Linear Issues(표시 이름이 없을 때) */
-export const titleOf = (name) => String(name || '').split('/').pop().split(/[-_\s]+/).filter(Boolean).map((w) => (/^(mcp|ai|api|sdk|cli|ui|sql|aws|gcp|pdf|io|qa|ux)$/i.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))).join(' ').slice(0, 80);
+const BRANDS = { github: 'GitHub', gitlab: 'GitLab', openai: 'OpenAI', youtube: 'YouTube', paypal: 'PayPal', hubspot: 'HubSpot', clickup: 'ClickUp', mongodb: 'MongoDB', postgresql: 'PostgreSQL', graphql: 'GraphQL', wordpress: 'WordPress', linkedin: 'LinkedIn', devtools: 'DevTools' };
+export const titleOf = (name) => String(name || '').split('/').pop().split(/[-_\s]+/).filter(Boolean).map((w) => (/^(mcp|ai|api|sdk|cli|ui|sql|aws|gcp|pdf|io|qa|ux)$/i.test(w) ? w.toUpperCase() : (Object.hasOwn(BRANDS, w.toLowerCase()) && BRANDS[w.toLowerCase()]) || w[0].toUpperCase() + w.slice(1))).join(' ').slice(0, 80);
 
 /** 꾸러미 안의 경로로만 풀어요. 밖으로 나가거나 절대 경로·이상한 글자면 null. '' 는 꾸러미의 뿌리 */
 export function cleanRel(rel, base = '') {
@@ -129,7 +130,7 @@ export function fill(v, vars) {
 /** 꾸러미 폴더와 자료 폴더의 이름들을 진짜 경로로 */
 export const rootVars = (root, data) => Object.fromEntries([...[...ROOT_VARS].map((k) => [k, root]), ...[...DATA_VARS].map((k) => [k, data])]);
 
-const labelOf = (key) => { const s = String(key).replace(/[_-]+/g, ' ').trim(); return s === s.toUpperCase() ? (s[0] + s.slice(1).toLowerCase()).replace(/\b(api|url|id|ai|sql|aws)\b/gi, (w) => w.toUpperCase()) : s; };
+const labelOf = (key) => { const s = String(key).replace(/[_-]+/g, ' ').trim(); return s === s.toUpperCase() ? (s[0] + s.slice(1).toLowerCase()).replace(/\b(api|url|id|ai|sql|aws)\b/gi, (w) => w.toUpperCase()).replace(/\b(github|gitlab|openai)\b/gi, (w) => BRANDS[w.toLowerCase()]) : s; };
 const need = (key, o = {}) => ({ key, label: line(o.label, 80) || labelOf(key), secret: o.secret ?? SECRET.test(key), hint: line(o.hint, 300), value: str(o.value, 2000), required: o.required !== false });
 
 /** 정의 안에서 사람이 넣어야 하는 값 */
@@ -166,7 +167,7 @@ export function mcpDef(raw) {
   }
   if (Array.isArray(raw.command) && raw.command.length && raw.command.every((x) => typeof x === 'string')) raw = { ...raw, command: raw.command[0], args: [...raw.command.slice(1), ...(Array.isArray(raw.args) ? raw.args : [])] };
   if (typeof raw.command !== 'string' || !raw.command.trim() || /[\0\n]/.test(raw.command)) return null;
-  if (raw.args !== undefined && !(Array.isArray(raw.args) && raw.args.every((a) => ['string', 'number'].includes(typeof a)))) return null;
+  if (raw.args != null && !(Array.isArray(raw.args) && raw.args.every((a) => ['string', 'number'].includes(typeof a)))) return null;
   return { type: 'stdio', command: raw.command.trim(), args: (raw.args || []).map(String), env: strMap(raw.env), cwd: typeof raw.cwd === 'string' ? raw.cwd : '' };
 }
 /** { 이름: 정의 } · { mcpServers: … } · { mcp_servers: … } → [{ name, def }] */

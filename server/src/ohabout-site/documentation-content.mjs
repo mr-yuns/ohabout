@@ -379,6 +379,7 @@ export const documentation = {
         ]],
         ['tools', '도구 추가하기', [
           '도구 화면에서 플러그인, MCP, 스킬을 찾아 추가를 누르면 연결한 에이전트에서 함께 사용할 수 있어요. 로그인이 필요한 도구는 추가한 뒤 로그인을 눌러 연결해요.',
+          'GitHub와 Slack은 정보 입력을 눌러 토큰을 넣어요. Figma는 Figma 앱의 Dev Mode에서 MCP 서버를 켠 뒤 연결해요. Figma의 유료 좌석이 필요해요.',
           'Claude나 Codex 같은 에이전트에서 이미 쓰던 도구가 있으면 쓰던 도구 가져오기로 찾아 다른 에이전트에서도 사용할 수 있어요. 원래 설정은 바뀌지 않아요.',
           'Gemini CLI는 신뢰하지 않은 폴더에서 도구를 사용하지 않을 수 있어요. 안내가 보이면 터미널에서 gemini를 열고 그 폴더를 신뢰해요.',
         ]],
@@ -888,6 +889,7 @@ export const documentation = {
         ]],
         ['tools', 'Add tools', [
           'On the Tools screen, find a plugin, MCP server or skill and select Add to use it with the agents you have connected. If a tool needs an account, select Log in after adding it.',
+          'For GitHub and Slack, select Enter details and paste a token. For Figma, turn on the MCP server in Dev Mode in the Figma app, then connect. Figma requires a paid seat for this.',
           'If you already use tools with an agent such as Claude or Codex, choose Bring in existing tools to use them with your other agents too. Your original settings stay as they are.',
           'Gemini CLI may not use tools in a folder it does not trust. If you see a notice, open gemini in a terminal and trust that folder.',
         ]],

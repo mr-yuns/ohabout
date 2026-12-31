@@ -42,8 +42,8 @@ test('둘러보기: 이어진 Mac 에 묻고, 누르면 그 자리에서 추가,
   assert.ok(v.asked.every((a) => a[2] === 'm1'), '보낼 Mac 을 정해서 물어요');
   await press(v, ko('tools.addName', { name: 'GitHub' }));
   assert.deepEqual(v.did('add'), [{ key: 'github', market: '' }]);
-  await v.s.press(ko('tools.openName', { name: 'Figma' }));
-  assert.deepEqual(v.went, [['tool', { key: 'figma' }]]);
+  await v.s.press(ko('tools.openName', { name: 'Notion' }));
+  assert.deepEqual(v.went, [['tool', { key: 'notion' }]]);
 });
 
 test('로그인이 필요한 도구: 추가하면 연결 시트, [로그인]은 Mac 에 시키고 짧게 알려요. 끝나면 소식으로 바뀌어요', async (t) => {

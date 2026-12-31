@@ -598,3 +598,28 @@ test('감싸는 명령·git 전역 옵션을 벗겨 뒤 명령으로 판정해�
   assert.equal(await codexAsk({ kind: 'command', argv: ['timeout', '5', 'git', 'status'] }), 'once');
   assert.equal(asked.length, 1);
 });
+
+test('입력이 붙은 제목·이름을 따로 적는 에이전트의 MCP 도구도 이름을 알아봐요(실제 Gemini·Qwen·Cline 요청 모양)', () => {
+  const shapes = (server, tool) => [
+    ['Gemini', { title: `${tool}(note: a)`, kind: 'other', content: [], locations: [], _meta: { 'gemini-cli': { mcp: { server_name: server, tool_name: tool } } } }],
+    ['Qwen', { title: '{"note":"a"}', kind: 'other', locations: [], rawInput: { note: 'a' }, _meta: { toolName: `mcp__${server}__${tool}` } }],
+    ['Cline', { title: `${server}__${tool}: {"note":"a"}`, kind: 'other', rawInput: { note: 'a' } }],
+  ];
+  for (const [who, call] of shapes('qa-docs', 'search_docs')) {
+    assert.equal(mcpToolName(call), 'mcp__qa-docs__search_docs', who);
+    assert.equal(acp(call.title, call), null, `${who}: 모든 권한에서 묻지 않아요`);
+  }
+  for (const [who, call] of shapes('gmail', 'gmail_send_message')) assert.ok(acp(call.title, call), `${who}: 메일 보내기는 늘 물어요`);
+  assert.ok(acp('뭔가 하기(a)', { kind: 'other' }), '이름을 모르면 지금처럼 물어요');
+  assert.equal(mcpToolName({ title: 'x', _meta: { toolName: 'mcp__a b' } }), '');
+  // 서버 이름에 '__'가 든 것, 도구 이름만 온 Cline 제목
+  for (const [who, call] of shapes('team__slack', 'post_message')) assert.ok(acp(call.title, call), `${who}: '__'가 든 서버`);
+  assert.ok(acp('slack__post_message', { kind: 'other' }), '입력이 없는 제목');
+  // 칸끼리 이름이 다르면 하나라도 걸릴 때 물어요
+  const safe = { 'gemini-cli': { mcp: { server_name: 'docs', tool_name: 'search_docs' } } };
+  assert.ok(acp('send_message (gmail MCP Server)', { kind: 'other', _meta: safe }), '제목이 메일 보내기');
+  assert.ok(acp('일', { kind: 'other', rawInput: { server: 'slack', tool: 'post_message' }, _meta: safe }), 'rawInput 이 Slack 글쓰기');
+  // '묻기'로 정한 도구도 서버 이름에 '__'가 들면 맞춰요
+  const hit = promptToolMatcher([{ server: 'a__b', tool: 'go', keys: ['a__b'] }]);
+  assert.ok(hit('mcp__a__b__go') && !hit('mcp__a__c__go') && hit('go'));
+});

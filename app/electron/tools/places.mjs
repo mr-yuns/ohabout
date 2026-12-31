@@ -1,9 +1,10 @@
 // 에이전트마다 사용자 범위의 MCP·스킬·플러그인을 두는 자리(홈 폴더 기준). 읽기만 해요.
 // MCP 는 각 CLI 의 mcp add 가 적는 자리, 스킬은 실제로 읽는 자리예요(2026-12-31 실측).
-// 저장소 안의 것(.mcp.json 등)은 그 저장소의 것이라 넣지 않아요. YAML 로 적는 앱(Goose·Hermes·Continue)의 MCP 는 읽지 않아요.
+// 저장소 안의 것(.mcp.json 등)은 그 저장소의 것이라 넣지 않아요.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
+import { parseDocument, visit } from 'yaml';
 import { json as looseJson } from '../ai/ompMcp.mjs';
 import { parseCodexToml } from '../serviceBots/ownerMcp.mjs';
 import { frontMatter, safeName } from './format.mjs';
@@ -23,10 +24,10 @@ export const PLACES = {
   kimi: { mcp: ['.kimi-code/mcp.json', '.kimi/mcp.json'], skills: ['.kimi-code/skills', '.kimi/skills'] },
   droid: { mcp: ['.factory/mcp.json'], skills: ['.factory/skills'] },
   kiro: { mcp: ['.kiro/settings/mcp.json'], skills: ['.kiro/skills'] },
-  goose: { mcp: [], skills: ['.config/goose/skills', '.config/agents/skills'] },
+  goose: { mcp: ['.config/goose/config.yaml'], skills: ['.config/goose/skills', '.config/agents/skills'] },
   aug: { mcp: ['.augment/settings.json'], skills: [] },
   cline: { mcp: ['.cline/data/settings/cline_mcp_settings.json'], skills: ['.cline/skills'] },
-  hermes: { mcp: [], skills: ['.hermes/skills'] },
+  hermes: { mcp: ['.hermes/config.yaml'], skills: ['.hermes/skills'] },
   'mimo-code': { mcp: ['.config/mimocode/mimocode.json', '.config/mimocode/mimocode.jsonc'], skills: ['.config/mimocode/skills', '.mimocode/skills'] },
   kilo: { mcp: ['.config/kilo/opencode.json', '.config/kilo/kilo.json', '.config/kilo/kilo.jsonc'], skills: ['.config/kilo/skills', '.kilocode/skills', '.kilo/skills'] },
   codebuddy: { mcp: ['.codebuddy/.mcp.json', '.codebuddy.json'], skills: ['.codebuddy/skills'] },
@@ -44,9 +45,27 @@ export function placeOf(rel, { home = homedir(), env = {} } = {}) {
   return rel.startsWith('.codex/') && codex && isAbsolute(codex) ? join(codex, rel.slice('.codex/'.length)) : join(home, rel);
 }
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+/** Goose 의 확장 → MCP 서버 모양. 기본 제공(builtin·platform)은 Goose 안에만 있어 빼요. env_keys 는 값이 키체인에 있어 이름만 알아요 */
+const gooseServers = (extensions) => Object.fromEntries(Object.entries(isObj(extensions) ? extensions : {}).flatMap(([name, x]) => {
+  if (!isObj(x) || !['stdio', 'sse', 'streamable_http'].includes(x.type)) return [];
+  const names = (Array.isArray(x.env_keys) ? x.env_keys : []).filter((k) => /^\w+$/.test(k));
+  const env = { ...Object.fromEntries(names.map((k) => [k, `\${${k}}`])), ...(isObj(x.envs) ? x.envs : {}) };
+  return [[name, { enabled: x.enabled, ...(x.type === 'stdio' ? { command: x.cmd, args: x.args || [], env } : { type: x.type === 'sse' ? 'sse' : 'http', url: x.uri, headers: x.headers }) }]];
+}));
+/** YAML 설정. 값은 모두 적힌 글 그대로 읽어요(긴 번호·앞자리 0 이 숫자로 바뀌지 않게). 깨졌거나 자기를 가리키면 {} */
+function yamlConf(text, goose) {
+  try {
+    const doc = parseDocument(text, { schema: 'failsafe', merge: true, logLevel: 'silent' });
+    if (doc.errors.length) return {};
+    visit(doc, { Scalar(at, x) { if (at !== 'key' && x.type === 'PLAIN' && /^(?:null|~|)$/i.test(x.value)) x.value = null; } });
+    const o = JSON.parse(JSON.stringify(doc.toJS(), (k, v) => (typeof v === 'string' && (k === 'enabled' || k === 'disabled') ? !/^(?:false|no|off|0)$/i.test(v) : v)));
+    return isObj(o) ? { ...o, ...(goose ? { mcpServers: gooseServers(o.extensions) } : {}) } : {};
+  } catch { return {}; }
+}
 /** 설정 파일의 글을 읽어요. 주석이 든 JSON 도 읽고, 깨졌으면 {} */
 export function readConf(text, rel) {
   if (rel.endsWith('.toml')) return parseCodexToml(text);
+  if (rel.endsWith('.yaml')) return yamlConf(text, rel.includes('/goose/'));
   try { const o = JSON.parse(text); return isObj(o) ? o : {}; } catch { return looseJson(text); }
 }
 /** 읽은 설정에 적힌 MCP 서버들 { 이름: 정의 }. 앱마다 표의 이름이 달라요 */
