@@ -359,6 +359,16 @@ export function bookCases(test, name, open) {
     await w.screen.press('오늘');
     assert.equal(shown(), today().slice(0, 7), '[오늘]은 고르기를 닫고 돌아옴');
     assert.equal(cells().length, 0);
+    // 크게 보기: 달력은 그대로 두고 위에 띄워요
+    await w.screen.press('크게 보기');
+    await press(title());
+    assert.equal(cells().length, 12);
+    assert.ok(w.screen.all('.cal-day').length > 0);
+    await w.screen.press('지난해');
+    await press(cells()[0]);
+    assert.equal(shown(), `${year - 1}-01`);
+    assert.equal(cells().length, 0);
+    assert.equal(w.screen.all('.cal.big').length, 1, '고른 뒤에도 크게 보기');
   });
 
   test(`${name}: 달력은 화살표·Home·End·PageUp·PageDown 으로 옮기고, Tab 으로는 고른 날 하나에만 들어와요`, async (t) => {

@@ -25,6 +25,7 @@ export const MonthCalendar = memo(function MonthCalendar({ month, day, today, lo
   const [fit, setFit] = useState(0); // 크게 보기의 칸 하나에 들어가는 메모 수
   const [pages, setPages] = useState(null); // 연도와 월 고르기를 연 동안: { of: 'month' | 'year', year }
   const title = useRef(null);
+  const pop = useRef(null);
   useLayoutEffect(() => {
     const el = grid.current;
     if (!big || !el) return undefined;
@@ -37,11 +38,17 @@ export const MonthCalendar = memo(function MonthCalendar({ month, day, today, lo
     const seen = new ResizeObserver(measure);
     seen.observe(el);
     return () => seen.disconnect();
-  }, [big, month, !pages]);
+  }, [big, month]);
   const small = () => { onBig(false); if (grid.current?.contains(document.activeElement)) focusDay(day); };
   useEscape(small, big);
   const shut = () => { setPages(null); title.current?.focus(); };
   useEscape(shut, !!pages);
+  useEffect(() => { // 크게 보기에서 띄운 고르기는 바깥을 누르면 닫혀요
+    if (!pages || !big) return undefined;
+    const outside = (e) => { if (!pop.current?.contains(e.target) && !title.current?.contains(e.target)) setPages(null); };
+    document.addEventListener('pointerdown', outside, true);
+    return () => document.removeEventListener('pointerdown', outside, true);
+  }, [!pages, big]);
   const pick = (key, focus = false) => {
     if (!sameMonth(key, month)) { setDir(key > month ? 1 : -1); onMonth(key); }
     onDay(key, focus);
@@ -55,7 +62,6 @@ export const MonthCalendar = memo(function MonthCalendar({ month, day, today, lo
   };
   const go = (year, m) => { const key = `${year}-${String(m).padStart(2, '0')}-01`; setDir(key > month ? 1 : -1); onMonth(key); shut(); };
   const move = (n) => {
-    if (pages) { setPages(calPage(pages, n)); return; }
     setDir(n); onMonth(addMonths(`${month.slice(0, 7)}-01`, n));
   };
   const away = !sameMonth(today, month) || day !== today || loose; // [오늘]로 돌아갈 데가 있음
@@ -63,17 +69,25 @@ export const MonthCalendar = memo(function MonthCalendar({ month, day, today, lo
   return (
     <section className={`cal${big ? ' big' : ''}`} aria-label={t('home.cal.title')}>
       <header className={`cal-h${away ? ' away' : ''}`}>
-        <h2 aria-live="polite"><button type="button" className="cal-title" ref={title} aria-expanded={!!pages} title={t('home.cal.pick')} onClick={() => setPages(!pages ? { of: 'month', year: Number(month.slice(0, 4)) } : pages.of === 'month' ? { ...pages, of: 'year' } : null)}>
-          {!pages ? <><b data-short={monthName(month, 'short')}>{monthName(month)}</b> <span>{month.slice(0, 4)}</span></>
-            : <b className="cal-year">{pages.of === 'month' ? pages.year : `${calPick(pages)[0]} – ${calPick(pages).at(-1)}`}</b>}
+        <h2 aria-live="polite"><button type="button" className="cal-title" ref={title} aria-expanded={!!pages} title={t('home.cal.pick')} onClick={() => setPages(!pages ? { of: 'month', year: Number(month.slice(0, 4)) } : pages.of === 'month' && !big ? { ...pages, of: 'year' } : null)}>
+          {pages && !big ? <CalYear pages={pages} /> : <><b data-short={monthName(month, 'short')}>{monthName(month)}</b> <span>{month.slice(0, 4)}</span></>}
           <Icon.Down size={14} />
         </button></h2>
         {away && <button type="button" className="cal-today" onClick={() => { setPages(null); pick(today, big); }}>{t('home.cal.today')}</button>}
-        <IconButton label={t(!pages ? 'home.cal.prev' : pages.of === 'month' ? 'home.cal.prevYear' : 'home.cal.prevYears')} onClick={() => move(-1)}><Icon.Left size={16} /></IconButton>
-        <IconButton label={t(!pages ? 'home.cal.next' : pages.of === 'month' ? 'home.cal.nextYear' : 'home.cal.nextYears')} onClick={() => move(1)}><Icon.Right size={16} /></IconButton>
-        <IconButton label={t(big ? 'home.cal.small' : 'home.cal.big')} onClick={() => onBig(!big)}>{big ? <Icon.Shrink size={16} /> : <Icon.Expand size={16} />}</IconButton>
+        {pages && !big ? <CalTurn pages={pages} onPages={setPages} ui={ui} /> : <>
+          <IconButton label={t('home.cal.prev')} onClick={() => move(-1)}><Icon.Left size={16} /></IconButton>
+          <IconButton label={t('home.cal.next')} onClick={() => move(1)}><Icon.Right size={16} /></IconButton>
+        </>}
+        <IconButton label={t(big ? 'home.cal.small' : 'home.cal.big')} onClick={() => { setPages(null); onBig(!big); }}>{big ? <Icon.Shrink size={16} /> : <Icon.Expand size={16} />}</IconButton>
       </header>
-      {pages ? <CalPicker pages={pages} month={month} today={today} days={days} big={big} onPages={setPages} onMonth={go} />
+      {pages && big && <div className="cal-pop" ref={pop}>
+        <header className="cal-h">
+          <h2><button type="button" className="cal-title" onClick={() => setPages({ ...pages, of: pages.of === 'month' ? 'year' : 'month' })}><CalYear pages={pages} /><Icon.Down size={14} /></button></h2>
+          <CalTurn pages={pages} onPages={setPages} ui={ui} />
+        </header>
+        <CalPicker pages={pages} month={month} today={today} days={days} onPages={setPages} onMonth={go} />
+      </div>}
+      {pages && !big ? <CalPicker pages={pages} month={month} today={today} days={days} onPages={setPages} onMonth={go} />
       : <><div className="cal-week" aria-hidden="true">{weekNames().map((n, i) => <span key={i} className={i === 0 ? 'sun' : ''}>{n}</span>)}</div>
       <div className="cal-grid" role="grid" aria-label={`${monthName(month)} ${month.slice(0, 4)}`} ref={grid} key={month.slice(0, 7)} data-dir={dir} onKeyDown={onKey}>
         {monthWeeks(month).map((week) => <div role="row" className="cal-row" key={week[0].key}>
@@ -93,8 +107,20 @@ export const MonthCalendar = memo(function MonthCalendar({ month, day, today, lo
   );
 });
 
-/** 연도와 월 고르기: 날짜 자리에 열두 달(연도를 누르면 열두 해)을 보이고, 고르면 그 달로 가요. 메모가 있는 달과 해에는 날짜처럼 점이 있어요 */
-function CalPicker({ pages, month, today, days, big, onPages, onMonth }) {
+/** 고르기 머리의 해(열두 해를 고르는 동안은 처음과 끝) */
+const CalYear = ({ pages }) => <b className="cal-year">{pages.of === 'month' ? pages.year : `${calPick(pages)[0]} – ${calPick(pages).at(-1)}`}</b>;
+/** 고르기를 한 쪽 넘기는 두 단추 */
+function CalTurn({ pages, onPages, ui: { Icon, IconButton } }) {
+  const { t } = useT();
+  const months = pages.of === 'month';
+  return <>
+    <IconButton label={t(months ? 'home.cal.prevYear' : 'home.cal.prevYears')} onClick={() => onPages(calPage(pages, -1))}><Icon.Left size={16} /></IconButton>
+    <IconButton label={t(months ? 'home.cal.nextYear' : 'home.cal.nextYears')} onClick={() => onPages(calPage(pages, 1))}><Icon.Right size={16} /></IconButton>
+  </>;
+}
+
+/** 연도와 월 고르기: 날짜 자리(크게 보기에서는 달 이름 아래에 띄운 칸)에 열두 달(연도를 누르면 열두 해)을 보이고, 고르면 그 달로 가요. 메모가 있는 달과 해에는 날짜처럼 점이 있어요 */
+function CalPicker({ pages, month, today, days, onPages, onMonth }) {
   const { t } = useT();
   const box = useRef(null);
   const months = pages.of === 'month';
@@ -119,7 +145,7 @@ function CalPicker({ pages, month, today, days, big, onPages, onMonth }) {
     {list.map((v) => {
       const key = keyOf(v), n = count.get(key) || 0, name = months ? monthName(`${key}-01`) : t('time.year', { y: v });
       return <button type="button" key={v} tabIndex={v === here ? 0 : -1} aria-current={key === today.slice(0, size) ? 'date' : undefined} aria-pressed={key === month.slice(0, size)} aria-label={n ? t('home.cal.dayMemos', { day: months ? `${pages.year} ${name}` : name, n }) : months ? `${pages.year} ${name}` : name}
-        className={`cal-cell${key === today.slice(0, size) ? ' today' : ''}${key === month.slice(0, size) ? ' on' : ''}${n ? ' has' : ''}`} onClick={() => choose(v)}><span>{months ? monthName(`${key}-01`, big ? 'long' : 'short') : v}</span></button>;
+        className={`cal-cell${key === today.slice(0, size) ? ' today' : ''}${key === month.slice(0, size) ? ' on' : ''}${n ? ' has' : ''}`} onClick={() => choose(v)}><span>{months ? monthName(`${key}-01`, 'short') : v}</span></button>;
     })}
   </div>;
 }

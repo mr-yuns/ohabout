@@ -7,10 +7,11 @@
 .memo-screen .cal-h h2 { --cal-h: var(--fs-screen); height: auto; font-size: var(--cal-h); line-height: 1.35; }
 .memo-screen .cal-title > span { font-size: var(--fs-md); }
 .memo-screen .cal-title { height: auto; min-height: 44px; align-items: center; border-radius: var(--r-ctl); }
-.memo-screen .cal-title:active, .memo-screen .cal-cell:not(.on):active { background: var(--press); }
+.memo-screen .cal-title:active, .memo-screen .cal-cell:not(.on):active > span { background: var(--press); }
 .memo-screen .cal:not(.big) .cal-pick { height: calc(24px + 6 * max(44px, 2.75rem)); }
 .memo-screen .cal-cell { font-size: var(--fs-lg); }
-.memo-screen .cal-cell.has > span::after { margin-top: 28px; }
+.memo-screen .cal-cell > span { min-width: 76px; height: max(44px, 2.75rem); border-radius: 999px; }
+.memo-screen .cal-cell.has > span::after { bottom: 5px; }
 .memo-screen .cal-today { height: 44px; font-size: var(--fs-md); }
 .memo-screen .cal-week > span { font-size: min(var(--fs-sm), 4vw); white-space: nowrap; }
 .memo-screen .cal:not(.big) .cal-row > div { height: max(44px, 2.75rem); }
@@ -42,6 +43,9 @@
 .memo-page .bar .icon-btn.on { color: var(--accent-ink); }
 /* 크게 보기: 화면을 가득 채우고, 좁은 칸이라 제목은 작은 글씨로. 칸 전체가 그날로 가는 단추라 제목은 따로 누르지 않아요 */
 .memo-screen .cal.big { flex: 1; min-height: 480px; padding: 14px 8px 8px; }
+.memo-screen .cal-pop { top: 62px; left: 8px; width: calc(100% - 16px); background: var(--bg); }
+.memo-screen .cal-pop .cal-h h2 { --cal-h: var(--fs-title-s); }
+.memo-screen .cal-pop .cal-pick { height: max(224px, 14rem); }
 .memo-screen .cal.big .cal-week > span { padding-left: 0; text-align: center; }
 .memo-screen .cal.big .cal-grid { --day-h: 33px; --memo-h: 18px; }
 .memo-screen .cal.big .cal-row > div { padding: 32px 1px 2px; }
