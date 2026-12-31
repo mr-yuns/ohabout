@@ -43,6 +43,7 @@ export const MonthCalendar = memo(function MonthCalendar({ month, day, today, lo
   useEscape(small, big);
   const shut = () => { setPages(null); title.current?.focus(); };
   useEscape(shut, !!pages);
+  useEffect(() => setPages(null), [big]); // 폰에서 뒤로 가 크기만 바뀌어도 고르기는 닫아요
   useEffect(() => { // 크게 보기에서 띄운 고르기는 바깥을 누르면 닫혀요
     if (!pages || !big) return undefined;
     const outside = (e) => { if (!pop.current?.contains(e.target) && !title.current?.contains(e.target)) setPages(null); };
