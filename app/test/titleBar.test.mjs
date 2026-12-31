@@ -46,6 +46,8 @@ test('앱 화면을 덮는 층은 모두 창 끌기를 막는다(그 안에서 �
   const layers = rules.filter((r) => /position: fixed/.test(r.body) && !/pointer-events: none/.test(r.body)).flatMap((r) => r.sels).filter((x) => !still.has(x));
   assert.ok(layers.includes('.page') && layers.includes('.overlay') && layers.includes('.menu'), layers.join(' '));
   assert.deepEqual(layers.filter((x) => !noDrag.has(x)), []);
+  // 본문 위에 뜨는 목록과 책상을 덮는 화면은 뒤 본문의 끌기 자리를 꺼요
+  for (const back of ['.app > .sidebar[data-float]:not(.ghost) ~ :is(main, .chat-desk, .home-workarea) *', '.chat-desk-cover ~ .desk-content *']) assert.ok(css.includes(`${back} { -webkit-app-region: none !important; }`), back);
   // 앱 위에 여는 계정 화면은 화면 전체가 끌기 자리(drag)이고 카드만 no-drag 라, 덮는 층의 no-drag 가 그것을 이기면 안 돼요
   assert.ok(!noDrag.has('.au-over'));
   assert.match(readFileSync(new URL('components/Auth.jsx', root), 'utf8'), /auth au-shell drag/);
