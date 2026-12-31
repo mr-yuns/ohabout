@@ -14,7 +14,7 @@ import { keepPeople } from '@app/lib/profiles.js';
 import { Avatar, Busy, Choice, ConfirmSheet, ErrorState, FailRow, Icon, MoreRow, NavRow, NotLoadedRow, PushedScreen, RetryButton, Section, Sheet, SheetAction, SheetFooter, Skeleton, SlideGroup, Switch, errorText, haptic } from './parts.jsx';
 import { softFocus } from './softFocus.js';
 import { Page } from './Me.jsx';
-import { SearchField } from './tabParts.jsx';
+import { DotLine, SearchField } from './tabParts.jsx';
 import { actionsOf, canHide, canShow, joinNow, keepSame, matches, peopleOf, rolesOf, staffOf } from './usersAdmin.js';
 import { useFadeEdges } from './ChatGroups.jsx';
 import './orgAdmin.css';
@@ -669,7 +669,7 @@ export function FeedbackAdminPage({ room, toast, onBack, onOpen }) {
         <Section>
           {shown.map((x) => (
             <button key={x.id} type="button" className="nav-row fa-row" onClick={() => { haptic('tap'); onOpen(x); }}>
-              <span className="nav-text"><span className="nav-title">{x.title}</span><span className="nav-sub">{kindLabel(x.kind)} · {x.user.name} · <time dateTime={x.createdAt}>{whenText(x.createdAt)}</time>{x.files.length ? ` · ${t('chat.feedback.attached', { n: x.files.length })}` : ''}</span></span>
+              <span className="nav-text"><span className="nav-title">{x.title}</span><DotLine items={[kindLabel(x.kind), x.user.name, <time dateTime={x.createdAt}>{whenText(x.createdAt)}</time>, x.files.length ? t('chat.feedback.attached', { n: x.files.length }) : '']} /></span>
               <span className={`fa-status ${x.status}`}>{statusLabel(x.status)}</span>
             </button>
           ))}

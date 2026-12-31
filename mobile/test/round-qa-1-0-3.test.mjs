@@ -41,6 +41,7 @@ test('다이렉트 메시지 스레드에서는 "다이렉트 메시지에도 �
 test('시트 안의 입력칸은 모두 같은 모양, 날짜는 줄 가운데서 끊기지 않음', () => {
   const side = read('../src/ui/sidePanel.css');
   for (const field of ['.sheet .poll-edit-option > input:not([aria-invalid="true"])', '.sheet .emoji-top', '.sheet .rep-note-field textarea', '.sheet .ai-handoff-box textarea']) assert.ok(side.includes(`${field},`), field);
+  for (const field of ['.sheet .poll-edit-option > input:not(:focus,', '.sheet .rep-note-field textarea:not(:focus)', '.sheet .field > :is(select, input):not(:focus,']) assert.ok(side.includes(field), field); // 누른 칸은 테두리로 보여요
   assert.match(read('../src/mobile.css'), /\.nav-sub time \{ white-space: nowrap; \}/);
-  for (const f of ['OrgAdmin', 'RoomDetails', 'ReportsBlocks']) assert.match(read(`../src/ui/${f}.jsx`), /nav-sub">.*<time dateTime=/, f);
+  for (const f of ['OrgAdmin', 'RoomDetails', 'ReportsBlocks']) assert.match(read(`../src/ui/${f}.jsx`), /<DotLine items=\{\[.*<time dateTime=/, f);
 });

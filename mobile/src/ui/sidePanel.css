@@ -147,7 +147,8 @@
   .layer .activity-feed :is(.note-row, .activity-work), .layer .activity-feed .section-title.section-title { padding-inline: 8px; }
   .btn.btn:not(.primary, .text, .danger, .danger-solid, .danger-text, .link-btn) { border-color: transparent; background: var(--chip); box-shadow: none; }
   .btn.btn.primary { box-shadow: none; }
-  .layer .search, .layer .field > :is(select, input):not([aria-invalid="true"]), .layer .settings-search .search { border-color: transparent; background-color: var(--chip); box-shadow: none; }
+  .layer .search, .layer .field > :is(select, input):not(:focus, [aria-invalid="true"]), .layer .settings-search .search { border-color: transparent; box-shadow: none; }
+  .layer .search, .layer .field > :is(select, input):not([aria-invalid="true"]), .layer .settings-search .search { background-color: var(--chip); }
   .layer .new-chat .pick-box, .layer .new-chat > .rows.pick-rows.pick-rows { margin-inline: 0; border: 0; background: none; }
   .layer .dock-action, .sheet-footer .task-start-tools { border-top: 0; }
   .layer .limit-note { border-block: 0; }
@@ -273,7 +274,8 @@ html:is(.kb, .kb-fit) .sheet:has(> .sheet-footer > .composer-card) { padding-bot
 .screen.room-screen > .bar > .bar-title.bar-title :is(.mid-name, .room-details-trigger, .room-details-trigger-sub) { justify-content: flex-start; text-align: start; }
 @media not all and (prefers-contrast: more) {
   .sheet .section .section-body, .sheet .pick-card { border-color: transparent; border-radius: var(--r-panel); background: var(--group); box-shadow: none; }
-  :is(.layer, .sheet) .field > textarea:not([aria-invalid="true"]), .sheet .field > :is(select, input):not([aria-invalid="true"]), .sheet .poll-edit-option > input:not([aria-invalid="true"]), .sheet .rep-note-field textarea, .sheet .ai-handoff-box textarea, .sheet .emoji-top, .sheet .search { border-color: transparent; background-color: var(--chip); box-shadow: none; }
+  :is(.layer, .sheet) .field > textarea:not(:focus, [aria-invalid="true"]), .sheet .field > :is(select, input):not(:focus, [aria-invalid="true"]), .sheet .poll-edit-option > input:not(:focus, [aria-invalid="true"]), .sheet .rep-note-field textarea:not(:focus), .sheet .ai-handoff-box textarea:not(:focus), .sheet .emoji-top, .sheet .search { border-color: transparent; box-shadow: none; }
+  :is(.layer, .sheet) .field > textarea:not([aria-invalid="true"]), .sheet .field > :is(select, input):not([aria-invalid="true"]), .sheet .poll-edit-option > input:not([aria-invalid="true"]), .sheet .rep-note-field textarea, .sheet .ai-handoff-box textarea, .sheet .emoji-top, .sheet .search { background-color: var(--chip); }
   .mac-steps.mac-steps li + li { border-top: 0; }
 }
 .screen > .bar:not(.viewer-bar) ~ .scroll::before { height: calc(var(--lap) + 12px); } /* 첫 줄이 머리 흐림에 걸리지 않게 */
