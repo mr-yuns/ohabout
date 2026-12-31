@@ -11,3 +11,8 @@ export function addingFrom(storage = globalThis.localStorage) {
 export function clearAdding(storage = globalThis.localStorage) {
   try { storage?.removeItem(KEY); } catch { /* 없음 */ }
 }
+
+// [취소]로 돌아온 계정은 계정 추가를 누르던 설정 화면을 다시 보여 줘요(로그인한 사람이 바뀌는 사이 화면 더미가 비워져서). 한 번 읽으면 지워져요.
+let toSettings = false;
+export const returnToSettings = (on) => { toSettings = on; };
+export const takeReturn = () => { const on = toSettings; toSettings = false; return on; };
