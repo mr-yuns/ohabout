@@ -462,3 +462,8 @@
 #s-next-min { display: flex; align-items: center; gap: 4px; }
 #s-pwform .input[aria-invalid="true"] { border-color: var(--danger); }
 #s-pwform { display: flex; flex-direction: column; gap: 16px; } /* 비밀번호 바꾸기 창: 칸 사이를 다른 창(.modal-body)과 같게 */
+/* 연결한 서비스와 에이전트에 보내는 자료의 목록도 다른 설정과 같은 카드 안에 */
+.page.settings .set-body :is(.svc-conns-list, .workspace-consent .consent-lines) { padding: 0 var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--glass-strong-solid); box-shadow: var(--hi), 0 1px 2px var(--line-soft); }
+.page.settings .set-body .svc-conns-h { margin-bottom: 8px; }
+.page.settings .set-body .workspace-consent .consent-group > h4 { border-bottom: 0; }
+.page.settings .set-body .workspace-consent .consent-lines > :last-child { border-bottom: 0; }

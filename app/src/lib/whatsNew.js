@@ -154,8 +154,10 @@ export function featureWords(feature, locale) {
   return { name: feature.name, text: feature.text, lang: NOTE_LOCALE };
 }
 
+// 줄 끝의 PR 번호와 도운 사람은 저장소와 웹사이트에서만 보여요
+const plain = (words) => ({ ...words, text: words.text.replace(/\s*\(#\d+[^)]*\)$/, '') });
 /** 새로운 기능 창에 그릴 구역들(없는 구역은 뺌): 보는 사람의 언어로 [{ key, label, items: [{ name?, text, lang }] }] */
-export const releaseGroups = (release, locale) => GROUPS.filter((g) => release[g.key]?.length).map((g) => ({ key: g.key, label: g.key === 'features' && release.id === FIRST ? 'first' : g.key, items: release[g.key].map((item) => featureWords(item, locale)) }));
+export const releaseGroups = (release, locale) => GROUPS.filter((g) => release[g.key]?.length).map((g) => ({ key: g.key, label: g.key === 'features' && release.id === FIRST ? 'first' : g.key, items: release[g.key].map((item) => plain(featureWords(item, locale))) }));
 
 /** 노트가 작성 규칙에 어긋난 곳(사람이 읽을 문장 목록). 비어 있으면 맞음. 노트가 하나도 없는 파일도 맞음(정식 출시 전). */
 export function releaseProblems(markdown) {

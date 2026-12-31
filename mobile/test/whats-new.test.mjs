@@ -44,3 +44,10 @@ test('새로운 기능 화면: 영어로 쓰는 사람에게는 영어 글, 한�
   assert.doesNotMatch(page.text(), /only available in Korean/);
   assert.equal(page.all('li')[0].getAttribute('lang'), 'ko');
 });
+
+test('새로운 기능 화면: 요약과 주요 변경·개선·수정을 모두 보여 준다', async (t) => {
+  const page = await phone(t);
+  await page.open(WhatsNewPage, { onBack: noop, prefs: memoryPrefs(), releases: [{ ...note, intro: { text: '예약을 더했어요.' }, improvements: [{ text: '목록이 빨라졌어요. (#13)' }], fixed: [{ text: '알림을 고쳤어요. (#14)' }] }] });
+  assert.match(page.text(), /예약을 더했어요\.[\s\S]*주요 변경[\s\S]*예약 전송[\s\S]*개선[\s\S]*목록이 빨라졌어요\.[\s\S]*수정[\s\S]*알림을 고쳤어요\./);
+  assert.doesNotMatch(page.text(), /#1\d/);
+});

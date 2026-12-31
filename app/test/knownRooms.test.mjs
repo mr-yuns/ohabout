@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import React, { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
-import { joinedIn, knownRooms, RoomStates } from '../electron/notifyRules.mjs';
+import { joinedIn, whenListed, knownRooms, RoomStates } from '../electron/notifyRules.mjs';
 import { useKnownRooms } from '../src/lib/useKnownRooms.js';
 import { mountMini } from './support/miniDom.mjs';
 
@@ -88,4 +88,14 @@ test('로그인 직후 찾기 색인이 비어 있어도 화면이 받은 채널
   assert.deepEqual(read(5), { roomId: 5 });
   states.merge([], [3]);
   assert.throws(() => read(3), '나간 채널');
+});
+
+test('로그인 직후 채널 목록이 아직 없으면 올 때까지만 기다리고, 목록이 있으면 바로 돌아와요', async () => {
+  const states = new RoomStates();
+  const index = { rooms: new Map() };
+  setTimeout(() => { index.rooms = new Map([[3, { title: '기획' }]]); }, 15);
+  await whenListed(index, states, 3, { ms: 5 });
+  assert.equal(joinedIn(index, states).has(3), true);
+  await whenListed(index, states, 9, { tries: 1e6, ms: 1000 }); // 목록이 있는데 없는 채널이면 기다리지 않음
+  await whenListed({ rooms: new Map() }, states, 9, { tries: 3, ms: 1 }); // 끝내 안 오면 그만둠
 });

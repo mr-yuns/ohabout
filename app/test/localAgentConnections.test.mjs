@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { LOCAL_AGENTS, detectLocalAgents, localAgentIds, readyLocalAgents } from '../electron/localAgentConnections.mjs';
+import { LOCAL_AGENTS, detectLocalAgents, localAgentIds, probeLocalAgents, readyLocalAgents } from '../electron/localAgentConnections.mjs';
 
 test('새 계정에는 로컬 연결이 없고 확인되지 않은 종류는 설정에서 제외한다', () => {
   assert.deepEqual(localAgentIds(undefined), []);
@@ -65,4 +65,21 @@ test('앱으로 돌아왔을 때의 조용한 찾기는 알려 준 것만 살피
   const body = main.slice(main.indexOf("handle('ai:detectLocal'"), main.indexOf('return found;', main.indexOf("handle('ai:detectLocal'")));
   assert.match(body, /const only = Array\.isArray\(o\) \? localAgentIds\(o\)\.filter\(\(id\) => !localAgentAllowed\(id\)\) : null;/);
   assert.match(body, /only \? await detectLocalAgents\(localAgentProbes, \{\}, only\) : await detectLocalAgents\(localAgentProbes, await checkAi\(true, \{ login \}\)\)/);
+});
+
+test('모두 연결: 살피기가 끝난 에이전트부터 하나씩 알리고, 가장 느린 것을 기다리지 않아요', async () => {
+  let slow;
+  const probes = {
+    claude: () => new Promise((ok) => { slow = ok; }),
+    codex: async () => ({ available: true, login: 'local' }),
+    kiro: async () => ({ available: true, login: 'needed' }),
+    grok: async () => { throw new Error('boom'); },
+  };
+  const told = [];
+  const all = probeLocalAgents(probes, ['claude', 'codex', 'kiro', 'grok'], (id) => told.push(id));
+  await new Promise((r) => { setImmediate(r); });
+  assert.deepEqual(told, ['codex'], '연결할 수 있는 것만');
+  slow({ available: true, login: 'ok' });
+  assert.deepEqual((await all).ready.sort(), ['claude', 'codex']);
+  assert.deepEqual(told, ['codex', 'claude']);
 });
