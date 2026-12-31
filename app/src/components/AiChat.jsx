@@ -883,7 +883,7 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, modelO
   const fitModels = acp && info?.state !== 'live' ? [] : allModels;
   const opts = info?.options || Object.fromEntries(((Object.hasOwn(AI_KEYS, ai) && AI_KEYS[ai]) || []).map((k) => [k, k === 'model' ? info?.model || '' : k === 'config' ? {} : '']));
   // 보일 값: "기본 설정"은 없어요(2026-12-18 소유자 결정). 고르지 않은 모델은 맨 위 모델(그 모델로 실행), 고르지 않은 추론 강도와
-  // 답 길이는 보통, 추론 요약은 자동(내 Codex 설정에 적어 둔 값이 있으면 그것)이고 그 값으로 실행해요(shownAiOptions).
+  // 답 길이는 짧게, 추론 요약은 끄기(내 Codex 설정에 적어 둔 값이 있으면 그것)이고 그 값으로 실행해요(shownAiOptions).
   const shown = ai && info ? shownAiOptions(ai, opts, allModels, info.settings || []) : opts;
   const agentName = acp ? platformName(ai) : aiLabelOf(ai);
   const setConfig = (id, value) => {

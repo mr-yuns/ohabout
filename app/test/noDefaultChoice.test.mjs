@@ -1,6 +1,6 @@
 // "기본 설정·기본 모델·기본값" 없이 늘 실제로 쓰는 값이 골라져 보여요(2026-12-18 소유자 결정).
 // - 고르지 않은 모델(ACP 는 설정도)은 맨 위 값으로 보이고 그 값으로 실행해요.
-// - 고르지 않은 추론 강도와 Codex 답 길이는 보통, 추론 요약은 자동이 골라져 보이고 그 값으로 실행해요(2026-12-31 소유자 결정). 내 Claude·Codex 설정에 적어 둔 값이 있으면 그것.
+// - 고르지 않은 추론 강도는 보통, Codex 답 길이는 짧게, 추론 요약은 끄기(Codex 의 원래 값)가 골라져 보이고 그 값으로 실행해요(2026-12-31 소유자 결정). 내 Claude·Codex 설정에 적어 둔 값이 있으면 그것.
 // - 고르지 않은 Codex 승인 방식은 예전처럼 보내지 않아 플랫폼이 정하고, 화면은 그 실제 값을 알 때만 보여 줘요(지어내지 않음).
 // - 켜고 끄는 칸의 ''는 실제 상태 이름(보통·생각하며 답하기).
 import { test } from 'node:test';
@@ -12,7 +12,7 @@ import {
   ACP_MODES, CLAUDE_MODES, CODEX_MODES, claudeRunOptions, codexModeNow, codexOwnMode, codexRunOptions, modeLabel, optionChoices, optionsParts, optionsSummary,
   keptEffort, normalizeAiOptions, ownAfterPick, pickerModels, rememberedAfterSave, runAiOptions, shownAiOptions, topAiOptions, usualEffort, usualSetting, withUsualEffort,
 } from '../electron/aiOptions.mjs';
-import { acpTopWanted } from '../electron/ai/acpOptions.mjs';
+import { acpTopWanted, cleanSettings } from '../electron/ai/acpOptions.mjs';
 import { koSettings } from '../electron/ai/acpKo.mjs';
 import { chatAccess, ownAccess } from '../electron/ai/codex.mjs';
 import { claudeOptions, claudeUserEffort } from '../electron/ai/claude.mjs';
@@ -54,12 +54,12 @@ test('켜고 끄는 칸의 빈 값은 실제 상태 이름으로 남는다(보�
   assert.equal(optionChoices('codex', CODEX, 'gpt').speed[0].label, t('main.aiOptions.speedNormal'));
 });
 
-test('고르지 않은 값: 모델은 보이는 목록의 첫째, 추론 강도와 답 길이는 보통, 추론 요약은 자동으로 채우고, 승인 방식은 채우지 않는다', () => {
+test('고르지 않은 값: 모델은 보이는 목록의 첫째, 추론 강도는 보통, 답 길이는 짧게, 추론 요약은 끄기로 채우고, 승인 방식은 채우지 않는다', () => {
   assert.deepEqual(pickerModels('claude', CLAUDE).map((m) => m.id), ['opus', 'sonnet']);
   const claude = topAiOptions('claude', { model: '', effort: '', speed: '', thinking: '', permission: '' }, CLAUDE);
   assert.deepEqual(claude, { model: 'opus', effort: 'medium', speed: '', thinking: '', permission: '' }, '"default" 줄이 아니라 보이는 첫 모델, 나머지는 그대로');
   const codex = topAiOptions('codex', { model: '', effort: '', summary: '', verbosity: '', approval: '', collab: '' }, withUsualEffort(CODEX));
-  assert.deepEqual(codex, { model: 'gpt', effort: 'medium', summary: 'auto', verbosity: 'medium', approval: '', collab: '' });
+  assert.deepEqual(codex, { model: 'gpt', effort: 'medium', summary: 'none', verbosity: 'low', approval: '', collab: '' });
   assert.deepEqual(topAiOptions('codex', { model: 'gpt-mini', effort: 'low', summary: 'none', verbosity: 'high', approval: 'auto' }, CODEX),
     { model: 'gpt-mini', effort: 'low', summary: 'none', verbosity: 'high', approval: 'auto' }, '고른 값은 그대로');
   assert.deepEqual(topAiOptions('claude', { model: '', effort: '' }, []), { model: '', effort: '' }, '목록을 모르면 빈 값 그대로');
@@ -83,18 +83,18 @@ test('회귀: 고르지 않은 Codex 승인 방식은 내 Codex 설정대로 실
   const own = ownAccess({ sandbox_mode: 'danger-full-access', approval_policy: 'on-request', approvals_reviewer: 'user' });
   assert.deepEqual(chatAccess(run.approval, own), own, '내 설정의 샌드박스·승인 방식을 그대로 넘김');
   assert.deepEqual(chatAccess(run.approval, {}), {}, '설정에 값이 없으면 넘기지 않음(app-server 가 폴더 신뢰에 따라 엶)');
-  assert.deepEqual(codexRunOptions(run).config, { model_reasoning_effort: 'medium', model_reasoning_summary: 'auto', model_verbosity: 'medium' });
+  assert.deepEqual(codexRunOptions(run).config, { model_reasoning_effort: 'medium', model_reasoning_summary: 'none', model_verbosity: 'low' });
   assert.deepEqual(chatAccess('read-only', own), { sandbox: 'read-only', approvalPolicy: 'on-request', approvalsReviewer: 'user' }, '고른 프리셋은 예전처럼');
 });
 
-test('화면 값(shownAiOptions): 늘 골라져 있음(고른 것 → 내 설정 → 보통·자동)', () => {
+test('화면 값(shownAiOptions): 늘 골라져 있음(고른 것 → 내 설정 → 강도 보통·요약 끄기·길이 짧게)', () => {
   assert.equal(shownAiOptions('claude', { model: '', effort: '' }, CLAUDE).effort, 'medium');
   const known = CLAUDE.map((m) => (m.id === 'opus' ? { ...m, defaultEffort: 'high' } : m));
   assert.equal(shownAiOptions('claude', { model: '', effort: '' }, known).effort, 'high');
   assert.equal(shownAiOptions('claude', { model: '', effort: 'max' }, known).effort, 'max', '고른 단계가 먼저');
   assert.equal(shownAiOptions('claude', { model: '', effort: '' }, CLAUDE.map((m) => ({ ...m, defaultEffort: 'xhigh' }))).effort, 'medium', '그 모델이 모르는 단계는 보이지 않음');
   const codex = shownAiOptions('codex', { model: '', effort: '', summary: '', verbosity: '' }, withUsualEffort(CODEX, () => '', { summary: 'detailed', verbosity: 'nope' }));
-  assert.deepEqual([codex.model, codex.effort, codex.summary, codex.verbosity], ['gpt', 'medium', 'detailed', 'medium']);
+  assert.deepEqual([codex.model, codex.effort, codex.summary, codex.verbosity], ['gpt', 'medium', 'detailed', 'low']);
   assert.equal(shownAiOptions('codex', { model: 'gpt-mini' }, CODEX).effort, 'medium');
 });
 
@@ -163,10 +163,14 @@ test('ACP: 고르지 않은 모델·에이전트 설정은 목록 맨 위 값으
   assert.deepEqual(acpTopWanted([], { model: '', config: {} }), { model: '', config: {} }, '목록을 모르면 그대로');
 });
 
-test('보통이 없는 모델은 가운데 단계, 단계가 없는 모델은 비워 둔다', () => {
+test('보통이 없는 모델은 플랫폼의 기본값, 그것도 없으면 가운데 단계, 단계가 없는 모델은 비워 둔다', () => {
   assert.equal(usualEffort(['minimal', 'low', 'medium', 'high']), 'medium');
   assert.equal(usualEffort(['low', 'high', 'max']), 'high');
   assert.equal(usualEffort(['low', 'high']), 'low');
+  assert.equal(usualEffort(['low', 'high', 'max'], 'low'), 'low', '플랫폼의 기본값');
+  assert.equal(usualEffort(['low', 'medium', 'high'], 'high'), 'medium', '보통이 있으면 보통이 먼저');
+  assert.equal(usualEffort(['low', 'high'], 'nope'), 'low', '그 모델에 없는 기본값은 쓰지 않음');
+  assert.deepEqual(withUsualEffort([{ id: 'x', efforts: ['low', 'high', 'max'], defaultEffort: 'max' }]).map((m) => m.defaultEffort), ['max']);
   assert.equal(usualEffort([]), '');
   assert.equal(usualEffort(undefined), '');
   assert.equal(runAiOptions('claude', { model: 'haiku', effort: '' }, [{ id: 'haiku', name: 'Haiku' }]).effort, '');
@@ -206,12 +210,18 @@ test('폰에서 고른 칸만 옮기고, 단계가 없는 모델로 바꿨다 �
   assert.equal(src('electron/main.mjs').match(/ownAfterPick\(scopeOwn\(scope, ai\), pick, merged, effortKept\(ai, scope, models\)\)/g).length, 2, '채널 봇과 작업이 같은 길');
 });
 
-test('ACP 의 생각 수준도 고르지 않았으면 보통(없으면 맨 위 값), 화면과 실행이 같다', () => {
+test('ACP: 고르지 않은 생각 수준은 보통, 보통이 없는 것과 그 밖의 설정은 플랫폼의 값(own), 모르면 가운데·맨 위. 화면과 실행이 같다', () => {
   const thought = (values) => [{ id: 'mode', category: 'mode', options: [{ value: 'medium-safe' }, { value: 'yolo' }] }, { id: 'think', category: 'thought_level', options: values.map((v) => (typeof v === 'string' ? { value: v, name: v } : v)) }];
   for (const [values, want] of [[['low', 'medium', 'high'], 'medium'], [[{ value: 't0', name: 'Low' }, { value: 't1', name: 'Medium' }], 't1'], [['off', 'on'], 'off']]) {
     assert.equal(topAiOptions('kiro', { config: {} }, [], thought(values)).config.think, want);
     assert.deepEqual(acpTopWanted(thought(values), {}).config, { mode: 'medium-safe', think: want });
   }
+  const more = (own) => [{ ...thought(['off', 'low', 'high'])[1], ...own }, { id: 'verbosity', options: [{ value: 'full' }, { value: 'brief' }], ...own }];
+  assert.deepEqual(topAiOptions('kiro', { config: {} }, [], more({})).config, { think: 'low', verbosity: 'full' }, '플랫폼의 값을 모름');
+  assert.deepEqual(topAiOptions('kiro', { config: {} }, [], more({ own: 'high' })).config, { think: 'high', verbosity: 'full' });
+  assert.deepEqual(acpTopWanted(more({ own: 'brief' }), {}).config, { think: 'low', verbosity: 'brief' });
+  assert.equal(topAiOptions('kiro', { config: {} }, [], [{ ...thought(['low', 'medium', 'high'])[1], own: 'high' }]).config.think, 'medium', '보통이 있으면 보통이 먼저');
+  assert.equal(cleanSettings([{ id: 'verbosity', via: 'config', own: 'brief', options: [{ value: 'full' }, { value: 'brief' }] }])[0].own, 'brief', '기억해 둔 목록에도 남음');
   // 화면에 넘기는 목록은 이름이 한국어라, 바꾸기 전에 정한 값(usual)을 함께 보내요
   const ko = koSettings('kiro', thought([{ value: 't0', name: 'Low' }, { value: 't1', name: 'Medium' }]).map((x) => ({ ...x, usual: usualSetting(x) })));
   assert.equal(topAiOptions('kiro', { config: {} }, [], ko).config.think, 't1');
