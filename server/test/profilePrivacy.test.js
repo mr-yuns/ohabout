@@ -829,6 +829,43 @@ test('이름 맞추기: 나중에 들어와 볼 수 없는 글을 쓴 사람은 
   assert.deepEqual(await names('vin', [P.ext.id]), { [P.ext.id]: '삭제된 계정' });
 });
 
+test('글에 불리기만 한 나간 사람: 그 글을 볼 수 있으면 늦게 온 사람이 답하고 인용해도 이름이 이어지고, 이름을 바꾸거나 계정을 지우면 바로 알려요', async (t) => {
+  const f = await places(t);
+  const { P } = f;
+  const room = await f.channel(f.project, ['ext'], 'kim'), at = `/api/rooms/${room}`;
+  f.ok(await f.app('PATCH', at, { historyVisible: false }, P.kim.token));
+  await f.app.syncAll();
+  await f.do('GET', at, undefined, P.kim.token);
+  f.ok(await f.raw('POST', `${at}/leave`, {}, P.ext.token));
+  f.ok(await f.app('POST', `${at}/members`, { userId: P.vin.id }, P.kim.token));
+  await f.app.syncAll();
+  const said = (await f.do('POST', `${at}/messages`, { kind: 'question', body: `@${P.ext.name}에게 물어볼까요?`, names: { [P.ext.id]: P.ext.name }, targetUserId: P.vin.id, meta: { needsDecision: true } }, P.kim.token)).messages[0];
+  const shown = (await f.do('GET', at, undefined, P.vin.token)).messages.find((m) => m.id === said.id);
+  assert.equal(shown.body, `@${P.ext.name}에게 물어볼까요?`);
+  const quoted = (await f.do('POST', `${at}/messages`, { kind: 'question', body: '이 글이요', targetUserId: P.kim.id, quotes: [quoteOf(shown)], meta: { needsDecision: false } }, P.vin.token)).messages[0];
+  await f.do('POST', `${at}/questions/${said.id}/decision-reply`, { body: '네', questionBasis: shown.body, expectedQuestionRev: 0, clientId: randomUUID(), outcome: 'approve' }, P.vin.token);
+  const check = async (name) => { for (const k of ['kim', 'vin']) {
+    const snap = await f.do('GET', at, undefined, P[k].token);
+    assert.deepEqual([snap.messages.find((m) => m.id === quoted.id).meta.quotes[0].text, snap.decisions[0].title], Array(2).fill(`@${name}에게 물어볼까요?`), k);
+  } };
+  await check(P.ext.name);
+  const socket = await f.watch('vin');
+  const told = (name) => until(() => socket.events.some((e) => e.roomId === room && e.data?.renamed?.name === name), name);
+  f.ok(await f.patch('ext', { open: false }));
+  const { alias } = await f.me('ext');
+  await told(alias);
+  await check(alias);
+  f.srv.eraseAccount(P.ext.id, new Date().toISOString());
+  await told('삭제된 계정');
+  await check('삭제된 계정');
+  // 방을 지우면 적어 둔 줄도 함께
+  const left = () => f.db.prepare('SELECT COUNT(*) AS n FROM message_people WHERE room_id = ?').get(room).n;
+  assert.ok(left() > 0);
+  f.ok(await f.raw('POST', `${at}/leave`, {}, P.vin.token));
+  f.ok(await f.raw('DELETE', at, undefined, P.kim.token));
+  assert.equal(left(), 0);
+});
+
 test('알림: 회사 채널에서는 진짜 이름으로, 회사 밖에서는 정한 이름으로 가요(멘션·답장·초대·푸시·입력 중)', async (t) => {
   const pushed = [];
   const sender = { platform: 'ios', send: async (m) => { pushed.push(m); return { status: 'ok' }; }, sendBadge: async () => ({ status: 'ok' }), close() {} };

@@ -996,6 +996,7 @@ export function openDb(path, { privateProfiles = privateProfilesByDefault() } = 
   }
   migrateRoomLatest(db, rcols);
   migrateThreadPeople(db);
+  migrateMessagePeople(db);
   // 판정 요청과 질문만 훑는 조회("내 차례", 기한 알림)가 메시지 전체를 읽지 않게 합니다.
   db.exec("CREATE INDEX IF NOT EXISTS messages_requests ON messages(room_id, id) WHERE kind = 'decision_request'");
   db.exec(`CREATE INDEX IF NOT EXISTS messages_requests_by_question ON messages(room_id, json_extract(meta, '$.questionId'), id)
@@ -2357,6 +2358,30 @@ function migrateThreadPeople(db) {
     db.exec('ROLLBACK');
     throw e;
   }
+}
+
+// 방마다 글에 이름이 나온 사람(meta.people, app/core/people.mjs)과 그 사람이 나온 가장 새 원글 번호. 그 글을 볼 수 있는 사람에게만 지금 이름을 알려 주려고 적어요(server.js peopleOf·renamedWhereLeft).
+// 위 thread_people 처럼 트리거로 적고 빼지는 않아요(방을 지우면 그 방의 줄을 지움). meta.people 은 이 표와 같은 판부터 생겨서, 이미 있는 글로 채울 것이 없어요.
+// 두 문장으로 나눈 까닭: 트리거 안의 OR REPLACE 는 바깥 문장의 규칙이 이겨요(위 notePeople)
+const namedNow = `SELECT j.value FROM json_each(${metaOf('NEW')}, '$.people') j WHERE j.type = 'integer'`;
+const noteNamed = `UPDATE message_people SET root_id = COALESCE(NEW.thread_id, NEW.id)
+        WHERE room_id = NEW.room_id AND root_id < COALESCE(NEW.thread_id, NEW.id) AND user_id IN (${namedNow});
+      INSERT INTO message_people (room_id, user_id, root_id) SELECT DISTINCT NEW.room_id, n.value, COALESCE(NEW.thread_id, NEW.id) FROM (${namedNow}) n
+        WHERE NOT EXISTS (SELECT 1 FROM message_people p WHERE p.room_id = NEW.room_id AND p.user_id = n.value)`;
+function migrateMessagePeople(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS message_people (
+      room_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      root_id INTEGER NOT NULL,
+      PRIMARY KEY (room_id, user_id)
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS message_people_user ON message_people(user_id);
+    CREATE TRIGGER IF NOT EXISTS message_people_on_add AFTER INSERT ON messages WHEN json_type(${metaOf('NEW')}, '$.people') = 'array'
+    BEGIN ${noteNamed}; END;
+    CREATE TRIGGER IF NOT EXISTS message_people_on_edit AFTER UPDATE OF meta ON messages WHEN json_type(${metaOf('NEW')}, '$.people') = 'array'
+    BEGIN ${noteNamed}; END`);
+  // 이 표를 모르는 옛 서버로 되돌린 동안 지운 방의 줄
+  db.exec('DELETE FROM message_people WHERE room_id NOT IN (SELECT id FROM rooms)');
 }
 
 function migrateSpaces(db, roomCols) {

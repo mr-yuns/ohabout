@@ -38,6 +38,7 @@ test('목록 줄의 구성원 수: 방 서버가 실어 준 수를 쓰고, 옛 �
   assert.equal(memberCountAfter(0, { left: 3 }), 0);
   assert.equal(memberCountAfter(2, { member: { userId: 3 } }), 2); // 새로 들어온 것인지 모름(역할·AI 만 바꿨을 수 있음)
   assert.equal(memberCountAfter(2, { member: { userId: 3 } }, { known: true }), 2);
+  assert.equal(memberCountAfter(2, { renamed: { userId: 3, name: '졸린 수달' } }, { known: false }), 2); // 이미 나간 사람의 이름만 바뀜
   assert.equal(memberCountAfter(2, { member: { userId: 3 } }, { known: false }), 3);
   assert.equal(memberCountAfter(2, { member: { userId: 3 }, memberCount: -1 }, { known: false }), 3); // 이상한 값은 쓰지 않음
 });

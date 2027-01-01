@@ -118,6 +118,20 @@ test('열린 화면: 같은 이름의 두 사람이 한 글에 있어도 바꾼 
   assert.equal(applyThreadEvent({ rootId: 1, root: snap.messages[0], replies: [] }, 'member.changed', { renamed: { userId: 1, name: '졸린 수달' } }).root.authorName, '졸린 수달');
 });
 
+test('이름을 따라 바꿀 때 메일 주소·다른 낱말·코드는 건드리지 않고, 이름이 같은 사람이 든 사다리도 그 사람 칸만 바뀌어요', () => {
+  const was = [{ userId: 1, name: 'kim' }], now = [{ userId: 1, name: '졸린 수달' }];
+  const text = '@kim 님 me@kim.com @kimberly \x60npm i @kim/pkg\x60';
+  assert.deepEqual(saidNames('me@kim.com @kimberly', was), {});
+  assert.deepEqual(followNames(text, saidNames(text, was), now), { text: '@졸린 수달 님 me@kim.com @kimberly \x60npm i @kim/pkg\x60', names: { 1: '졸린 수달' } });
+  const open = renamePerson({ id: 1, body: text, names: { 1: 'kim' }, meta: { quotes: [{ authorId: 9, author: '나래', text }] } }, now[0]);
+  for (const s of [open.body, open.meta.quotes[0].text]) assert.equal(s, '@졸린 수달 님 me@kim.com @kimberly \x60npm i @kim/pkg\x60');
+  const saidPlayers = [P(5), P(6), '손님'], ladder = { title: '', players: ['민수', '민수 2', '손님'], results: ['가', '나', '다'] };
+  const two = renamePerson({ id: 2, body: ladderText(ladder), names: { 5: '민수', 6: '민수' }, saidPlayers, meta: { ladder } }, { userId: 6, name: '졸린 수달' });
+  assert.deepEqual(two.meta.ladder.players, ['민수', '졸린 수달', '손님']);
+  assert.equal(two.body, ladderText(two.meta.ladder));
+  assert.deepEqual(renamePerson(two, { userId: 5, name: '하품하는 여우' }).meta.ladder.players, ['하품하는 여우', '졸린 수달', '손님']);
+});
+
 test('표시를 감싸는 글자는 겹쳐 넣어도 모두 떼요', () => {
   assert.equal(cleanTyped('\uE000\uE0005\uE001\uE001'), '5');
   assert.deepEqual(peopleIn(cleanTyped({ text: '\uE000\uE0005\uE001\uE001', note: '\uE0017\uE000' })), []);

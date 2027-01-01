@@ -2172,9 +2172,11 @@ export function createRoomServer({
     setDecisionPeople: db.prepare('UPDATE decisions SET people = ? WHERE request_id = ?'),
     // 이 방에 쓴 글이 시작점(floor) 뒤에 있는지. 댓글은 원글의 자리로 봐요(원글을 볼 수 없으면 댓글도 볼 수 없어요)
     wroteInRoom: db.prepare('SELECT 1 AS x FROM messages WHERE room_id = ?1 AND author_id = ?2 AND id > ?3 AND COALESCE(thread_id, id) > ?3 LIMIT 1'),
-    lastWrote: db.prepare('SELECT MAX(COALESCE(thread_id, id)) AS id FROM messages WHERE room_id = ? AND author_id = ?'),
+    namedInRoom: db.prepare('SELECT 1 AS x FROM message_people WHERE room_id = ? AND user_id = ? AND root_id > ?'),
+    lastNamed: db.prepare(`SELECT MAX(COALESCE((SELECT MAX(COALESCE(thread_id, id)) FROM messages WHERE room_id = ?1 AND author_id = ?2), 0),
+      COALESCE((SELECT root_id FROM message_people WHERE room_id = ?1 AND user_id = ?2), 0)) AS id`),
     leftRoomsOf: db.prepare(`SELECT r.id FROM rooms r WHERE NOT EXISTS (SELECT 1 FROM members m WHERE m.room_id = r.id AND m.user_id = ?1)
-      AND EXISTS (SELECT 1 FROM messages x WHERE x.room_id = r.id AND x.author_id = ?1)`),
+      AND (EXISTS (SELECT 1 FROM messages x WHERE x.room_id = r.id AND x.author_id = ?1) OR EXISTS (SELECT 1 FROM message_people p WHERE p.room_id = r.id AND p.user_id = ?1))`),
     insertDecision: db.prepare('INSERT INTO decisions (room_id, request_id, body, key_version, outcome, decided_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'),
     openRequestsForQuestion: db.prepare(`SELECT m.* FROM messages m WHERE m.room_id = ? AND m.kind = 'decision_request'
       AND json_extract(m.meta, '$.questionId') = ? AND m.target_user_id = ? AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = m.id)`),
@@ -4056,6 +4058,7 @@ export function createRoomServer({
     const assigned = q.assignmentRooms.all(userId);
     const associated = new Set(joined.map(({ room_id }) => room_id));
     for (const { room_id } of db.prepare('SELECT DISTINCT room_id FROM messages WHERE author_id = ?').iterate(userId)) associated.add(room_id);
+    for (const { room_id } of db.prepare('SELECT room_id FROM message_people WHERE user_id = ?').iterate(userId)) associated.add(room_id);
     const spaces = q.mySpaces.all(userId);
     // 대화방 게임: 지우기 전에 그 사람이 속한 방마다 채널에서 빠진 것과 같이 정리해요(removeMember 와 같은 길, games.onMemberRemoved).
     // 진행·멈춤 판에서는 나감(규칙 모듈 onLeave), 모집 판에서는 빠지고 남은 첫 참가자가 맡고, 심판이면 기다리던 일을 멈춰요('gone').
@@ -4886,7 +4889,7 @@ export function createRoomServer({
   // 나간 방에 남은 글의 이름도 바로 바뀌게, 그 글을 볼 수 있는 사람에게 번호와 새 이름만 알려요(구성원이 아니라 member 는 싣지 않음).
   function renamedWhereLeft(userId, name) {
     for (const { id: roomId } of q.leftRoomsOf.all(userId)) {
-      const last = q.lastWrote.get(roomId, userId).id;
+      const last = q.lastNamed.get(roomId, userId).id;
       const data = { renamed: { userId, name: nameAt(companyRoom(roomId), userId, name) } };
       for (const id of audience(roomId)) if (floorOf(roomId, id) < last) sendTo(id, { type: 'event', roomId, event: 'member.changed', data });
     }
@@ -5710,12 +5713,12 @@ export function createRoomServer({
   }
 
   // 글 속에 이름이 나오는 사람들(meta.people, app/core/people.mjs). 본문에는 번호만 잠겨 있고, 이름은 내보낼 때마다 그 자리에서 지금 보이는 것을 실어요(namesIn).
-  // 이 방의 구성원이거나, 묻는 사람(userId)이 볼 수 있는 글을 이 방에 쓴 사람만 받아요(번호를 적어 넣어 모르는 사람의 이름을 알아내지 못하게). before: 고치는 글에 이미 있던 사람
+  // 이 방의 구성원이거나, 묻는 사람(userId)이 볼 수 있는 이 방의 글을 썼거나 그 글에 나온 사람만 받아요(번호를 적어 넣어 모르는 사람의 이름을 알아내지 못하게). before: 고치는 글에 이미 있던 사람
   function peopleOf(roomId, userId, raw, before = []) {
     if (!Array.isArray(raw)) return [];
     const kept = new Set(before), floor = floorOf(roomId, userId);
     return [...new Set(raw)].filter((id) => Number.isSafeInteger(id) && id > 0).slice(0, PEOPLE_MAX)
-      .filter((id) => kept.has(id) || !!q.member.get(roomId, id) || !!q.wroteInRoom.get(roomId, id, floor));
+      .filter((id) => kept.has(id) || !!q.member.get(roomId, id) || !!q.wroteInRoom.get(roomId, id, floor) || !!q.namedInRoom.get(roomId, id, floor));
   }
   const deletedOf = (raw) => (Array.isArray(raw) ? raw.slice(0, PEOPLE_MAX).filter((id) => Number.isSafeInteger(id) && q.shownName.get(id)?.status === 'deleted') : []);
   /** 글 하나에 싣는 이름들 { 번호: 이름 }. 없으면 아무것도 싣지 않아요 */
@@ -7537,6 +7540,7 @@ export function createRoomServer({
     `DELETE FROM receipts WHERE message_id IN (${ROOM_MESSAGES})`,
     `DELETE FROM thread_reads WHERE thread_id IN (${ROOM_MESSAGES})`,
     'DELETE FROM thread_people WHERE room_id = ?',
+    'DELETE FROM message_people WHERE room_id = ?',
     'DELETE FROM pins WHERE room_id = ?',
     'DELETE FROM decisions WHERE room_id = ?',
     'DELETE FROM files WHERE room_id = ?',

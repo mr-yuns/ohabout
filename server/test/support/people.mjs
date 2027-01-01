@@ -52,6 +52,21 @@ const hasAt = (content) => {
   return hit;
 };
 
+// 글에서 "@이름"을 찾는 식. 긴 이름부터 맞춰요("@가온유"를 "@가온"으로 보지 않게 함께 나올 수 있는 이름을 모두 넣어요).
+// 메일 주소(me@kim.com)·다른 낱말(@kimberly)·모두를 부르는 말은 이름이 아니에요
+function atNames(names) {
+  const source = [...new Set(names)].filter((n) => nameOf(n).trim()).sort((a, b) => b.length - a.length).map((n) => {
+    const over = new RegExp(`^${ALL_WORDS}`, 'i').test(n) ? '' : `(?!${ALL_WORDS}(?![\\p{Script=Latin}\\p{N}_]))`;
+    return `${over}${escaped(n)}${/(?:\p{Script=Latin}|\p{N})$/u.test(n) ? '(?![\\p{Script=Latin}\\p{N}_])' : ''}`;
+  }).join('|');
+  return source ? new RegExp(`(?<![\\p{L}\\p{N}_@])@(${source})`, 'giu') : null;
+}
+// 찾은 이름 자리를 fn(이름)이 준 글자로 바꿔요(없으면 그대로). 백틱으로 감싼 코드는 건너뛰어요
+const swapAt = (s, at, fn) => (at && s.includes('@') ? s.split(CODE).map((part, i) => (i % 2 ? part : part.replace(at, (all, name) => {
+  const to = fn(name);
+  return to ? `@${to}` : all;
+}))).join('') : s);
+
 /**
  * 본문의 @이름을 표시로 바꾸는 함수를 만들어요. 긴 이름부터 맞춰 "@김민수"가 "김민"이 되지 않고, 같은 이름이 여럿이면 부른 사람(called)부터 나온 차례대로예요.
  * "@가온님의 봇" 처럼 이름으로 시작하는 봇 부르기도 이름 자리만 바뀌어요.
@@ -63,7 +78,6 @@ function hider(people, called, seen) {
     const ids = byName.get(p.name) || byName.set(p.name, []).get(p.name);
     if (!ids.includes(p.userId)) ids.push(p.userId);
   }
-  const names = [...byName.keys()].sort((a, b) => b.length - a.length);
   const turns = new Map();
   // 이미 담을 만큼 담은 글에 새 사람을 더하지 않아요(이름을 모르는 표시가 남지 않게)
   const markFor = (name) => {
@@ -74,17 +88,9 @@ function hider(people, called, seen) {
     seen.add(id);
     return personMark(id);
   };
-  const source = names.map((n) => {
-    const body = escaped(n);
-    const over = new RegExp(`^${ALL_WORDS}`, 'i').test(n) ? '' : `(?!${ALL_WORDS}(?![\\p{Script=Latin}\\p{N}_]))`;
-    return `${over}${body}${/(?:\p{Script=Latin}|\p{N})$/u.test(n) ? '(?![\\p{Script=Latin}\\p{N}_])' : ''}`;
-  }).join('|');
-  const at = names.length ? new RegExp(`(?<![\\p{L}\\p{N}_@])@(${source})`, 'giu') : null;
+  const at = atNames([...byName.keys()]);
   return {
-    text: (s) => (at && s.includes('@') ? s.split(CODE).map((part, i) => (i % 2 ? part : part.replace(at, (all, name) => {
-      const mark = byName.has(name) ? markFor(name) : null;
-      return mark ? `@${mark}` : all;
-    }))).join('') : s),
+    text: (s) => swapAt(s, at, (name) => (byName.has(name) ? markFor(name) : null)),
     exact: (s) => (byName.has(s) ? markFor(s) ?? s : s),
     id: (id) => { if (!seen.has(id) && seen.size >= PEOPLE_MAX) return false; seen.add(id); return true; },
   };
@@ -135,12 +141,6 @@ const drawnBy = (l10n) => {
 /** 사람이 친 글에 표시를 감싸는 글자가 있으면 모두 떼요(남의 이름을 불러오지 못하게. 겹쳐 넣어 떼고 나면 표시가 되는 것도 막아요) */
 export const cleanTyped = (v) => mapText(v, (s) => s.replace(MARKS, ''));
 
-// "@이름"을 긴 이름부터 맞추는 식. "@가온"을 찾으면서 "@가온유"까지 건드리지 않게 함께 나올 수 있는 이름을 모두 넣어요
-const atNames = (names) => {
-  const list = [...new Set(names)].filter((n) => nameOf(n).trim()).sort((a, b) => b.length - a.length);
-  return list.length ? new RegExp(`@(${list.map(escaped).join('|')})`, 'gu') : null;
-};
-
 /**
  * 글에 적은 @이름이 누구인지 { 번호: 이름 }. 보내기 전에 그 사람이 이름을 바꾸거나 비공개로 돌려도 알아보게 글과 함께 남겨요.
  * 같은 이름이 여럿이면 고른 사람(picked: [{ userId }])만, 고르지 않았으면 남기지 않아요.
@@ -148,8 +148,8 @@ const atNames = (names) => {
 export function saidNames(text, members, picked = []) {
   const out = {};
   if (!nameOf(text).includes('@')) return out;
-  const at = atNames(members.map((m) => m?.name));
-  const said = new Set(at ? [...text.matchAll(at)].map((m) => m[1]) : []);
+  const said = new Set();
+  swapAt(text, atNames(members.map((m) => m?.name)), (name) => { said.add(name); });
   for (const name of said) {
     const same = members.filter((m) => m.name === name && isId(m.userId));
     const one = same.length > 1 ? same.filter((m) => picked.some((p) => p.userId === m.userId)) : same;
@@ -164,7 +164,7 @@ export function followNames(text, saved, members, picked = []) {
   const now = new Map(members.map((m) => [m?.userId, m?.name]));
   const moved = new Map(kept.filter(([id, name]) => nameOf(now.get(Number(id))).trim() && now.get(Number(id)) !== name).map(([id, name]) => [name, now.get(Number(id))]));
   const at = moved.size ? atNames([...moved.keys(), ...now.values()]) : null;
-  const next = at ? text.replace(at, (all, name) => (moved.has(name) ? `@${moved.get(name)}` : all)) : text;
+  const next = swapAt(text, at, (name) => moved.get(name));
   // 나간 사람의 이름은 그대로 들고 있어요(보낼 때 누구인지 알게)
   return { text: next, names: { ...Object.fromEntries(kept.filter(([id]) => !now.has(Number(id)))), ...saidNames(next, members, picked) } };
 }
@@ -223,7 +223,7 @@ const PERSON_KEYS = new Set(['by', 'owner', 'previous', 'people']); // { id, nam
 
 /**
  * 열려 있는 화면의 값(방·스레드·목록 줄)에서 한 사람의 이름을 새 이름으로 바꿔요. 바뀐 것이 없으면 같은 값을 돌려줘요.
- * 글 속의 @이름은 그 글에 실린 names 로 누구인지 아는 것만 바꿔요. said: 이름을 그리기 전의 본문(core/content.mjs openMessage)
+ * 글 속의 @이름은 그 글에 실린 names 로 누구인지 아는 것만 바꿔요. said·saidPlayers: 이름을 그리기 전의 본문과 사다리 참가자(core/content.mjs openMessage)
  */
 export function renamePerson(value, { userId, name } = {}) {
   if (!isId(userId) || !nameOf(name).trim()) return value;
@@ -239,14 +239,16 @@ export function renamePerson(value, { userId, name } = {}) {
     if (old && old !== name) {
       // "@가온"을 바꾸면서 "@가온유"까지 건드리지 않게, 이 글에 나오는 이름을 긴 것부터 맞춰 봐요
       const at = atNames(Object.values(v.names)), names = { ...v.names, [userId]: name };
-      const said = (s) => (s.includes('@') ? s.replace(at, (hit, n) => (n === old ? `@${name}` : hit)) : s);
-      for (const [k, x] of Object.entries(v)) if (!['names', 'said', 'l10n', 'thread', 'threadRoot', 'decision'].includes(k)) put(k, mapText(x, said, NOT_TEXT));
+      const said = (s) => swapAt(s, at, (n) => (n === old ? name : null));
+      for (const [k, x] of Object.entries(v)) if (!['names', 'said', 'saidPlayers', 'l10n', 'thread', 'threadRoot', 'decision'].includes(k)) put(k, mapText(x, said, NOT_TEXT));
       // 이름이 같은 사람이 한 글에 함께 나와도 그 사람 자리만 바뀌게, 이름을 그리기 전의 글이 있으면 그것으로 다시 그려요
       if (nameOf(v.said) && drawText(v.said, v.names) === v.body) put('body', drawText(v.said, names));
       // 사다리: 참가자 칸에는 @ 없이 이름이 들어요
       const players = v.meta?.ladder?.players;
-      if (Array.isArray(players) && players.includes(old)) {
-        const ladder = { ...out.meta.ladder, players: apart(players.map((p) => (p === old ? name : p)), LADDER_LABEL_MAX) };
+      if (Array.isArray(players) && (v.saidPlayers?.includes?.(personMark(userId)) || players.includes(old))) {
+        const drawn = (by) => apart(v.saidPlayers.map((p) => drawText(p, by)), LADDER_LABEL_MAX);
+        const sure = Array.isArray(v.saidPlayers) && drawn(v.names).join('\n') === players.join('\n'); // 같은 이름이 둘이어도 그 사람 칸만 바뀌게
+        const ladder = { ...out.meta.ladder, players: sure ? drawn(names) : apart(players.map((p) => (p === old ? name : p)), LADDER_LABEL_MAX) };
         put('meta', { ...out.meta, ladder });
         try { put('body', ladderText(ladder)); } catch { /* 모양이 맞지 않는 사다리는 본문을 그대로 둬요 */ }
       }

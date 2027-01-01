@@ -1541,6 +1541,7 @@ export class Content {
       const text = typeof stored.text === 'string' && m.kind === 'question' && Array.isArray(stored.quotes) && stored.quotes.length ? withoutTail(stored.text, stored.quotes.length) : stored.text;
       out[STORED] = { text, title: stored.title, note: stored.note, l10n: stored.l10n };
       if (typeof text === 'string' && peopleIn(text).length && !['decision', 'decision_request'].includes(m.kind) && !stored.ladder && !stored.game) out.said = text; // 이름을 그리기 전의 본문(people.mjs renamePerson, 넘기기 지문)
+      if (peopleIn(stored.ladder?.players).length) out.saidPlayers = stored.ladder.players;
     }
     if (m.kind === 'question' && content.workspaceReview === true) out.meta.workspaceReview = true;
     const text = typeof content.text === 'string' ? content.text : '';
