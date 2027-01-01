@@ -195,3 +195,15 @@ test('상태 줄의 보조 에이전트 수는 "지금 하는 일" 판이 세는
     }
   });
 });
+
+test('답(폰): 도구 결과 그림은 낸 일 바로 아래 제자리에(Mac 과 같음). 대화가 준 그림 줄(PicStrip)로 그려요', async () => {
+  await withVite(async (load, draw) => {
+    const { TurnFlow } = await load('/src/ui/TurnProgress.jsx');
+    const { PicStrip } = await load('/src/ui/agentOpen.js');
+    const Strip = ({ refs }) => h('div', { className: 'strip' }, refs.join(','));
+    const parts = [{ id: 'a', kind: 'text', text: '찍어 볼게요' }, tool('s1', 'browser', 'shot', { images: ['r1.png', 'r2.png'] }), { id: 'b', kind: 'text', text: '버튼이 보여요' }];
+    const html = draw('ko', h(PicStrip.Provider, { value: Strip }, h(TurnFlow, { parts, foldKey: 's' })));
+    assert.match(html, /찍어 볼게요[\s\S]*turn-fold[\s\S]*<div class="strip">r1.png,r2.png<\/div>[\s\S]*버튼이 보여요/);
+    assert.doesNotMatch(draw('ko', h(TurnFlow, { parts, foldKey: 's' })), /strip/, '그림 줄을 주지 않은 곳(대화 밖)은 그리지 않음');
+  });
+});

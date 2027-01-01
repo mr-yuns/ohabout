@@ -4,7 +4,7 @@
 // 시험: test/agentDetail.test.mjs
 import { LIVE_STATES, TROUBLE_STATES, cleanBoard, launchNotice, partTaskState } from './aiTasks.js';
 export { launchNotice };
-import { addFileLines, runSummary, shownFileLines } from './aiParts.js';
+import { addFileLines, picsOf, runSummary, shownFileLines } from './aiParts.js';
 import { joinAsks, moveAsks } from './askRows.js';
 import { t } from '../../core/i18n/index.mjs';
 import { stepLabel } from '../../electron/ai/toolSteps.mjs';
@@ -149,7 +149,7 @@ const flowText = (p) => p.kind === 'text' && !p.parent && !p.sub;
 /**
  * 한 일을 대화처럼 흐르는 덩어리로(Mac AgentPane·폰 AgentDetail 이 함께 씀, 순수). items: agentView 의 items
  * → [{ kind:'text', id, part } | { kind:'steps', id, parts, label, target, tail, running, text, open } | { kind:'part', id, part }
- *    | { kind:'compact', id, body } | { kind:'message', id, text }]
+ *    | { kind:'compact', id, body } | { kind:'message', id, text } | { kind:'pics', id, images }(바로 앞 일이 낸 그림, 접지 않고 그 자리에)]
  * - 그 에이전트의 글(text) 사이에 이어진 생각·도구·고친 파일은 묶음 한 줄(steps)로 접어요. 하나뿐이면 묶지 않고 그 줄 그대로(part).
  * - 묶음은 안에 도는 일이 있거나, 에이전트가 도는 중(live)이고 맨 끝 덩어리면 펼친 채(open) 시작해요.
  * - 대화 요약(compact 알림, 이어 쓰기 요약문)은 구분 줄, 뒤에 받은 말(message 알림)은 접힌 한 줄로. 그 밖의 알림·기다리는 카드는 그대로(part).
@@ -168,8 +168,12 @@ export function agentFlow(items, { live = false } = {}) {
       continue;
     }
     if (staysOut(p)) { run = null; out.push({ kind: 'part', id: p.id, part: p }); continue; }
+    // 그림을 낸 일은 그 줄 바로 아래에 그림을 두고 이어요(대화 흐름 turnProgress.js flowTurn 과 같음). 잇단 것은 한 줄·한 그림 줄로
+    const pics = picsOf(p);
+    if (pics.length && out.at(-1)?.kind === 'pics' && out.at(-2)?.kind === 'steps') { out.at(-2).parts.push(p); out.at(-1).images.push(...pics); continue; }
     if (!run) { run = { kind: 'steps', id: `steps:${p.id}`, parts: [] }; out.push(run); }
     run.parts.push(p);
+    if (pics.length) { out.push({ kind: 'pics', id: `pics:${p.id}`, images: [...pics] }); run = null; }
   }
   return out.map((b, i) => {
     if (b.kind !== 'steps') return b;

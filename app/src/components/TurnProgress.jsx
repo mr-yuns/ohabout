@@ -12,7 +12,7 @@ import { LIVE_STATES, span, stateWord } from '../lib/aiTasks.js';
 import { cardItems, cardRows, flowTurn, keepBlocks, keepRows, stepRows, stopIds } from '../lib/turnProgress.js';
 import { agentRefOf } from '../lib/agentPane.js';
 import { useSecond } from '../lib/useSecond.js';
-import { AgentOpen, AskShown, DiffCount, FileOpener, LiveScroll, LoneWork, PartList, TaskBoardCtx, dropOpen, isLoneWork, keepOpen, openableFile, useFoundAny, useOpen, wasOpen } from './AiParts.jsx';
+import { AgentOpen, AskShown, DiffCount, FileOpener, LiveScroll, LoneWork, PartList, PicsInFlow, TaskBoardCtx, ToolImages, dropOpen, isLoneWork, keepOpen, openableFile, picsLabel, useFoundAny, useOpen, wasOpen } from './AiParts.jsx';
 import { TaskSteps, useTaskOpens } from './AgentStatus.jsx';
 import { num } from '../lib/format.js';
 
@@ -127,13 +127,15 @@ export const TurnFlow = memo(function TurnFlow({ parts, sid, foldKey = sid, live
   const keep = useRef(null);
   if (!keep.current) keep.current = new Map();
   const blocks = useMemo(() => keepBlocks(flowTurn(parts, { boardById, live, now }), keep.current), [parts, boardById, live, now]);
-  // 접힌 줄이 많은 답도 보이는 것이 적어, 보이는 줄만 그리는 칸(LiveRows)은 쓰지 않아요
+  const { t } = useT();
+  // 접힌 줄이 많은 답도 보이는 것이 적어, 보이는 줄만 그리는 칸(LiveRows)은 쓰지 않아요. 도구 결과 그림은 낸 일 바로 아래 제자리에(접은 줄 안에서는 다시 그리지 않음)
   return (
-    <LiveScroll.Provider value={null}>
+    <LiveScroll.Provider value={null}><PicsInFlow.Provider value>
       {blocks.map((b, i) => (b.kind === 'show'
         ? <PartList key={b.id} parts={b.parts} sid={sid} approvals={approvals} onToast={onToast} streaming={live} tail={i === blocks.length - 1} />
-        : <StepsLine key={b.id} line={b} k={workFold(foldKey, b.n)} parts={b.parts} sid={sid} withTodo={!live} onToast={onToast} />))}
-    </LiveScroll.Provider>
+        : b.kind === 'pics' ? <ToolImages key={b.id} images={b.images} label={picsLabel(b.parts.every((p) => p.group === 'imageGen') ? b.parts[0] : null, t)} />
+          : <StepsLine key={b.id} line={b} k={workFold(foldKey, b.n)} parts={b.parts} sid={sid} withTodo={!live} onToast={onToast} />))}
+    </PicsInFlow.Provider></LiveScroll.Provider>
   );
 });
 

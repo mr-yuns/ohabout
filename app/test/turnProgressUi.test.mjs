@@ -123,3 +123,14 @@ test('작업 정보 줄은 :has() 로 고르지 않아요(글을 칠 때마다 �
   const info = readFileSync(new URL('../src/components/SessionInfo.jsx', import.meta.url), 'utf8');
   assert.match(info, /`sinfo-line\$\{sub \? ' two' : ''\}`/);
 });
+
+test('답: 도구 결과 그림은 접은 줄에 숨기지 않고 낸 일 바로 아래 제자리에, 뒤의 글은 그 아래로(2027-01-01 소유자)', () => {
+  const ref = (c) => `${c.repeat(64)}.png`;
+  const parts = [say('a', '화면을 찍어 볼게요.'), tool('s1', 'browser', '화면 캡처', { images: [{ ref: ref('a') }, { ref: ref('b') }] }), say('b', '버튼이 보여요.'), tool('r1', 'read', 'c.js')];
+  const s = html(h(M.TurnFlow, { parts, sid: 's' }));
+  const at = (x) => s.indexOf(x);
+  assert.ok(at('화면을 찍어 볼게요') < at('class="part-images"') && at('class="part-images"') < at('버튼이 보여요'), '그림은 글 사이 제자리에');
+  assert.equal((s.match(/class="part-images"/g) || []).length, 1, '그림 줄 하나');
+  assert.equal((s.match(/class="part-image"/g) || []).length, 2, '그림 둘');
+  assert.doesNotMatch(s, /그림 2장/, '접은 줄은 닫혀 있어 그림 수를 따로 적지 않음');
+});

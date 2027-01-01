@@ -502,7 +502,8 @@ function turnPart(p, { homes, lastPlan = null } = {}) {
     }
     case 'thinking': return thinkingPart(p, id);
     case 'tool': return { id, kind: 'tool', tool: str(p.tool, 40), label: str(p.label || p.tool, 60), target: str(p.target, 120), status: str(p.status, 20), ...(p.group ? { group: str(p.group, 20) } : {}), ...kin,
-      ...(Array.isArray(p.images) && p.images.length ? { images: Math.min(p.images.length, 99) } : {}),
+      // 결과 그림의 참조(8개까지): 폰도 Mac 처럼 낸 일 바로 아래 제자리에 그려요(@app/lib/turnProgress.js flowTurn). 옛 폰은 길이만 세요(imageCount)
+      ...(Array.isArray(p.images) && p.images.length ? { images: p.images.slice(0, 8).map((x) => String(x?.ref || '')).filter((r) => IMAGE_REF.test(r)) } : {}),
       ...(Number.isInteger(p.exit) ? { exit: p.exit } : {}), ...(Number(p.ms) > 0 ? { ms: Math.round(Number(p.ms)) } : {}), ...taskBits(p), ...agentBits(p), ...commandIO(p), ...blockedBits(p) };
     case 'diff': return { id, kind: 'diff', file: str(p.file, 120), ...p.at, added: Number(p.added) || 0, removed: Number(p.removed) || 0, status: str(p.status, 20), ...(p.created ? { created: true } : {}), ...(p.same ? { same: true } : {}), ...kin, ...blockedBits(p) };
     case 'todo': return { id, kind: 'todo', items: (Array.isArray(p.items) ? p.items : []).slice(0, 30).map((x) => ({ text: str(x?.text, 120), status: str(x?.status, 20) })) };
@@ -801,7 +802,7 @@ export function slimEntry(entry, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET, 
     ...((e.type === 'ai' || e.type === 'error') && Math.round(took || Number(e.took)) > 0 ? { took: Math.round(took || Number(e.took)) } : {}),
     // 그 차례의 번호: 폰이 도는 동안 펼친 목록을 끝난 뒤에도 펼친 채로 이어요(steerOrder.js foldOf). 옛 폰은 모르는 칸
     ...((e.type === 'ai' || e.type === 'error') && typeof e.streamId === 'string' && e.streamId ? { turn: str(e.streamId, 80) } : {}),
-    // 도구 결과 이미지(참조만, 8개까지): 폰이 답 카드 아래에 작은 그림으로(ai.image)
+    // 도구 결과 이미지(참조만, 8개까지): 옛 폰은 답 카드 아래에 모아서, 새 폰은 조각에 없는 것(앞에서 뺀 단계)만 그 자리에(ai.image)
     ...(e.type === 'ai' && Array.isArray(e.parts) ? entryImages(e.parts) : {}),
     // AI 가 물은 질문(읽기 전용 카드): 폰도 Mac 처럼 질문·보기·고른 답을 보입니다. 실패하거나 한도로 멈춘 줄에도 실어요(옛 폰은 그 줄에서 그리지 않음)
     ...((e.type === 'ai' || e.type === 'error') && Array.isArray(e.parts) && e.parts.some((p) => p?.kind === 'question') ? { questions: e.parts.filter((p) => p?.kind === 'question').slice(0, 20).map(slimQuestion) } : {}),

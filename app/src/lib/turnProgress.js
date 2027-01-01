@@ -5,7 +5,7 @@
 //  · progressCard: 할 일과 그 일을 맡은 보조 에이전트  · nowDoing·nowSteps: 하는 중 줄의 글과 누르면 보일 일
 // 시험: test/turnProgress.test.mjs
 import { t } from '../../core/i18n/index.mjs';
-import { APPROVAL_STATE, STATUS_LABEL, failNote, nestParts, partName, runCounts, shownTarget, staysOut, toolMeta } from './aiParts.js';
+import { APPROVAL_STATE, STATUS_LABEL, failNote, nestParts, partName, picsOf, runCounts, shownTarget, staysOut, toolMeta } from './aiParts.js';
 import { LIVE_STATES, TROUBLE_STATES, isEndedNote, ownTaskState, partTaskState, spent, stateWord, taskNote, taskTail, trayView } from './aiTasks.js';
 import { waitsForMe } from './aiDoing.js';
 import { agentRefOf, agentRefOfTask } from './agentPane.js';
@@ -73,7 +73,8 @@ export function foldLine(parts, boardById = null) {
 /**
  * 한 차례를 대화처럼(Claude 앱과 같게, 2026-12-30 소유자): AI 가 쓴 글은 하나도 접지 않고 온 차례대로 모두 보이고, 글과 글 사이에 한 일만 한 줄로 접어요.
  * 도는 중(live)과 끝난 뒤, Mac 과 폰이 모두 이 규칙 하나예요.
- * → [{ kind: 'show', id, parts }(그대로 그릴 것: 글, 기다리는 승인·질문·답한 계획·주의와 오류 알림) | { kind: 'steps', id, parts, n(일 묶음의 순번), …stepsLine }]
+ * → [{ kind: 'show', id, parts }(그대로 그릴 것: 글, 기다리는 승인·질문·답한 계획·주의와 오류 알림) | { kind: 'steps', id, parts, n(일 묶음의 순번), …stepsLine }
+ *    | { kind: 'pics', id, parts, images }(바로 앞 일이 낸 그림: 접지 않고 그 자리에, picsOf)]
  * 그리지 않는 것(자세히 보기에서 보여요): 생각, 잘 끝난 훅, 참고 알림(대화 줄임·한도에 가까움). 이것뿐인 차례면 알림을 보여요.
  * now: 마지막 말 뒤의 일을 하는 중 줄이 맡음(눌러서 봐요, nowSteps). 그 줄이 없으면 끝난 일만 한 줄로 보여요.
  * 할 일도 도는 중에는 카드가 맡고, 끝난 차례는 마지막 목록을 끝의 줄에 넣어요.
@@ -87,7 +88,7 @@ export function flowTurn(parts, { boardById = null, live = false, now = false } 
   }
   let n = -1; // 일 묶음의 순번(펼침 열쇠). 아직 보이지 않는 묶음도 세어, 앞 줄이 나중에 생겨도 펼친 줄이 밀리지 않아요
   const out = blocks.flatMap((b) => {
-    if (b.kind === 'show') return [b];
+    if (b.kind !== 'steps') return [b];
     n += 1;
     const line = stepsLine(b.parts, { boardById, live });
     return line ? [{ ...b, ...line, n }] : [];
@@ -107,8 +108,17 @@ function blocksOf(parts) {
     const kind = inTalk(p) ? 'show' : hush(p) ? '' : 'steps';
     if (!kind) continue;
     const mine = [p, ...(kids.get(p.id) || [])];
+    const pics = kind === 'steps' ? picsOf(p) : [];
+    // 그림을 낸 일은 그 줄 바로 아래에 그림을 두고 흐름을 이어요(2027-01-01 소유자: 그림은 대화 중간 제자리에). 그림을 낸 일이 잇달면 한 줄·한 그림 줄로 모아요
+    if (pics.length && blocks.at(-1)?.kind === 'pics' && blocks.at(-2)?.kind === 'steps') {
+      blocks.at(-2).parts.push(...mine);
+      blocks.at(-1).parts.push(p);
+      blocks.at(-1).images.push(...pics);
+      continue;
+    }
     if (blocks.at(-1)?.kind === kind) blocks.at(-1).parts.push(...mine);
     else blocks.push({ kind, id: p.id, parts: mine });
+    if (pics.length) blocks.push({ kind: 'pics', id: `${p.id}:pics`, parts: [p], images: [...pics] });
   }
   return { all, blocks, todo };
 }

@@ -14,7 +14,7 @@ import { FailRow, Icon, LoadFail, SheetFooter, WorkSpin, errorText, haptic, useA
 import { AgentSteps, Board } from './AiSteps.jsx';
 import { Elapsed, StepsLine } from './TurnProgress.jsx';
 import { FileList } from './Review.jsx';
-import { scopeName } from './agentOpen.js';
+import { PicStrip, scopeName } from './agentOpen.js';
 import { macGone } from './macWhy.js';
 import { Fence } from './Fence.jsx';
 
@@ -171,10 +171,12 @@ export default function AgentPage({ id, remote, scope, agentRef = {}, active = t
   const doing = view.live && view.state === 'running' ? view.note || nowDoing(view.items, last ? [last.label, last.target].filter(Boolean).join(' ') : '') || stateWord('running') : '';
   const meta = [view.state && view.state !== 'running' ? stateWord(view.state) : '', took, shortAgentType(view.agentType), view.model].filter(Boolean).join(' · ');
 
+  const Pics = useContext(PicStrip);
   const block = (b) => {
     if (b.kind === 'text') return <div key={b.id} className="work-text selectable"><Markdown html text={b.part.text} names={[]} me={me?.name} /></div>;
     if (b.kind === 'compact') return <Rule key={b.id} label={t('ai.agentLog.compacted')} body={b.body} open={opened.has(b.id)} onToggle={() => toggle(b.id)} />;
     if (b.kind === 'message') return <QuoteFold key={b.id} icon="Mail" label={t('ai.agentLog.messageLabel')} text={b.text} open={opened.has(b.id)} onToggle={() => toggle(b.id)} />;
+    if (b.kind === 'pics') return Pics ? <Pics key={b.id} refs={b.images} /> : null; // 낸 일 바로 아래 제자리에(대화 흐름과 같음)
     const parts = b.parts || [b.part];
     if (b.kind === 'part' && !['tool', 'diff', 'thinking'].includes(b.part.kind)) return <AgentSteps key={b.id} parts={parts} me={me} />;
     const line = stepsLine(parts, { live: view.live });

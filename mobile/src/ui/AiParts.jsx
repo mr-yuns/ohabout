@@ -9,7 +9,7 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, us
 import { ImageOpener, Markdown, safeDataImage } from '@app/lib/markdown.jsx';
 import { activityLine, clock as clockOf, dayStarts, shortWhen } from '@app/lib/format.js';
 import { toWire } from '@app/lib/listInput.js';
-import { steerFits, turnEndKey } from '@app/lib/aiParts.js';
+import { picsOf, steerFits, turnEndKey } from '@app/lib/aiParts.js';
 import { waitsForMe } from '@app/lib/aiDoing.js';
 import { useAiView } from '@app/lib/aiView.js';
 import { copyText } from '@app/lib/copy.js';
@@ -64,7 +64,7 @@ import QueueLine from './QueueLine.jsx';
 import PhotoSheet from './PhotoSheet.jsx';
 import { VideoFace } from './FileList.jsx';
 import { videoAttachment } from './videoLook.js';
-import { AgentOpen, StepOpen, scopeName as scopeKeyOf } from './agentOpen.js';
+import { AgentOpen, PicStrip, StepOpen, scopeName as scopeKeyOf } from './agentOpen.js';
 import { agentRefOfTask } from '@app/lib/agentPane.js';
 import { autoNoteAgent } from '@app/lib/agentDetail.js';
 import { GRACE_MS } from './connNotice.js';
@@ -430,7 +430,8 @@ function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = nu
           {e.cut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null}
           {e.stopped ? <p className="ai-tag-line">{t('ai.status.stopped')}</p> : e.partial ? <p className="ai-tag-line">{t('mobile.aiParts.partial')}</p> : null}
           {changedCard}
-          <ToolImages refs={e.images} row={e.id} />
+          {/* 도구 결과 그림은 낸 일 바로 아래 제자리에(TurnFlow·단계 줄). 여기는 흐름에 없는 것만: 옛 Mac(그림 수만 줌)과 앞에서 뺀 단계의 그림 */}
+          <ToolImages refs={unplaced(e)} row={e.id} />
           {e.parts?.length || e.turnParts?.length ? null : (e.notices || []).map((n, i) => <p key={i} className={`ai-notice ${n.tone}`}>{n.text}</p>)}
           {note ? note(e) : null}
           {copyRow(e.text, extra ? extra(e) : null)}
@@ -507,6 +508,13 @@ export function ToolImages({ refs, row = '' }) {
   if (!list.length) return null;
   return <PicRow className="ai-images" list={list} draw={(x, onOpen) => <ToolImage key={x.key} r={x.r} onOpen={onOpen} />} />;
 }
+/** 흐름에 없는 도구 결과 그림(기록 줄의 images 중 조각에 없는 것): 옛 Mac 은 조각에 그림 수만 줘요 */
+const unplaced = (e) => {
+  const placed = new Set((e.parts || []).flatMap(picsOf));
+  return (e.images || []).filter((r) => !placed.has(r));
+};
+/** 흐름·단계 줄·보조 에이전트 판의 그림 줄(PicStrip): 이 대화의 그림과 함께 넘겨 봐요 */
+const FlowPics = ({ refs }) => <ToolImages refs={refs} />;
 // 대화의 그림을 크게 여는 함수(AiChat 이 줌): (줄, 그림 번호, 대화의 차례에 없을 때 넘겨 볼 것 { start, list, box })
 const ChatPics = React.createContext(null);
 /** 작은 그림들. 누르면 이 대화의 그림을 차례대로 넘겨 봐요(대화 밖이면 여기 것끼리) */
@@ -644,7 +652,6 @@ export function LiveCard({ ai, scope = null, live, activity, me, steered = null,
         {segs.length === 1 ? dropped : null}
         {(carried?.questions || []).map((q) => <QuestionCard key={q.id} p={q} />)}
         <LiveParts parts={tail} on={live.on} ai={ai} scope={scope} me={me} awaiting={waiting} quiet={quiet} foldKey={carried && segs.length === 1 ? foldOf(carried) : live.streamId || 'live'} now={now} />
-        <ToolImages refs={parts.flatMap((p) => (Array.isArray(p.images) ? p.images : []))} />
         {/* 진행 줄은 한 단계만 "~하는 중"(엔진이 알린 단계가 있으면 그것만, 없으면 요청 이름). 두 문장을 이어 붙이지 않아요(G4).
             승인을 기다리는 동안은 승인 칸이 곧 표시라 반짝 글씨를 두지 않아요(한 자리에 표시 하나). */}
         {activity && !strip && !runningTool && !thinking && !waiting ? <p className="ai-activity">{activity.slotWait ? <QueuedText /> : <Shimmer text={activityLine(activity)} />}</p> : null}
@@ -1273,9 +1280,9 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
   const openTextPic = useCallback((src, name, row, text) => setPic({ row, id: dataPicId(src), own: { ...dataPics(text, src, name || t('chat.markdown.image')), box: document.body } }), [t]);
   const liveRows = () => {
     const segs = liveSegments(s.live.parts, steered, { dropped: s.live.droppedIds });
-    const words = segs.map((x, i) => [...(carry && !i ? carriedParts(carry, x.parts) : []), ...x.parts].filter((p) => p.kind === 'text' || p.kind === 'thinking'));
-    const refs = s.live.parts.flatMap((p) => (Array.isArray(p.images) ? p.images : [])); // 도구 그림은 진행 칸 끝에 모여 있어요
-    return segs.flatMap((x, i) => [{ id: `${s.live.streamId}~${i}`, type: 'aiSteps', parts: words[i], ...(x.me ? {} : { images: refs }) }, ...(x.me ? [x.me] : [])]);
+    // 그림이 든 조각(글 속 그림·도구 결과)만 보이는 차례대로. 도구 그림은 낸 일 바로 아래에 있어요
+    const words = segs.map((x, i) => [...(carry && !i ? carriedParts(carry, x.parts) : []), ...x.parts].filter((p) => p.kind === 'text' || p.kind === 'thinking' || picsOf(p).length > 0));
+    return segs.flatMap((x, i) => [{ id: `${s.live.streamId}~${i}`, type: 'aiSteps', parts: words[i] }, ...(x.me ? [x.me] : [])]);
   };
   const where = scopeKeyOf(scope);
   const pics = useMemo(() => (pic ? chatPics([...rows, ...liveRows()], (p, e) => (p.kind === 'tool' ? toolPic(p.ref)
@@ -1285,7 +1292,7 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
   const liveNote = useLiveNote(scopeKeyOf(scope), s.live.on, s.loading, rows.findLast?.((e) => e.type === 'ai' || e.type === 'error') || null);
   return (
     <AiRemote.Provider value={remote}>
-    <ChatPics.Provider value={openPic}>
+    <ChatPics.Provider value={openPic}><PicStrip.Provider value={FlowPics}>
     <ImageOpener.Provider value={openTextPic}>
     <DockProvider value={dock.ctx}>
     <ReviewContext.Provider value={openReview}>
@@ -1358,7 +1365,7 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
     </DockProvider>
     {pic ? <PicView key={`${pic.row}|${pic.id}`} start={picStart} list={pics} own={pic.own} whole={!s.cursor} box={scroller.current} onClose={() => setPic(null)} /> : null}
     </ImageOpener.Provider>
-    </ChatPics.Provider>
+    </PicStrip.Provider></ChatPics.Provider>
     </AiRemote.Provider>
   );
 }
