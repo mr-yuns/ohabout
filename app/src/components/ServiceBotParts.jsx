@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon, Menu, MenuItem, PickBox, RetryButton, RoomTile } from '../ui.jsx';
-import { aiChoices, initial, agoText } from '../lib/format.js';
+import { aiChoices, initial, askWhen } from '../lib/format.js';
 import { approveLabel } from '../lib/aiParts.js';
 import { showUnseen } from '../../core/askParts.mjs';
 import { askTitle, providerIcon, saidLabel, saidText, shownText, whyText } from '../lib/serviceBots.js';
@@ -141,7 +141,7 @@ export function ExtAskRow({ a, onAct, compact = false, primary = true, now = Dat
   const missing = a.missing ? t('bots.ext.beforeUnread') : '';
   const act = (action) => run(action, () => onAct(a, action));
   const from = [extWho(a.extUser), [extProviderName(a), extLabelText(a.ref, t)].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
-  const sub = [loop ? t('home.svc.loopReason') : t('home.svc.outsideList'), agoText(a.createdAt, now)].filter(Boolean).join(' · ');
+  const sub = [loop ? t('home.svc.loopReason') : t('home.svc.outsideList'), askWhen(a.createdAt, now)].filter(Boolean).join(' · ');
   return (
     <div className={`svc-ask svc-ext-ask${compact ? ' compact' : ''}`} data-ext-ask={a.id}>
       <span className="svc-ask-icon gray"><G size={15} /></span>
@@ -149,7 +149,7 @@ export function ExtAskRow({ a, onAct, compact = false, primary = true, now = Dat
         <div className="svc-ask-text"><b>{extAskTitle(a)}</b><small>{sub}</small></div>
       ) : (
         <div className="svc-ask-text">
-          <b className="svc-ask-from"><span>{loop ? extAskTitle(a) : from}</span><time>{agoText(a.createdAt, now)}</time></b>
+          <b className="svc-ask-from"><span>{loop ? extAskTitle(a) : from}</span><time>{askWhen(a.createdAt, now)}</time></b>
           {/* 부탁한 글(남의 글이라 지시가 아닌 자료): 접으면 두 줄까지, 펼치면 봇이 받는 글 그대로. 원본은 늘 열 수 있어요 */}
           {!open && a.preview && <p ref={box} className="svc-ask-said" title={t('home.svc.quoteTitle')}>{a.preview}</p>}
           {open && (

@@ -122,7 +122,7 @@ export function BotRow({ bot, asks, still, onOpen, now }) {
   const when = shortWhen(at);
   return (
     <li><SlimLine name={bot.name || t('mobile.svc.botFallback')} mark={<SvcFace bot={bot} size={40} bolt={false} />} when={when} sub={line || ''} note={tail && ['wait', 'failed', 'paused'].includes(tail.kind) ? tail : null}
-      tail={tail?.kind === 'busy' ? <><Spinner small accent />{tail.text || null}</> : tail?.kind === 'wait' ? <TaskState kind="wait" /> : null} aria-label={[bot.name, line, when, tail?.label || tail?.text].filter(Boolean).join(', ')} onClick={() => { haptic('tap'); onOpen(bot); }} /></li>
+      tail={tail?.kind === 'busy' ? <><TaskState kind="run" />{tail.text || null}</> : tail?.kind === 'wait' ? <TaskState kind="wait" /> : null} aria-label={[bot.name, line, when, tail?.label || tail?.text].filter(Boolean).join(', ')} onClick={() => { haptic('tap'); onOpen(bot); }} /></li>
   );
 }
 
