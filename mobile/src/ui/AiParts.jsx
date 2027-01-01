@@ -503,10 +503,10 @@ function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = nu
  * 도구 결과 이미지(Mac 이 보관한 참조): Mac 에서 작은 그림을 받아 보이고, 누르면 이미지 보기(ImageViewer)로 크게.
  * 크게 볼 때는 작은 그림을 먼저 보이면서 Mac 에서 선명한 그림(remote.ai.full)을 받아 바꿔 끼워요. 받지 못하면 "Mac에서 볼 수 있어요".
  */
-export function ToolImages({ refs, row = '' }) {
+export function ToolImages({ refs, row = '', flow = false }) {
   const list = [...new Set(refs || [])].slice(0, 8).map((r) => picItem(row, toolPic(r)));
   if (!list.length) return null;
-  return <PicRow className="ai-images" list={list} draw={(x, onOpen) => <ToolImage key={x.key} r={x.r} onOpen={onOpen} />} />;
+  return <PicRow className={flow ? 'ai-images in-flow' : 'ai-images'} list={list} draw={(x, onOpen) => <ToolImage key={x.key} r={x.r} onOpen={onOpen} />} />;
 }
 /** 흐름에 없는 도구 결과 그림(기록 줄의 images 중 조각에 없는 것): 옛 Mac 은 조각에 그림 수만 줘요 */
 const unplaced = (e) => {
@@ -514,7 +514,7 @@ const unplaced = (e) => {
   return (e.images || []).filter((r) => !placed.has(r));
 };
 /** 흐름·단계 줄·보조 에이전트 판의 그림 줄(PicStrip): 이 대화의 그림과 함께 넘겨 봐요 */
-const FlowPics = ({ refs }) => <ToolImages refs={refs} />;
+const FlowPics = ({ refs }) => <ToolImages refs={refs} flow />;
 // 대화의 그림을 크게 여는 함수(AiChat 이 줌): (줄, 그림 번호, 대화의 차례에 없을 때 넘겨 볼 것 { start, list, box })
 const ChatPics = React.createContext(null);
 /** 작은 그림들. 누르면 이 대화의 그림을 차례대로 넘겨 봐요(대화 밖이면 여기 것끼리) */
