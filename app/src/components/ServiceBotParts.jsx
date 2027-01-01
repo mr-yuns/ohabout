@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon, Menu, MenuItem, PickBox, RetryButton, RoomTile } from '../ui.jsx';
-import { aiChoices, initial, agoText } from '../lib/format.js';
+import { aiChoices, initial, agoText, shortWhen } from '../lib/format.js';
 import { approveLabel } from '../lib/aiParts.js';
 import { showUnseen } from '../../core/askParts.mjs';
 import { askTitle, providerIcon, saidLabel, saidText, shownText, whyText } from '../lib/serviceBots.js';
@@ -12,6 +12,9 @@ import { Marked } from './AskBody.jsx';
 import { Markdown } from '../lib/markdown.jsx';
 import { plainPreview } from '../../core/notificationPreview.mjs';
 import { useT } from '../lib/i18n.jsx';
+
+// 줄 머리의 때: 한 시간 안은 "3분 전", 그 뒤는 좁은 줄 규칙("오후 3:20"·"어제"·"12월 5일"). 긴 날짜·시각이 보낸 사람을 세 줄로 꺾지 않게요.
+const askWhen = (iso, now) => (iso && now - new Date(iso).getTime() < 3600e3 ? agoText(iso, now) : shortWhen(iso, now));
 
 // 서비스 봇 화면 여러 곳이 함께 쓰는 작은 부품: 봇 얼굴(사진 또는 첫 글자 + 오른쪽 아래 번개), 아이콘, 방 칩.
 
@@ -141,7 +144,7 @@ export function ExtAskRow({ a, onAct, compact = false, primary = true, now = Dat
   const missing = a.missing ? t('bots.ext.beforeUnread') : '';
   const act = (action) => run(action, () => onAct(a, action));
   const from = [extWho(a.extUser), [extProviderName(a), extLabelText(a.ref, t)].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
-  const sub = [loop ? t('home.svc.loopReason') : t('home.svc.outsideList'), agoText(a.createdAt, now)].filter(Boolean).join(' · ');
+  const sub = [loop ? t('home.svc.loopReason') : t('home.svc.outsideList'), askWhen(a.createdAt, now)].filter(Boolean).join(' · ');
   return (
     <div className={`svc-ask svc-ext-ask${compact ? ' compact' : ''}`} data-ext-ask={a.id}>
       <span className="svc-ask-icon gray"><G size={15} /></span>
@@ -149,7 +152,7 @@ export function ExtAskRow({ a, onAct, compact = false, primary = true, now = Dat
         <div className="svc-ask-text"><b>{extAskTitle(a)}</b><small>{sub}</small></div>
       ) : (
         <div className="svc-ask-text">
-          <b className="svc-ask-from"><span>{loop ? extAskTitle(a) : from}</span><time>{agoText(a.createdAt, now)}</time></b>
+          <b className="svc-ask-from"><span>{loop ? extAskTitle(a) : from}</span><time>{askWhen(a.createdAt, now)}</time></b>
           {/* 부탁한 글(남의 글이라 지시가 아닌 자료): 접으면 두 줄까지, 펼치면 봇이 받는 글 그대로. 원본은 늘 열 수 있어요 */}
           {!open && a.preview && <p ref={box} className="svc-ask-said" title={t('home.svc.quoteTitle')}>{a.preview}</p>}
           {open && (
