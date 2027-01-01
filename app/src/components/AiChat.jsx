@@ -369,18 +369,23 @@ const AiEntry = memo(function AiEntry({ e: entry, sending = false, api, channel,
   if (e.type === 'me' && e.compact) return <CompactEntry e={e} />;
   if (e.type === 'me') {
     if (e.inCard && !unanswered) return null; // 바로 위 질문 카드에 답으로 보여요
+    // 보낸 곳 표시: 붙인 파일·고른 글이 있으면 그 아래 맨 끝에(iPhone 과 같은 차례), 없으면 말풍선 바로 아래
+    const notes = <>
+      {/* 일하는 중에 도는 작업에 이어 넣은 말 */}
+      {e.steered && <div className="ai-me-note">{t('ai.chat.steered')}</div>}
+      {/* Codex 앱의 예약 실행(heartbeat 자동화)이 보낸 요청: Codex 앱처럼 지시만 보이고 보낸 곳을 작게 알려요 */}
+      {e.scheduled && <div className="ai-me-note">{t('ai.chat.scheduledRun')}</div>}
+      {/* 에이전트 탭에서 이어 간 작업 공간이 보낸 요청(서비스 봇 v2 PR 7): 채널 패널·에이전트 탭이 같은 기록을 봐요 */}
+      {e.via === 'desk' && <div className="ai-me-note">{deskSent()}</div>}
+    </>;
+    const notesLast = !!(e.steered || e.scheduled || e.via === 'desk') && (!e.text || e.inCard || e.files?.length > 0 || e.quotes?.length > 0 || e.staged?.length > 0);
     return (
       <>
         {e.text && !e.inCard && (
           <div className={`ai-me-wrap${e.rewound ? ' rewound' : ''}`}>
             {sending && <SendState state="sending" />}
             <div className="ai-me selectable" title={e.at ? clock(e.at) : undefined}><SaidText text={e.text} /></div>
-            {/* 일하는 중에 도는 작업에 이어 넣은 말 */}
-            {e.steered && <div className="ai-me-note">{t('ai.chat.steered')}</div>}
-            {/* Codex 앱의 예약 실행(heartbeat 자동화)이 보낸 요청: Codex 앱처럼 지시만 보이고 보낸 곳을 작게 알려요 */}
-            {e.scheduled && <div className="ai-me-note">{t('ai.chat.scheduledRun')}</div>}
-            {/* 에이전트 탭에서 이어 간 작업 공간이 보낸 요청(서비스 봇 v2 PR 7): 채널 패널·에이전트 탭이 같은 기록을 봐요 */}
-            {e.via === 'desk' && <div className="ai-me-note">{deskSent()}</div>}
+            {!notesLast && notes}
             {/* 봇 카드에서 넘겨받은 요청(3b): 요청한 사람·[다시 하기](채널 쪽 부품) */}
             {e.handoff && channel?.HandoffMe && <channel.HandoffMe e={e} working={working} onToast={onToast} />}
             {!sending && <div className="ai-me-actions">
@@ -395,6 +400,7 @@ const AiEntry = memo(function AiEntry({ e: entry, sending = false, api, channel,
         {/* 내가 붙인 파일: 이 Mac 에만 있고, 누르면 미리보기가 열립니다. 지난 기록에서 읽은 것(imported)은 원본이 없으면 이름만 보여요. */}
         {e.files?.length > 0 && <div className="ai-me-files"><MessageFiles files={historyFiles ? e.files : logFiles(e)} source={historyFiles ? imported : source} onPicture={onPicture} onToast={onToast} /></div>}
         {e.staged?.length > 0 && <div className="ai-me-files">{sending && !e.text && !e.quotes?.length && <SendState state="sending" />}<MessageFiles files={e.staged} source={source} onPicture={onPicture} onToast={onToast} /></div>}
+        {notesLast && <div className="ai-me-notes">{notes}</div>}
         {unanswered && <div className="ai-event"><Icon.Info size={14} /><span>{t('ai.chat.unanswered')}</span></div>}
       </>
     );
@@ -1659,6 +1665,16 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
   // 승인·질문 카드에 답을 기다리는 동안 끼워 넣은 말이 있으면 그때 떠 있던 요청 번호들: 그 카드 밑에 "답한 뒤 AI가 봐요" 한 줄(소유자 결정 2026-12-20, 덧붙이기)
   const [steerNote, setSteerNote] = useState(null);
   useEffect(() => { setSteerNote(null); }, [scopeKey]);
+  // 파일·고른 글을 붙인 말은 Mac 이 줄에 세운 뒤 곧바로 넣어요: 넣었다는 기록 줄이 와야 카드 아래 안내를 띄워요(못 넣고 줄에 남으면 띄우지 않음)
+  const steeredSeen = useRef(null);
+  useEffect(() => {
+    const e = entries.findLast?.((x) => x?.type === 'me');
+    const id = e?.steered && (e.files?.length || e.quotes?.length) ? e.id : '';
+    if (steeredSeen.current === null) { steeredSeen.current = id; return; } // 처음 연 기록의 옛 줄에는 띄우지 않아요
+    if (!id || steeredSeen.current === id) return;
+    steeredSeen.current = id;
+    if (working) noteSteered();
+  }, [entries]); // eslint-disable-line react-hooks/exhaustive-deps
   const [dockFocusN, setDockFocusN] = useState(0);
   const dockAt = dockIndex(dock, dockId);
   const dockRef = useRef(null);
@@ -2243,14 +2259,16 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
     } finally { heldAsks.done(ask); place.done(); }
   }
   // asCommand: 명령인지(true·false·'check', 약속도 됨). 기다린 뒤에는 다른 대화가 열려 있을 수 있어, 기다리는 쪽은 누른 때 commandAsked 를 불러 넘겨요(지금 화면의 목록을 앞 대화 것으로 바꾸지 않게).
-  async function submit(body, fileIds = [], picked = [], ask = null, asCommand = commandAsked(body)) {
+  // now: 일하는 중 [지금 보내기]로 파일·고른 글을 붙인 말. 줄에 세운 뒤 곧바로 지금 하는 일에 이어 넣어요(받지 못하면 줄에서 기다림)
+  async function submit(body, fileIds = [], picked = [], ask = null, asCommand = commandAsked(body), now = false) {
     stick.current = true;
     const still = heldAsks.watch(ask); // 목록을 읽는 사이 계정을 바꾸면 보내지 않아요
     const kind = await asCommand;
     const command = kind ? { command: kind, ai } : undefined;
     if (!still()) throw Object.assign(new Error('cancelled'), { code: 'cancelled' });
     // 고른 글은 따로 넘깁니다(메인 프로세스가 모양·상한을 확인하고 데이터 블록으로 감쌈).
-    await chatWithSavedOptions(ask, body, fileIds, picked.length ? { ...(command || {}), quotes: picked } : command);
+    const opts = { ...(command || {}), ...(picked.length ? { quotes: picked } : {}), ...(now && !command ? { now: true } : {}) };
+    await chatWithSavedOptions(ask, body, fileIds, Object.keys(opts).length ? opts : undefined);
   }
   const canSend = (!!text.trim() || (!shellMode && (attach.files.length > 0 || quotes.length > 0))) && ready && !attach.uploading;
   // 일하는 중 빈 입력칸: 보내기 자리에 중지(글·첨부·인용이 하나라도 있으면 보내기)
@@ -2340,7 +2358,10 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
         ask = showWaiting({ text: body, own, said, files, quotes: picked }, true, sentKey);
         heldAsks.done(asked);
       }
-      request = submit(body, files.map((f) => f.id), picked, ask, command);
+      // 파일·고른 글을 붙인 말도 [지금 보내기]면 곧바로 이어 넣어요(글만이면 위에서 api.steer). 명령은 끝난 뒤 보내요
+      const now = how === 'now' && working && steerMode === 'now' && (files.length > 0 || picked.length > 0) && command !== true;
+      request = submit(body, files.map((f) => f.id), picked, ask, command, now);
+      if (now) stick.current = true; // 실제로 넣었는지는 기록에 "진행 중에 보냄" 줄이 오면 알아요(아래 steeredSeen)
       if (working && how === 'later') enqueuePending.current = {scopeKey, request};
       await request;
       heldAsks.done(ask);

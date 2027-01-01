@@ -34,7 +34,7 @@ import { sentenceLines } from '../lib/lines.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { copyLabel, copyText, useCopy } from '../lib/copy.js';
 import { putPhoto, keepPeople, loadPhoto, cropPhoto } from '../lib/profiles.js';
-import { botOwnerName, nameMissing, ownName, profileBody, profileChanges, profileFields, useFollowProfile, useProfilePrivacy } from '../lib/profileEdit.js';
+import { botOwnerName, cardMail, cardName, nameMissing, profileBody, profileChanges, profileFields, useFollowProfile, useProfilePrivacy } from '../lib/profileEdit.js';
 import PhotoCrop from './PhotoCrop.jsx';
 import { SpaceTile } from '../components/SpaceSwitcher.jsx';
 import FeedbackAdmin from './FeedbackAdmin.jsx';
@@ -219,10 +219,8 @@ function Account({ serverUrl, user, onUser, onToast, focusProfile, onDirty, show
   const dirty = Object.keys(changes).length > 0 || photo !== undefined;
   const noName = nameMissing(name, user);
   const privacy = useProfilePrivacy(user, { patch: (body) => { setProfileError(''); return window.room.api('PATCH', '/api/me', body); }, onUser, onError: (e) => setProfileError(e.message), edit: { changes, take: followProfile } });
-  // 칸 이름 줄의 오른쪽: 글자 수와 공개 스위치(옛 서버에는 스위치가 없어요)
-  const openTo = (key, length = null) => (privacy
-    ? <span className="set-openline">{length}<span aria-hidden="true">{t(privacy.text.open)}</span><Toggle checked={privacy.shows[key]} disabled={privacy.busy || (key === 'name' && noName)} onChange={(on) => privacy.show(key, on)} label={t(privacy.text.openTo[key])} /></span>
-    : length);
+  const hidden = privacy?.on === true; // 비공개: 이름 칸은 임시 이름, 직함·사진은 비어요
+  const redraw = privacy && <button type="button" className="link-btn" disabled={privacy.busy} onClick={privacy.redraw}>{t('account.profile.redraw')}</button>;
   // 저장하지 않은 프로필·쓰던 비밀번호가 있으면 설정 창을 Esc·바깥 클릭으로 닫지 않게 알립니다.
   useEffect(() => { onDirty?.(dirty || !!cur || !!next); }, [dirty, cur, next]); // eslint-disable-line react-hooks/exhaustive-deps
   async function pickPhoto(file) {
@@ -290,24 +288,31 @@ function Account({ serverUrl, user, onUser, onToast, focusProfile, onDirty, show
       <div className="set-rows set-prof" data-section="profile">
         <div className="set-prof-top">
           {/* 사진 바꾸기는 사진을 누르는 한 곳(점검 Mac 설정 001). 카메라 표는 눌리는 곳임을 알리는 표시예요. */}
-          <button type="button" className="set-prof-pic" aria-label={t('account.profile.pickPhoto')} title={t('account.profile.pickPhoto')} onClick={() => photoInput.current?.click()}>
+          {hidden ? <span className="set-prof-pic"><Avatar id={user.id} name={privacy.alias} tone={tone} photo="" size="xl" /></span> : <button type="button" className="set-prof-pic" aria-label={t('account.profile.pickPhoto')} title={t('account.profile.pickPhoto')} onClick={() => photoInput.current?.click()}>
             <Avatar id={user.id} name={name} tone={tone} photo={photo} size="xl" />
             <span className="set-pic-edit" aria-hidden="true"><Icon.Camera size={14} /></span>
-          </button>
-          <div className="set-prof-id"><b>{name.trim() || t('account.profile.noName')}</b><span>{title.trim() || t('account.profile.noTitle')}</span>{statusText.trim() && <span className="set-prof-status">{statusText.trim()}</span>}</div>
+          </button>}
+          <div className="set-prof-id"><b>{hidden ? privacy.alias : name.trim() || t('account.profile.noName')}</b>{!hidden && <span>{title.trim() || t('account.profile.noTitle')}</span>}{statusText.trim() && <span className="set-prof-status">{statusText.trim()}</span>}</div>
           <input ref={photoInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
-          {hasPhoto && <div className="set-prof-pbtn"><button type="button" className="btn text sm" onClick={() => setPhoto('')}>{t('account.profile.removePhoto')}</button></div>}
+          {hasPhoto && !hidden && <div className="set-prof-pbtn"><button type="button" className="btn text sm" onClick={() => setPhoto('')}>{t('account.profile.removePhoto')}</button></div>}
           {cropping && <PhotoCrop img={cropping} onClose={() => setCropping(null)} onApply={(area) => { setPhoto(cropPhoto(cropping, area)); setCropping(null); }} />}
         </div>
+        {privacy && <div className="set-row set-prof-private">
+          <div className="set-title-wrap"><div className="set-title"><b>{t('account.profile.private')}</b></div>
+            {privacy.outside ? <p className="set-alias" role="status">{t('account.profile.outsideAs', { name: privacy.alias })}{redraw}</p> : <p className="set-row-desc">{t('account.profile.privateHint')}</p>}</div>
+          <Toggle checked={privacy.on} disabled={privacy.busy || noName} onChange={privacy.turn} label={t('account.profile.private')} />
+        </div>}
         <div className="set-prof-f">
-          <div className="field-row">
-            <Field label={t('account.profile.name')} aside={openTo('name', lengthOf(name, 30))} htmlFor="s-name"><input id="s-name" className="input" data-autofocus={focusProfile ? true : undefined} value={name} maxLength={30} aria-invalid={noName} onChange={(e) => setName(e.target.value)} />{noName && <small className="set-err">{t('account.profile.nameRequired')}</small>}
-              {privacy && !privacy.shows.name && <small className="set-alias" role="status">{t(privacy.text.seenAs, { name: privacy.alias })}<button type="button" className="link-btn" disabled={privacy.busy} onClick={privacy.redraw}>{t('account.profile.redraw')}</button></small>}{privacy?.shows.name && <small className="set-advised">{t('account.profile.advised')}</small>}</Field>
-            <Field label={t('account.profile.title')} aside={openTo('title', lengthOf(title, 30))} htmlFor="s-title"><input id="s-title" className="input" value={title} maxLength={30} placeholder={t('account.profile.titlePh')} onChange={(e) => setTitle(e.target.value)} />{privacy?.shows.title && <small className="set-advised">{t('account.profile.advised')}</small>}</Field>
-          </div>
-          <Field label={t('account.profile.email')} aside={openTo('email')}><div className="set-value plain">{user.email}</div>{privacy?.shows.email && <small className="set-advised">{t('account.profile.advised')}</small>}</Field>
+          {hidden ? <div className="field-row">
+            <Field label={t('account.profile.name')} aside={redraw} htmlFor="s-name"><input id="s-name" className="input" value={privacy.alias} readOnly /></Field>
+            <Field label={t('account.profile.title')} htmlFor="s-title"><input id="s-title" className="input" value="" disabled /></Field>
+          </div> : <div className="field-row">
+            <Field label={t('account.profile.name')} aside={lengthOf(name, 30)} htmlFor="s-name"><input id="s-name" className="input" data-autofocus={focusProfile ? true : undefined} value={name} maxLength={30} aria-invalid={noName} onChange={(e) => setName(e.target.value)} />{noName && <small className="set-err">{t('account.profile.nameRequired')}</small>}</Field>
+            <Field label={t('account.profile.title')} aside={lengthOf(title, 30)} htmlFor="s-title"><input id="s-title" className="input" value={title} maxLength={30} placeholder={t('account.profile.titlePh')} onChange={(e) => setTitle(e.target.value)} /></Field>
+          </div>}
+          <Field label={t('account.profile.email')}><div className="set-value plain">{user.email}</div></Field>
           <Field label={t('account.profile.status')} aside={lengthOf(statusText, 60)} htmlFor="s-status"><input id="s-status" className="input" value={statusText} maxLength={60} placeholder={t('account.profile.statusPh')} onChange={(e) => setStatusText(e.target.value)} /></Field>
-          <Field label={t('account.profile.photoAndColor')}>
+          <Field label={t(hidden ? 'account.profile.avatarColor' : 'account.profile.photoAndColor')}>
             {/* 라디오 묶음: Tab 은 고른 색에만 서고, 방향키·Home·End 로 고릅니다(ui.jsx 의 radioKeys). */}
             <span className="tone-picks" role="radiogroup" aria-label={t('account.profile.avatarColor')} onKeyDown={radioKeys}>
               <button type="button" role="radio" aria-checked={tone === null} tabIndex={toneTab(0)} className={`tone-pick auto${tone === null ? ' on' : ''}`} onClick={() => setTone(null)}>{t('account.profile.auto')}</button>
@@ -1504,7 +1509,7 @@ function Appearance({ prefs, onPrefs, user }) {
       </div>
       <aside className="set-look-pv" aria-label={t('settings.appearance.preview')}>
         <span className="set-cap"><Icon.Eye size={13} />{t('settings.appearance.preview')}</span>
-        <LookPreview compact={prefs.compactChat === true} link={prefs.linkPreview !== false} size={fontSize} name={ownName(user) || t('settings.appearance.me')} />
+        <LookPreview compact={prefs.compactChat === true} link={prefs.linkPreview !== false} size={fontSize} name={cardName(user) || t('settings.appearance.me')} />
       </aside>
       </div>
     </>
@@ -2409,8 +2414,8 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
         <button type="button" className="set-back" onClick={() => guard(onClose)}><Icon.Left size={16} />{t('settings.back')}<kbd className="kbd">esc</kbd></button>
         {/* 프로필 카드: 누르면 계정 탭 */}
         <button type="button" className="set-profile" onClick={() => pickTab('account')}>
-          <Avatar id={user.id} name={ownName(user)} />
-          <span className="set-profile-text"><b>{ownName(user)}</b><span>{user.email}</span></span>
+          <Avatar id={user.id} name={cardName(user)} />
+          <span className="set-profile-text"><b>{cardName(user)}</b>{cardMail(user) && <span>{cardMail(user)}</span>}</span>
         </button>
         <label className="set-search">
           <Icon.Search size={14} />

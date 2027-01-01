@@ -68,9 +68,8 @@ async function chat(t, { folded = false, pane = false, ...more } = {}) {
   // 자세히 보기로 도구 줄을 펴서 결과 그림을 보이게
   const unfold = async () => { await p.run(() => mods.setAiView('verbose')); await p.wait(); for (const b of p.all('.part-head')) if (b.getAttribute('aria-expanded') === 'false') await p.tap(b); };
   if (!folded) await unfold();
-  const big = async (id) => { await p.tap(cell(id)); await p.tap(p.all('.file-image')[0]); }; // 도구 결과는 오른쪽 파일 칸으로 열려요: 거기서 크게
   const cell = (id) => p.all(`[data-pic="${id}"]`).at(-1);
-  return { ...p, asked, show, cell, big };
+  return { ...p, asked, show, cell };
 }
 
 test('대화 전체의 그림이 보이는 차례대로 한 줄: 보낸 사진 → 도구 결과 → 답 속 그림. ← → 와 단추로 넘기고 끝에서는 그쪽 단추가 없음', async (t) => {
@@ -109,7 +108,7 @@ test('넘긴 뒤 닫으면 보던 그림의 작은 칸으로 돌아감. 넘기�
 test('보는 동안 답이 흘러 새 그림이 오고, 쓰던 답이 기록이 되어도 보던 그림은 그대로이고 차례만 늘어남', async (t) => {
   const live = (images) => ({ on: true, streamId: 's9', startedAt: 1, queue: [], parts: [{ id: 'q1', kind: 'tool', name: 'Shot', status: 'done', images: images.map((ref) => ({ ref })) }] });
   const p = await chat(t, { working: true, live: live(['n1']), pane: true });
-  await p.big('n1');
+  await p.tap(p.cell('n1'));
   assert.deepEqual([p.nth(), p.shown()], ['8 / 8', 'data:tool-n1']);
   await p.show({ live: live(['n0', 'n1', 'n2']) });
   assert.deepEqual([p.nth(), p.shown()], ['9 / 10', 'data:tool-n1'], '앞에 하나, 뒤에 하나 더 옴');
@@ -122,7 +121,7 @@ test('보는 동안 답이 흘러 새 그림이 오고, 쓰던 답이 기록이 
 test('옆 장의 원본은 넘어간 뒤에 받고, 앞의 대화를 다 불러오지 않았으면 전체 수를 말하지 않음', async (t) => {
   const p = await chat(t, { pane: true, older: { more: true, load: async () => {} }, entries: [ENTRIES[1], { id: 'a5', type: 'ai', text: '바꿨어요', changed: ['/w/new.png'], parts: [{ id: 'd', kind: 'diff', file: 'new.png', path: '/w/new.png', status: 'done', added: 0, removed: 0, diff: '' }] }] });
   p.asked.length = 0;
-  await p.big('r2');
+  await p.tap(p.cell('r2'));
   assert.equal(p.nth(), '');
   await p.key('ArrowRight');
   assert.equal(p.title(), 'table.png');
@@ -133,14 +132,24 @@ test('옆 장의 원본은 넘어간 뒤에 받고, 앞의 대화를 다 불러�
   assert.ok(p.asked.filter((x) => x === '/w/new.png').length > before, '넘어온 뒤에 읽음');
 });
 
-test('오른쪽 파일 칸의 큰 창에서도 대화의 그림을 넘기고, 닫으면 칸도 보던 그림으로', async (t) => {
+test('작업 중에 나온 그림과 답 글 속 그림은 오른쪽 칸을 거치지 않고 바로 큰 창', async (t) => {
   const p = await chat(t, { pane: true });
-  await p.tap(p.cell('r1'));
-  assert.equal(p.all('.file-image').length, 1, '파일 칸으로 열림');
+  for (const [id, title, nth] of [['r1', '결과 이미지 1', '3 / 7'], ['/w/shots/table.png', 'table.png', '5 / 7']]) {
+    await p.tap(p.cell(id));
+    assert.deepEqual([p.title(), p.nth(), p.all('.file-image').length], [title, nth, 0]);
+    await p.shut();
+    await p.wait();
+    assert.equal(p.focused(), id);
+  }
+});
+
+test('오른쪽 파일 칸의 큰 창에서도 대화의 그림을 넘기고, 닫으면 칸도 보던 그림으로', async (t) => {
+  const p = await chat(t, { pane: true, entries: [...ENTRIES, { id: 'a9', type: 'ai', text: '[새 그림](/w/shots/new.png) ![새 그림](/w/shots/new.png)' }] });
+  await p.tap(p.all('.file-ref').find((x) => x.textContent === '새 그림'));
+  assert.equal(p.all('.file-image').length, 1, '파일 이름을 누르면 파일 칸');
   await p.tap(p.all('.file-image')[0]);
-  assert.deepEqual([p.title(), p.nth()], ['결과 이미지 1', '3 / 7']);
-  await p.key('ArrowRight');
-  await p.key('ArrowRight');
+  assert.deepEqual([p.title(), p.nth()], ['new.png', '8 / 8']);
+  for (let i = 0; i < 3; i += 1) await p.key('ArrowLeft');
   assert.equal(p.title(), 'table.png');
   await p.shut();
   await p.wait();

@@ -12,7 +12,7 @@ import { cardItems, cardRows, flowTurn, keepBlocks, keepRows, stepRows, stopIds 
 import { agentRefOf } from '@app/lib/agentPane.js';
 import { useSecond } from '@app/lib/useSecond.js';
 import { Busy, Icon, haptic } from './parts.jsx';
-import { AgentOpen, StepOpen } from './agentOpen.js';
+import { AgentOpen, PicStrip, StepOpen } from './agentOpen.js';
 import { Board, PartList, useOpen } from './AiSteps.jsx';
 import { DiffN } from './Review.jsx';
 import './turnProgress.css';
@@ -66,6 +66,7 @@ export function StepList({ parts, withTodo = false }) {
 /** 이어서 한 일의 접은 한 줄(line: @app/lib/turnProgress.js stepsLine). 일이 하나면 펼치지 않고 바로 그 일의 판으로, 여럿이면 목록을 펼쳐요. k: 펼침 열쇠 */
 export function StepsLine({ line, k, parts, withTodo = false }) {
   const go = useStepOpen();
+  const Pics = useContext(PicStrip);
   const [open, toggle] = useOpen(k);
   const head = (
     <>
@@ -75,10 +76,12 @@ export function StepsLine({ line, k, parts, withTodo = false }) {
       <DiffN added={line.added} removed={line.removed} />
     </>
   );
-  if (line.only) return <div className="turn-fold"><button type="button" className="turn-fold-line" aria-haspopup="dialog" onClick={() => go(line.only)}>{head}<Icon.Right size={12} /></button></div>;
+  // 그림을 낸 일이면 줄의 오른쪽 끝에 작은 그림(Mac 과 같음). 그림을 누르면 줄을 펼치지 않고 크게 봐요
+  const row = (button) => (Pics && line.images?.length ? <div className="turn-fold-row">{button}<Pics refs={line.images} line /></div> : button);
+  if (line.only) return <div className="turn-fold">{row(<button type="button" className="turn-fold-line" aria-haspopup="dialog" onClick={() => go(line.only)}>{head}<Icon.Right size={12} /></button>)}</div>;
   return (
     <div className="turn-fold">
-      <button type="button" className="turn-fold-line" aria-expanded={open} onClick={() => { haptic('select'); toggle(); }}>{head}<Icon.Chevron open={open} size={12} /></button>
+      {row(<button type="button" className="turn-fold-line" aria-expanded={open} onClick={() => { haptic('select'); toggle(); }}>{head}<Icon.Chevron open={open} size={12} /></button>)}
       {open ? <StepList parts={parts} withTodo={withTodo} /> : null}
     </div>
   );
@@ -92,8 +95,11 @@ export const TurnFlow = memo(function TurnFlow({ parts, foldKey, live = false, n
   const { byId } = useContext(Board);
   const keep = useRef(null);
   if (!keep.current) keep.current = new Map();
+  const Pics = useContext(PicStrip);
   const blocks = useMemo(() => keepBlocks(flowTurn(parts, { boardById: byId, live, now }), keep.current), [parts, byId, live, now]);
-  return blocks.map((b) => (b.kind === 'show' ? <PartList key={b.id} parts={b.parts} /> : <StepsLine key={b.id} line={b} k={`${foldKey}:work:${b.n}`} parts={b.parts} withTodo={!live} />));
+  // 찍은 화면은 낸 일의 줄 오른쪽 끝에(StepsLine), 만든 그림은 그 줄 바로 아래에(Mac 과 같음)
+  return blocks.map((b) => (b.kind === 'show' ? <PartList key={b.id} parts={b.parts} /> : b.kind === 'pics' ? (Pics ? <Pics key={b.id} refs={b.images} /> : null)
+    : <StepsLine key={b.id} line={b} k={`${foldKey}:work:${b.n}`} parts={b.parts} withTodo={!live} />));
 });
 
 // 할 일 카드의 보조 에이전트(백그라운드 명령) 한 줄: 이름 · 시간 › 과 아래 하는 일. 누르면 판(보조 에이전트의 대화, 다른 작업은 최근 단계와 [멈추기])

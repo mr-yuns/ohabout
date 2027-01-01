@@ -119,6 +119,18 @@ export function taskCommand(x, { entries = [], live = [] } = {}) {
   return input || output ? { input, output } : null;
 }
 
+/** 흐름에 그대로 보일 도구 결과 그림(화면 캡처·본 그림·만든 그림): Mac 기록은 { ref }, 폰이 받는 것은 참조 글. 옛 Mac 이 폰에 준 그림 수(숫자)는 흐름에 그리지 못해요(turnProgress.js flowTurn·agentDetail.js agentFlow) */
+/** 그림 하나의 참조 글(Mac 조각은 { ref }, 폰이 받는 조각은 글) */
+export const picRef = (x) => (typeof x === 'string' ? x : String(x?.ref || ''));
+export const picsOf = (p) => (p?.kind === 'tool' && Array.isArray(p.images) ? p.images.filter((x) => (typeof x === 'string' ? x : x?.ref)) : []);
+
+/** 접은 줄 오른쪽 끝에 작게 둘 그림(찍은 화면·읽은 그림). AI 가 만든 그림은 답의 일부라 흐름에 크게 둬요(madePics) */
+const once = (pics) => [...new Map(pics.map((x) => [picRef(x), x])).values()]; // 같은 그림을 두 번 낸 일도 한 칸만
+export const linePics = (parts) => once((parts || []).flatMap((p) => (p?.group === 'imageGen' ? [] : picsOf(p))));
+export const madePics = (parts) => once((parts || []).flatMap((p) => (p?.group === 'imageGen' ? picsOf(p) : [])));
+/** 줄에 둘 칸은 max 개까지: 넘치면 마지막 칸이 "+N" → { shown, rest } */
+export const lineCells = (images, max) => { const shown = images.length > max ? images.slice(0, max - 1) : images; return { shown, rest: images.length - shown.length }; };
+
 // 같은 종류의 도구 사용이 연달아 나오면 한 줄로 묶습니다(Claude Code 의 "Read 3 files" 처럼). 2개부터 묶습니다.
 const GROUPABLE = new Set(['read', 'search', 'command', 'web', 'mcp', 'browser', 'control', 'agent']);
 // 거절한 일은 하지 않은 일이라 묶음에 넣지 않고 제 줄로 두고, 그 앞뒤의 같은 일은 이어서 묶어요(own: 제 줄로 둘 조각인지).

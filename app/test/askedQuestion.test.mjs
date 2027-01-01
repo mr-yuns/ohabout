@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs';
 import React, { act } from 'react';
 import { mountMini } from './support/miniDom.mjs';
 import * as sendBlock from '../src/lib/sendBlock.js';
+import { followNames, saidNames } from '../core/people.mjs';
+import { parseNames } from '../src/lib/draftKey.js';
 import * as heldHook from '../src/lib/useHeldSend.js';
 import * as outbox from '../src/lib/outbox.js';
 import * as askedLib from '../src/lib/useAskedQuestion.js';
@@ -61,7 +63,7 @@ async function start(t) {
       reset: (sent) => { const ids = new Set(sent.map((f) => f.id)); own.composerMemo.forgetFiles(draftKey, ids); st.setFiles((c) => c.filter((f) => !ids.has(f.id))); },
     };
     Code(scope({
-      ...hooks, ...refs, ...own, ...outbox, ...sendBlock, ...heldHook, ...askedLib, ...st, restoreUnsent: unsent.restoreUnsent, draftAfterSend: unsent.draftAfterSend, window: { room: { api } }, attach, uploading: 0,
+      ...hooks, ...refs, ...own, ...outbox, ...sendBlock, followNames, saidNames, parseNames, ...heldHook, ...askedLib, ...st, restoreUnsent: unsent.restoreUnsent, draftAfterSend: unsent.draftAfterSend, window: { room: { api } }, attach, uploading: 0,
       draftKey, roomId, user: { id: 1 }, members, others: members.slice(1), connected, targetMembers: members.filter((m) => st.targets.includes(m.userId)), targetMember: members.find((m) => st.targets.includes(m.userId)), many: false,
       queueOffline: true, threadMode: false, dm: false, threadRoot: null, keyWaiting: false, focusOnOpen: false, early: [], svcBots: [], roomBot: null, myBot: { ok: true }, alsoChannel: false, mentionWait: null, MSG_LIMIT: 4000, toWire: (x) => x, withSeq: (x) => x, t: (k) => k,
       resolveAiMentions: (x) => ({ ids: [], error: '', question: x }), svcMentionsOf: () => ({ ids: [], error: '' }), roomMacroOf: () => null, resolveMentions: () => [], hasMentionAll: () => false, withRoomMacro: (x) => x, gameSlash: () => null, dueFromChoice: () => '', duePassed: () => false,

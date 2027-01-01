@@ -8,10 +8,10 @@ import { PHONE_FLOWS } from '@core/onboarding.mjs';
 import { seenName } from '@core/nameRule.mjs';
 import { MBrand, MSpin } from './brand.jsx';
 import { useT } from '@app/lib/i18n.jsx';
-import { nameMissing, ownName, ownTitle, profileBody, profileChanges, useFollowProfile, useProfilePrivacy } from '@app/lib/profileEdit.js';
+import { cardName, nameMissing, ownName, ownTitle, profileBody, profileChanges, useFollowProfile, useProfilePrivacy } from '@app/lib/profileEdit.js';
 import { Avatar, AvatarColors, LoadFail, SlideGroup, errorText, putPhoto } from './parts.jsx';
 import AiConsentSettings from './AiConsentSettings.jsx';
-import ProfileOpen from './ProfileOpen.jsx';
+import ProfileOpen, { Redraw } from './ProfileOpen.jsx';
 import { usePhotoPicker } from './AccountPhoto.jsx';
 import { haptic } from './haptics.js';
 import { useNoMacYet } from './macWhy.js';
@@ -58,7 +58,8 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
   const k = list.indexOf(key); // push 는 0, 프로필 1, 화면 2, 알림 3, 동의 4
   const theme = cleanTheme(shared?.theme);
   const toneNow = state.tone ?? accountTone(user?.id);
-  const name = seenName(state.name) || ownName(user) || t('settings.users.me');
+  const hidden = privacy?.on === true; // 비공개면 임시 이름과 색만
+  const name = hidden ? cardName(user) : seenName(state.name) || ownName(user) || t('settings.users.me');
   // 저장을 기다리는 사이 [건너뛰기]·[뒤로]로 떠났는지: 떠났으면 누른 순간의 것까지만 저장해요(Mac 처음 설정과 같음)
   const visit = useRef(0);
   useEffect(() => () => { visit.current += 1; }, []);
@@ -159,17 +160,16 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
       {key === 'profile' && <>
         <h1>{t('onboarding.steps.profile.label')}</h1>
         <div className="m-avpick">
-          <button type="button" className="m-avbtn" onClick={() => { haptic('tap'); pickPhoto(); }} aria-label={t('account.profile.pickPhoto')}>
+          {hidden ? <Avatar id={user?.id} name={name} tone={toneNow} photo="" preview size="xl" /> : <button type="button" className="m-avbtn" onClick={() => { haptic('tap'); pickPhoto(); }} aria-label={t('account.profile.pickPhoto')}>
             <Avatar id={user?.id} name={name} tone={toneNow} photoV={user?.photoV} photo={state.photo} preview size="xl" />
             <span className="m-avcam" aria-hidden="true"><Ico n="plus" s={14} /></span>
-          </button>
+          </button>}
           <AvatarColors value={toneNow} onChange={(tone) => patch({ tone })} /></div>
         {photoNode}
         <div className="flds">
-          <label className="m-fld"><span>{t('account.profile.name')}</span><input className="m-in" value={state.name} maxLength={30} autoComplete="name" onChange={(e) => patch({ name: e.target.value })} /></label>
-          <ProfileOpen privacy={privacy} field="name" />
-          <label className="m-fld"><span>{t('auth.login.jobTitle')} <small className="m-opt">{t('ui.optional')}</small></span><input className="m-in" value={state.title} maxLength={30} placeholder={t('mobile.setup.titlePh')} autoComplete="organization-title" onChange={(e) => patch({ title: e.target.value })} /></label>
-          <ProfileOpen privacy={privacy} field="title" />
+          <ProfileOpen privacy={privacy} />
+          {hidden ? <div className="profile-shut"><label className="m-fld"><span>{t('account.profile.name')}</span><input className="m-in" value={privacy.alias} readOnly /></label><Redraw privacy={privacy} /></div> : <label className="m-fld"><span>{t('account.profile.name')}</span><input className="m-in" value={state.name} maxLength={30} autoComplete="name" onChange={(e) => patch({ name: e.target.value })} /></label>}
+          <label className="m-fld"><span>{t('auth.login.jobTitle')} <small className="m-opt">{t('ui.optional')}</small></span><input className="m-in" value={hidden ? '' : state.title} readOnly={hidden} maxLength={30} placeholder={hidden ? '' : t('mobile.setup.titlePh')} autoComplete="organization-title" onChange={(e) => patch({ title: e.target.value })} /></label>
         </div>
         {state.error && <p className="m-err" role="alert"><Ico n="info" s={16} />{state.error}</p>}
       </>}

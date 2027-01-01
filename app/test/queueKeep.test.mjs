@@ -249,3 +249,12 @@ test('연결: 끄기 전에 남기고, 로그인하면 읽고, 로그아웃이�
   assert.match(main, /handle\('ai:queueKeptList', \(\) => \{\n\s*if \(!orchestrator\.me \|\| !fileKeep\.ready\) return \[\];\n\s*orchestrator\.askAgain\(queueKeep\.asks\(\)\);/, '보내지 못한 가린 답은 카드로 다시 물음');
   assert.match(main, /queueKeep\.take\(\)\.map\(\(x\) => \(\{ \.\.\.x, files: x\.files\.map\(\(id\) => fileKeep\.get\(id\)\)/, '붙였던 파일도 되살려 함께 넘김');
 });
+
+test('끼워 넣어 에이전트가 읽은 지시는 붙인 파일의 보관 사본도 지워요(원래 첨부 폴더에서 읽으니)', () => {
+  const dropped = [];
+  const q = new QueueKeep({ dir: () => '', seal: (b) => b, open: (b) => b, dropFiles: (ids) => dropped.push(...ids) });
+  q.add('solo:c1', { id: 'w1', kind: 'chat', text: '이것도 봐 줘', kept: [{ id: 'f1' }, { id: 'f2' }] });
+  q.read('w1');
+  assert.deepEqual(dropped, ['f1', 'f2']);
+  assert.equal(q.waits('w1'), false);
+});

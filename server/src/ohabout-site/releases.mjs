@@ -1,6 +1,100 @@
 // Generated from app/src/whats-new.md. Do not edit: change the notes there, then run `node app/scripts/release-notes.mjs --site`.
 export const releases = [
   {
+    "version": "1.0.4",
+    "date": "2027-01-01",
+    "ko": {
+      "intro": "비공개 프로필을 스위치 하나로 켜고 끄면 이미 보낸 메시지의 이름까지 함께 바뀌고, 에이전트 작업에서 사진과 동영상을 그 자리에서 볼 수 있어요.",
+      "groups": [
+        {
+          "title": "주요 변경",
+          "items": [
+            {
+              "name": "비공개 프로필",
+              "text": "스위치 하나로 이름, 직함, 이메일, 사진을 숨기고 어디서나 임시 이름으로 보이며, 끄면 적어 둔 내용이 그대로 돌아와요. (#44)"
+            },
+            {
+              "name": "보낸 메시지의 이름도 함께",
+              "text": "이름을 바꾸거나 비공개로 바꾸면 1.0.4부터 쓴 메시지의 멘션, 인용, 공지에도 지금 이름이 보여요. (#45)"
+            },
+            {
+              "name": "에이전트 작업의 사진과 동영상",
+              "text": "에이전트가 본 그림은 작업 줄 옆에서 눌러 크게 넘겨 보고, 보낸 사진과 동영상은 채널처럼 미리 보기와 묶음으로 볼 수 있어요. (#42, #43, #44)"
+            }
+          ]
+        },
+        {
+          "title": "개선",
+          "items": [
+            {
+              "text": "Claude와 Codex가 일하는 중에도 사진이나 파일을 붙인 메시지를 바로 보낼 수 있어요. (#42)"
+            },
+            {
+              "text": "회사 계정은 회사 밖의 워크스페이스에서 언제나 임시 이름으로 보이고, 이메일은 회사 밖에 보이지 않아요. (#44)"
+            },
+            {
+              "app": "Mac",
+              "text": "업데이트 단추를 둥근 모양으로 바꿨어요. (#44)"
+            }
+          ]
+        },
+        {
+          "title": "수정",
+          "items": [
+            {
+              "text": "에이전트가 만든 그림이 답 끝에 몰리거나 두 번 보이던 문제를 고쳐, Mac과 iPhone에서 같은 자리에 보여요. (#42)"
+            }
+          ]
+        }
+      ]
+    },
+    "en": {
+      "intro": "One private profile switch also changes your name in messages you already sent, and photos and videos in agent tasks appear right where they belong.",
+      "groups": [
+        {
+          "title": "Highlights",
+          "items": [
+            {
+              "name": "Private profile",
+              "text": "One switch hides your name, title, email and photo behind a temporary name everywhere, and turning it off brings everything back. (#44)"
+            },
+            {
+              "name": "Names in sent messages follow",
+              "text": "When you change your name or go private, mentions, quotes and notices in messages written in 1.0.4 or later show your current name. (#45)"
+            },
+            {
+              "name": "Photos and videos in agent tasks",
+              "text": "Pictures an agent looked at sit beside their step and open large with paging, and photos and videos you send appear as previews and groups, as in channels. (#42, #43, #44)"
+            }
+          ]
+        },
+        {
+          "title": "Improvements",
+          "items": [
+            {
+              "text": "Messages with photos or files can be sent right away while an agent is working, with Claude and Codex. (#42)"
+            },
+            {
+              "text": "Company accounts always appear under a temporary name outside the company, and email addresses are never shown there. (#44)"
+            },
+            {
+              "app": "Mac",
+              "text": "The update button is now round. (#44)"
+            }
+          ]
+        },
+        {
+          "title": "Fixes",
+          "items": [
+            {
+              "text": "Pictures from an agent no longer gather at the end of an answer or appear twice, and Mac and iPhone show them in the same place. (#42)"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
     "version": "1.0.3",
     "date": "2027-01-01",
     "ko": {

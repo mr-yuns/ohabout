@@ -12,6 +12,7 @@ import FileName from '@app/ui/FileName.jsx';
 import { videoAttachment } from './videoLook.js';
 import './fileList.css';
 import { Icon, IconButton, Spinner } from './parts.jsx';
+import PartRing from '@app/components/PartRing.jsx';
 import { useDarkBars } from './theme.js';
 import { ShareButton, ShareFailed, useShareOut } from './shareOut.jsx';
 
@@ -111,7 +112,9 @@ export default function FileViewer({ file, root = null, onMessage = null, onClos
         <div className="bar-side end"><ShareButton out={out} /></div>
       </header>
       <div className={`viewer-body ${kind}`}>
-        {file.loading ? <div className="viewer-wait"><Spinner label={t('common.loading')} /></div> : null}
+        {file.loading ? <div className="viewer-wait">{file.part != null
+          ? <span role="progressbar" aria-label={t('common.loading')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(file.part * 100)}><PartRing part={file.part} size={44} /></span>
+          : <Spinner label={t('common.loading')} />}</div> : null}
         {!file.loading && kind === 'pdf' && !ANDROID ? <iframe src={url} title={file.name} /> : null}
         {/* 동영상(LEAD-UI-03): ▶ 를 눌러 들어온 화면이라 바로 틀어요(카카오톡·메시지와 같게) */}
         {!file.loading && kind === 'video' && !stuck && url ? <video src={`${url}#t=0.001`} controls autoPlay playsInline preload="auto" onError={() => setStuck(true)} aria-label={file.name} /> : null}

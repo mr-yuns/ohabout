@@ -9,7 +9,7 @@ import { Mark } from './authParts.jsx';
 import { Avatar, BusyButton, Menu, MenuItem, RefreshButton, RetryButton, Select, SlideGroup, Toggle, useCountsAsDialog, useEscape } from '../ui.jsx';
 import PhotoCrop from '../dialogs/PhotoCrop.jsx';
 import { cropPhoto, loadPhoto, usePhoto } from '../lib/profiles.js';
-import { ownName, ownTitle, profileBody, profileChanges, profileFields, useFollowProfile, useProfilePrivacy } from '../lib/profileEdit.js';
+import { cardName, ownName, ownTitle, profileBody, profileChanges, profileFields, useFollowProfile, useProfilePrivacy } from '../lib/profileEdit.js';
 import { chatAgents, localAgentOf, terminalAgents } from '../lib/agentCatalog.js';
 import { ACCENT_PRESETS } from '../../core/accent.mjs';
 import { AccentPicker } from './ThemePicker.jsx';
@@ -73,8 +73,11 @@ export default function Onboarding({ flow, step, user, prefs, resumed, replay, o
   const pills = F.filter((x) => x !== 'welcome' && x !== 'done');
   const pi = pills.indexOf(key);
   // 프로필 단계 밖(미리 보기·봇 이름·완료 요약)에서는 저장된 값으로: 이름을 비우거나 고치다 [나중에]로 넘어온 글은 저장되지 않았어요
-  const seen = key === 'profile' ? st : { ...st, ...profileFields(user), photo: undefined, hasPhoto: (user?.photoV || 0) > 0 };
-  const name = seenName(seen.name) || ownName(user) || t('onboarding.me');
+  // 비공개면 어디서나 임시 이름이고 직함과 사진은 비어요
+  const hidden = privacy?.on === true;
+  const typed = key === 'profile' ? st : { ...st, ...profileFields(user), photo: undefined, hasPhoto: (user?.photoV || 0) > 0 };
+  const seen = hidden ? { ...typed, name: cardName(user), title: '', photo: undefined, hasPhoto: false, hidden } : typed;
+  const name = seenName(seen.name) || cardName(user) || t('onboarding.me');
   // 별칭을 읽기 전에는 기본 이름을 보이지 않아요(잠깐 보였다 바뀌지 않게 자리만 둬요). 못 읽었으면 "내 봇"으로 불러요.
   const unread = st.aliasSaved === null;
   const alias = key === 'bot' ? cleanAlias(st.alias) || (st.aliasSeen ? '' : st.aliasSaved) : st.aliasSaved;
@@ -406,23 +409,29 @@ function Welcome() {
 }
 function ProfileStep({ st, patch, name, onPhoto, user, toneNow, privacy }) {
   const { t } = useT();
-  // 칸 이름 줄 오른쪽의 공개 스위치(설정 › 계정과 같음, 옛 서버에는 없어요)
-  const openTo = (key) => privacy && <span className="set-openline"><span aria-hidden="true">{t(privacy.text.open)}</span><Toggle checked={privacy.shows[key]} disabled={privacy.busy} onChange={(on) => privacy.show(key, on)} label={t(privacy.text.openTo[key])} /></span>;
+  const hidden = privacy?.on === true;
+  const redraw = privacy && <button type="button" className="link-btn" disabled={privacy.busy} onClick={privacy.redraw}>{t('account.profile.redraw')}</button>;
+  const photoOn = st.hasPhoto && !hidden; // 비공개인 동안에는 색만 골라요(올려 둔 사진은 그대로 남아요)
   const input = useRef(null);
   const shownPhoto = st.photo !== undefined ? st.photo : null;
   return (
     <>
-      <div className={privacy ? 'two ob-one' : 'two'}>
-        <div className="fld"><div className="ob-openrow"><label htmlFor="obName">{t('onboarding.profile.name')}</label>{openTo('name')}</div><input className="input" id="obName" value={st.name} maxLength={20} placeholder={ownName(user)} data-autofocus onChange={(e) => patch({ name: e.target.value })} />
-          {privacy && !privacy.shows.name && <small className="set-alias" role="status">{t(privacy.text.seenAs, { name: privacy.alias })}<button type="button" className="link-btn" disabled={privacy.busy} onClick={privacy.redraw}>{t('account.profile.redraw')}</button></small>}{privacy?.shows.name && <small className="set-advised">{t('account.profile.advised')}</small>}</div>
-        <div className="fld"><div className="ob-openrow"><label htmlFor="obTitle">{t('onboarding.profile.jobTitle')} <small>{t('ui.optional')}</small></label>{openTo('title')}</div><input className="input" id="obTitle" value={st.title} maxLength={24} placeholder={t('onboarding.profile.jobPh')} onChange={(e) => patch({ title: e.target.value })} />{privacy?.shows.title && <small className="set-advised">{t('account.profile.advised')}</small>}</div>
+      {/* [비공개 프로필](설정 › 계정과 같음, 옛 서버에는 없어요) */}
+      {privacy && <div className="fld-row ob-private"><div><b>{t('account.profile.private')}</b>
+        {privacy.outside ? <small className="set-alias" role="status">{t('account.profile.outsideAs', { name: privacy.alias })}{redraw}</small> : <small>{t('account.profile.privateHint')}</small>}</div>
+        <Toggle checked={privacy.on} disabled={privacy.busy} onChange={privacy.turn} label={t('account.profile.private')} /></div>}
+      <div className="two">
+        {hidden
+          ? <div className="fld"><div className="ob-openrow"><label htmlFor="obName">{t('onboarding.profile.name')}</label>{redraw}</div><input className="input" id="obName" value={privacy.alias} readOnly /></div>
+          : <div className="fld"><label htmlFor="obName">{t('onboarding.profile.name')}</label><input className="input" id="obName" value={st.name} maxLength={20} placeholder={ownName(user)} data-autofocus onChange={(e) => patch({ name: e.target.value })} /></div>}
+        <div className="fld"><label htmlFor="obTitle">{t('onboarding.profile.jobTitle')} <small>{t('ui.optional')}</small></label><input className="input" id="obTitle" value={hidden ? '' : st.title} disabled={hidden} maxLength={24} placeholder={hidden ? '' : t('onboarding.profile.jobPh')} onChange={(e) => patch({ title: e.target.value })} /></div>
       </div>
-      <div className="fld"><span className="lbl">{t('onboarding.profile.photo')}</span>
+      <div className="fld"><span className="lbl">{t(hidden ? 'onboarding.profile.avatarColor' : 'onboarding.profile.photo')}</span>
         <div className="swatches ob-tones" role="radiogroup" aria-label={t('onboarding.profile.avatarColor')}>
-          {[0, 1, 2, 3, 4, 5].map((n) => <button key={n} type="button" role="radio" aria-checked={!st.hasPhoto && toneNow === n} className={`sw tone${n}${!st.hasPhoto && toneNow === n ? ' on' : ''}`} title={t('account.profile.colorN', { n: n + 1 })} aria-label={t('account.profile.colorN', { n: n + 1 })} onClick={() => patch({ tone: n, photo: st.hasPhoto ? '' : undefined, hasPhoto: false })}>{name[0]}</button>)}
-          <span className="ob-swsep" />
+          {[0, 1, 2, 3, 4, 5].map((n) => <button key={n} type="button" role="radio" aria-checked={!photoOn && toneNow === n} className={`sw tone${n}${!photoOn && toneNow === n ? ' on' : ''}`} title={t('account.profile.colorN', { n: n + 1 })} aria-label={t('account.profile.colorN', { n: n + 1 })} onClick={() => patch(hidden ? { tone: n } : { tone: n, photo: st.hasPhoto ? '' : undefined, hasPhoto: false })}>{name[0]}</button>)}
+          {!hidden && <><span className="ob-swsep" />
           <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
-          <button type="button" className={`sw ob-swphoto${st.hasPhoto ? ' on' : ''}`} title={st.hasPhoto ? t('onboarding.profile.change') : t('onboarding.profile.upload')} aria-label={t('onboarding.profile.upload')} onClick={() => input.current?.click()}>{st.hasPhoto ? <Avatar id={user?.id} name={name} tone={st.tone ?? undefined} photo={shownPhoto ?? undefined} size="md" /> : <Icon.Camera size={15} />}</button>
+          <button type="button" className={`sw ob-swphoto${st.hasPhoto ? ' on' : ''}`} title={st.hasPhoto ? t('onboarding.profile.change') : t('onboarding.profile.upload')} aria-label={t('onboarding.profile.upload')} onClick={() => input.current?.click()}>{st.hasPhoto ? <Avatar id={user?.id} name={name} tone={st.tone ?? undefined} photo={shownPhoto ?? undefined} size="md" /> : <Icon.Camera size={15} />}</button></>}
         </div>
       </div>
     </>
@@ -622,7 +631,7 @@ function Preview({ k, st, name, botName, toneNow, user, connected, platNow, repl
     </div>
   );
   if (k === 'profile') return (
-    <div className="ob-pvp"><div className="pcard"><div className={`cover tone${toneNow}`} /><div className="in"><MeAv st={st} user={user} toneNow={toneNow} name={name} big /><b>{name}</b><span>{st.title.trim() || t('onboarding.pv.noTitle')}</span><div className="st"><i />{t('onboarding.pv.online')}</div><div className="ob-pcact"><span><Icon.Chat size={13} />{t('onboarding.pv.message')}</span><span><Icon.At size={13} />{t('onboarding.pv.callBtn')}</span></div></div></div>
+    <div className="ob-pvp"><div className="pcard"><div className={`cover tone${toneNow}`} /><div className="in"><MeAv st={st} user={user} toneNow={toneNow} name={name} big /><b>{name}</b>{!st.hidden && <span>{st.title.trim() || t('onboarding.pv.noTitle')}</span>}<div className="st"><i />{t('onboarding.pv.online')}</div><div className="ob-pcact"><span><Icon.Chat size={13} />{t('onboarding.pv.message')}</span><span><Icon.At size={13} />{t('onboarding.pv.callBtn')}</span></div></div></div>
       <div className="ob-pvline"><small>{t('onboarding.pv.inChannel')}</small><div className="pv-msg">{me}<div><b>{name}</b><span className="meta">{st.title.trim()}</span><p>{t('onboarding.pv.myMsg')}</p></div></div></div></div>
   );
   if (k === 'agents') return (

@@ -46,12 +46,12 @@ const NOT_SENDING = [
   ['세션·기록·설정을 읽거나 고쳐요', `
     ai:queueKeptList ai:queueKeptDone ai:agentLog ai:terminals ai:gitInfo ai:gitRefs ai:reviewList ai:reviewDiff ai:reviewAct ai:commands ai:mentions ai:memory
     ai:memoryOpen ai:live ai:reviews ai:log ai:reviewEdit ai:clearLog ai:taskEdit ai:taskClose ai:taskUpload ai:tools ai:info ai:limits ai:limitsAll ai:setOptions
-    aiFile:add aiFile:posted aiFile:discard aiFile:again aiFile:preview aiFile:save folder:exists folder:preview folder:saveAs folder:check folder:upload folder:reveal
+    aiFile:add aiFile:posted aiFile:discard aiFile:again aiFile:preview aiFile:look aiFile:video aiFile:save folder:exists folder:preview folder:saveAs folder:check folder:upload folder:reveal
     folder:open ai:session ai:renameSession ai:newSession ai:homeSessions ai:roomStops ai:spaceStops ai:consentStops ai:adoptSession ai:context solo:context solo:unread solo:failed solo:list solo:names solo:new solo:forgetFolder
     solo:importList solo:import solo:contentSearch solo:info solo:routine solo:pin solo:allowHome solo:manage solo:manageScope solo:scopeRepeats solo:manageState
     solo:history solo:readReply solo:log solo:live solo:activity solo:commands solo:mentions solo:memory solo:memoryOpen solo:newHere solo:agentLog solo:terminals
     solo:gitInfo solo:gitRefs solo:reviewList solo:reviewDiff solo:reviewAct solo:fork solo:rename solo:resume soloFile:add soloFile:move soloFile:discard soloFile:again
-    soloFile:preview soloFile:save solo:folderExists ai:image ai:imageSave ai:output solo:folderPreview solo:folderSaveAs solo:folderReveal solo:folderOpen
+    soloFile:preview soloFile:look soloFile:video soloFile:save solo:folderExists ai:image ai:imageSave ai:output solo:folderPreview solo:folderSaveAs solo:folderReveal solo:folderOpen
     solo:claudeDocumentPreview soloFile:history ai:export solo:export`],
   ['내 스타일·방 기억·메모를 저장해요', `
     botMemory:get botMemory:edit botMemory:rooms myStyle:get myStyle:edit myStyle:answer memo:list memo:add memo:edit memo:pin memo:remove`],

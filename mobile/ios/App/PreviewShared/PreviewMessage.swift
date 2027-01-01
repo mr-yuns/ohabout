@@ -139,6 +139,18 @@ enum PreviewMessage {
         return chars.count > 120 ? String(String.UnicodeScalarView(chars.prefix(119))) + "…" : out
     }
 
+    /// 글 속의 사람 번호 표시(U+E000 번호 U+E001)를 서버가 글에 실은 지금 이름(names)으로 그립니다. app/core/people.mjs 의 drawText 와 같은 규칙.
+    static func drawPeople(_ text: String, _ names: [String: Any]?) -> String {
+        guard text.contains("\u{E000}"), let re = try? NSRegularExpression(pattern: "\u{E000}([0-9]{1,15})\u{E001}") else { return text }
+        var out = text
+        for m in re.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+            guard let all = Range(m.range, in: text), let id = Range(m.range(at: 1), in: text) else { continue }
+            let name = (names?[String(text[id])] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            out = out.replacingOccurrences(of: String(text[all]), with: name.isEmpty ? "…" : name)
+        }
+        return out
+    }
+
     static func open(_ message: [String: Any], keys: [String: String], roomId: Int, messageId: Int, strings: PreviewText = .system) throws -> (sender: String, body: String)? {
         guard message["deleted"] as? Bool != true,
               message["id"] as? Int == messageId, message["roomId"] as? Int == roomId,
@@ -157,7 +169,7 @@ enum PreviewMessage {
         guard let content = try JSONSerialization.jsonObject(with: plain) as? [String: Any],
               content["by"] as? Int == author, let mid = content["mid"] as? String, !mid.isEmpty else { return nil }
         let title = ["ai_draft", "decision_request"].contains(kind) ? content["title"] as? String : nil
-        var body = line((title?.isEmpty == false ? title : content["text"] as? String) ?? "", strings)
+        var body = line(drawPeople((title?.isEmpty == false ? title : content["text"] as? String) ?? "", message["names"] as? [String: Any]), strings)
         if body.isEmpty, let files = content["files"] as? [[String: Any]], !files.isEmpty {
             body = strings.count(files.allSatisfy { ($0["mime"] as? String ?? "").hasPrefix("image/") } ? "preview.photos" : "preview.attachments", files.count)
         }

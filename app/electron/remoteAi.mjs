@@ -29,7 +29,7 @@ import { createHash } from 'node:crypto';
 import { AI_FILE_MAX, AI_FILES_PER_MESSAGE } from './aiFiles.mjs';
 import { FOLDER_SERVERS_MAX } from './ai/ompMcp.mjs';
 import { AI_FULL_PARTS_MAX, fullPart } from './remoteImage.mjs';
-import { sentPicture } from './sentImages.mjs';
+import { SENT_VIDEO_PARTS_MAX, sentFilm, sentPicture } from './sentImages.mjs';
 import { namedSession } from './soloScope.mjs';
 import * as appLog from './appLog.mjs';
 import { saidError } from './localError.mjs';
@@ -49,7 +49,7 @@ import { answerText, pickedLabels } from './ai/acpAsk.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
 const ENTRY_ID = /^[A-Za-z0-9._:/-]{1,200}$/;
-export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.file', 'solo.send', 'solo.stop', 'queue.steer', 'queue.send', 'queue.cancel', 'file.drop', 'solo.watch', 'room.file', 'room.ask', 'room.rewrite', 'room.summarize', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.flowUnqueue', 'ws.flowAuto', 'ws.flowLeave', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.taskChange', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'ai.commands', 'ai.mentions', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'ai.sent', 'svcBots.list', 'svcBots.open', 'svcBots.todo', 'svcBots.ask', 'svcBots.runNow', 'svcBots.cancel', 'svcBots.noSend', 'svcBots.extAct', 'svcBots.retry', 'svcBots.memoryOk', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'turn.undo', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.notice', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff', ...REMOTE_TOOL_OPS];
+export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.file', 'solo.send', 'solo.stop', 'queue.steer', 'queue.send', 'queue.cancel', 'file.drop', 'solo.watch', 'room.file', 'room.ask', 'room.rewrite', 'room.summarize', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.flowUnqueue', 'ws.flowAuto', 'ws.flowLeave', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.taskChange', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'ai.commands', 'ai.mentions', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'ai.sent', 'ai.sentLook', 'ai.sentVideo', 'svcBots.list', 'svcBots.open', 'svcBots.todo', 'svcBots.ask', 'svcBots.runNow', 'svcBots.cancel', 'svcBots.noSend', 'svcBots.extAct', 'svcBots.retry', 'svcBots.memoryOk', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'turn.undo', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.notice', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff', ...REMOTE_TOOL_OPS];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -502,7 +502,8 @@ function turnPart(p, { homes, lastPlan = null } = {}) {
     }
     case 'thinking': return thinkingPart(p, id);
     case 'tool': return { id, kind: 'tool', tool: str(p.tool, 40), label: str(p.label || p.tool, 60), target: str(p.target, 120), status: str(p.status, 20), ...(p.group ? { group: str(p.group, 20) } : {}), ...kin,
-      ...(Array.isArray(p.images) && p.images.length ? { images: Math.min(p.images.length, 99) } : {}),
+      // 결과 그림의 참조(8개까지): 폰도 Mac 처럼 낸 일 바로 아래 제자리에 그려요(@app/lib/turnProgress.js flowTurn). 옛 폰은 길이만 세요(imageCount)
+      ...(Array.isArray(p.images) && p.images.length ? { images: p.images.slice(0, 8).map((x) => String(x?.ref || '')).filter((r) => IMAGE_REF.test(r)) } : {}),
       ...(Number.isInteger(p.exit) ? { exit: p.exit } : {}), ...(Number(p.ms) > 0 ? { ms: Math.round(Number(p.ms)) } : {}), ...taskBits(p), ...agentBits(p), ...commandIO(p), ...blockedBits(p) };
     case 'diff': return { id, kind: 'diff', file: str(p.file, 120), ...p.at, added: Number(p.added) || 0, removed: Number(p.removed) || 0, status: str(p.status, 20), ...(p.created ? { created: true } : {}), ...(p.same ? { same: true } : {}), ...kin, ...blockedBits(p) };
     case 'todo': return { id, kind: 'todo', items: (Array.isArray(p.items) ? p.items : []).slice(0, 30).map((x) => ({ text: str(x?.text, 120), status: str(x?.status, 20) })) };
@@ -763,7 +764,8 @@ export function slimEntry(entry, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET, 
     ...(e.type === 'ai' && Number.isSafeInteger(e.decisionReview?.questionId) && e.decisionReview.questionId > 0 && Number.isSafeInteger(e.decisionReview.questionRev) && e.decisionReview.questionRev >= 0
       ? { decisionReview: { questionId: e.decisionReview.questionId, questionRev: e.decisionReview.questionRev } } : {}),
     ...(e.type === 'ai' && e.taskChange ? { taskChange: slimTaskChange(e.taskChange) } : {}), // 말로 바꾼 할 일(답 아래 한 줄), 옛 폰은 모르는 칸
-    ...(Array.isArray(e.files) && e.files.length ? { files: e.files.slice(0, 20).map((f) => ({ name: str(f?.name, 200), image: !!f?.image, ...(e.type === 'me' && sentPicture(e, f) ? { pic: true } : {}) })) } : {}),
+    ...(Array.isArray(e.files) && e.files.length ? { files: e.files.slice(0, 20).map((f) => ({ name: str(f?.name, 200), image: !!f?.image, ...(e.type === 'me' && sentPicture(e, f) ? { pic: true } : {}),
+      ...(e.type === 'me' && sentFilm(e, f) ? { film: true, ...(Number.isSafeInteger(f.size) && f.size >= 0 ? { size: f.size } : {}) } : {}) })) } : {}),
     ...(e.type === 'me' && Array.isArray(e.quotes) && e.quotes.length ? { quotes: e.quotes.length } : {}), // 채널에서 고른 글의 수(내용은 Mac 에만). 옛 폰은 모르는 칸
     // Codex 앱의 예약 실행이 보낸 요청(내 말 줄): 폰도 Mac 처럼 "예약 실행이 보냄"을 붙여요.
     ...(e.type === 'me' && e.scheduled === true ? { scheduled: true } : {}),
@@ -801,7 +803,7 @@ export function slimEntry(entry, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET, 
     ...((e.type === 'ai' || e.type === 'error') && Math.round(took || Number(e.took)) > 0 ? { took: Math.round(took || Number(e.took)) } : {}),
     // 그 차례의 번호: 폰이 도는 동안 펼친 목록을 끝난 뒤에도 펼친 채로 이어요(steerOrder.js foldOf). 옛 폰은 모르는 칸
     ...((e.type === 'ai' || e.type === 'error') && typeof e.streamId === 'string' && e.streamId ? { turn: str(e.streamId, 80) } : {}),
-    // 도구 결과 이미지(참조만, 8개까지): 폰이 답 카드 아래에 작은 그림으로(ai.image)
+    // 도구 결과 이미지(참조만, 8개까지): 옛 폰은 답 카드 아래에 모아서, 새 폰은 조각에 없는 것(앞에서 뺀 단계)만 그 자리에(ai.image)
     ...(e.type === 'ai' && Array.isArray(e.parts) ? entryImages(e.parts) : {}),
     // AI 가 물은 질문(읽기 전용 카드): 폰도 Mac 처럼 질문·보기·고른 답을 보입니다. 실패하거나 한도로 멈춘 줄에도 실어요(옛 폰은 그 줄에서 그리지 않음)
     ...((e.type === 'ai' || e.type === 'error') && Array.isArray(e.parts) && e.parts.some((p) => p?.kind === 'question') ? { questions: e.parts.filter((p) => p?.kind === 'question').slice(0, 20).map(slimQuestion) } : {}),
@@ -1534,7 +1536,8 @@ export class RemoteAi {
         const text = askText(a.text, image || files.length);
         if (files.length + (image ? 1 : 0) > AI_FILES_PER_MESSAGE) throw refuse('too_big', t('main.remoteAi.tooManyFiles', { n: AI_FILES_PER_MESSAGE }));
         this.watch(from, key);
-        // now(새 폰, info.steer): 일하는 중이면 지금 하는 일에 끼워 넣어요(Mac 의 ⌘Enter 와 같은 실행부). 첨부가 있거나 받지 못하면 아래처럼 대기열로.
+        // now(새 폰, info.steer): 일하는 중이면 지금 하는 일에 끼워 넣어요(Mac 의 ⌘Enter 와 같은 실행부). 받지 못하면 아래처럼 대기열로.
+        // 사진·파일을 붙인 말은 줄에 세운 뒤 곧바로 이어 넣어요(soloSend 의 now, Mac 의 [지금 보내기]와 같음)
         let idle = false; // 끼워 넣으려는 사이 차례가 막 끝났으면(reason 'idle') 아래 보내기가 바로 새 실행을 시작해요. 폰은 "끝난 뒤 보낼게요"를 띄우지 않아요
         if (a.now === true && !image && !files.length && d.steer) {
           const r = await d.steer(key, text, ...(a.askId ? [a.askId] : []));
@@ -1546,7 +1549,8 @@ export class RemoteAi {
         // 다만 Mac 이 이미 그 요청의 폴더로 옮긴 번호(보내기 도중 실패, 감사 참고 C)는 더 쓸 수 없어 잊어요: 같은 번호로 다시 보내면
         // bad_request 라 폰이 파일을 다시 올려요(첨부 없이 메시지만 가지 않게). 옮긴 파일은 크기 합에도 더 세지 않아요
         try {
-          await d.soloSend(key, text, image, ...(files.length || a.askId || agreeArg(a) ? [files] : []), ...(a.askId || agreeArg(a) ? [a.askId || ''] : []), ...(agreeArg(a) ? [agreeArg(a)] : []));
+          const now = a.now === true && (!!image || files.length > 0);
+          await d.soloSend(key, text, image, ...(files.length || a.askId || agreeArg(a) || now ? [files] : []), ...(a.askId || agreeArg(a) || now ? [a.askId || ''] : []), ...(agreeArg(a) || now ? [agreeArg(a) || ''] : []), ...(now ? [true] : []));
         } catch (e) {
           for (const id of files) if (d.soloFileStaged && !d.soloFileStaged(id)) this.phoneFiles.delete(id);
           throw e;
@@ -1622,8 +1626,8 @@ export class RemoteAi {
           idle = r?.reason === 'idle';
         }
         try {
-          const stop = stopArg(a), agree = agreeArg(a);
-          await d.roomAsk(roomId, text, image, ...(files.length || a.askId || stop || agree ? [files] : []), ...(a.askId || stop || agree ? [a.askId || ''] : []), ...(stop || agree ? [stop] : []), ...(agree ? [agree] : []));
+          const stop = stopArg(a), agree = agreeArg(a), now = a.now === true && (!!image || files.length > 0); // now: 사진·파일을 붙인 말도 곧바로 이어 넣음(solo.send 와 같음)
+          await d.roomAsk(roomId, text, image, ...(files.length || a.askId || stop || agree || now ? [files] : []), ...(a.askId || stop || agree || now ? [a.askId || ''] : []), ...(stop || agree || now ? [stop] : []), ...(agree || now ? [agree || ''] : []), ...(now ? [true] : []));
         } catch (e) {
           for (const id of files) if (d.roomFileStaged && !d.roomFileStaged(id)) this.phoneFiles.delete(id);
           throw e;
@@ -1925,6 +1929,23 @@ export class RemoteAi {
         if (typeof a.entryId !== 'string' || !ENTRY_ID.test(a.entryId) || !Number.isSafeInteger(a.i) || a.i < 0 || a.i >= 20) throw refuse('bad_request', t('main.remoteAi.imageReferenceIsntValid'));
         if (!d.sentThumb) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
         return imageAnswer(a, () => d.sentThumb(scope, a.entryId, a.i), () => d.sentFull(scope, a.entryId, a.i));
+      }
+      // 내가 그 말에 붙여 보낸 동영상(sentImages.mjs): 첫 장면과 길이(ai.sentLook → { look: { p, s } | null }), 트는 내용(ai.sentVideo, REMOTE_FILE_PART 바이트씩 part 번째 조각).
+      // 옛 폰은 film 표시를 몰라 청하지 않아요.
+      case 'ai.sentLook':
+      case 'ai.sentVideo': {
+        if ((a.key === undefined) === (a.roomId === undefined)) throw refuse('bad_request', t('main.remoteAi.couldntProcessRequest'));
+        const scope = a.key !== undefined ? soloKeyArg(a.key) : roomArg(a.roomId);
+        if (typeof a.entryId !== 'string' || !ENTRY_ID.test(a.entryId) || !Number.isSafeInteger(a.i) || a.i < 0 || a.i >= 20) throw refuse('bad_request', t('main.remoteAi.imageReferenceIsntValid'));
+        if (!d.sentLook || !d.sentVideo) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        if (op === 'ai.sentLook') {
+          const look = await d.sentLook(scope, a.entryId, a.i);
+          return { look: look?.p ? { p: look.p, ...(Number.isFinite(look.s) ? { s: look.s } : {}) } : null };
+        }
+        if (!Number.isSafeInteger(a.part) || a.part < 0 || a.part >= SENT_VIDEO_PARTS_MAX) throw refuse('bad_request', t('main.remoteAi.imagePieceNumberIsnt'));
+        const piece = await d.sentVideo(scope, a.entryId, a.i, a.part);
+        if (!piece) throw refuse('bad_request', t('main.remoteAi.imagePieceNumberIsnt'));
+        return piece;
       }
       // 서비스 봇 화면(remoteSvc.mjs): 보기·글 보내기·[지금 하기]·멈추기·자동 실행의 자료를 보내지 않기·"확인할 것"에 답하기만. 만들기·연결·설정·승인 방식·기억을 바꾸는 요청은 없어요.
       // 화면을 연 폰에만 바뀜 이벤트(svcBots)를 보내요.

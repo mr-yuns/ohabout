@@ -138,7 +138,7 @@ export function ProfileHost({ snap, spaceOf = null, user, online, connected = tr
   if (report?.targetUserId === target.userId) {
     return <ReportDialog target={report} onClose={() => setReport(null)} onToast={onToast} />;
   }
-  const known = connected && online instanceof Set ? online : null;
+  const known = connected && online instanceof Set ? (person.me ? new Set([...online, person.userId]) : online) : null; // 지금 쓰고 있는 나는 늘 접속 중
   const action = profileAction(person, { dmHere: inRoom && !!snap.room.dm });
   return (
     <ProfileDialog load={load} onRetry={again.reread} onToast={onToast} person={person} lines={profileLines(person, { dm: inRoom && !!snap.room.dm })} presence={person.disabled ? '' : presenceText(known, person.userId)} online={!person.disabled && !!known?.has(person.userId)} action={action} favorite={onToggleFavorite && !person.me && !person.disabled ? favorites.includes(person.userId) : null} onToggleFavorite={() => onToggleFavorite?.(person.userId)}

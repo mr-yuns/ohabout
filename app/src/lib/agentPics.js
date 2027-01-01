@@ -1,7 +1,7 @@
 // 에이전트 대화의 그림을 크게 본 채 넘기는 차례(두 앱 공용: Mac AgentFiles.jsx·FilePane.jsx, 폰 ui/AiParts.jsx).
 // 보낸 사진·도구 결과·답 속 그림(·바뀐 그림 파일)을 화면에 보이는 차례대로 한 줄로 세워요. 화면이 아니라 기록에서 골라, 접힌 줄이나 아직 그리지 않은 줄의 그림도 빠지지 않아요.
 // 크게 보는 동안에만 셈하고, 한 줄에서 고른 것은 그 줄에 기억해 둬요(글이 흘러나와도 바뀐 줄만 다시 봐요).
-import { changedFiles, entryParts, fileKind } from './aiParts.js';
+import { changedFiles, entryParts, fileKind, picRef, picsOf } from './aiParts.js';
 import { inlineMarks, linkTarget } from './mdInline.js';
 
 /** 글에 든 그림(data 주소)의 번호 */
@@ -53,7 +53,9 @@ export function entryPics(e) {
     for (const p of entryParts(e)) out.push(...partPics(p));
     out.push(...textPics(e.type === 'error' ? e.said : e.shownText ?? e.text));
     if (e.type !== 'aiSteps') for (const f of changedFiles(e.turnParts || e.parts, Array.isArray(e.changed) ? e.changed : []).files) if (f.path && fileKind(f.file) === 'image') out.push({ kind: 'path', path: f.path, name: String(f.file).split('/').pop(), part: f.part });
-    (Array.isArray(e.images) ? e.images : []).forEach((ref, i) => out.push({ kind: 'tool', ref, n: i + 1 })); // 폰이 받는 기록은 결과 그림을 답 끝에 모아 보여요
+    // 폰이 받는 기록의 결과 그림 모음: 조각(나뉜 차례는 차례 전체)에 이미 있는 그림은 빼요(넘겨 볼 때 두 번 나오지 않게)
+    const placed = new Set((e.turnParts || e.parts || []).flatMap(picsOf).map(picRef));
+    (Array.isArray(e.images) ? e.images : []).forEach((ref, i) => { if (!placed.has(picRef(ref))) out.push({ kind: 'tool', ref, n: i + 1 }); });
   }
   kept.set(e, out);
   return out;

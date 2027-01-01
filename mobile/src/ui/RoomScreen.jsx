@@ -25,6 +25,7 @@ import { authorOf, mentionNames, replyable } from './replyHead.js';
 import { askBotQuote, askableMembers, authorLabelIn, botCallStateText, botNameOf } from '@core/botName.mjs';
 import { roomKind, thisRoom } from '@core/roomTerms.mjs';
 import { shownRoom } from '@core/displayNames.mjs';
+import { renamePerson } from '@core/people.mjs';
 import { t as tNow } from '@core/i18n/index.mjs';
 import { activeChains } from '@core/botChain.mjs';
 import { quoteHeld, sharersOf } from '@app/lib/heldQuote.js';
@@ -674,16 +675,26 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
         // 공지(고정된 글)가 바뀌면 머리 아래 공지 칩을 맞춰요(Mac 과 같은 알림, 내용은 코어가 풀어 줌)
         setSnap((s) => (s && !s.root ? { ...s, pins: d } : s));
       } else if (msg.event === 'member.changed' && d?.member?.userId) {
+        // 이름이 바뀌었으면(이름 고침·프로필 비공개) 이미 그린 글의 그 사람 이름도 바로(Mac roomCache 와 같음)
+        const rename = (x) => renamePerson(x, d.member);
+        late.current = rename(late.current);
+        setMessages(rename);
         // 1:1 대화에서 이름이 바뀌면(이름을 고침, 또는 대화가 회사 워크스페이스와 그 밖 사이를 옮김) 글에 실린 이름도 달라져 다시 읽어요.
         const was = dm && membersRef.current.find((m) => m.userId === d.member.userId);
         if (was && was.name !== d.member.name) reload();
         // 구성원 줄이 바뀌면(AI 연결·게임 심판 허용 gameRefereeOff 등) 그 줄만 바꿔요. 게임 심판 고르기가 까닭을 바로 맞춰 보여요.
         setSnap(s => {
-          if (!s?.members) return s;
+          if (!s?.members) return rename(s);
           const members = s.members.some(m => m.userId === d.member.userId)
             ? s.members.map(m => m.userId === d.member.userId ? d.member : m) : [...s.members, d.member];
-          return { ...s, ...(Number.isSafeInteger(s.membersTotal) && Number.isSafeInteger(d.memberCount) ? { membersTotal: d.memberCount } : {}), members };
+          return { ...rename(s), ...(Number.isSafeInteger(s.membersTotal) && Number.isSafeInteger(d.memberCount) ? { membersTotal: d.memberCount } : {}), members };
         });
+      } else if (msg.event === 'member.changed' && d?.renamed) {
+        // 이 방을 나간 사람이 이름을 바꿈: 남은 글의 이름만
+        const rename = (x) => renamePerson(x, d.renamed);
+        late.current = rename(late.current);
+        setMessages(rename);
+        setSnap(rename);
       } else if (msg.event === 'member.status' && d?.userId) {
         // 에이전트가 켜지고 꺼진 것(Mac roomCache 와 같음): 질문 아래 줄과 봇 상태 줄이 바로 맞게
         setSnap((s) => withMemberStatus(s, d));

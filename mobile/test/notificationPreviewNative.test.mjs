@@ -63,6 +63,10 @@ function previewFixtures() {
     named({ authorIsAi: true, meta: { svcBot: { id: 4, name: 'CI 지킴이' } } }, 'CI 지킴이'),
     named({ authorIsAi: true, authorBotAlias: '도우미', meta: { svcBot: { id: 4, name: ' CI  지킴이 ' } } }, 'CI 지킴이'),
     named({ meta: { svcBot: { id: 4, name: 'CI 지킴이' } } }, '다라')];
+  // 글 속의 사람: 잠긴 글에는 번호만 있고 이름은 서버가 실은 지금 것(core/people.mjs). 이름을 모르면 "…"
+  const mention = fixture('@\uE0005\uE001님, @\uE0009\uE001 봐 주세요');
+  const people = [{ ...mention, message: { ...mention.message, names: { 5: ' 소풍 가는 $1 고라니 ' } }, expected: '@소풍 가는 $1 고라니님, @… 봐 주세요' },
+    { ...mention, expected: '@…님, @… 봐 주세요' }];
   // 알림 글의 언어: 앱이 저장한 언어(locale)가 en 이면 영어, ko 면 한국어, 그 밖의 언어 코드는 영어(네이티브는 en·ko 만 가짐)
   const localized = (locale, f, expected) => ({ ...f, locale, expected });
   const photos = (n, mime = 'image/png') => fixture('', { files: Array.from({ length: n }, () => ({ mime })) });
@@ -82,7 +86,7 @@ function previewFixtures() {
     {...valid,message:{...valid.message,authorId:3}}, {...valid,message:{...valid.message,kind:'question'}},
     {...valid,message:{...valid.message,deleted:true}}, {...valid,message:{...valid.message,body:valid.message.body + '!'}},
   ].map((f)=>({...f,expected:''}));
-  return [...good,...senders,...english,...invalid];
+  return [...good,...senders,...people,...english,...invalid];
 }
 
 

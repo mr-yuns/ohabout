@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs';
 import React, { act } from 'react';
 import { mountMini } from './support/miniDom.mjs';
 import * as sendBlock from '../src/lib/sendBlock.js';
+import { followNames, saidNames } from '../core/people.mjs';
+import { parseNames } from '../src/lib/draftKey.js';
 import * as heldHook from '../src/lib/useHeldSend.js';
 import * as outbox from '../src/lib/outbox.js';
 import * as consent from '../src/lib/botConsent.js';
@@ -64,7 +66,7 @@ async function start(t, { connected = true, bServer = SERVER } = {}) {
     const attach = { files, restore: setFiles, reset: () => setFiles([]), add: (l) => setFiles((c) => [...c, ...l]) };
     const type = (v) => { setText(v); own.saveDraft(draftKey, v); own.composerMemo.save(draftKey, {}); };
     ComposerCode(scope({
-      ...hooks, ...refs, ...own, ...outbox, ...sendBlock, ...heldHook, window: { room }, text, setText, files, attach, uploading: memoBusy, setMemoBusy, failures, setFailures, busy, setBusy, reply, setReply, asking: false, fitting: 0, quotes: [], targets: [], draftKey, roomId, user, members, others: members.filter((m) => m.userId !== user.id), connected,
+      ...hooks, ...refs, ...own, ...outbox, ...sendBlock, followNames, saidNames, parseNames, ...heldHook, window: { room }, text, setText, files, attach, uploading: memoBusy, setMemoBusy, failures, setFailures, busy, setBusy, reply, setReply, asking: false, fitting: 0, quotes: [], targets: [], draftKey, roomId, user, members, others: members.filter((m) => m.userId !== user.id), connected,
       queueOffline: true, threadMode: false, dm: false, threadRoot: null, keyWaiting: false, focusOnOpen: false, targetMembers: [], many: false, needsDecision: false, due: '', askOptions: false, optionRows: [], early: [], svcBots: [], roomBot: null, myBot: { ok: true }, alsoChannel: false, mentionWait: box.mentionWait || null, MSG_LIMIT: 4000, toWire: (x) => x, withSeq: (x) => x, namesWait, setNamesWait, t: (k) => k,
       resolveAiMentions: (x) => ({ ids: x.includes('@하늘봇') ? [3] : [], error: '', question: x }), svcMentionsOf: () => ({ ids: [], error: '' }), roomMacroOf: () => null, resolveMentions: () => [], hasMentionAll: () => false, withRoomMacro: (x) => x, gameSlash: () => null, restoreUnsent: (a) => a, draftAfterSend: (cur, same) => (same ? String(cur || '') : ''),
       botConsent: { channel: () => (box.consent ? box.consent() : Promise.resolve(true)) }, onSend: (body, view) => { box.enqueue(body, view); return Promise.resolve(); },

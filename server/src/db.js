@@ -937,6 +937,7 @@ export function openDb(path, { privateProfiles = privateProfilesByDefault() } = 
       AND CASE WHEN json_valid(json_extract(meta, '$.aiMentionStates'))
                THEN json_type(json_extract(meta, '$.aiMentionStates')) END = 'object'`);
   db.exec('CREATE INDEX IF NOT EXISTS messages_thread ON messages(thread_id, id)');
+  db.exec('CREATE INDEX IF NOT EXISTS messages_room_author ON messages(room_id, author_id)'); // 나간 사람이 이 방에 글을 썼는지(server.js peopleOf)
   db.exec(`CREATE INDEX IF NOT EXISTS messages_question_activity ON messages(room_id, (${QUESTION_LINK_SQL}), author_id, id)
     WHERE deleted = 0 AND (${QUESTION_LINK_SQL}) IS NOT NULL`);
   // 방 목록의 스레드 안 읽은 수(#18): 방의 댓글만 번호 순으로 훑고(원글은 건너뜀), 어떤 사람이 그 스레드에 지우지 않은 댓글을 달았는지 바로 찾습니다.
@@ -995,6 +996,7 @@ export function openDb(path, { privateProfiles = privateProfilesByDefault() } = 
   }
   migrateRoomLatest(db, rcols);
   migrateThreadPeople(db);
+  migrateMessagePeople(db);
   // 판정 요청과 질문만 훑는 조회("내 차례", 기한 알림)가 메시지 전체를 읽지 않게 합니다.
   db.exec("CREATE INDEX IF NOT EXISTS messages_requests ON messages(room_id, id) WHERE kind = 'decision_request'");
   db.exec(`CREATE INDEX IF NOT EXISTS messages_requests_by_question ON messages(room_id, json_extract(meta, '$.questionId'), id)
@@ -1050,6 +1052,9 @@ export function openDb(path, { privateProfiles = privateProfilesByDefault() } = 
   if (!ucols.includes('real_title')) db.exec("ALTER TABLE users ADD COLUMN real_title TEXT NOT NULL DEFAULT ''");
   if (!ucols.includes('alias')) db.exec("ALTER TABLE users ADD COLUMN alias TEXT NOT NULL DEFAULT ''");
   for (const col of ['show_name', 'show_title', 'show_email']) if (!ucols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`);
+  // profile_open: 본인이 고르는 프로필 공개 스위치(이름·직함·이메일·사진을 함께). NULL 은 아직 정하지 않은 계정(이 칸이 생기기 전이나 옛 서버가 만든 계정)이라 서버가 켜질 때 정해요(settleProfiles).
+  // show_* 는 회사 밖에서 보이는지예요: 회사 계정은 스위치를 켜도 0 이고, show_email 은 늘 0 이에요. 그래서 옛 서버로 되돌려도 회사 밖에 새지 않아요.
+  if (!ucols.includes('profile_open')) db.exec('ALTER TABLE users ADD COLUMN profile_open INTEGER');
   db.exec('DROP TRIGGER IF EXISTS users_keys_at');
   db.exec('DROP INDEX IF EXISTS users_keys_at');
   db.exec('CREATE TRIGGER IF NOT EXISTS users_keys_seq AFTER INSERT ON users BEGIN UPDATE users SET keys_seq = (SELECT MAX(keys_seq) FROM users) + 1 WHERE id = NEW.id; END');
@@ -1250,6 +1255,8 @@ export function openDb(path, { privateProfiles = privateProfilesByDefault() } = 
   settleStrayTasks(db);
   hashSessionTokens(db);
   // 기기별 세션(docs/mobile-design.md 3.4): 예전 세션은 Mac 앱의 것으로 봅니다. 기기 목록에서 가리킬 번호(sid)를 채웁니다.
+  // 판정의 제목·메모에 나오는 사람 번호(JSON, 이름은 내보낼 때 실음. server.js namesIn)
+  if (!db.prepare('PRAGMA table_info(decisions)').all().some((c) => c.name === 'people')) db.exec("ALTER TABLE decisions ADD COLUMN people TEXT NOT NULL DEFAULT ''");
   const sessCols = db.prepare('PRAGMA table_info(sessions)').all().map((c) => c.name);
   if (!sessCols.includes('sid')) db.exec('ALTER TABLE sessions ADD COLUMN sid TEXT');
   if (!sessCols.includes('client')) db.exec("ALTER TABLE sessions ADD COLUMN client TEXT NOT NULL DEFAULT 'mac'");
@@ -1310,7 +1317,7 @@ function migrateProfilePrivacy(db, privateProfiles) {
   if (!fresh.length && !drifted) return;
   db.exec('BEGIN IMMEDIATE');
   try {
-    db.exec("UPDATE users SET real_name = '', real_title = '', alias = '', show_name = 0, show_title = 0, show_email = 0 WHERE status = 'deleted' AND (alias != '' OR real_name != '' OR real_title != '' OR show_email != 0)");
+    db.exec("UPDATE users SET real_name = '', real_title = '', alias = '', show_name = 0, show_title = 0, show_email = 0, profile_open = NULL WHERE status = 'deleted' AND (alias != '' OR real_name != '' OR real_title != '' OR show_email != 0)");
     db.exec(`UPDATE users SET real_name = name, name = CASE WHEN show_name = 1 THEN name ELSE alias END WHERE alias != '' AND ${people} AND name != ${shown}`);
     db.exec(`UPDATE users SET real_title = title, title = CASE WHEN show_title = 1 THEN title ELSE '' END WHERE alias != '' AND ${people} AND title != ${shownTitle}`);
     if (fresh.length) {
@@ -1334,6 +1341,38 @@ function migrateProfilePrivacy(db, privateProfiles) {
         move.run(alias, show, u.id);
       }
     }
+    db.exec('COMMIT');
+  } catch (error) {
+    try { db.exec('ROLLBACK'); } catch {} // SQLite 가 먼저 되돌렸으면 원래 오류를 돌려줘요
+    throw error;
+  }
+}
+
+/**
+ * 프로필 공개 스위치(profile_open)를 정하지 않은 계정을 정하고, 회사 밖에서 보이는 값을 스위치에 맞춰요. 회사인지는 서버 설정(공개 메일 도메인)이 정해서 서버가 켜질 때마다 불러요.
+ * 공개로 정했는데 회사 밖에서 보이는 값이 가려져 있으면 비공개로 봐요: 서버를 옛 판으로 되돌린 사이 본인이 가렸거나(옛 판은 profile_open 을 몰라요),
+ * 회사 메일이던 도메인이 공개 메일이 된 계정이라, 묻지 않고 공개하지 않아요.
+ * 정하지 않은 계정: 회사 계정은 공개(회사 안에서는 이미 진짜 이름이 보이던 계정이에요), 그 밖의 계정은 이름과 직함을 모두 공개해 두었을 때만 공개.
+ */
+export function settleProfiles(db, { privateProfiles, companyOf }) {
+  const rows = db.prepare(`SELECT id, email, name, title, real_name, real_title, alias, profile_open, show_name, show_title, show_email
+    FROM users WHERE alias != '' AND status != 'deleted' AND bot_room IS NULL`).all();
+  const put = db.prepare('UPDATE users SET profile_open = ?, name = ?, title = ?, show_name = ?, show_title = ?, show_email = ?, profile_v = MAX(profile_v + 1, ?) WHERE id = ?');
+  const fixes = [];
+  for (const u of rows) {
+    const company = !!companyOf(u.email);
+    const shown = !!u.show_name && (!!u.show_title || !u.real_title);
+    const settled = privateProfiles && u.profile_open === 1 && !company && !shown ? 0 : u.profile_open;
+    const open = settled ?? (!privateProfiles ? u.show_name : Number(company || shown));
+    const out = privateProfiles ? Number(!!open && !company) : u.show_name;
+    const title = privateProfiles ? out : u.show_title, email = privateProfiles ? 0 : u.show_email;
+    const next = [open, out ? u.real_name : u.alias, title ? u.real_title : '', out, title, email];
+    if ([u.profile_open, u.name, u.title, u.show_name, u.show_title, u.show_email].some((v, i) => v !== next[i])) fixes.push([...next, Date.now(), u.id]);
+  }
+  if (!fixes.length) return;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const f of fixes) put.run(...f);
     db.exec('COMMIT');
   } catch (error) {
     try { db.exec('ROLLBACK'); } catch {} // SQLite 가 먼저 되돌렸으면 원래 오류를 돌려줘요
@@ -2132,7 +2171,7 @@ export function eraseAccountData(db, userId, at, grantProofKey) {
     db.prepare(`UPDATE audit SET target_name = '삭제된 계정', target_email = '',
       detail = replace(replace(detail, ?2, ''), ?3, '') WHERE target_id = ?1 OR target_email = ?2`).run(userId, user.email, emailKey);
     db.prepare("UPDATE audit SET detail = '' WHERE actor_id IS NULL AND target_id IS NULL AND detail IN (?, ?)").run(user.email, emailKey);
-    db.prepare(`UPDATE users SET email = '#deleted:' || id, name = '삭제된 계정', title = '', real_name = '', real_title = '', alias = '', show_name = 0, show_title = 0, show_email = 0, status_text = '', key_replacement_proof = NULL, key_previous = NULL, recovery_rejected_at = NULL, recovery_rejects = 0,
+    db.prepare(`UPDATE users SET email = '#deleted:' || id, name = '삭제된 계정', title = '', real_name = '', real_title = '', alias = '', show_name = 0, show_title = 0, show_email = 0, profile_open = NULL, status_text = '', key_replacement_proof = NULL, key_previous = NULL, recovery_rejected_at = NULL, recovery_rejects = 0,
       tone = NULL, photo = '', photo_v = 0, profile_v = profile_v + 1, login_hash = '', kdf_salt = '', kdf_n = 0, enc_private_key = '',
       enc_sign_key = '', status = 'deleted', is_admin = 0, must_change = 0, reset_at = NULL, reset_by = NULL,
       org_admin = 0, approval_by = '', org_admin_candidate = 0, directory_hidden = 0, org_only = 0 WHERE id = ?`).run(userId);
@@ -2319,6 +2358,33 @@ function migrateThreadPeople(db) {
     db.exec('ROLLBACK');
     throw e;
   }
+}
+
+// 방마다 글에 이름이 나온 사람(meta.people, app/core/people.mjs)과 그 사람이 나온 가장 새 원글 번호. 그 글을 볼 수 있는 사람에게만 지금 이름을 알려 주려고 적어요(server.js peopleOf·renamedWhereLeft).
+// 위 thread_people 처럼 트리거로 적고 빼지는 않아요(방을 지우면 그 방의 줄을 지움). meta.people 은 이 표와 같은 판부터 생겨서, 이미 있는 글로 채울 것이 없어요.
+// 두 문장으로 나눈 까닭: 트리거 안의 OR REPLACE 는 바깥 문장의 규칙이 이겨요(위 notePeople)
+const namedNow = `SELECT j.value FROM json_each(${metaOf('NEW')}, '$.people') j WHERE j.type = 'integer'`;
+// 판정 요청·판정 글은 가리키는 질문도 볼 수 있어야 보여요(server.js canRead). 그래서 둘 가운데 더 오래된 번호로 적어요
+const namedRoot = `MIN(COALESCE(NEW.thread_id, NEW.id), CASE WHEN NEW.kind IN ('decision_request', 'decision')
+          THEN COALESCE((SELECT COALESCE(x.thread_id, x.id) FROM messages x WHERE x.id = json_extract(${metaOf('NEW')}, '$.questionId')), NEW.id) ELSE NEW.id END)`;
+const noteNamed = `UPDATE message_people SET root_id = ${namedRoot}
+        WHERE room_id = NEW.room_id AND root_id < ${namedRoot} AND user_id IN (${namedNow});
+      INSERT INTO message_people (room_id, user_id, root_id) SELECT DISTINCT NEW.room_id, n.value, ${namedRoot} FROM (${namedNow}) n
+        WHERE NOT EXISTS (SELECT 1 FROM message_people p WHERE p.room_id = NEW.room_id AND p.user_id = n.value)`;
+function migrateMessagePeople(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS message_people (
+      room_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      root_id INTEGER NOT NULL,
+      PRIMARY KEY (room_id, user_id)
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS message_people_user ON message_people(user_id);
+    CREATE TRIGGER IF NOT EXISTS message_people_on_add AFTER INSERT ON messages WHEN json_type(${metaOf('NEW')}, '$.people') = 'array'
+    BEGIN ${noteNamed}; END;
+    CREATE TRIGGER IF NOT EXISTS message_people_on_edit AFTER UPDATE OF meta ON messages WHEN json_type(${metaOf('NEW')}, '$.people') = 'array'
+    BEGIN ${noteNamed}; END`);
+  // 이 표를 모르는 옛 서버로 되돌린 동안 지운 방의 줄
+  db.exec('DELETE FROM message_people WHERE room_id NOT IN (SELECT id FROM rooms)');
 }
 
 function migrateSpaces(db, roomCols) {

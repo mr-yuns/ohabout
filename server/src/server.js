@@ -19,7 +19,7 @@ import { HOURS_DEFAULT, hoursFromQuiet, hoursOf, inHours, isDndQuiet, quietOf, v
 import { authorDeletionLookup, authorDeletionText, deletionIdentity, deletionJournalPath, deletionReceipt, feedbackExportProof, openAccountDeletionJournal, recoverAccountDeletions } from './accountDeletion.js';
 import { isDeepStrictEqual } from 'node:util';
 import { sweepAccountLeftovers } from './accountLeftovers.js';
-import { aliasTaken, DEFAULT_SPACE_NAME, drainAccountDeletionFiles, eraseAccountData, historicalGrantProof, openDb, privateProfilesByDefault, now, resetServerId, sessionKey, trimWal, QUESTION_LINK_SQL } from './db.js';
+import { aliasTaken, DEFAULT_SPACE_NAME, drainAccountDeletionFiles, eraseAccountData, historicalGrantProof, openDb, privateProfilesByDefault, settleProfiles, now, resetServerId, sessionKey, trimWal, QUESTION_LINK_SQL } from './db.js';
 import { createGitlab, gitlabConfig, issueDescription, issueLabels, issueReference, issueTitle, legacyIssueOrigin } from './gitlab.js';
 import { createGithub, githubConfig } from './github.js';
 import { backupDateMs } from './backupRetention.js';
@@ -271,6 +271,8 @@ function issueErrorText(stored, locale) {
   } catch { return ''; }
 }
 const koIssueError = (stored) => issueErrorText(stored, 'ko');
+const NAME_ROOMS_MAX = 50; // POST /api/names 한 번에 물을 수 있는 방 수
+const PEOPLE_MAX = 200; // 한 글에 나오는 사람 수(앱 core/people.mjs 와 같은 값)
 const DELETED_ACCOUNT_NAME = '삭제된 계정'; // hangul-ok: 계정을 지울 때 db.js 가 남기는 저장 이름과 견주는 값(데이터)
 const RESET_HOURS = 24; // 임시 비밀번호를 쓸 수 있는 시간
 // 새로 정하는 비밀번호의 최소 길이. 서버는 비밀번호를 받지 않으므로(앱이 비밀번호로 계산한 로그인용 값만 옴) 서버가 길이를 확인할 수 없습니다.
@@ -642,10 +644,18 @@ const PHOTO_RE = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 // faceV(profile_v)는 얼굴(사진·색·상태 메시지)이 바뀔 때마다 오르는 번호예요. 앱은 번호가 큰 쪽을 새 얼굴로 봐서, 기억해 둔 옛 줄이나 늦게 온 답이 새 얼굴을 덮지 않아요
 // (photoV 0 만으로는 "아직 없음"과 "지움"을 가를 수 없음). 이 번호를 모르는 앱(1.0.97 까지)은 photoV 만 읽어요.
 // 두 번호 모두 바꾼 때의 시각(ms)으로 올려요(nextFace): 서버를 백업으로 되돌려도 그 뒤에 바꾼 얼굴의 번호가 전에 나간 번호보다 커요.
+// 임시 이름으로 보이는 자리에서는 사진도 숨겨요: photoV 를 0 으로 하고 masked 를 실어요(사진이 있는지도 알 수 없게). 회사 자리의 줄(personAt)은 진짜 사진과 함께
+// 회사 밖에서 보이는 이름(outName)을 실어요. 앱은 사람마다 얼굴을 하나만 기억해서, 그 이름이 적힌 자리에서는 사진을 그리지 않아요(app/src/lib/profiles.js).
 function profileOf(u) {
-  const hasPhoto = u.has_photo !== undefined ? !!u.has_photo : !!u.photo;
-  return { statusText: u.status_text || '', tone: Number.isInteger(u.tone) ? u.tone : null, photoV: hasPhoto ? u.photo_v || 0 : 0, faceV: u.profile_v };
+  const hasPhoto = u.has_photo !== undefined ? !!u.has_photo : !!u.photo, masked = isMasked(u);
+  return { statusText: u.status_text || '', tone: Number.isInteger(u.tone) ? u.tone : null, photoV: hasPhoto && !masked ? u.photo_v || 0 : 0, faceV: u.profile_v,
+    ...(masked ? { masked: true } : u.out_name ? { outName: u.out_name } : {}) };
 }
+/** 이 줄의 이름이 임시 이름인지. 사용자 줄 전체가 아닌 조회는 masked 를 함께 읽어요(MASKED) */
+const isMasked = (u) => (u.masked !== undefined ? !!u.masked : !!u.alias && u.name === u.alias);
+const MASKED = "(u.alias != '' AND u.name = u.alias) AS masked";
+/** 본인과 사용자 관리 화면에서: 사진을 가리지 않은 줄 */
+const unmasked = (u) => u && { ...u, masked: 0, out_name: isMasked(u) ? u.name : '' };
 /** 얼굴을 그리는 값만(상태 메시지는 뺌): 멘션 명단·회사 구성원처럼 길거나 상태 메시지를 보이지 않는 목록에 */
 const faceOf = (u) => { const { statusText, ...face } = profileOf(u); return face; };
 // 옛 서비스 봇(예전 토큰 봇) 계정 줄은 옛 글의 글쓴이로만 남아요. 메일 칸은 자리 값이라 보내지 않고 bot 으로 표시해요(서비스 봇 v2 설계안 8.1).
@@ -662,16 +672,18 @@ function publicUser(u, email = '') {
 // 본인이 적은 이름·직함: 본인, 사용자 관리(앱 관리자·그 회사의 관리자), 관리자용 기록·신고 관리·의견에서만 써요. alias 가 빈 줄(옛 서비스 봇·삭제된 계정)은 저장된 이름 그대로예요.
 const realName = (u) => (u?.alias ? u.real_name : u?.name) || '';
 const realTitle = (u) => (u?.alias ? u.real_title : u?.title) || '';
-// 위와 같은 규칙의 SQL(사용자 줄의 별명은 u)
-const REAL_NAME = "CASE WHEN u.alias != '' THEN u.real_name ELSE u.name END";
-const REAL_TITLE = "CASE WHEN u.alias != '' THEN u.real_title ELSE u.title END";
+// 회사 자리에서 보이는 이름·직함의 SQL(사용자 줄의 별명은 u): 프로필을 공개했으면 적은 값, 비공개면 회사 밖과 같은 값
+const PLACE_NAME = 'CASE WHEN u.profile_open = 1 THEN u.real_name ELSE u.name END';
+const PLACE_TITLE = 'CASE WHEN u.profile_open = 1 THEN u.real_title ELSE u.title END';
+const PLACE_MAIL = '(u.profile_open = 1 AND u.email LIKE';
+// 회사 밖에서 보이는지(칸마다). 프로필 공개 스위치(profile_open)를 모르는 옛 앱에만 쓰여요
 const showsOf = (u) => ({ name: !!u.show_name, title: !!u.show_title, email: !!u.show_email });
 // 본인과 관리자 화면에 주는 회사 정보: domain(메일 도메인), orgAdmin(그 회사의 관리자), 승인 대기 때 누가 승인하는지(approvalBy 'app'·'org',
 // 승인이 필요 없던 계정은 null), orgAdminCandidate(앱 관리자가 승인하면 회사 관리자가 되는 신청자)
 function selfUserBase(u) {
   return u && {
-    // name·title 은 다른 사람에게 보이는 값, realName·realTitle 은 본인이 적은 값, alias 는 이름이 비공개일 때 보이는 임시 이름, shows 는 공개 여부예요.
-    ...publicUser(u, u.email), realName: realName(u), realTitle: realTitle(u), alias: u.alias || '', shows: showsOf(u), status: u.status, mustChange: !!u.must_change, moderationReports: true, userBlocks: true,
+    // name·title 은 다른 사람에게 보이는 값, realName·realTitle 은 본인이 적은 값, alias 는 이름이 비공개일 때 보이는 임시 이름, open 은 프로필 공개 스위치, shows 는 회사 밖에서 보이는지예요.
+    ...publicUser(unmasked(u), u.email), realName: realName(u), realTitle: realTitle(u), alias: u.alias || '', open: !!u.profile_open, shows: showsOf(u), status: u.status, mustChange: !!u.must_change, moderationReports: true, userBlocks: true,
     domain: domainOf(u.email), orgAdmin: !!u.org_admin, orgRole: u.org_admin === 1 ? 'main' : u.org_admin === 2 ? 'sub' : null, orgAdminCandidate: !!u.org_admin_candidate, approvalBy: u.approval_by || null,
     // selfHidden: 내가 스스로 구성원 목록에서 숨었는지(PUT /api/me/directory-hidden). 관리자가 숨긴 것은 알리지 않아요(hiddenMark).
     selfHidden: !!(u.directory_hidden & HIDDEN_SELF),
@@ -683,9 +695,10 @@ function selfUserBase(u) {
     // workspaces: 작업 공간 있음·상태(GET/PUT/DELETE /api/rooms/:id/workspace, workspace.changed 알림)
     // selfHide: 나를 구성원 목록에서 숨기기(PUT /api/me/directory-hidden)
     // profilePrivacy: 이름·직함·이메일 공개 여부와 임시 이름(PATCH /api/me 의 shows·newAlias)
+    // profileSwitch: 프로필 공개 스위치 하나(PATCH /api/me 의 open). 회사 계정은 켜도 회사 안에서만 보여요(companyAccount)
     // createSpaces: 회사 관리자가 아니어도 워크스페이스를 만들 수 있는 서버(POST /api/spaces). 회사 전용 계정은 관리하는 워크스페이스 아래에만 만들어서, 앱이 companyOnly 와 함께 봐요
     // agentFlag: 작업 공간 에이전트 규칙(구성원 줄의 agent 칸, 봇이 꺼진 사람의 흐름 참여, 봇 없는 결과·질문을 내 이름으로 asAi:false, 봇 글의 접은 원문 relay)
-    features: { personalBot: true, sealed: true, memos: true, botPlatform: true, botChain: true, workspaces: true, flowStart: true, botHandoff: true, botAgain: true, botStop: true, selfHide: true, createSpaces: true, agentFlag: true, decisionReply: true, decisionReplyOutcome: true, stageAssignment: true, profilePrivacy: true },
+    features: { personalBot: true, sealed: true, memos: true, botPlatform: true, botChain: true, workspaces: true, flowStart: true, botHandoff: true, botAgain: true, botStop: true, selfHide: true, createSpaces: true, agentFlag: true, decisionReply: true, decisionReplyOutcome: true, stageAssignment: true, profilePrivacy: true, profileSwitch: true },
   };
 }
 
@@ -710,12 +723,16 @@ function storedMessage(m) {
   delete meta.aiMentionClaims;
   delete meta.dueSent;
   delete meta.dueDone;
+  // 글에 나오는 사람 번호는 rowMessage 가 이름과 함께 싣고 meta 에는 남기지 않아요
+  const people = m.kind === 'system' ? null : meta.people;
+  if (people) delete meta.people;
   // 넘기기 카드의 시도 표(3b 검토 G2)는 글쓴이(봇 주인)의 기기에만 보내요. 여기서는 늘 빼고, decorate·broadcastMessage 가 글쓴이에게만 다시 붙여요.
   if (meta.botHandoff && typeof meta.botHandoff === 'object' && 'token' in meta.botHandoff) {
     const { token: _token, ...rest } = meta.botHandoff;
     meta.botHandoff = rest;
   }
   return {
+    ...(people && !m.deleted ? { people } : {}),
     id: m.id, roomId: m.room_id, kind: m.kind, authorId: m.author_id, authorName: m.author_name,
     ...(m.author_bot ? { authorBot: true } : {}), // 옛 서비스 봇(예전 토큰 봇)이 쓴 글: 화면이 글쓴이 옆에 "옛 서비스 봇"을 붙여요
     authorIsAi: !!m.author_is_ai, authorRole: m.author_role, targetUserId: m.target_user_id, targetName: m.target_name || null,
@@ -988,7 +1005,7 @@ export function createRoomServer({
   // flowWaits: the flow advance waits { waitMs, openMs, graceMs, firstMs } passed to advanceState. Only the flow simulator's server (started in
   // code) sets short values (app/electron/simHooks.mjs FLOW_FAST_SERVER). Empty keeps the defaults.
   flowWaits = {},
-  // privateProfiles: 새 계정의 이름·직함·이메일을 처음에 비공개로 둘지(기본 켜짐). 끄는 것은 시험·촬영·견본 서버뿐이에요(db.js privateProfilesByDefault).
+  // privateProfiles: 회사 밖에서 이름·직함·이메일·사진을 가릴지(기본 켜짐). 끄는 것은 시험·촬영·견본 서버뿐이에요(db.js privateProfilesByDefault).
   privateProfiles = privateProfilesByDefault(),
 } = {}) {
   // 본인 정보에 이 서버가 켠 기능을 더해요(서비스 봇은 표지를 켠 서버만 features.serviceBots).
@@ -996,8 +1013,10 @@ export function createRoomServer({
     const out = selfUserBase(u);
     // 회사 관리자 후보는 저장된 값(org_admin_candidate) 대신 지금 상태로 계산해요(승인 때의 firstApproval 과 같은 조건, isOrgCandidate).
     if (out) out.orgAdminCandidate = isOrgCandidate(u);
-    // companyPlace: 회사 사람이거나 회사 워크스페이스에 들어 있는지. 그러면 공개 여부가 회사 밖에만 적용돼서 앱이 스위치를 "회사 밖에도 공개"로 보여요.
+    // companyPlace: 회사 사람이거나 회사 워크스페이스에 들어 있는지
     if (out) out.companyPlace = companyMember(u);
+    // companyAccount: 회사 메일의 계정인지. 프로필을 공개해도 회사 밖에서는 늘 임시 이름이에요
+    if (out) out.companyAccount = !!orgOf(u);
     // toolMarket: 우리 회사 도구 마켓플레이스의 Git 주소(정하지 않았으면 빈 글, 회사가 없으면 칸이 없음). 앱이 '우리 회사' 목록으로 보여요
     if (out && orgOf(u)) out.toolMarket = orgToolMarket(orgOf(u));
     // svcBotCreation: 봇 만들기가 만든 번호(creationId)를 알아, 답을 잃은 만들기를 다시 보내도 하나만 생겨요
@@ -1133,6 +1152,9 @@ export function createRoomServer({
   const isPublicDomain = (domain) => publicDomains.has(domain);
   // 그 사람의 회사(공개 메일 도메인이면 '')
   const orgOf = (u) => { const d = domainOf(u?.email); return d && !isPublicDomain(d) ? d : ''; };
+  // 프로필을 공개한 사람의 이름·직함이 회사 밖에서도 보이는지(0·1). 회사 계정은 켜도 회사 안에서만 보여요. 이메일은 누구의 것도 회사 밖에 나가지 않아요(show_email 은 늘 0).
+  // privateProfiles 를 끈 시험·촬영 서버만 어디서나 보여요.
+  const outOpen = (u, open) => (open && (!privateProfiles || !orgOf(u)) ? 1 : 0);
   if (!OFFICIAL_SITE_MODES.includes(officialSite)) throw new Error(`officialSite(ROOM_OFFICIAL_SITE)는 ${OFFICIAL_SITE_MODES.join('·')} 중 하나여야 해요: ${officialSite}`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   // 공식 사이트는 공식 주소(www.ohabout.com)와 그 www 없는 주소로 온 요청에만 냅니다. 운영은 앞단 Caddy 가 Host 를 그대로 넘깁니다.
   const officialHost = new URL(OHABOUT_SITE_ORIGIN).host;
@@ -1188,6 +1210,7 @@ export function createRoomServer({
     }
   }
   const db = openDb(dbPath, { privateProfiles });
+  settleProfiles(db, { privateProfiles, companyOf: (email) => orgOf({ email }) });
   let svcKey;
   try {
     if (svcKeyRotate && dbPath !== ':memory:' && db.prepare("SELECT value FROM meta WHERE key = 'svc_secret_rotate_mark'").get()?.value !== String(svcKeyRotate)) {
@@ -1287,9 +1310,8 @@ export function createRoomServer({
     insertUser: db.prepare('INSERT INTO users (email, name, title, login_hash, kdf_salt, kdf_n, public_key, enc_private_key, sign_public_key, enc_sign_key, status, is_admin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
     updateUser: db.prepare('UPDATE users SET name = ?, title = ?, status_text = ?, tone = ?, photo = ?, photo_v = ?, profile_v = ? WHERE id = ?'),
     // 본인이 적은 이름·직함, 임시 이름, 공개 여부. 보이는 값(name·title)은 updateUser·insertUser 가 함께 맞춰요
-    setPrivacy: db.prepare('UPDATE users SET real_name = ?, real_title = ?, alias = ?, show_name = ?, show_title = ?, show_email = ? WHERE id = ?'),
+    setPrivacy: db.prepare('UPDATE users SET real_name = ?, real_title = ?, alias = ?, profile_open = ?, show_name = ?, show_title = ?, show_email = ? WHERE id = ?'),
     shownName: db.prepare('SELECT name, status FROM users WHERE id = ?'),
-    userPhoto: db.prepare('SELECT photo FROM users WHERE id = ?'),
     setLogin: db.prepare('UPDATE users SET login_hash = ?, kdf_salt = ?, kdf_n = ? WHERE id = ?'),
     setKeyPair: db.prepare('UPDATE users SET public_key = ?, enc_private_key = ?, sign_public_key = ?, enc_sign_key = ? WHERE id = ?'),
     savePreviousAuthorLookup: db.prepare('INSERT OR IGNORE INTO previous_author_lookups (user_id, lookup) VALUES (?, ?)'),
@@ -1444,16 +1466,16 @@ export function createRoomServer({
         OR NOT EXISTS (SELECT 1 FROM space_members s WHERE s.space_id = r.space_id AND s.user_id = l.issued_by)))`),
 
     // bot_alias: 사람의 봇 별칭(personal_bots, 없으면 NULL).
-    members: db.prepare(`SELECT m.*, u.name, u.email, u.show_email, u.title, u.status_text, u.tone, u.photo_v, u.profile_v, (u.photo != '') AS has_photo, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ? ORDER BY m.joined_at`),
-    memberFull: db.prepare(`SELECT m.*, u.name, u.email, u.show_email, u.title, u.status_text, u.tone, u.photo_v, u.profile_v, (u.photo != '') AS has_photo, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ? AND m.user_id = ?`),
+    members: db.prepare(`SELECT m.*, u.name, u.email, u.show_email, u.title, u.status_text, u.tone, u.photo_v, u.profile_v, (u.photo != '') AS has_photo, ${MASKED}, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ? ORDER BY m.joined_at`),
+    memberFull: db.prepare(`SELECT m.*, u.name, u.email, u.show_email, u.title, u.status_text, u.tone, u.photo_v, u.profile_v, (u.photo != '') AS has_photo, ${MASKED}, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ? AND m.user_id = ?`),
     memberIds: db.prepare('SELECT user_id, from_id FROM members WHERE room_id = ?'),
     // 핵심 구성원(설계 H5): 꼭 넣을 사람(?2, 나를 맨 앞) 먼저, 그다음 역할이 있거나 봇을 쓰는 사람을 joined_at 순으로 ?3 명까지
-    membersCore: db.prepare(`SELECT m.*, u.name, u.email, u.show_email, u.title, u.status_text, u.tone, u.photo_v, u.profile_v, (u.photo != '') AS has_photo, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ?1 AND (m.user_id IN (SELECT value FROM json_each(?2)) OR m.role != '' OR m.ai != 'none')
+    membersCore: db.prepare(`SELECT m.*, u.name, u.email, u.show_email, u.title, u.status_text, u.tone, u.photo_v, u.profile_v, (u.photo != '') AS has_photo, ${MASKED}, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ?1 AND (m.user_id IN (SELECT value FROM json_each(?2)) OR m.role != '' OR m.ai != 'none')
       ORDER BY m.user_id = ?4 DESC, m.user_id IN (SELECT value FROM json_each(?2)) DESC, m.joined_at, m.user_id LIMIT ?3`),
     // 구성원 쪽(joined_at, user_id 순서, 색인 members_room_joined)
-    membersPage: db.prepare(`SELECT m.*, u.name, u.email, u.show_email, u.title, u.status_text, u.tone, u.photo_v, u.profile_v, (u.photo != '') AS has_photo, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ? ORDER BY m.joined_at, m.user_id LIMIT ?`),
-    membersPageAfter: db.prepare(`SELECT m.*, u.name, u.email, u.show_email, u.title, u.status_text, u.tone, u.photo_v, u.profile_v, (u.photo != '') AS has_photo, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ? AND (m.joined_at, m.user_id) > (?, ?) ORDER BY m.joined_at, m.user_id LIMIT ?`),
-    membersByIds: db.prepare(`SELECT m.*, u.name, u.email, u.show_email, u.title, u.status_text, u.tone, u.photo_v, u.profile_v, (u.photo != '') AS has_photo, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ? AND m.user_id IN (SELECT value FROM json_each(?))`),
+    membersPage: db.prepare(`SELECT m.*, u.name, u.email, u.show_email, u.title, u.status_text, u.tone, u.photo_v, u.profile_v, (u.photo != '') AS has_photo, ${MASKED}, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ? ORDER BY m.joined_at, m.user_id LIMIT ?`),
+    membersPageAfter: db.prepare(`SELECT m.*, u.name, u.email, u.show_email, u.title, u.status_text, u.tone, u.photo_v, u.profile_v, (u.photo != '') AS has_photo, ${MASKED}, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ? AND (m.joined_at, m.user_id) > (?, ?) ORDER BY m.joined_at, m.user_id LIMIT ?`),
+    membersByIds: db.prepare(`SELECT m.*, u.name, u.email, u.show_email, u.title, u.status_text, u.tone, u.photo_v, u.profile_v, (u.photo != '') AS has_photo, ${MASKED}, u.status AS user_status, pb.alias AS bot_alias FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN personal_bots pb ON pb.user_id = m.user_id WHERE m.room_id = ? AND m.user_id IN (SELECT value FROM json_each(?))`),
     // 1:1 대화에서 워크스페이스에 없는 사람은 세지 않아요(줄은 남아 있음, roomSight.mjs)
     memberCount: db.prepare(`SELECT COUNT(*) AS n FROM members m JOIN rooms r ON r.id = m.room_id WHERE m.room_id = ? AND (r.kind != 'dm' OR ${inRoomSpace('m', 'r')})`),
     member: db.prepare('SELECT * FROM members WHERE room_id = ? AND user_id = ?'),
@@ -1765,7 +1787,7 @@ export function createRoomServer({
     // 1:1 대화
     roomByDm: db.prepare('SELECT * FROM rooms WHERE dm_key = ?'),
     roomsWithContext: db.prepare('SELECT * FROM rooms WHERE question_context = 1'),
-    dmPeer: db.prepare("SELECT u.id, u.name, u.status_text, u.tone, u.photo_v, u.profile_v, (u.photo != '') AS has_photo FROM members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? AND m.user_id != ? LIMIT 1"),
+    dmPeer: db.prepare(`SELECT u.id, u.name, u.status_text, u.tone, u.photo_v, u.profile_v, (u.photo != '') AS has_photo, ${MASKED} FROM members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? AND m.user_id != ? LIMIT 1`),
     setMustChange: db.prepare('UPDATE users SET must_change = ? WHERE id = ?'),
     setReset: db.prepare('UPDATE users SET must_change = 1, reset_at = ?, reset_by = ? WHERE id = ?'),
     // 감사 기록: 서버 관리자가 한 일을 누가·무엇을·언제로 남깁니다.
@@ -1858,8 +1880,8 @@ export function createRoomServer({
     // 접속자 명단(rosterOf): 지운 계정이 아닌 모든 사람의 번호·이름(목록 조건과 범위는 쓰는 곳에서 걸러요)
     rosterUsers: db.prepare("SELECT id, name, email, bot_room, directory_hidden FROM users WHERE status <> 'deleted'"),
     // 번호 목록(JSON 배열)의 사람들을 한 번에 읽기. 사진 자료(photo)는 싣지 않고 있는지만(has_photo, profileOf 가 씀)
-    usersByIds: db.prepare(`SELECT id, email, show_email, name, title, status_text, tone, photo_v, profile_v, photo <> '' AS has_photo, status, is_admin, bot_room, directory_hidden
-      FROM users WHERE id IN (SELECT value FROM json_each(?))`),
+    usersByIds: db.prepare(`SELECT id, email, show_email, name, title, status_text, tone, photo_v, profile_v, photo <> '' AS has_photo, ${MASKED}, status, is_admin, bot_room, directory_hidden
+      FROM users u WHERE id IN (SELECT value FROM json_each(?))`),
     // 열쇠 목록의 people(keysFor)을 한 번에 읽기: 공개 열쇠·서명 열쇠·이름·재설정 증거(replacementOf)만
     keyPeopleByIds: db.prepare(`SELECT id, name, email, public_key, sign_public_key, key_replacement_proof
       FROM users WHERE id IN (SELECT value FROM json_each(?))`),
@@ -1873,11 +1895,11 @@ export function createRoomServer({
       WHERE u.status = 'active' AND u.bot_room IS NULL AND (u.name LIKE ? OR (u.show_email = 1 AND u.email LIKE ?) OR u.title LIKE ?) AND (u.directory_hidden = 0 OR u.id = ?) ORDER BY u.name LIMIT ?`),
     // spaceUsers 를 회사 워크스페이스에서: 그 자리에 보이는 진짜 이름·직함·이메일로 찾아요(companySpace).
     companySpaceUsers: db.prepare(`SELECT u.* FROM users u JOIN space_members sm ON sm.user_id = u.id AND sm.space_id = ?
-      WHERE u.status = 'active' AND u.bot_room IS NULL AND (${REAL_NAME} LIKE ? OR u.email LIKE ? OR ${REAL_TITLE} LIKE ?) AND (u.directory_hidden = 0 OR u.id = ?) ORDER BY ${REAL_NAME} LIMIT ?`),
+      WHERE u.status = 'active' AND u.bot_room IS NULL AND (${PLACE_NAME} LIKE ? OR ${PLACE_MAIL} ?) OR ${PLACE_TITLE} LIKE ?) AND (u.directory_hidden = 0 OR u.id = ?) ORDER BY ${PLACE_NAME} LIMIT ?`),
     // 회사 워크스페이스(org 가 있는 공간)는 그 회사 사람만 넣을 수 있어 org 를 주면 그 회사 사람만 찾습니다(빈 값이면 모두).
     // $known: 진짜 이름이 보이는 사람 번호(JSON 배열, relatedTo). 이 사람들은 진짜 값으로, 나머지는 보이는 값과 공개한 이메일로 찾아요.
     spaceCandidates: db.prepare(`SELECT u.* FROM users u WHERE u.status = 'active' AND u.bot_room IS NULL
-      AND CASE WHEN u.id IN (SELECT value FROM json_each($known)) THEN ${REAL_NAME} LIKE $text OR u.email LIKE $text OR ${REAL_TITLE} LIKE $text
+      AND CASE WHEN u.id IN (SELECT value FROM json_each($known)) THEN ${PLACE_NAME} LIKE $text OR ${PLACE_MAIL} $text) OR ${PLACE_TITLE} LIKE $text
         ELSE u.name LIKE $text OR (u.show_email = 1 AND u.email LIKE $text) OR u.title LIKE $text END
       AND ($org = '' OR ${DOMAIN_SQL} = $org) AND NOT EXISTS (SELECT 1 FROM space_members sm WHERE sm.space_id = $space AND sm.user_id = u.id) ORDER BY u.name LIMIT 50`),
     platformUserSpaces: db.prepare(`SELECT sm.user_id, sm.is_admin, s.id, s.name FROM space_members sm JOIN spaces s ON s.id = sm.space_id
@@ -2033,7 +2055,7 @@ export function createRoomServer({
     orgAccounts: db.prepare(`SELECT * FROM users WHERE status != 'deleted' AND bot_room IS NULL AND ${DOMAIN_SQL} = ? ORDER BY id`),
     spaceDms: db.prepare("SELECT * FROM rooms WHERE space_id = ? AND kind = 'dm' AND dm_key IS NOT NULL"),
     dmsOf: db.prepare("SELECT r.* FROM members m JOIN rooms r ON r.id = m.room_id WHERE m.user_id = ? AND r.kind = 'dm' AND r.dm_key IS NOT NULL"),
-    dmPerson: db.prepare("SELECT id, name, status, status_text, tone, photo_v, profile_v, (photo != '') AS has_photo FROM users WHERE id = ?"),
+    dmPerson: db.prepare(`SELECT u.id, u.name, u.status, u.status_text, u.tone, u.photo_v, u.profile_v, (u.photo != '') AS has_photo, ${MASKED} FROM users u WHERE u.id = ?`),
     // 두 사람이 함께 쓰는 워크스페이스(전체 워크스페이스·지운 공간 빼고)
     sharedTeamSpaceIds: db.prepare(`SELECT a.space_id AS id FROM space_members a JOIN space_members b ON b.space_id = a.space_id JOIN spaces s ON s.id = a.space_id
       WHERE a.user_id = ? AND b.user_id = ? AND s.is_default = 0 AND s.deleted_at IS NULL ORDER BY a.space_id`),
@@ -2044,7 +2066,7 @@ export function createRoomServer({
       ON CONFLICT(domain) DO UPDATE SET auto_approve = excluded.auto_approve, updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
     orgActiveIds: db.prepare(`SELECT id FROM users WHERE status = 'active' AND ${DOMAIN_SQL} = ?`),
     // 사람 찾기: 같은 회사(공개 메일 도메인 제외)의 쓸 수 있는 사람. 같은 회사 사람끼리는 진짜 이름·직함·이메일이 보여서 그 값으로 찾아요(relatedTo).
-    orgUsers: db.prepare(`SELECT u.* FROM users u WHERE u.status = 'active' AND ${DOMAIN_SQL} = ? AND (${REAL_NAME} LIKE ? OR u.email LIKE ? OR ${REAL_TITLE} LIKE ?) AND (u.directory_hidden = 0 OR u.id = ?) ORDER BY ${REAL_NAME} LIMIT ?`),
+    orgUsers: db.prepare(`SELECT u.* FROM users u WHERE u.status = 'active' AND ${DOMAIN_SQL} = ? AND (${PLACE_NAME} LIKE ? OR ${PLACE_MAIL} ?) OR ${PLACE_TITLE} LIKE ?) AND (u.directory_hidden = 0 OR u.id = ?) ORDER BY ${PLACE_NAME} LIMIT ?`),
     // 이 사람이 볼 수 있는 사람(본인, 같은 회사, 워크스페이스를 함께 쓰는 사람, 방을 함께 쓰는 사람, 메일 주소 전체로 찾은 사람).
     // 방은 내가 지금 볼 수 있는 것만(줄만 남은 1:1 대화로는 상대가 보이지 않음).
     // 전체 워크스페이스는 가입한 사람 모두가 구성원이라 회사와 상관없이 모두가 보입니다. 워크스페이스·방으로 보이는 사람은 쓸 수 있는 계정(승인 대기·중지 제외)만입니다.
@@ -2147,6 +2169,14 @@ export function createRoomServer({
       WHERE rq.room_id = ? AND rq.kind = 'decision_request' AND rq.deleted = 0
         AND json_extract(rq.meta, '$.questionId') IN (SELECT value FROM json_each(?))
       ORDER BY json_extract(rq.meta, '$.questionId'), rq.id`),
+    setDecisionPeople: db.prepare('UPDATE decisions SET people = ? WHERE request_id = ?'),
+    // 이 방에 쓴 글이 시작점(floor) 뒤에 있는지. 댓글은 원글의 자리로 봐요(원글을 볼 수 없으면 댓글도 볼 수 없어요)
+    wroteInRoom: db.prepare('SELECT 1 AS x FROM messages WHERE room_id = ?1 AND author_id = ?2 AND id > ?3 AND COALESCE(thread_id, id) > ?3 LIMIT 1'),
+    namedInRoom: db.prepare('SELECT 1 AS x FROM message_people WHERE room_id = ? AND user_id = ? AND root_id > ?'),
+    lastNamed: db.prepare(`SELECT MAX(COALESCE((SELECT MAX(COALESCE(thread_id, id)) FROM messages WHERE room_id = ?1 AND author_id = ?2), 0),
+      COALESCE((SELECT root_id FROM message_people WHERE room_id = ?1 AND user_id = ?2), 0)) AS id`),
+    leftRoomsOf: db.prepare(`SELECT r.id FROM rooms r WHERE NOT EXISTS (SELECT 1 FROM members m WHERE m.room_id = r.id AND m.user_id = ?1)
+      AND (EXISTS (SELECT 1 FROM messages x WHERE x.room_id = r.id AND x.author_id = ?1) OR EXISTS (SELECT 1 FROM message_people p WHERE p.room_id = r.id AND p.user_id = ?1))`),
     insertDecision: db.prepare('INSERT INTO decisions (room_id, request_id, body, key_version, outcome, decided_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'),
     openRequestsForQuestion: db.prepare(`SELECT m.* FROM messages m WHERE m.room_id = ? AND m.kind = 'decision_request'
       AND json_extract(m.meta, '$.questionId') = ? AND m.target_user_id = ? AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = m.id)`),
@@ -2206,7 +2236,7 @@ export function createRoomServer({
     }
     return Array.isArray(place) ? companyPair(...place) : place;
   }
-  // 진짜 이름·직함이 회사 밖에서 보이는 값과 다른 사람: 번호 → { name, title }. 회사 자리의 줄마다 사람을 다시 읽지 않게 기억해 둬요.
+  // 프로필을 공개한 사람이 적은 이름·직함: 번호 → { name, title }. 여기 없는 사람(비공개)은 회사 자리에서도 회사 밖과 같은 임시 이름이에요. 회사 자리의 줄마다 사람을 다시 읽지 않게 기억해 둬요.
   // users 를 고치는 곳이 여럿이라(프로필·가입·계정 삭제·정리) 고친 줄은 이 연결에만 있는 임시 트리거가 알려 줘요. 고친 사람만 다음에 다시 읽어요.
   let realValues = null;
   const realStale = new Set();
@@ -2214,9 +2244,9 @@ export function createRoomServer({
   const rosterMemos = new Map(); // 접속자 명단(rosterOf)
   const nameWatch = `names_touched_${crypto.randomBytes(4).toString('hex')}`;
   db.function(nameWatch, (id) => { realStale.add(Number(id)); rosterMemos.clear(); namesInTx = true; return null; });
-  db.exec(`CREATE TEMP TRIGGER ${nameWatch}_u AFTER UPDATE OF name, title, alias, real_name, real_title ON main.users BEGIN SELECT ${nameWatch}(NEW.id); END;
+  db.exec(`CREATE TEMP TRIGGER ${nameWatch}_u AFTER UPDATE OF name, title, alias, real_name, real_title, profile_open ON main.users BEGIN SELECT ${nameWatch}(NEW.id); END;
     CREATE TEMP TRIGGER ${nameWatch}_i AFTER INSERT ON main.users BEGIN SELECT ${nameWatch}(NEW.id); END`);
-  const readRealValues = db.prepare(`SELECT id, real_name, real_title FROM users WHERE alias != '' AND (?1 IS NULL OR id = ?1) AND (real_name != name OR real_title != title)`);
+  const readRealValues = db.prepare(`SELECT id, real_name, real_title FROM users WHERE alias != '' AND profile_open = 1 AND (?1 IS NULL OR id = ?1)`);
   function realOf(userId) {
     if (!realValues) {
       realValues = new Map(readRealValues.all(null).map((u) => [u.id, { name: u.real_name, title: u.real_title }]));
@@ -2235,11 +2265,11 @@ export function createRoomServer({
   }
   /** 그 자리에서 보이는 이름. name: 회사 밖에서 보이는 값(users.name) */
   const nameAt = (company, userId, name) => (company ? realOf(userId)?.name : '') || name;
-  /** 그 자리에서 보이는 사람 줄(사용자 줄은 id, 구성원 줄은 user_id). 회사 자리면 이름·직함이 진짜 값이고 이메일도 보여요 */
+  /** 그 자리에서 보이는 사람 줄(사용자 줄은 id, 구성원 줄은 user_id). 회사 자리이고 프로필을 공개한 사람이면 이름·직함·사진이 진짜 값이고 이메일도 보여요 */
   function personAt(company, u) {
     if (!company || !u) return u;
     const real = realOf(u.user_id ?? u.id);
-    return { ...u, ...(real ? { name: real.name || u.name, title: real.title } : {}), show_email: 1 };
+    return real ? { ...unmasked(u), name: real.name || u.name, title: real.title, show_email: 1 } : u;
   }
   const nameInRoom = (roomId, u) => nameAt(companyRoom(roomId), u.id, u.name);
   /**
@@ -3167,7 +3197,8 @@ export function createRoomServer({
   function dmOf(room, userId, locale = null) {
     if (!isDm(room)) return null;
     const known = q.dmPeer.get(room.id, userId) || q.dmPerson.get(dmPeerId(room, userId)), peer = known?.status === 'deleted' ? null : known;
-    return peer ? { userId: peer.id, name: nameInRoom(room.id, peer), ...profileOf(peer) } : { userId: null, name: locale ? i18nFor(locale).t('server.names.deletedAccount') : DELETED_ACCOUNT_NAME };
+    const seen = personAt(companyRoom(room.id), peer);
+    return seen ? { userId: seen.id, name: seen.name, ...profileOf(seen) } : { userId: null, name: locale ? i18nFor(locale).t('server.names.deletedAccount') : DELETED_ACCOUNT_NAME };
   }
   // 1:1 대화를 더 이어 갈 수 없는지: 서로 차단했거나, 상대가 계정을 삭제했거나, 상대가 이 대화가 있는 공간에 없을 때(빠졌거나 회사 전용이 됨)예요: 받을 사람이 없어요.
   function dmContactBlocked(room, userId) {
@@ -3716,11 +3747,11 @@ export function createRoomServer({
     const active = first || orgAuto || publicAuto || (!companyJoin && !signupApproval());
     // 회사 전용 가입을 켠 회사의 새 가입자는 회사 전용 계정이에요(전체 워크스페이스에 넣지 않음).
     const orgOnlyJoin = companyJoin && orgCompanyOnly(joinOrg);
-    // 이름과 직함은 적은 그대로 real_* 에 두고, 다른 사람에게는 공개 여부에 따른 값만 보여요(처음에는 비공개: 임시 이름과 빈 직함).
-    const title = cleanTitle(b.title), alias = newAlias(locale, aliasTaken(db)), show = privateProfiles ? 0 : 1;
+    // 이름과 직함은 적은 그대로 real_* 에 두고, 다른 사람에게는 공개 여부에 따른 값만 보여요(회사 계정은 회사 안에서만 공개로, 그 밖의 계정은 비공개로 시작해요).
+    const title = cleanTitle(b.title), alias = newAlias(locale, aliasTaken(db)), open = privateProfiles && !joinOrg ? 0 : 1, show = outOpen({ email }, open);
     tx(() => { // 두 줄이 함께: 사이에서 멈추면 적은 이름이 임시 이름으로 굳어요
       q.insertUser.run(email, show ? name : alias, show ? title : '', login.hash, login.salt, login.n, pair.publicKey, pair.encPrivateKey, pair.signPublicKey, pair.encSignKey, active ? 'active' : 'pending', first ? 1 : 0, now());
-      q.setPrivacy.run(name, title, alias, show, show, show, q.userByEmail.get(email).id);
+      q.setPrivacy.run(name, title, alias, open, show, show, privateProfiles ? 0 : show, q.userByEmail.get(email).id);
     });
     dropRoster(); // 접속자 명단에 새 사람(승인되면 구성원으로 걸러져 보여요)
     if (codeKey) q.dropSignupCode.run(codeKey);
@@ -4027,6 +4058,7 @@ export function createRoomServer({
     const assigned = q.assignmentRooms.all(userId);
     const associated = new Set(joined.map(({ room_id }) => room_id));
     for (const { room_id } of db.prepare('SELECT DISTINCT room_id FROM messages WHERE author_id = ?').iterate(userId)) associated.add(room_id);
+    for (const { room_id } of db.prepare('SELECT room_id FROM message_people WHERE user_id = ?').iterate(userId)) associated.add(room_id);
     const spaces = q.mySpaces.all(userId);
     // 대화방 게임: 지우기 전에 그 사람이 속한 방마다 채널에서 빠진 것과 같이 정리해요(removeMember 와 같은 길, games.onMemberRemoved).
     // 진행·멈춤 판에서는 나감(규칙 모듈 onLeave), 모집 판에서는 빠지고 남은 첫 참가자가 맡고, 심판이면 기다리던 일을 멈춰요('gone').
@@ -4070,6 +4102,8 @@ export function createRoomServer({
     }
     const peers = new Set([...associated].flatMap((roomId) => [...audience(roomId)]));
     for (const uid of peers) sendTo(uid, { type: 'account.deletion.changed' });
+    // 남의 글에 나오는 이름도 열린 화면에서 바로
+    for (const roomId of associated) broadcastRoom(roomId, 'member.changed', { renamed: { userId, name: DELETED_ACCOUNT_NAME } });
     return true;
   }
   function disconnectAccount(userId, reason) {
@@ -4346,11 +4380,11 @@ export function createRoomServer({
   // 관리자에게 주는 다른 사람의 정보. mustChange(임시 비밀번호를 받아 아직 새로 정하지 않음)는 회사 계정이면 알리지 않아요. 회사 관리자의 목록에도 없어요(D-20).
   // 이름·직함·이메일은 본인이 적은 값이에요(가입 승인·사용 중지처럼 누구인지 알아야 하는 화면). 공개 여부와 임시 이름은 본인에게만 줘요.
   const managedUser = (u) => {
-    const { realName: name, realTitle: title, alias: _alias, shows: _shows, ...out } = selfUser(u);
+    const { realName: name, realTitle: title, alias: _alias, shows: _shows, open: _open, outName: _outName, ...out } = selfUser(u);
     return { ...out, name, title, mustChange: !!u.must_change && !orgOf(u) };
   };
   // 회사 관리자에게 주는 자기 회사 사람의 정보(managedUser 보다 적음)
-  const orgPerson = (u) => ({ ...publicUser(u, u.email), name: realName(u), title: realTitle(u) });
+  const orgPerson = (u) => ({ ...publicUser(unmasked(u), u.email), name: realName(u), title: realTitle(u) });
   // 관리자(앱 관리자·회사 관리자·서브 관리자)가 된 회사 전용 계정은 전체 워크스페이스에 다시 열어요.
   function liftCompanyOnly(actor, targetId) {
     const t = q.userById.get(targetId);
@@ -4852,6 +4886,14 @@ export function createRoomServer({
     const memberCount = q.memberCount.get(roomId).n;
     for (const id of audience(roomId)) sendTo(id, { type: 'event', roomId, event: 'member.changed', data: { member: memberOut(m, id, roomId), memberCount } });
   }
+  // 나간 방에 남은 글의 이름도 바로 바뀌게, 그 글을 볼 수 있는 사람에게 번호와 새 이름만 알려요(구성원이 아니라 member 는 싣지 않음).
+  function renamedWhereLeft(userId, name) {
+    for (const { id: roomId } of q.leftRoomsOf.all(userId)) {
+      const last = q.lastNamed.get(roomId, userId).id;
+      const data = { renamed: { userId, name: nameAt(companyRoom(roomId), userId, name) } };
+      for (const id of audience(roomId)) if (floorOf(roomId, id) < last) sendTo(id, { type: 'event', roomId, event: 'member.changed', data });
+    }
+  }
   // 방에 들어오거나 나간 사실을 방에 한 줄 남깁니다(서버가 만드는 안내 글: 평문, 내용 없는 사실만).
   // 들어온 줄은 구성원으로 넣기 전에, 나간 줄은 구성원에서 뺀 뒤에 남깁니다: 남아 있는 사람만 받고,
   // 들어온 사람이 받는 글은 지금처럼 들어온 뒤의 글부터입니다(이 줄이 그 시작점 앞에 놓임).
@@ -4892,9 +4934,9 @@ export function createRoomServer({
   function inviteLinkOut(link, at, space, user, admin) {
     if (!admin && link.revoked_at && q.joinedByOther.get(link.room_id, link.email, link.revoked_at, link.issued_by)) link = { ...link, accepted_at: link.revoked_at, revoked_at: null };
     const status = link.revoked_at ? 'revoked' : link.accepted_at ? 'accepted' : link.expires_at <= at ? 'expired' : 'active';
-    // 다른 사람이 만든 링크의 주소: 그 주소의 계정이 있고 이메일이 비공개면 싣지 않아요(회사 워크스페이스는 실어요. 그 줄로는 다시 만들 수도 없어요). 내가 만든 링크는 내가 적은 주소라 그대로예요.
+    // 다른 사람이 만든 링크의 주소: 그 주소의 계정이 있고 이메일이 그 자리에서 보이지 않으면 싣지 않아요(그 줄로는 다시 만들 수도 없어요). 내가 만든 링크는 내가 적은 주소라 그대로예요.
     const invited = link.issued_by === user.id ? null : q.userByEmail.get(link.email);
-    if (invited && !companySpace(space.id) && !emailOpen(user.id, invited.id, invited.show_email)) link = { ...link, email: '' };
+    if (invited && !emailOpen(user.id, invited.id, personAt(companySpace(space.id), invited).show_email)) link = { ...link, email: '' };
     return { id: link.id, email: link.email, role: link.role, createdAt: link.created_at, expiresAt: link.expires_at,
       revokedAt: link.revoked_at, acceptedAt: link.accepted_at, status, canReissue: !!link.email && mayInviteEmail(space, user, link.email) };
   }
@@ -5015,7 +5057,8 @@ export function createRoomServer({
       const name = nameAt(company, person[id], u.name);
       return name !== person.name ? { ...person, name } : person;
     };
-    const m = storedMessage(row);
+    const { people, ...rest } = storedMessage(row);
+    const m = people ? { ...rest, ...namesIn(company, people) } : rest;
     if (m.deleted) return m;
     if (m.kind === 'question') return Array.isArray(m.meta.targets) ? { ...m, meta: { ...m.meta, targets: m.meta.targets.map((t) => withShownName(t, 'userId')) } } : m;
     if (m.kind !== 'system') return m;
@@ -5041,6 +5084,7 @@ export function createRoomServer({
     const concealed = viewerId && q.hasBlock.get(viewerId, d.decided_by);
     return { id: d.id, roomId: d.room_id, requestId: d.request_id, body: concealed ? '' : d.body, keyVersion: concealed ? 0 : d.key_version,
       outcome: d.outcome, decidedBy: d.decided_by, decidedByName: nameAt(companyRoom(d.room_id), d.decided_by, d.decided_by_name), createdAt: d.created_at, ...(decisionKind ? { decisionKind } : {}),
+      ...(d.people && !concealed ? namesIn(companyRoom(d.room_id), JSON.parse(d.people)) : {}),
       ...(d.answer_edited ? { answerEdited: true } : {}) };
   }
   function outdatedBasis(meta, postedAt, question) {
@@ -5180,6 +5224,7 @@ export function createRoomServer({
   function messageOut(id, userId) {
     return decorate([withDecision(rowMessage(q.message.get(id)))], userId)[0];
   }
+  const peopleIn = (meta) => { try { return JSON.parse(meta || '{}').people; } catch { return null; } };
   function pinSvcName(p) {
     if (!p.author_is_ai) return {};
     let name = '';
@@ -5197,6 +5242,7 @@ export function createRoomServer({
     // 미리보기 글은 앱이 풀어서 만듭니다(서버는 잠긴 글을 그대로 줍니다). floor: 보는 사람이 받을 수 있는 글의 시작점.
     return q.pins.all(roomId, floor).filter((p) => !p.author_id || !q.hasBlock.get(userId, p.author_id)).map((p) => ({
       messageId: p.message_id, roomId, kind: p.kind, authorId: p.author_id, authorName: nameAt(company, p.author_id, p.author_name), authorIsAi: !!p.author_is_ai, body: p.body, keyVersion: p.key_version,
+      ...namesIn(company, peopleIn(p.message_meta)),
       ...pinSvcName(p), // 서비스 봇 글이면 봇 이름(고정 글 줄이 "○○님의 봇"으로 보이지 않게)
       ...pinMentionAll(p),
       createdAt: p.message_at, pinnedBy: p.pinned_by, pinnedByName: nameAt(company, p.pinned_by, p.pinned_by_name), pinnedAt: p.created_at,
@@ -5639,7 +5685,7 @@ export function createRoomServer({
       decisions: q.decisions.all(roomId).filter((d) => recordOk(q.message.get(d.request_id), userId)).map((d) => decisionOut(d, userId)),
       openRequests: q.openRequests.all(roomId).filter((m) => canRead(m, userId) && !q.hasBlock.get(userId, m.author_id)).map((m) => {
         const meta = JSON.parse(m.meta || '{}');
-        return { id: m.id, roomId, kind: m.kind, authorId: m.author_id, targetUserId: m.target_user_id, body: m.body, keyVersion: m.key_version, ...(meta.questionId ? { questionId: meta.questionId } : {}), ...(meta.direct ? { direct: true } : {}), ...(Number.isSafeInteger(meta.questionRev) ? { questionRev: meta.questionRev } : {createdAt:m.created_at}), ...(requestOutdated(m, meta) ? { outdatedQuestion: true } : {}) };
+        return { id: m.id, roomId, kind: m.kind, authorId: m.author_id, targetUserId: m.target_user_id, body: m.body, keyVersion: m.key_version, ...namesIn(companyRoom(roomId), meta.people), ...(meta.questionId ? { questionId: meta.questionId } : {}), ...(meta.direct ? { direct: true } : {}), ...(Number.isSafeInteger(meta.questionRev) ? { questionRev: meta.questionRev } : {createdAt:m.created_at}), ...(requestOutdated(m, meta) ? { outdatedQuestion: true } : {}) };
       }),
     };
     if (!lite) return snap;
@@ -5664,6 +5710,26 @@ export function createRoomServer({
     if (!Array.isArray(picked)) return [];
     const inRoom = new Set(members.map((m) => m.user_id));
     return [...new Set(picked.map(Number))].filter((id) => inRoom.has(id) && id !== selfId).slice(0, 50);
+  }
+
+  // 글 속에 이름이 나오는 사람들(meta.people, app/core/people.mjs). 본문에는 번호만 잠겨 있고, 이름은 내보낼 때마다 그 자리에서 지금 보이는 것을 실어요(namesIn).
+  // 이 방의 구성원이거나, 묻는 사람(userId)이 볼 수 있는 이 방의 글을 썼거나 그 글에 나온 사람만 받아요(번호를 적어 넣어 모르는 사람의 이름을 알아내지 못하게). before: 고치는 글에 이미 있던 사람
+  function peopleOf(roomId, userId, raw, before = []) {
+    if (!Array.isArray(raw)) return [];
+    const kept = new Set(before), floor = floorOf(roomId, userId);
+    return [...new Set(raw)].filter((id) => Number.isSafeInteger(id) && id > 0).slice(0, PEOPLE_MAX)
+      .filter((id) => kept.has(id) || !!q.member.get(roomId, id) || !!q.wroteInRoom.get(roomId, id, floor) || !!q.namedInRoom.get(roomId, id, floor));
+  }
+  const deletedOf = (raw) => (Array.isArray(raw) ? raw.slice(0, PEOPLE_MAX).filter((id) => Number.isSafeInteger(id) && q.shownName.get(id)?.status === 'deleted') : []);
+  /** 글 하나에 싣는 이름들 { 번호: 이름 }. 없으면 아무것도 싣지 않아요 */
+  function namesIn(company, people) {
+    if (!Array.isArray(people) || !people.length) return {};
+    const names = {};
+    for (const id of people) {
+      const u = q.shownName.get(id);
+      if (u) names[id] = u.status === 'deleted' ? u.name : nameAt(company, id, u.name);
+    }
+    return { names };
   }
 
   // 봇 호출(meta.aiMentions): 부를 수 있는 사람의 봇만 남깁니다. callerId 는 부른 사람이에요. 남이 부르기는 늘 켜져 있어요(2026-12-15 결정).
@@ -6222,6 +6288,8 @@ export function createRoomServer({
     // 부른 사람은 앱이 고른 목록만 받습니다(서버는 본문을 읽지 않음). 이 방의 구성원인지만 확인합니다.
     const mentions = pickedMentions(input.mentions, members, user.id);
     if (mentions.length) meta.mentions = mentions;
+    const people = peopleOf(roomId, user.id, input.people);
+    if (people.length) meta.people = people;
     // 전체 언급(@ALL): 본문은 잠겨 있어 서버가 읽을 수 없으니 앱이 meta.mentionAll 로 알립니다. 사람 목록으로 풀어 넣지 않고 표시만 남깁니다(방이 커도 글이 커지지 않음).
     if (input.meta?.mentionAll !== undefined && typeof input.meta.mentionAll !== 'boolean') throw new HttpError(400, 'bad_mention_all', 'errors.bad_mention_all');
     const mentionAll = input.meta?.mentionAll === true;
@@ -6318,7 +6386,7 @@ export function createRoomServer({
           q.insertDecision.run(roomId, old.id, '', 0, 'superseded', user.id, now());
           broadcastDecision(roomId, old.id);
         }
-        const reqMeta = { questionId: question.id, questionRev: question.body_rev || 0, draftId: created[0].id, decisionKind: qMeta.decisionKind, askerId: question.author_id, askerIsAi: !!question.author_is_ai, askerRole: question.author_role };
+        const reqMeta = { ...(meta.people ? { people: meta.people } : {}), questionId: question.id, questionRev: question.body_rev || 0, draftId: created[0].id, decisionKind: qMeta.decisionKind, askerId: question.author_id, askerIsAi: !!question.author_is_ai, askerRole: question.author_role };
         if (qMeta.dueAt) {
           reqMeta.dueAt = qMeta.dueAt;
           // 기한이 하루도 남지 않은 채 생긴 요청은 요청 알림에 기한이 함께 가므로 "하루 전" 알림을 따로 보내지 않습니다.
@@ -6338,7 +6406,7 @@ export function createRoomServer({
         broadcastDecision(roomId, old.id);
         replacedRequest = true;
       }
-      const reqMeta = { questionId: question.id, questionRev: meta.questionRev, draftId: created[0].id, decisionKind: qMeta.decisionKind,
+      const reqMeta = { ...(meta.people ? { people: meta.people } : {}), questionId: question.id, questionRev: meta.questionRev, draftId: created[0].id, decisionKind: qMeta.decisionKind,
         askerId: question.author_id, askerIsAi: !!question.author_is_ai, askerRole: question.author_role, direct: true };
       if (qMeta.dueAt) {
         reqMeta.dueAt = qMeta.dueAt;
@@ -6386,7 +6454,7 @@ export function createRoomServer({
     return { messages: created };
   }
 
-  function editMessage(roomId, user, messageId, { body, keyVersion, remove, mentions: rawPicked, mentionAll: rawAllPicked, aiMentions: aiPicked, deleteSig, expectedBodyRev, svcDevice, svcLease }) {
+  function editMessage(roomId, user, messageId, { body, keyVersion, remove, mentions: rawPicked, mentionAll: rawAllPicked, aiMentions: aiPicked, people: rawPeople, deleteSig, expectedBodyRev, svcDevice, svcLease }) {
     const m = q.message.get(messageId);
     if (!m || m.room_id !== roomId || !canRead(m, user.id)) throw new HttpError(404, 'no_message', 'errors.no_message');
     if (m.author_id !== user.id) throw new HttpError(403, 'not_author', 'errors.not_author');
@@ -6457,6 +6525,11 @@ export function createRoomServer({
       const before = meta.mentions || [];
       const next = Array.isArray(picked) ? pickedMentions(picked, q.members.all(roomId).filter((m) => stillIn(roomId, m.user_id) || before.includes(m.user_id)), user.id) : before;
       if (next.length) meta.mentions = next; else delete meta.mentions;
+      // 본문이 통째로 바뀌므로 나오는 사람도 통째로 바꿔요(보내지 않는 옛 앱은 이름을 글자 그대로 잠가 나오는 사람이 없어요)
+      // 판정한 답글이면 판정 때의 글도 내보내기에 보이므로(approvedAnswer) 거기 나온 사람을 남겨요
+      const judged = meta.people && q.snapshotRequestsOf.all(messageId).length ? meta.people : [];
+      const people = [...new Set([...peopleOf(roomId, user.id, rawPeople, meta.people), ...judged])];
+      if (people.length) meta.people = people; else delete meta.people;
       // 전체 언급(@ALL)도 고친 글을 따릅니다: 넣으면 표시하고 처음 켜질 때 모두에게 알리며, 빼면 표시를 지웁니다(보내지 않으면 그대로 둠).
       if (allPicked !== undefined && typeof allPicked !== 'boolean') throw new HttpError(400, 'bad_mention_all', 'errors.bad_mention_all');
       const room = q.room.get(roomId);
@@ -6494,7 +6567,7 @@ export function createRoomServer({
     q.deleteFile.run(f.id);
   }
 
-  function decide(roomId, user, { requestId, outcome, body, keyVersion, expectedAnswerRev, files: rawFiles }) {
+  function decide(roomId, user, { requestId, outcome, body, keyVersion, expectedAnswerRev, files: rawFiles, people: rawPeople }) {
     requireMember(roomId, user.id);
     requireWritable(roomId);
     const request = q.message.get(Number(requestId));
@@ -6518,6 +6591,8 @@ export function createRoomServer({
     const sealed = sealedValue(body, files.length ? SEALED_MAX : SEALED_SMALL_MAX);
     const version = currentKey(roomId, keyVersion);
     q.insertDecision.run(roomId, request.id, sealed, version, outcome, user.id, now());
+    const people = peopleOf(roomId, user.id, rawPeople, meta.people);
+    if (people.length) q.setDecisionPeople.run(JSON.stringify(people), request.id);
     if (meta.direct) {
       const answer = q.message.get(meta.draftId);
       if (!answer || answer.room_id !== roomId || answer.kind !== 'chat' || answer.deleted ||
@@ -6528,9 +6603,9 @@ export function createRoomServer({
       }
       q.insertDecisionAnswerSnapshot.run(request.id, roomId, answer.id, answer.author_id, answer.body, answer.key_version, answer.body_rev, answer.created_at);
     }
-    const { dueSent, ...shown } = meta; // 기한 알림을 보냈는지는 요청 글에서만 씁니다.
+    const { dueSent, people: _asked, ...shown } = meta; // 기한 알림을 보냈는지는 요청 글에서만 씁니다.
     const r = q.insertMessage.run(roomId, 'decision', user.id, 0, request.author_role, meta.askerId, request.id, sealed, version,
-      JSON.stringify({ ...shown, outcome, requestId: request.id, ...(files.length ? { files: files.map(fileOut) } : {}) }), now(), null);
+      JSON.stringify({ ...shown, ...(people.length ? { people } : {}), outcome, requestId: request.id, ...(files.length ? { files: files.map(fileOut) } : {}) }), now(), null);
     for (const f of files) q.attachFile.run(Number(r.lastInsertRowid), f.id);
     q.touchRoom.run(now(), roomId);
     const decision = decisionOut(q.decisionByRequest.get(request.id));
@@ -6569,10 +6644,10 @@ export function createRoomServer({
       !outdatedBasis(JSON.parse(row.meta), row.created_at, {needsDecision: true, bodyRev: question.body_rev, editedAt: question.edited_at}));
     if (settledHere) throw new HttpError(409, 'decided', 'errors.decided');
     const { messages } = postMessage(roomId, user, { kind: 'chat', threadId: questionId, clientId, expectedQuestionRev,
-      body: input.body, requestBody: input.requestBody, keyVersion: input.keyVersion, files: input.files }, null, true);
+      body: input.body, requestBody: input.requestBody, keyVersion: input.keyVersion, files: input.files, people: input.people }, null, true);
     const request = messages[1];
     if (!request || request.kind !== 'decision_request') throw new HttpError(409, 'no_request', 'errors.no_request');
-    const settled = decide(roomId, user, { requestId: request.id, outcome, body: input.decisionBody, keyVersion: input.keyVersion, expectedAnswerRev: 0 });
+    const settled = decide(roomId, user, { requestId: request.id, outcome, body: input.decisionBody, keyVersion: input.keyVersion, expectedAnswerRev: 0, people: input.decisionPeople });
     const ids = [messages[0].id, request.id, settled.message.id];
     q.setClientReceiptMessages.run(JSON.stringify(ids), user.id, roomId, clientId);
     return { messages: postedMessages(roomId, user.id, clientId), decision: settled.decision };
@@ -6595,10 +6670,11 @@ export function createRoomServer({
     checkQuestionRevision(question, expectedRev);
   }
   // 질문을 닫고(meta.closed) 받은 사람 앞의 요청과 'closed' 판정을 남깁니다. 부르는 쪽이 트랜잭션 안에서 부릅니다.
-  function closeConsult(roomId, question, meta, { actor, role, requestBody, keyVersion }) {
+  function closeConsult(roomId, question, meta, { actor, role, requestBody, keyVersion, people: rawPeople }) {
     q.setMeta.run(JSON.stringify({ ...meta, closed: true }), question.id);
+    const people = peopleOf(roomId, actor.id, rawPeople, meta.people);
     const reqMeta = { questionId: question.id, questionRev: question.body_rev || 0, consult: true, askerId: question.author_id, askerIsAi: !!question.author_is_ai,
-      askerRole: question.author_role, decisionKind: meta.decisionKind || 'tech', ...(meta.dueAt ? { dueAt: meta.dueAt } : {}) };
+      askerRole: question.author_role, decisionKind: meta.decisionKind || 'tech', ...(meta.dueAt ? { dueAt: meta.dueAt } : {}), ...(people.length ? { people } : {}) };
     const r = q.insertMessage.run(roomId, 'decision_request', actor.id, 0, role, question.target_user_id, question.id, requestBody, keyVersion, JSON.stringify(reqMeta), now(), null);
     const requestId = Number(r.lastInsertRowid);
     q.insertDecision.run(roomId, requestId, '', 0, 'closed', actor.id, now());
@@ -6608,7 +6684,7 @@ export function createRoomServer({
     broadcastDecision(roomId, requestId);
     return requestId;
   }
-  function answerConsult(roomId, user, questionId, { requestBody, body, keyVersion, expectedRev, files: rawFiles }) {
+  function answerConsult(roomId, user, questionId, { requestBody, body, keyVersion, expectedRev, files: rawFiles, people: rawPeople }) {
     const me = requireMember(roomId, user.id);
     hit(`consult:${user.id}`, 30, 'errors.too_fast_17');
     const { question, meta } = consultOf(roomId, user, questionId);
@@ -6626,14 +6702,16 @@ export function createRoomServer({
     const version = currentKey(roomId, keyVersion);
     // 묻는 사람이 이미 방을 나갔으면 답을 보내지 않고 상담을 닫습니다(나간 사람에게 판정 글이 가지 않게). 닫힘은 남기고 답에는 409 로 알립니다.
     if (!memberIds(roomId).has(question.author_id)) { // 줄 그대로: 1:1 대화에서 잠시 빠진 사람의 상담은 닫지 않아요
-      const requestId = closeConsult(roomId, question, meta, { actor: user, role: me.role, requestBody: sealedRequest, keyVersion: version });
+      const requestId = closeConsult(roomId, question, meta, { actor: user, role: me.role, requestBody: sealedRequest, keyVersion: version, people: rawPeople });
       return { failed: new HttpError(409, 'decided', 'errors.decided_3', { decision: decisionOut(q.decisionByRequest.get(requestId), user.id) }) };
     }
+    const people = peopleOf(roomId, user.id, rawPeople, meta.people);
     const reqMeta = { questionId: question.id, questionRev: question.body_rev || 0, consult: true, askerId: question.author_id, askerIsAi: !!question.author_is_ai,
-      askerRole: question.author_role, decisionKind: meta.decisionKind || 'tech', ...(meta.dueAt ? { dueAt: meta.dueAt } : {}) };
+      askerRole: question.author_role, decisionKind: meta.decisionKind || 'tech', ...(meta.dueAt ? { dueAt: meta.dueAt } : {}), ...(people.length ? { people } : {}) };
     const rq = q.insertMessage.run(roomId, 'decision_request', user.id, 0, me.role, user.id, question.id, sealedRequest, version, JSON.stringify(reqMeta), now(), null);
     const requestId = Number(rq.lastInsertRowid);
     q.insertDecision.run(roomId, requestId, sealed, version, 'chosen', user.id, now());
+    if (people.length) q.setDecisionPeople.run(JSON.stringify(people), requestId);
     const r = q.insertMessage.run(roomId, 'decision', user.id, 0, me.role, question.author_id, requestId, sealed, version,
       JSON.stringify({ ...reqMeta, outcome: 'chosen', requestId, ...(files.length ? { files: files.map(fileOut) } : {}) }), now(), null);
     for (const f of files) q.attachFile.run(Number(r.lastInsertRowid), f.id);
@@ -6646,7 +6724,7 @@ export function createRoomServer({
     if (question.author_id !== user.id) notifyUser(question.author_id, 'decision', { roomId, roomTitle: notifyTitle(q.room.get(roomId)), messageId: message.id, from: nameInRoom(roomId, user), outcome: 'chosen' });
     return { request, decision: decisionOut(q.decisionByRequest.get(requestId)), message };
   }
-  function closeConsultRoute(roomId, user, questionId, { requestBody, keyVersion, expectedRev }) {
+  function closeConsultRoute(roomId, user, questionId, { requestBody, keyVersion, expectedRev, people: rawPeople }) {
     const me = requireMember(roomId, user.id);
     hit(`consult:${user.id}`, 30, 'errors.too_fast_17');
     const { question, meta } = consultOf(roomId, user, questionId);
@@ -6656,7 +6734,7 @@ export function createRoomServer({
     consultRevision(question, expectedRev);
     const sealedRequest = sealedValue(requestBody, SEALED_SMALL_MAX);
     const version = currentKey(roomId, keyVersion);
-    const requestId = closeConsult(roomId, question, meta, { actor: user, role: me.role, requestBody: sealedRequest, keyVersion: version });
+    const requestId = closeConsult(roomId, question, meta, { actor: user, role: me.role, requestBody: sealedRequest, keyVersion: version, people: rawPeople });
     return { decision: decisionOut(q.decisionByRequest.get(requestId), user.id) };
   }
 
@@ -6853,7 +6931,7 @@ export function createRoomServer({
       spaceId: m.space_id, spaceName: m.space_name, messageId: m.id, createdAt: m.created_at, dueAt: meta.dueAt || null,
       // 제목은 앱이 이 잠긴 글을 풀어 채웁니다(판정 요청은 그 제목, 질문은 첫 줄).
       // authorId: 잠긴 글 안에 적힌 글쓴이와 앱이 견줍니다(같은 방의 다른 글과 맞바꾼 것을 알아봄).
-      kind: m.kind, authorId: m.author_id, body: m.body, keyVersion: m.key_version,
+      kind: m.kind, authorId: m.author_id, body: m.body, keyVersion: m.key_version, ...namesIn(companyRoom(m.room_id), meta.people),
     });
     // (가) 내 판정을 기다리는 요청
     const decisions = q.turnRequests.all({ $me: user.id }).map((m) => {
@@ -7462,6 +7540,7 @@ export function createRoomServer({
     `DELETE FROM receipts WHERE message_id IN (${ROOM_MESSAGES})`,
     `DELETE FROM thread_reads WHERE thread_id IN (${ROOM_MESSAGES})`,
     'DELETE FROM thread_people WHERE room_id = ?',
+    'DELETE FROM message_people WHERE room_id = ?',
     'DELETE FROM pins WHERE room_id = ?',
     'DELETE FROM decisions WHERE room_id = ?',
     'DELETE FROM files WHERE room_id = ?',
@@ -8580,6 +8659,8 @@ export function createRoomServer({
         draftFiles: true, decisionFiles: true,
         // repliesBatch: 여러 스레드의 댓글을 한 번에 주는 GET /api/rooms/:id/replies 가 있음(Mac 의 지난 글 채우기가 스레드마다 묻지 않게). 옛 서버는 없어 앱이 스레드마다 받아요.
         repliesBatch: true,
+        // liveNames: 글에 나오는 사람 번호(people)를 받고 내보낼 때마다 지금 이름(names)을 실어요. 옛 서버면 앱이 이름을 글자 그대로 잠가요
+        liveNames: true,
         // games: 대화방 게임 틀(games.js)의 판. 옛 서버는 값이 없고 GET /games 가 404 라, 새 앱의 게임 고르기 창이 "서버를 업데이트하면 게임을 열 수 있어요"를 보이고 사다리만 열어요.
         games: 1,
         // push: 폰 알림을 보낼 수 있는지(발송부 키가 있는지). 둘 다 false 면 등록은 받지만 알림은 가지 않습니다.
@@ -9331,13 +9412,17 @@ export function createRoomServer({
     R('PATCH', '/api/me', (req, b) => {
       const u = auth(req);
       refuseOldBody(b, 'newPassword', 'currentPassword');
-      // 공개 여부(shows)와 임시 이름 다시 뽑기(newAlias). 적지 않은 칸은 지금 그대로예요.
-      const shows = showsOf(u);
+      // 프로필 공개 스위치(open)와 임시 이름 다시 뽑기(newAlias). 적지 않은 칸은 지금 그대로예요.
+      // shows: 칸마다 정하던 옛 앱(1.0.3 까지)의 값. 이름 스위치만 프로필 스위치로 받고(직함·이메일만 켜면 이름까지 공개되지 않게), 회사 계정은 회사 밖에 공개할 수 없어 받지 않아요.
+      if (b.open !== undefined && typeof b.open !== 'boolean') throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
+      let open = !!u.profile_open;
       if (b.shows !== undefined) {
         const given = b.shows && typeof b.shows === 'object' && !Array.isArray(b.shows) ? Object.entries(b.shows) : null;
-        if (!given || given.some(([k, v]) => !Object.hasOwn(shows, k) || typeof v !== 'boolean')) throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
-        Object.assign(shows, Object.fromEntries(given));
+        if (!given || given.some(([k, v]) => !['name', 'title', 'email'].includes(k) || typeof v !== 'boolean')) throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
+        if (!orgOf(u) && b.shows.name !== undefined) open = b.shows.name;
       }
+      if (b.open !== undefined) open = b.open;
+      const shown = !!outOpen(u, open);
       if (b.newAlias !== undefined && b.newAlias !== true) throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
       if (b.newAlias) hit(`alias:${u.id}`, 30, 'errors.too_fast_5'); // 뽑을 때마다 함께 있는 사람들에게 알려요
       // 이름·직함은 본인이 적은 값이에요. 공개 여부를 모르는 옛 앱(shows 를 보내지 않음)은 화면에 보이는 값(임시 이름, 빈 직함)을 그대로 돌려보내므로,
@@ -9352,10 +9437,10 @@ export function createRoomServer({
       if (!ownName) throw new HttpError(400, 'bad_name', 'errors.bad_name');
       const ownTitle = cleanTitle(echoed(b.title, u.title || '', u.show_title) ? wasTitle : b.title);
       // 이름을 공개한 사이 다른 사람이나 봇이 이 임시 이름을 쓰기 시작했으면, 다시 비공개로 할 때 새로 뽑아요.
-      const lost = !shows.name && !!u.show_name && !!u.alias && aliasTaken(db, u.id)(nameKey(u.alias));
+      const lost = !shown && !!u.show_name && !!u.alias && aliasTaken(db, u.id)(nameKey(u.alias));
       const alias = b.newAlias || !u.alias || lost ? newAlias(req.locale, aliasTaken(db)) : u.alias;
-      const name = shows.name ? ownName : alias;
-      const title = shows.title ? ownTitle : '';
+      const name = shown ? ownName : alias;
+      const title = shown ? ownTitle : '';
       // 프로필: 상태 메시지(60자), 아바타 색(0~5 또는 자동), 사진(줄인 data URL, 빈 값이면 지움)
       // 글자·숫자가 아닌 값(배열·객체·불리언)은 다른 값으로 바꿔 저장하지 않고 거절합니다.
       if (b.statusText !== undefined && typeof b.statusText !== 'string') throw new HttpError(400, 'bad_status', 'errors.bad_status_2');
@@ -9368,7 +9453,8 @@ export function createRoomServer({
       if (photo && (photo.length > PHOTO_MAX || !PHOTO_RE.test(photo))) throw new HttpError(400, 'bad_photo', 'errors.bad_photo');
       const photoChanged = photo !== (u.photo || '');
       const photoV = photoChanged ? nextFace(u.photo_v) : u.photo_v || 0; // 지울 때도 올립니다(0 으로 되돌리면 다음 사진이 예전 번호를 다시 쓰게 됩니다).
-      const profileChanged = statusText !== (u.status_text || '') || tone !== (Number.isInteger(u.tone) ? u.tone : null) || photoChanged;
+      const profileChanged = statusText !== (u.status_text || '') || tone !== (Number.isInteger(u.tone) ? u.tone : null) || photoChanged
+        || open !== !!u.profile_open || alias !== u.alias; // 사진이 가려지거나 보이는 자리가 바뀌어요
       // 비밀번호 검증을 통과하기 전에는 같은 요청의 프로필도 저장하거나 알리지 않습니다.
       // 열쇠 쌍은 그대로이고 개인 열쇠를 잠그는 비밀번호만 바뀝니다.
       const changingPassword = b.loginKey !== undefined;
@@ -9385,14 +9471,14 @@ export function createRoomServer({
         if (pair.publicKey !== u.public_key || pair.signPublicKey !== u.sign_public_key) throw new HttpError(400, 'bad_account_keys', 'errors.bad_account_keys_3');
         if (next.hash === u.login_hash) throw new HttpError(400, 'same_password', 'errors.same_password_2'); // 소금값까지 같은 값을 그대로 다시 올린 것(같은 비밀번호인지는 앱이 먼저 확인해요)
       }
-      if (name !== u.name || ownName !== wasName) {
+      if (name !== u.name || ownName !== wasName || open !== !!u.profile_open) {
         dropRoster(); // 접속자 명단의 이름순 자리가 바뀌어요
         touchRoster(u.id);
       }
       const others = changingPassword ? sessionKeysOf(u.id, u.s_key) : [];
       tx(() => {
         q.updateUser.run(name, title, statusText, tone, photo, photoV, profileChanged ? nextFace(u.profile_v) : u.profile_v, u.id);
-        q.setPrivacy.run(ownName, ownTitle, alias, ...[shows.name, shows.title, shows.email].map(Number), u.id);
+        q.setPrivacy.run(ownName, ownTitle, alias, ...[open, shown, shown, shown && !privateProfiles].map(Number), u.id);
         if (changingPassword) {
           q.setLogin.run(next.hash, next.salt, next.n, u.id);
           q.setEncPrivate.run(pair.encPrivateKey, pair.encSignKey, u.id);
@@ -9406,8 +9492,9 @@ export function createRoomServer({
         mailOwner(u, 'changed', req.locale);
       }
       // 이름·직무·프로필이 바뀌면 함께 있는 방의 참여자 목록에도 바로 반영합니다.
-      const shownChanged = name !== u.name || title !== (u.title || '') || ownName !== wasName || ownTitle !== wasTitle || shows.email !== !!u.show_email || profileChanged;
+      const shownChanged = name !== u.name || title !== (u.title || '') || ownName !== wasName || ownTitle !== wasTitle || profileChanged;
       if (shownChanged) {
+        renamedWhereLeft(u.id, name);
         for (const { room_id } of q.memberRooms.all(u.id)) {
           memberChanged(room_id, u.id);
           // 1:1 대화는 상대 이름이 방 이름이라, 상대의 목록도 다시 읽게 합니다.
@@ -9415,7 +9502,7 @@ export function createRoomServer({
           if (isDm(room) && (name !== u.name || ownName !== wasName || profileChanged)) for (const id of audience(room_id)) if (id !== u.id) sendTo(id, { type: 'rooms.changed' });
         }
       }
-      if (shownChanged || alias !== u.alias || ['name', 'title'].some((k) => shows[k] !== showsOf(u)[k])) {
+      if (shownChanged) {
         sendTo(u.id, { type: 'org_changed' }); // 내 다른 기기의 막대 얼굴·내 메뉴·설정도: 앱이 내 정보를 다시 읽는 알림이라 옛 Mac 앱(1.0.97)에서도 바로 바뀌어요
       }
       return { user: selfUser(q.userById.get(u.id)) };
@@ -9445,11 +9532,14 @@ export function createRoomServer({
       return { ok: true };
     }),
     // 프로필 사진: 내가 볼 수 있는 사람(전체 워크스페이스 구성원 모두, 같은 회사, 팀 공간·방을 함께 쓰는 사람 등. visibleSet)의 것만 받습니다.
+    // 임시 이름으로 보이는 사람의 사진은 회사 자리에서 진짜 이름이 보이는 사이(relatedTo)와 그 계정을 관리하는 사람만 받아요.
     R('GET', '/api/users/(\\d+)/photo', (req, b, [id]) => {
       const user = auth(req);
       const target = Number(id);
       if (!canSee(user, target)) throw new HttpError(404, 'not_found', 'errors.not_found_2');
-      return { photo: q.userPhoto.get(target)?.photo || '' };
+      const them = q.userById.get(target);
+      const may = !them || target === user.id || !isMasked(them) || (!!them.profile_open && relatedTo(user)(them)) || user.is_admin || !!orgAdminOf(user, orgOf(them));
+      return { photo: (may && them?.photo) || '' };
     }),
     // 사람 찾기·초대 목록: spaceId 를 주면 그 워크스페이스 구성원 안에서 찾습니다(전체 워크스페이스면 회사와 상관없이 모든 사용자, 팀 공간이면 그 공간 구성원만).
     // spaceId 가 없는 옛 앱은 같은 회사 사람만 돌려줍니다(공개 메일 도메인 사람은 같은 도메인이어도 서로 보이지 않음. 사용자 관리는 /api/admin/users).
@@ -9616,12 +9706,13 @@ export function createRoomServer({
       const admin = org ? q.orgAdmin.get(org) : null;
       const role = !org ? null : user.org_admin === 1 ? 'main' : user.org_admin === 2 ? 'sub' : null;
       // admins는 회사 관리자, members는 서브 관리자·대표로 지정하거나 구성원 목록에서 숨길 수 있는 같은 회사 사람입니다.
-      // 이 화면의 사람은 모두 같은 회사라 진짜 이름과 이메일이에요(relatedTo)
-      const admins = org ? q.orgAdmins.all(org).map((u) => ({ id: u.id, name: realName(u), email: role ? u.email : emailFor(user, personAt(true, u)), role: u.org_admin === 1 ? 'main' : 'sub' })) : [];
+      // 관리자에게는 적은 이름과 이메일, 그 밖의 회사 사람에게는 회사 자리에서 보이는 값이에요(비공개로 둔 관리자는 임시 이름)
+      const nameHere = (u) => (role ? realName(u) : nameAt(true, u.id, u.name));
+      const admins = org ? q.orgAdmins.all(org).map((u) => ({ id: u.id, name: nameHere(u), email: role ? u.email : emailFor(user, personAt(true, u)), role: u.org_admin === 1 ? 'main' : 'sub' })) : [];
       // 회사 내부 역할은 대표 회사 관리자만 정합니다. 앱 관리자는 서비스 이용 제한만 담당합니다.
       const canAppoint = !!org && role === 'main';
       return {
-        domain: domainOf(user.email), isPublic: !org, admin: admin ? { id: admin.id, name: realName(admin) } : null, admins,
+        domain: domainOf(user.email), isPublic: !org, admin: admin ? { id: admin.id, name: nameHere(admin) } : null, admins,
         me: { orgAdmin: !!role, orgRole: role, canAppoint }, settings: orgSettingsOut(org),
         // homeSpace: 회사 기본 워크스페이스. 없으면 대표 회사 관리자가 꼭 정해요(앱이 창을 띄움). homeChoices: 대표에게만, 기본으로 고를 수 있는 다른 회사 워크스페이스(맨 위 단계이고 대표가 구성원인 곳).
         homeSpace: (() => { const id = orgHomeId(org); const sp = id ? q.space.get(id) : null; return sp ? { id: sp.id, name: sp.name } : null; })(),
@@ -9630,7 +9721,7 @@ export function createRoomServer({
         // audit: 회사의 바꾼 기록(GET /api/org/audit)을 볼 수 있는 서버인지(옛 서버에는 값이 없어 앱이 줄을 두지 않음).
         // canHide: 내가 이 사람의 숨김을 바꿀 수 있는지(서브 관리자는 대표·앱 관리자 계정을 바꾸지 못함). canResetPassword: 내가 이 사람의 임시 비밀번호를 만들 수 있는지.
         // companyOnly: 회사 전용 계정(전체 워크스페이스에 없음). canScope: 내가 이 계정을 회사 전용으로 바꾸거나 다시 열 수 있는지(앱 관리자 계정은 아님).
-        ...(role ? { members: q.orgMembers.all(org).map((u) => ({ id: u.id, name: realName(u), email: u.email, title: realTitle(u), ...faceOf(u), role: u.org_admin === 1 ? 'main' : u.org_admin === 2 ? 'sub' : null, ...hiddenFlags(u), canHide: orgCanHide(user, u), canResetPassword: canResetPassword(user, u),
+        ...(role ? { members: q.orgMembers.all(org).map((u) => ({ id: u.id, name: realName(u), email: u.email, title: realTitle(u), ...faceOf(unmasked(u)), role: u.org_admin === 1 ? 'main' : u.org_admin === 2 ? 'sub' : null, ...hiddenFlags(u), canHide: orgCanHide(user, u), canResetPassword: canResetPassword(user, u),
           ...(u.org_only ? { companyOnly: true } : {}), canScope: orgCanScope(user, u) })), audit: true } : {}),
       };
     }),
@@ -11544,6 +11635,15 @@ export function createRoomServer({
     R('PATCH', '/api/rooms/(\\d+)/messages/(\\d+)', T((req, b, [id, mid]) => editMessage(Number(id), auth(req), Number(mid), b))),
     R('DELETE', '/api/rooms/(\\d+)/messages/(\\d+)', T((req, b, [id, mid]) => editMessage(Number(id), auth(req), Number(mid), { remove: true }))),
     R('POST', '/api/rooms/(\\d+)/questions/(\\d+)/decision-reply', T((req, b, [id, qid]) => recordDecisionReply(Number(id), Number(qid), auth(req), b))),
+    // 기기에 받아 둔 글(Mac 의 찾기)의 이름 맞추기: 꺼져 있던 사이 바뀐 이름을 방마다 물어요. 내가 들어 있는 방에서, 그 방에 있거나 내가 볼 수 있는 글을 쓴 사람만 알려 줘요.
+    // 지운 계정은 글도 함께 지워져 어느 방에 있었는지 알 수 없어요. 이름이 남지 않았으니 그대로 "삭제된 계정"으로 답해요.
+    R('POST', '/api/names', (req, b) => {
+      const user = auth(req);
+      hit(`names:${user.id}`, 60, 'errors.too_fast_6');
+      const rooms = Array.isArray(b?.rooms) ? b.rooms.slice(0, NAME_ROOMS_MAX) : [];
+      return { rooms: rooms.filter((x) => Number.isSafeInteger(x?.roomId) && canSeeRoom(x.roomId, user.id))
+        .map((x) => ({ roomId: x.roomId, names: {}, ...namesIn(companyRoom(x.roomId), [...peopleOf(x.roomId, user.id, x.ids), ...deletedOf(x.ids)]) })) };
+    }),
     R('POST', '/api/rooms/(\\d+)/decisions', T((req, b, [id]) => decide(Number(id), auth(req), b))),
     R('POST', '/api/rooms/(\\d+)/consults/(\\d+)/answer', (req, b, [id, qid]) => {
       // 묻는 사람이 없어 상담을 닫은 경우는 닫힘을 저장한 뒤에 오류를 돌려줍니다(트랜잭션을 되돌리지 않음).
@@ -11615,7 +11715,7 @@ export function createRoomServer({
           reused++;
         } else {
           postMessage(roomId, user, {kind:'question', asAi:question.asAi !== false, targetUserId:target, body:question.body,
-            keyVersion:question.keyVersion, mentions:question.mentions, ...(question.relay !== undefined ? { meta: { relay: question.relay } } : {})});
+            keyVersion:question.keyVersion, mentions:question.mentions, people:question.people, ...(question.relay !== undefined ? { meta: { relay: question.relay } } : {})});
         }
       }
       const receipt = {tasks:b.items.length, questions:b.questions.length - reused, reused};
@@ -11769,7 +11869,7 @@ export function createRoomServer({
       const byAi = b.message?.asAi !== false;
       const out = postMessage(roomId, user, {
         kind: byAi ? 'ai_note' : 'chat', asAi: byAi, meta: { shared: true, ...(b.message?.relay !== undefined ? { relay: b.message.relay } : {}) }, clientId: b.clientId,
-        body: b.message?.body, keyVersion: b.message?.keyVersion, mentions: b.message?.mentions,
+        body: b.message?.body, keyVersion: b.message?.keyVersion, mentions: b.message?.mentions, people: b.message?.people,
       }, taskId);
       tasksChanged(roomId);
       return out;
@@ -11799,7 +11899,7 @@ export function createRoomServer({
         questionId = question.existingId;
       } else {
         const posted = postMessage(roomId, user, {kind:'question', asAi:question.asAi !== false, targetUserId:targetId,
-          body:question.body, keyVersion:question.keyVersion, mentions:question.mentions, ...(question.relay !== undefined ? { meta: { relay: question.relay } } : {})});
+          body:question.body, keyVersion:question.keyVersion, mentions:question.mentions, people:question.people, ...(question.relay !== undefined ? { meta: { relay: question.relay } } : {})});
         questionId = posted.messages[0].id;
       }
       const taskBody = sealedValue(b.task.body, SEALED_TASK_MAX);

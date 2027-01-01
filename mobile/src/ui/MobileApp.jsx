@@ -3,6 +3,7 @@
 import { watchDeletion } from '@app/lib/deletionWatch.js';
 import { BRAND_NAME } from '@core/brand.mjs';
 import { gather } from '@core/gather.mjs';
+import { cardName } from '@core/myName.mjs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // CSS 순서: 예전에 Auth.jsx 를 읽던 자리와 같게 둬요(따로 받는 로그인 화면의 CSS 도 처음 CSS 의 원래 자리에, 모양이 같으려면 순서가 같아야 해요).
 import '@app/ui/appNotice.css';
@@ -331,7 +332,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   useEffect(() => {
     const onUser = (u) => {
       const was = userRef.current;
-      if (was && was.id !== u?.id) keepFace({ serverUrl: room.serverUrl, userId: was.id }, photoNow(was.id, was.photoV)); // 계정 목록에서도 같은 얼굴(목록에 없는 계정의 것은 목록이 버려요)
+      if (was && was.id !== u?.id) keepFace({ serverUrl: room.serverUrl, userId: was.id }, photoNow(was.id, was.photoV, cardName(was))); // 계정 목록에서도 같은 얼굴(목록에 없는 계정의 것은 목록이 버려요)
       setUser(u);
       if (u) {
         setNotice(''); setDeletionStatus(''); setPhase('main');

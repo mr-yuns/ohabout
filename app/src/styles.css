@@ -1086,6 +1086,8 @@ button.ai-status-line:hover { background: var(--hover); }
 .ai-me-wrap .ai-me { max-width: 100%; }
 /* 일하는 중에 도는 작업에 이어 넣은 말: 말풍선 아래 작은 표시 */
 .ai-me-note { margin-top: 2px; font-size: var(--fs-caption); color: var(--sub); }
+/* 파일·고른 글까지 붙은 말의 보낸 곳 표시(AiChat.jsx notesLast): 첨부 아래 오른쪽 끝 */
+.ai-me-notes { align-self: flex-end; max-width: 86%; display: flex; flex-direction: column; align-items: flex-end; margin-top: -6px; }
 /* 요청 없이 이어 온 답(백그라운드 작업이 끝나 이어서 답함)과 다음 요청 제안 칩 */
 .ai-goal { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-bottom: 1px solid var(--line); font-size: var(--fs-meta); color: var(--ink-2); }
 .ai-goal-label { flex: none; color: var(--sub); font-size: var(--fs-caption); }
@@ -2154,8 +2156,10 @@ html[data-input] .modal :is(.modal-head, .pm, .da)[tabindex="-1"]:focus-visible 
 .limit-notice { flex-basis: 100%; margin: 0; padding: 0 6px 2px; font-size: var(--fs-meta); line-height: var(--lh-ui); color: var(--danger-ink); text-align: right; }
 .ai-me-files { align-self: flex-end; max-width: 86%; margin-top: -8px; }
 .ai-me-files .attachments { justify-content: flex-end; margin: 0; }
-.ai-me-files .att-image img { max-height: 160px; }
-.ai-me-files .att-loading { width: 220px; height: 140px; }
+.ai-me-files .att-image:not(.tile) img { max-height: 160px; }
+.ai-me-files .att-loading:not(.tile) { width: 220px; height: 140px; }
+.ai-me-files .attachments:has(> .shots) { align-items: flex-end; } /* 묶음 아래의 다른 파일도 오른쪽에(폰과 같게) */
+.ai-me-files .video-card:not(.tile) { width: 214px; } /* 동영상 한 개: 사진 한 장과 같은 높이(160px) */
 .resume-note { padding: 2px 10px 8px 34px; margin-bottom: 4px; border-bottom: 1px solid var(--line-soft); white-space: normal; }
 
 /* 보안 안내: 암호화되지 않은 연결, 질문 조사 한도 입력, 방별 확인 설정 */
@@ -2856,7 +2860,7 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .md-exact.selectable .md-table :is(th, td) { min-width: 0; white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; }
 @container ai-transcript (max-width: 440px) {
   .ai-log-inner { --turn-gap: 18px; }
-  .ai-entry-box[data-kind="me"] > :is(.ai-me-wrap, .ai-me-files, .ai-me-quotes) { max-width: 94%; }
+  .ai-entry-box[data-kind="me"] > :is(.ai-me-wrap, .ai-me-files, .ai-me-quotes, .ai-me-notes) { max-width: 94%; }
   .ai-text.chat-prose :is(ul, ol) { padding-inline-start: 1.3em; }
 }
 
@@ -2990,12 +2994,12 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .pick-avatar { border-radius: 50%; cursor: pointer; }
 .pick-avatar:hover .avatar { box-shadow: 0 0 0 2px var(--accent-soft); }
 
-/* 막대의 업데이트 동그라미(components/Rail.jsx UpdateButton): 받은 만큼 테두리가 차오르고(결정형), 양을 모르는 단계는 그 자리에 .spin.md.accent 가 돌아요. */
+/* 막대의 업데이트 동그라미(components/Rail.jsx UpdateButton): 받은 만큼 테두리가 차오르고(결정형), 양을 모르는 단계는 같은 크기의 고리(.spin.md.accent)가 돌아요. */
 .rail-update svg { display: block; }
-.rail-update .track { fill: none; stroke: var(--line-strong); stroke-width: 2.2; }
-.rail-update .arc { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; transition: stroke-dashoffset var(--dur-slow) var(--ease-soft); }
-.rail-update .glyph { fill: none; stroke: var(--accent); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.rail-update.ready .track { stroke: var(--accent); }
+.rail-update .spin.md { --spin-s: 32px; --spin-w: 2px; }
+.rail-update .track { fill: none; stroke: var(--line-strong); stroke-width: 2; }
+.rail-update .arc { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; transition: stroke-dashoffset var(--dur-slow) var(--ease-soft); }
+.rail-update .glyph { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .rail-update.failed .track, .rail-update.failed .arc { stroke: var(--danger); }
 .rail-update.failed .glyph { stroke: var(--danger); }
 .rail-update:disabled { opacity: 1; cursor: default; }
@@ -3425,6 +3429,11 @@ button.task-origin:hover { background: var(--bg-hover); }
 .part-image:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .part-image.missing { width: auto; height: auto; padding: 4px 8px; cursor: default; font-size: var(--fs-caption); color: var(--sub); }
 .part-image-wait { width: 100%; height: 100%; background: var(--line); opacity: .5; }
+/* 접은 줄의 오른쪽 끝(TurnProgress.jsx FoldRow): 줄 높이 안의 작은 그림 */
+.part-images.on-line { flex: none; flex-wrap: nowrap; gap: 4px; margin-left: auto; }
+.on-line .part-image { width: 34px; height: 26px; color: var(--sub); font: inherit; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+.on-line .part-image img { object-position: top; } /* 세로로 긴 화면은 가운데보다 위쪽이 알아보기 쉬워요 */
+.on-line .part-image.more { border-color: transparent; background: var(--chip); }
 .part-out .file-ref.open.bare { font: inherit; }
 
 /* 생각 칸: 작은 Markdown(굵게·목록·코드가 별표 그대로 보이지 않게) */

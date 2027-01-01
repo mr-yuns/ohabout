@@ -302,7 +302,7 @@ function makeUser(base, host = '') {
   c.vault = new KeyVault({ api: c.api, delayMs: 0, jitterMs: 0 });
   c.vault.on('problem', () => {});
   c.vault.on('ask', () => {});
-  c.content = new Content({ vault: c.vault, api: c.api, resyncGapMs: 0 });
+  c.content = new Content({ vault: c.vault, api: c.api, resyncGapMs: 0, liveNames: () => true });
   c.req = (method, path, body) => c.content.request(method, path, body);
   return c;
 }

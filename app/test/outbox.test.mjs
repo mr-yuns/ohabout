@@ -1,7 +1,7 @@
 // 보내자마자 보이기(낙관적 표시, 묶음 4): 임시 식별자, 진짜 글과 합치기, 실패·줄 서기, 앱을 끄면 초안으로
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bodyText, failReason, failState, fillRows, keptAtt, matchPending, newCid, outItem, pendingFor, pendingMessage, queuedInOrder, restoreUnsentDrafts, savedAtt, tagCid, unsentKey, unsentTexts, withoutLostReply } from '../src/lib/outbox.js';
+import { bodyText, copyBody, failReason, failState, fillRows, keptAtt, matchPending, newCid, outItem, pendingFor, pendingMessage, queuedInOrder, restoreUnsentDrafts, savedAtt, tagCid, unsentKey, unsentTexts, withoutLostReply } from '../src/lib/outbox.js';
 import { buildItems, buildReplyItems } from '../src/lib/roomItems.js';
 
 const me = { id: 1, name: '나' };
@@ -328,4 +328,11 @@ test('줄 더하기: 이미 있는 번호는 그대로 두고 만든 순서로',
   const now = [item({ cid: 'b', now: 2 })];
   assert.equal(addRows(now, [{ ...item({ cid: 'b', now: 2 }), state: 'failed' }]), now);
   assert.deepEqual(addRows(now, [item({ cid: 'c', now: 3 }), item({ cid: 'a', now: 1 })]).map((x) => x.cid), ['a', 'b', 'c']);
+});
+
+test('글을 쓸 때의 이름(names)은 줄과 채널 사본에도 남아, 나중에 가도 이름을 바꾼 사람을 알아봐요', () => {
+  const body = { kind: 'chat', body: '@가온 봐요', mentions: [1], names: { 1: '가온' }, files: [] };
+  const item = outItem({ roomId: 3, threadId: 9, body, text: body.body, me: { id: 2, name: '나래' }, also: { rootId: 9, body: body.body, files: 0 } });
+  assert.deepEqual(item.body.names, body.names);
+  assert.deepEqual(copyBody(item.also, item.cid).names, body.names);
 });

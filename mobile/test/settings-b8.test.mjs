@@ -48,7 +48,7 @@ test('화면: 미리보기 하나, 칸마다 설명 줄 없음 · 폰 알림을 
 test('계정: 얼굴을 누르면 사진·색 시트, 저장은 머리 오른쪽, 나 숨기기 설명은 한 줄', () => {
   const account = me.slice(me.indexOf('export function AccountPage('), me.indexOf('const PHONE_HANDOFF_PLACE'));
   assert.match(account, /className="profile-pic" onClick=\{\(\) => \{ haptic\('tap'\); setLook\(true\); \}\}/);
-  assert.match(account, /<Sheet open=\{look\} onClose=\{\(\) => setLook\(false\)\} title=\{t\('account\.profile\.photoAndColor'\)\}>/);
+  assert.match(account, /<Sheet open=\{look\} onClose=\{\(\) => setLook\(false\)\} title=\{t\(hidden \? 'account\.profile\.avatarColor' : 'account\.profile\.photoAndColor'\)\}>/);
   assert.match(account, /<AvatarColors value=/);
   assert.match(account, /right=\{<Busy className="bar-save" disabled=\{!changed\} onClick=\{save\}/);
   assert.doesNotMatch(account, /profile-pic-btns|account-actions|nothingChanged/);

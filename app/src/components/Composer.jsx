@@ -40,7 +40,7 @@ import { upEditKey } from '../lib/upEdit.js';
 import { heldAskKey, useHeldSend } from '../lib/useHeldSend.js';
 import { createHeldAway } from '../lib/heldAway.js';
 import { askLater, askSaved, sameQuestion, useAskedQuestion } from '../lib/useAskedQuestion.js';
-import { NEW, newCid, questionDraftKey, replyDraftKey, recoveredQueueKey, readRecovered } from '../lib/outbox.js';
+import { NEW, draftNamesKey, newCid, questionDraftKey, replyDraftKey, recoveredQueueKey, readRecovered } from '../lib/outbox.js';
 import { earlyReaders } from '../lib/pick.js';
 import { QuoteFold } from './Quotes.jsx';
 import { quoteRequestStep, quotesWhileAsking } from '../lib/quoteFlow.js';
@@ -49,6 +49,8 @@ import { chipClass, hasFolded, useToolFold } from '../lib/toolFold.js';
 import { aiMentionLabel, aiMentionStatusLabel, moveAiPicks, replyMentionInsert, replyMentionUntouched, resolveAiMentions } from '../../electron/aiMentionText.mjs';
 import { askBotInsert, askableMembers, authorLabelOf, botMentionToken } from '../../core/botName.mjs';
 import { messageText, previewFields } from '../../core/l10n.mjs';
+import { followNames, saidNames } from '../../core/people.mjs';
+import { parseNames } from '../lib/draftKey.js';
 import { MentionRole } from './MentionList.jsx';
 import { svcMentionCandidates, svcMentionRole, svcMentionsOf } from '../lib/serviceBots.js';
 import { lastRoomSvcBots } from '../lib/useServiceBots.js';
@@ -210,6 +212,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   // / 목록에서 선택한 채널 봇 매크로 { item, rev, name, mode }(lib/roomMacros.js). 맨 앞 "/이름" 을 고치면 버려요. 고르지 않고 이름을 다 친 글은 보낼 때 같은 매크로로 봐요(roomMacroOf).
   const pickedMacro = useRef(first.current?.roomMacro || null);
   const beforeEdit = useRef(null);
+  const composing = useRef(false); // 한글처럼 글자를 조합하는 중
   function updateDraftText(next, edit = null) {
     pickedAi.current = moveAiPicks(text, next, pickedAi.current, edit);
     pickedMacro.current = keepMacroPick(next, pickedMacro.current);
@@ -476,6 +479,24 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   }, [text, rewritePreview]);
   useEffect(() => { setDueError(''); }, [due, needsDecision]);
   // 보내는 중에는 저장해 둔 글을 지우지 않습니다(보내기에 실패하거나 로그인 화면으로 가도 글이 남게).
+  // 쓰던 글의 @이름: 누구인지 글과 함께 남겨 두고, 그사이 그 사람이 이름을 바꾸거나 비공개로 돌리면 지금 이름으로 고쳐요(글자를 조합하는 중이면 끝난 뒤에)
+  const names = useRef(null); // { key, saved }
+  const followDraft = () => {
+    if (sending.current || composing.current) return;
+    if (names.current?.key !== draftKey) {
+      names.current = { key: draftKey, saved: loadDraft(draftNamesKey(draftKey)) };
+      if (text !== loadDraft(draftKey)) return; // 대화를 막 옮겨 아직 앞 대화의 글: 이 대화의 글이 들어온 뒤에
+    }
+    const was = names.current.saved;
+    if (!was && !text.includes('@')) return;
+    const next = followNames(text, parseNames(was), members, picked.current);
+    names.current.saved = Object.keys(next.names).length ? JSON.stringify(next.names) : '';
+    if (names.current.saved !== was) saveDraft(draftNamesKey(draftKey), names.current.saved);
+    if (next.text === text) return;
+    picked.current = picked.current.map((p) => ({ ...p, name: next.names[p.userId] || p.name }));
+    updateDraftText(next.text);
+  };
+  useEffect(followDraft, [draftKey, text, members]);
   useEffect(() => { if (!sending.current) saveDraft(draftKey, text); }, [draftKey, text]);
   const movedWhileSending = useRef(null);
   // 별도 창을 닫아 그 창의 글을 이 입력칸으로 옮기면(App.jsx) 바뀐 초안을 다시 읽습니다. 그대로 두면 다음 입력이 옮겨 온 글을 덮어써요.
@@ -814,11 +835,16 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     mentions: resolveMentions(aiResolved.question, picked.current, others),
     mentionAll: !dm && others.some((m) => !m.disabled) && callsEveryone(text, members, placedSvc), // 서버가 전원에게 알립니다(사람 번호를 풀어 보내지 않음).
   });
+  // 글을 쓴 지금의 이름: 줄을 섰다가 나중에 가는 글(끊김·예약)도 그사이 이름을 바꾼 사람을 알아보게(core/content.mjs 가 잠글 때만 쓰고 서버로는 가지 않아요)
+  const namesOf = (members) => {
+    const said = saidNames(wireBody, members, picked.current);
+    return Object.keys(said).length ? { names: said } : {};
+  };
   // 일반 글(질문이 아닌 것)을 서버로 보낼 모양
   function chatPayload(members, others, { aiResolved, svc, macro }) {
     const { mentions, mentionAll } = calledPeople(aiResolved, members, others);
     return {
-      kind: 'chat', body: wireBody, mentions, files: files.map((f) => f.id), ...(threadMode && alsoChannel ? { alsoChannel: true } : {}),
+      kind: 'chat', body: wireBody, mentions, ...namesOf(members), files: files.map((f) => f.id), ...(threadMode && alsoChannel ? { alsoChannel: true } : {}),
       ...(threadMode ? directReplyBasis(threadRoot, user.id) : reply?.basis),
       meta: withRoomMacro({ ...(mentionAll ? { mentionAll: true } : {}), ...(aiResolved.ids.length ? { aiMentions: [...new Set(aiResolved.ids)] } : {}), ...(svc.ids.length ? { svcMentions: svc.ids } : {}), ...(reply ? { replyTo: reply.id } : {}) }, macro, user.id),
     };
@@ -899,7 +925,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     const retryQuestion = asking && !!questionClientId.current;
     const payload = asking
       ? {
-        kind: 'question', body: wireBody, mentions, files: files.map((f) => f.id),
+        kind: 'question', body: wireBody, mentions, ...namesOf(members), files: files.map((f) => f.id),
         clientId: questionClientId.current || (questionClientId.current = newCid()),
         // 한 사람이면 예전처럼 targetUserId 로, 여러 명이면 targetUserIds 로 보냅니다.
         ...(many ? { targetUserIds: targetMembers.map((m) => m.userId) } : { targetUserId: targetMember.userId }),
@@ -1240,8 +1266,10 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
             // 게임 이름 명령(/돌림판·/주사위)은 뒤에 항목·제목을 쓰므로 띄어 써도 바로 실행하지 않고 보낼 때 실행해요.
             const typed = !threadMode && slash && !slashOff.current ? leadingSlash(e.target.value, CHANNEL_COMMANDS) : null;
             if (typed && !typed.command.args) { runSlash(typed.command, typed.rest); return; }
+            composing.current = !!e.nativeEvent?.isComposing;
             updateDraftText(e.target.value, beforeEdit.current); beforeEdit.current = null; refreshMention(e.target); if (!threadMode) sendTyping(roomId, !e.target.value);
           }}
+          onCompositionEnd={() => { composing.current = false; followDraft(); }}
           onKeyUp={(e) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && refreshMention(e.target)}
           onClick={(e) => refreshMention(e.target)}
           onFocus={(e) => { pickLists.focus(); if ((mention || slash) && e.target.value === textRef.current) refreshMention(e.target); /* 떠 있던 목록은 지금 글과 커서로. 방금 보내 비우는 중인 글은 보지 않아요 */ onMentionNeed?.(); }}

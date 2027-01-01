@@ -71,7 +71,7 @@ import { chatDeskStorageKey } from './lib/chatDeskStorage.js';
 import { guideSettingsTab } from '../core/appGuideTabs.mjs';
 import { hasOrg } from './lib/org.js';
 import { mergeMe } from './lib/meUpdate.js';
-import { ownName } from './lib/profileEdit.js';
+import { cardName } from './lib/profileEdit.js';
 import { applyCard, askContextOf, screenTarget, undoCard } from './lib/askCards.js';
 import { useWorkspace } from './lib/useWorkspace.js';
 import { workspaceStorageKey } from './lib/workspaceStorage.js';
@@ -122,6 +122,7 @@ import { waitTag } from './lib/soloList.js';
 import { useT } from './lib/i18n.jsx';
 import { onLocaleLoadError, t as tNow } from '../core/i18n/index.mjs';
 import { shownRoom, shownRooms } from '../core/displayNames.mjs';
+import { renamePerson } from '../core/people.mjs';
 import InfoPanel from './components/InfoPanel.jsx';
 import { dmShown, withShownDms, leaveDmAsk, roomDraftKeys } from './lib/dmList.js';
 import { leaveRoomAsk } from './lib/historyText.js';
@@ -2125,7 +2126,7 @@ export default function App() {
     clearInviteUrls(); // 만들어 둔 초대 주소
     clearReads(); // 채널 정보가 지난 글에서 모은 것
     presenceQueue.current.clear(); // 앞 계정의 접속 사건이 늦게 반영되지 않게(잡아 둔 차례도 거둠)
-    if (me) keepFace(me, hold ? photoNow(me.userId) : ''); // 계정 목록의 내 얼굴(로그아웃이면 버림)
+    if (me) keepFace(me, hold ? photoNow(me.userId, cardName(userRef.current)) : ''); // 계정 목록의 내 얼굴(로그아웃이면 버림)
     clearProfiles(); // 로그아웃·계정 전환 뒤 이전 계정의 프로필과 늦은 사진 응답을 버립니다.
     roomHistory.current = new RoomHistory();
     typingStore.clear();
@@ -3010,9 +3011,15 @@ export default function App() {
       if (event === 'member.changed') {
         // 참여자 한 명이 들어오거나, 나가거나, 역할·AI·이름을 바꿈
         if (data.member) rememberProfiles([data.member], true); // 열어 두지 않은 방의 사람도 사진·색이 바로 바뀌게
-        const who = data.left ?? data.member?.userId;
+        const who = data.left ?? (data.member ?? data.renamed)?.userId; // renamed: 이 방을 나간 사람이 이름을 바꿈
         if (data.left) setProgress((p) => (p[roomId]?.[who] ? { ...p, [roomId]: Object.fromEntries(Object.entries(p[roomId]).filter(([id]) => Number(id) !== who)) } : p));
+        // 보이는 글·스레드의 그 사람 이름도 바로(보이지 않는 방의 캐시와 같은 규칙, lib/roomCache.js)
+        const redraw = () => {
+          setSnap((s) => (s?.room.id === roomId ? applyRoomEvent(s, event, data) : s));
+          setThread((t) => (t && t.roomId === roomId ? applyThreadEvent(t, event, data) : t));
+        };
         if (who === user.id) {
+          if (data.member) redraw();
           roomLoads.current.invalidate(roomId);
           if (data.left === user.id) {
             revokeRoomAccess(roomId, { removed: data.removed === true, keep: data.space === true });
@@ -3038,19 +3045,13 @@ export default function App() {
         }
         // 목록 줄의 구성원 수: 열어 두지 않은 방도 맞춥니다(혼자 남았는지에 따라 방 메뉴의 "방 삭제하기"·"방 나가기"가 갈림. lib/roomExit.js).
         const known = roomId === currentRef.current && snapRef.current?.room.id === roomId ? snapRef.current.members.some((m) => m.userId === who) : null;
-        const recount = (list) => list && list.map((r) => (r.id === roomId ? { ...r, memberCount: memberCountAfter(r.memberCount, data, { known }) } : r));
+        const recount = (list) => list && list.map((r) => (r.id === roomId ? { ...r, memberCount: memberCountAfter(r.memberCount, data, { known }), last: renamePerson(r.last, data.member ?? data.renamed) } : r));
         setRooms(recount);
         setArchived(recount);
         // 핵심 구성원만 받은 방(members=lite)의 멘션 명단·구성원 칸도 같은 사람을 고쳐요(lib/useRoomMembers.js)
         if (data.left || data.member) roomMemberEvent(roomId, data.member || { userId: who }, !!data.left);
         if (roomId !== currentRef.current) return;
-        setSnap((s) => {
-          if (!s || s.room.id !== roomId) return s;
-          const total = Number.isSafeInteger(s.membersTotal) && Number.isSafeInteger(data.memberCount) ? { membersTotal: data.memberCount } : {};
-          if (data.left) return { ...s, ...total, members: s.members.filter((m) => m.userId !== who) };
-          const has = s.members.some((m) => m.userId === who);
-          return { ...s, ...total, members: has ? s.members.map((m) => (m.userId === who ? data.member : m)) : [...s.members, data.member] };
-        });
+        redraw();
         return;
       }
       if (roomId !== currentRef.current) return;
@@ -4090,7 +4091,7 @@ export default function App() {
       const t = threadRef.current;
       const { messages } = await api('POST', `/api/rooms/${roomId}/messages`, { ...body, threadId: t.rootId });
       const reply = messages[0];
-      if (also) sendThreadCopy(roomId, copyBody({ ...also, mentions: body.mentions }, newCid(), false, replyRef(reply.id, reply.meta?.files)));
+      if (also) sendThreadCopy(roomId, copyBody({ ...also, mentions: body.mentions, names: body.names }, newCid(), false, replyRef(reply.id, reply.meta?.files)));
       if (t.hasNewer && t.viewId === threadRef.current?.viewId) readThreadPage(t, 'latest');
       setThread((cur) => (cur && !cur.hasNewer && cur.roomId === roomId && cur.rootId === t.rootId && cur.replies && !cur.replies.some((x) => x.id === reply.id) ? { ...cur, replies: [...cur.replies, reply] } : cur));
       setSnap((s) => applyThreadPost(s, roomId, reply, messages));
@@ -4153,7 +4154,7 @@ export default function App() {
       setAuthNotice('');
       setConfig((c) => ({ ...c, serverUrl, lastEmail: r.user.email }));
       setUser(r.user);
-      notify(tNow('nav.app.switched', { name: ownName(r.user) }));
+      notify(tNow('nav.app.switched', { name: cardName(r.user) }));
       return;
     }
     setAddFrom(from && r.status === 'none' ? { id: from, add: !r.email } : null); // 이메일이 있으면 만료된 계정을 다시 여는 것

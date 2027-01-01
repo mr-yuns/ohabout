@@ -123,3 +123,15 @@ test('작업 정보 줄은 :has() 로 고르지 않아요(글을 칠 때마다 �
   const info = readFileSync(new URL('../src/components/SessionInfo.jsx', import.meta.url), 'utf8');
   assert.match(info, /`sinfo-line\$\{sub \? ' two' : ''\}`/);
 });
+
+test('답: 도구 결과 그림은 낸 일의 줄 오른쪽 끝에 작게, 만든 그림은 그 아래 크게, 뒤의 글은 그 아래로(2027-01-01 소유자)', () => {
+  const ref = (c) => `${c.repeat(64)}.png`;
+  const draw = (group) => html(h(M.TurnFlow, { parts: [say('a', '화면을 찍어 볼게요.'), tool('s1', group, '화면 캡처', { images: [{ ref: ref('a') }, { ref: ref('b') }] }), say('b', '버튼이 보여요.'), tool('r1', 'read', 'c.js')], sid: 's' }));
+  for (const [group, row] of [['browser', 'class="part-images on-line"'], ['imageGen', 'class="part-images"']]) {
+    const s = draw(group), at = (x) => s.indexOf(x);
+    assert.ok(at('화면을 찍어 볼게요') < at(row) && at(row) < at('버튼이 보여요'), `그림은 글 사이 제자리에: ${group}`);
+    assert.equal((s.match(/class="part-images/g) || []).length, 1, `그림 줄 하나: ${group}`);
+    assert.equal((s.match(/class="part-image[ "]/g) || []).length, 2, `그림 둘: ${group}`);
+    assert.doesNotMatch(s, /그림 2장/, '그림이 보이니 수를 따로 적지 않음');
+  }
+});

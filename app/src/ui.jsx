@@ -10,7 +10,7 @@ import { Icon } from './lib/icons.jsx';
 import { listenForMenuDismissal, menuDismissedBy, nextMenuIndex, nextRadioIndex, radioTabStop, typeaheadIndex } from './lib/menuNav.js';
 import { menuAvoid, menuPlace, scrollMore } from './lib/menuPlace.js';
 import { initial, toneOf } from './lib/format.js';
-import { useProfile, usePhoto } from './lib/profiles.js';
+import { faceHidden, useProfile, usePhoto } from './lib/profiles.js';
 import { dragAiWidth, keyAiDelta } from './lib/layout.js';
 import { behindDialog, closeIntent, escTop, fieldWatch } from './lib/modal.js';
 import { tipPlace, focusOpensTip, autofocusIn, firstFocusTarget, NAV_KEYS, splitKeys, tipWarm } from './lib/tip.js';
@@ -31,7 +31,7 @@ import { SettleNote, useFreshText, useSettling } from './lib/pressGuard.js';
 // letter: 얼굴 묶음에서 첫 글자가 겹칠 때 쓸 글자(lib/format.js distinctInitials)
 export function Avatar({ id, name, ai, size = 'md', tone, photo, letter }) {
   const profile = useProfile(ai ? 0 : id);
-  const fetched = usePhoto(id, ai || photo !== undefined ? 0 : profile?.photoV || 0);
+  const fetched = usePhoto(id, ai || photo !== undefined || faceHidden(profile, name) ? 0 : profile?.photoV || 0);
   const src = ai ? '' : photo ?? fetched;
   const picked = ai ? null : tone !== undefined ? tone : profile?.tone;
   return (

@@ -19,6 +19,7 @@ import { svcMentionCandidates, svcMentionsOf } from '@app/lib/serviceBots.js';
 import { slashAt } from '@app/lib/slash.js';
 import { botHeldTooLong, botWaitOver, callsBot } from '@app/lib/sendBlock.js';
 import { askTogether } from '@core/placeAsk.mjs';
+import { followNames, saidNames } from '@core/people.mjs';
 import { leftLogin, sameLogin } from '../bridge/sameLogin.js';
 import { clearHeld, letGo, needsFit, stopFit, stopFits } from '../bridge/videoFit.js';
 import { keepFile, keptFiles, keptList, readFile, stillKept, unreadable } from './keptFile.js';
@@ -98,6 +99,7 @@ export function messageRequest({ text, rawText, aiPicks, files = [], clientId, r
   const { mentions, mentionAll } = mentionsOf(bots.question, members, meId, { dm: !!dm, body: rawText ?? text, placed });
   const svc = svcIn({ text, rawText, askTo }, members, placed, threadId).ids;
   const macro = !ask && !threadId && !dm ? roomMacroOf(rawText ?? text, macroPick, roomBot) : null;
+  const said = saidNames(rawText ?? text, members); // 글을 쓴 지금의 이름(줄을 섰다가 나중에 가도 누구인지 알게, Mac Composer 와 같음)
   const meta = withRoomMacro({
     ...(ask ? { needsDecision: false } : {}),
     ...(replyTo && !threadId && !ask ? { replyTo: replyTo.id } : {}),
@@ -111,6 +113,7 @@ export function messageRequest({ text, rawText, aiPicks, files = [], clientId, r
     ...(files.length ? { files: files.map((f) => f.id) } : {}),
     ...(threadId ? { threadId } : {}),
     ...(mentions || bots.ids.length || svc.length ? { mentions: mentions || [] } : {}), // 봇만 불렀으면 빈 목록: 없으면 글을 잠글 때 "@○○님의 봇"에서 그 사람까지 찾아 불러요(core/content.mjs findMentions)
+    ...(Object.keys(said).length ? { names: said } : {}),
     ...(Object.keys(meta).length ? { meta } : {}),
     ...(basis || {}),
   };
@@ -318,8 +321,8 @@ const backRow = ({ kept, maybe, sent, wait, ...x }, store) => {
   return { ...x, code: '', error: '', files: uploads.map((f) => f.shown), ...(uploads.length ? { uploads, ...(maybe ? { posting: true } : {}) } : {}), ...(wait && !lost ? { tries: back.tries, state: 'queued' } : back), ...goneOf(gone), lost };
 };
 
-const empty = () => ({ text: '', replyTo: null, askTo: null, aiPicks: [], macroPick: null, files: [], busy: false, error: '', autoMention: null, also: false });
-const KEPT = ['replyTo', 'askTo', 'aiPicks', 'macroPick', 'autoMention', 'also']; // also: 스레드 답글을 "채널에도 보내기". 글과 함께 기기에 남기는 것(없으면 답장·질문·봇 부르기가 보통 글로 가요)
+const empty = () => ({ text: '', replyTo: null, askTo: null, aiPicks: [], macroPick: null, files: [], busy: false, error: '', autoMention: null, also: false, names: null });
+const KEPT = ['replyTo', 'askTo', 'aiPicks', 'macroPick', 'autoMention', 'also', 'names']; // also: 스레드 답글을 "채널에도 보내기". 글과 함께 기기에 남기는 것(없으면 답장·질문·봇 부르기가 보통 글로 가요)
 const FILES_MAX = 5; // 한 메시지에 붙이는 파일(Composer.jsx attach)
 const QUOTE_MAX = 2000; // 답장 대상은 어떤 글인지 보일 만큼만
 const NO_OUTBOX = Object.freeze([]);
@@ -554,6 +557,16 @@ class Draft {
   #askLater(cid) { this.asked = cid ? { cid, state: 'failed', back: true } : null; }
 
   /** addAiPicks: 이번에 고른 봇 자리(글을 바꾼 뒤의 자리). 글이 바뀌면 이전에 고른 자리는 옮겨요. aiPicks 를 직접 주면 그 값을 써요(askBotPatch). */
+  /** 쓰던 글의 @이름이 누구인지 글과 함께 남기고, 그사이 바뀐 이름을 따라가요(Mac Composer 와 같음) */
+  follow(members) {
+    const { text, names, busy } = this.state;
+    if (busy || (!names && !text.includes('@'))) return;
+    const next = followNames(text, names, members);
+    const now = Object.keys(next.names).length ? next.names : null;
+    if (next.text !== text) this.edit({ text: next.text, names: now });
+    else if (JSON.stringify(now) !== JSON.stringify(names)) this.update({ names: now });
+  }
+
   edit({ addAiPicks = null, ...patch }) {
     this.clientId = this.asked = null;
     if ('text' in patch && !('aiPicks' in patch) && patch.text !== this.state.text) patch.aiPicks = moveAiPicks(this.state.text, patch.text, this.state.aiPicks);

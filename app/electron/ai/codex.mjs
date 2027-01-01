@@ -1894,8 +1894,9 @@ export function reviewTargetOf(prompt, picked = null) {
 
 // clientUserMessageId: 사람이 보낸 말마다 새로 정한 번호(turn/start·turn/steer 의 선택 칸, Codex app-server 가 그 말의 clientId 로 남김).
 // Codex 앱처럼 clientId 가 있는 내 말은 예약 실행(heartbeat 봉투)으로 읽지 않아요(codexMarkup.mjs codexAutomationItem). 옛 app-server 는 모르는 칸을 무시해요.
-export function codexSteerParams(threadId, turnId, text, clientUserMessageId = '', skills = []) {
-  return { threadId, expectedTurnId: turnId, input: codexInput('chat', String(text), [], skills), ...(clientUserMessageId ? { clientUserMessageId } : {}) };
+// images: 일하는 중에 보낸 말에 붙인 그림 경로(첫 말처럼 localImage 항목으로, soloRunner.steer)
+export function codexSteerParams(threadId, turnId, text, clientUserMessageId = '', skills = [], images = []) {
+  return { threadId, expectedTurnId: turnId, input: codexInput('chat', String(text), images.filter((p) => typeof p === 'string' && p.startsWith('/')), skills), ...(clientUserMessageId ? { clientUserMessageId } : {}) };
 }
 
 // 목표(#11)의 차례가 끝난 뒤 Codex 가 다음 차례를 이어 시작하는지 기다리는 시간
@@ -2557,10 +2558,10 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
   // 그때 보낸 말은 계획에 고칠 점으로 받아, 카드를 [계속 계획]으로 닫고 그 말로 계획 차례를 다시 돌려요(Codex 앱에서 계획 아래 입력칸에 쓰면 계획을 고쳐 다시 내는 것과 같음).
   let planAsk = null;
   // 시작 확인 전에 들어온 후속 입력도 같은 턴 번호가 도착하면 이어 넣습니다. 종료되거나 다른 턴으로 바뀌면 원래 큐가 처리합니다.
-  const steer = mode === 'chat' && onSteer && !special ? async (text, _no, { masked: hide = false, onFate = null, answerTo: to = '', skills: used = [] } = {}) => {
+  const steer = mode === 'chat' && onSteer && !special ? async (text, _no, { masked: hide = false, onFate = null, answerTo: to = '', skills: used = [], images: pics = [] } = {}) => {
     if (turnOver || signal?.aborted) return false;
     if (planAsk) {
-      if (planAsk.feedback !== null) return false; // 고칠 점은 한 번에 하나(다음 말은 다시 낸 계획에)
+      if (planAsk.feedback !== null || pics.length) return false; // 고칠 점은 한 번에 하나(다음 말은 다시 낸 계획에). 그림이 붙은 말은 계획을 다시 돌릴 때 실을 곳이 없어 줄에서 가요
       const no = messageNo(hide, to);
       Object.assign(planAsk, { feedback: String(text), no, skills: used });
       said.set(no, { text: String(text), onFate });
@@ -2574,7 +2575,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     const no = messageNo(hide, to);
     said.set(no, { text: String(text), onFate });
     try {
-      await s.request('turn/steer', codexSteerParams(tid, target, text, no, used), { timeout: CODEX_TIMEOUTS.infoMs });
+      await s.request('turn/steer', codexSteerParams(tid, target, text, no, used, pics), { timeout: CODEX_TIMEOUTS.infoMs });
     } catch (e) {
       // 답만 늦은 것은 거절이 아니에요: 넣은 것으로 두고 읽었는지를 지켜봐요(거절로 보면 줄에서 또 가 두 번 감)
       if (e?.code !== 'codex_timeout' && !said.get(no)?.heard) { said.delete(no); return false; }

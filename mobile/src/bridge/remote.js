@@ -62,6 +62,7 @@ const FULL_RETRY_MAX_MS = 20e3;
 // 절반쯤만 써서(잠근 조각 약 233KB × 10초 10개) 같은 때 오가는 진행·결과가 막히지 않게 해요. 잦다고 거절되면(rate_limited) 쉬었다가 같은 조각을 다시 보내요.
 const FILE_PACE_MS = 1000;
 const FILE_RETRIES = 5;
+const SENT_VIDEO_PARTS_MAX = 200; // 보낸 동영상 조각 수 상한(Mac sentImages.mjs 와 같음, 20MB ÷ 128KB = 160)
 const UPLOAD_ID = /^[A-Za-z0-9_-]{16,64}$/; // 묶음 번호(batch)·Mac 이 준 첨부 번호(UUID 도 맞음) 모양
 const badImage = () => tNow('mobile.bridge.badImage');
 const IMAGE_DATA = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -305,6 +306,9 @@ export class RemoteAi extends Emitter {
     const ai = {
       image: (ref) => v.request('ai.image', { ref }).then((v) => v.src), full: (ref) => this.#fullImage(v, 'ai.image', { ref }),
       sent: (at) => v.request('ai.sent', at).then((v) => v.src), sentFull: (at) => this.#fullImage(v, 'ai.sent', at),
+      // 내가 그 말에 붙여 보낸 동영상(files[].film): 첫 장면과 길이 { p, s } | null, 트는 내용(조각으로 받아 Blob, progress(받은 바이트, 전체))
+      sentLook: (at) => v.request('ai.sentLook', at).then((r) => (typeof r?.look?.p === 'string' && r.look.p ? r.look : null)),
+      sentVideo: (at, progress, signal) => this.#sentVideo(v, at, progress, signal),
       // 입력칸의 "/" 목록(place: { key }·{ roomId }·{ botId }·{ ai, folder }). null: Mac 이 읽지 못함. 옛 Mac 은 bad_op
       commands: (place) => v.request('ai.commands', place).then((r) => (Array.isArray(r?.items) ? r.items : null)),
       // 입력칸의 @파일 찾기(같은 place, 서비스 봇은 없음) → [{ path, dir }]. 옛 Mac 은 bad_op
@@ -353,6 +357,45 @@ export class RemoteAi extends Emitter {
     }
     if (src.length !== total) throw err('bad_image', badImage());
     return imageData(src);
+  }
+
+  // 보낸 동영상: Mac 이 REMOTE_FILE_PART 바이트씩 나눠 줘요. 올릴 때(uploadFiles)처럼 조각 사이를 쉬어 같은 때 오가는 진행·결과가 막히지 않게 하고,
+  // 잦다고 거절(rate_limited)·답을 못 받음(timeout)·바쁨(busy)은 쉬었다가 같은 조각을 다시 청해요. 처음 물은 Mac 에만 물어요.
+  // signal: 그만 받기(보기 화면을 닫음). 다음 조각을 청하기 전에 멈춰요.
+  async #sentVideo(v, at, progress, signal = null) {
+    const sid = v.mac?.sid;
+    let last = 0;
+    const stop = () => { if (signal?.aborted) throw err('aborted', tNow('common.cancel')); };
+    const part = async (n) => {
+      for (let tries = 0; ; tries += 1) {
+        const gap = this.filePaceMs - (this.now() - last);
+        if (n > 0 && gap > 0) await new Promise((r) => setTimeout(r, gap));
+        stop();
+        last = this.now();
+        try { return await v.request('ai.sentVideo', { ...at, part: n }, sid); } catch (e) {
+          if (!['rate_limited', 'timeout', 'busy'].includes(e?.code) || tries >= FILE_RETRIES) throw e;
+          await new Promise((r) => setTimeout(r, Math.min(FULL_RETRY_MAX_MS, this.retryMs * 2 ** tries)));
+        }
+      }
+    };
+    const bad = () => err('bad_request', tNow('mobile.bridge.processFailed'));
+    stop();
+    const first = await part(0);
+    const { parts, size } = first || {};
+    if (first?.part !== 0 || !Number.isSafeInteger(parts) || parts < 1 || parts > SENT_VIDEO_PARTS_MAX || !Number.isSafeInteger(size) || size < 0 || size > parts * REMOTE_FILE_PART) throw bad();
+    const mime = /^video\/[\w.+-]+$/.test(String(first.mime || '')) ? first.mime : 'video/mp4';
+    const chunks = [];
+    let got = 0;
+    for (let n = 0; n < parts; n += 1) {
+      const piece = n ? await part(n) : first;
+      if (piece?.part !== n || piece.parts !== parts || piece.size !== size || typeof piece.data !== 'string') throw bad();
+      const bytes = Uint8Array.from(atob(piece.data), (c) => c.charCodeAt(0));
+      chunks.push(bytes);
+      got += bytes.length;
+      try { progress?.(got, size); } catch { /* 화면 쪽 오류는 받기를 멈추지 않음 */ }
+    }
+    if (got !== size) throw bad();
+    return new Blob(chunks, { type: mime });
   }
 
   /** 지금 요청을 보낼 Mac: 고른 Mac(켜져 있을 때), 없으면 마지막 입력이 가장 최근인 켜진 Mac. */

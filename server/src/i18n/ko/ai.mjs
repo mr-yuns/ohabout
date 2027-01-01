@@ -526,6 +526,7 @@ export default {
     imageOpen: '{name}\n눌러서 크게 봐요.',
     madeImage: '만든 이미지',
     resultImage: '결과 이미지',
+    moreImages: '이미지 {n}개 더 보기', // 접은 줄 오른쪽 끝의 +3
     result: '결과',
     tool: '도구',
     fullResult: '{name} 결과 전체',

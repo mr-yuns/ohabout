@@ -12,6 +12,9 @@ import * as account from '../electron/account.mjs';
 import { KeyVault } from '../electron/keys.mjs';
 import { Content } from '../electron/content.mjs';
 import { ROOM_PROTO } from '../electron/connection.mjs';
+import { STORED } from '../core/content.mjs';
+import { sharedText } from '../core/l10n.mjs';
+import { hidePeople } from '../core/people.mjs';
 import { SearchIndex, rootLine, searchText } from '../electron/searchIndex.mjs';
 import { SearchFill } from '../electron/searchFill.mjs';
 import { findQueryMatch, matchesQuery, queryMatcher } from '../electron/choseong.mjs';
@@ -87,6 +90,58 @@ test('색인: 1:1 대화 나가기는 그 방의 시작점까지의 글과 스�
   assert.deepEqual(bodies(index.search('사과')), [5, 3]);
   assert.equal(index.threadSeen(1, 1), 0);
   assert.ok(index.rooms.has(1)); // 방은 목록에 그대로(나간 뒤의 글을 계속 받음)
+});
+
+test('색인은 글 속의 사람을 번호로 적고, 이름이 바뀌면 지난 글도 새 이름으로 찾아지고 보여요(다시 열어도)', async (t) => {
+  const dir = tmp();
+  const index = new SearchIndex({ dir, safeStorage: fakeSafeStorage() });
+  t.after(() => { index.close(); rmSync(dir, { recursive: true, force: true }); });
+  await index.open('http://a', 7);
+  index.setRooms([{ id: 1, spaceId: 10, title: '기획 방' }, { id: 2, spaceId: 10, title: '다른 방' }]);
+  const said = (id, names, o = {}) => msg(id, `@${names[2]} 회의록 봐 주세요`, { authorId: 3, authorName: names[3], names, [STORED]: { text: '@\uE0002\uE001 회의록 봐 주세요' }, ...o });
+  index.put([said(1, { 2: '가온', 3: '나래' }), said(2, { 2: '가온', 3: '나래' }, { roomId: 2 }), msg(3, '제가 볼게요', { authorId: 2, authorName: '가온', threadId: 1 })]);
+  const see = (q) => index.search(q).map((m) => [m.id, m.authorName, m.body, m.rootText]);
+  assert.deepEqual(see('@가온'), [[2, '나래', '@가온 회의록 봐 주세요', undefined], [1, '나래', '@가온 회의록 봐 주세요', undefined]]);
+  assert.deepEqual(index.people(), [{ roomId: 1, ids: [2, 3] }, { roomId: 2, ids: [2, 3] }]);
+  const check = (why) => {
+    assert.deepEqual(see('@가온'), [[2, '나래', '@가온 회의록 봐 주세요', undefined]], `${why}: 바뀐 채널에서는 옛 이름으로 찾아지지 않아요`);
+    assert.deepEqual(see('고라니'), [[1, '나래', '@소풍 가는 고라니 회의록 봐 주세요', undefined]], why);
+    assert.deepEqual(see('제가 볼게요'), [[3, '소풍 가는 고라니', '제가 볼게요', '@소풍 가는 고라니 회의록 봐 주세요']], why);
+  };
+  index.setNames(1, { 2: '소풍 가는 고라니' });
+  check('바로');
+  index.setNames(9, { 2: '없는 방' }); // 내가 없는 방은 적지 않음
+  index.flush();
+  await index.open('http://a', 7);
+  check('다시 열기');
+  await index.removeAuthors([99]); // 지금 상태만 담아 다시 쓴 기록에도
+  await index.open('http://a', 7);
+  check('다시 쓴 뒤');
+  const before = index.chars;
+  index.setNames(1, { 2: '가온' });
+  index.put([said(1, { 2: '가온', 3: '나래' })]);
+  assert.equal(see('@가온').length, 2, '공개로 돌리면 함께 돌아와요');
+  assert.equal(before - index.chars, '소풍 가는 고라니'.length - '가온'.length, '글자 수도 맞아요');
+});
+
+test('색인의 이름: 안내 글의 번역 재료도 남고, 이름을 물을 사람은 200명씩 나누고, 계정을 지운 사람의 이름은 남의 글에서도 지워요', async (t) => {
+  const dir = tmp();
+  const index = new SearchIndex({ dir, safeStorage: fakeSafeStorage() });
+  t.after(() => { index.close(); rmSync(dir, { recursive: true, force: true }); });
+  await index.open('http://a', 7);
+  index.setRooms([{ id: 1, spaceId: 10, title: '기획 방' }]);
+  const note = sharedText('notes.question.stopped', { name: '가온' });
+  const sealed = hidePeople(note, [{ userId: 2, name: '가온' }]);
+  index.put([msg(1, note.text, { authorId: 3, l10n: note.l10n, names: { 2: '가온' }, [STORED]: sealed })]);
+  assert.deepEqual(index.entries(1)[0].l10n, note.l10n, '처음 넣을 때부터');
+  await index.removeAuthors([2]);
+  assert.ok(index.entries(1)[0].text.includes('삭제된 계정') && !index.entries(1)[0].text.includes('가온'));
+  await index.open('http://a', 7);
+  assert.ok(index.entries(1)[0].text.includes('삭제된 계정'), '다시 열어도');
+  index.setNames(1, Object.fromEntries(Array.from({ length: 450 }, (_, i) => [i + 1, `사람${i + 1}`])));
+  const asked = index.people();
+  assert.deepEqual(asked.map((r) => [r.roomId, r.ids.length]), [[1, 200], [1, 200], [1, 50]]);
+  assert.equal(new Set(asked.flatMap((r) => r.ids)).size, 450);
 });
 
 test('차단한 작성자는 이전 검색·첨부와 다른 사람이 쓴 답글의 원문 미리보기에서 빠진다', async (t) => {

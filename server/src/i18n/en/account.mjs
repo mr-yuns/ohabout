@@ -45,16 +45,9 @@ export default {
     auto: 'Auto',
     colorN: 'Color {n}',
     revert: 'Revert',
-    open: 'Public',
-    openTo: { name: 'Public name', title: 'Public job title', email: 'Public email' },
-    seenAs: 'Others see you as {name}',
-    advised: 'Keeping this private is recommended', // Under a field that is public
-    // For people at a company or in a company workspace: names always show there, so the switch only covers everywhere else
-    outside: {
-      open: 'Public outside your company',
-      openTo: { name: 'Public name outside your company', title: 'Public job title outside your company', email: 'Public email outside your company' },
-      seenAs: 'Outside your company, you appear as {name}',
-    },
+    private: 'Private profile',
+    privateHint: 'Others see a temporary name instead of your name, job title, email, and photo',
+    outsideAs: 'Outside your company, you always appear as {name}', // A company account with a public profile
     redraw: 'Pick another',
   },
   login: {

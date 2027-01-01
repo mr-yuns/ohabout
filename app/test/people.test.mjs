@@ -1,259 +1,157 @@
-// 사람 고르기(다이렉트 메시지 보내기·그룹 대화 만들기)와 이름 누르기 규칙: 한 번/두 번 누르기 시간, 정렬, 거르기, 창의 동작
-import { test } from 'node:test';
+// 글 속의 사람 이름(core/people.mjs): 잠글 때는 번호 표시로, 보일 때는 서버가 준 지금 이름으로. 이미 그린 화면은 renamePerson 으로 바로 바뀌어요.
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CLICK_GAP, createClickGate, filterPeople, groupDefaultName, moveActive, peopleSub, sortPeople, splitFavorites, toggleFavorite } from '../src/lib/people.js';
-import { cleanPrefs, favoritePeopleOf } from '../electron/ipcGuard.mjs';
-import { readKoSource } from './koSource.mjs';
+import { PEOPLE_MAX, cleanTyped, drawPeople, drawText, followNames, hidePeople, peopleIn, renamePerson, saidNames } from '../core/people.mjs';
+import { applyRoomEvent, applyThreadEvent } from '../src/lib/roomCache.js';
+import { l10nMatches, sharedText } from '../core/l10n.mjs';
+import { ladderText } from '../core/ladder.mjs';
 
-const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
+const P = (id) => `\uE000${id}\uE001`;
+const room = [{ userId: 1, name: '가온' }, { userId: 2, name: '가온유' }, { userId: 3, name: 'Ann' }, { userId: 4, name: '소풍 가는 고라니' }];
+const hide = (text, people = room, called = []) => hidePeople({ text }, people, called).text;
 
-// 시계를 직접 돌리는 가짜 타이머
-function clock() {
-  let now = 0; let next = 1; const timers = new Map();
-  return {
-    setT: (fn, ms) => { const id = next++; timers.set(id, { at: now + ms, fn }); return id; },
-    clearT: (id) => { timers.delete(id); },
-    tick(ms) { now += ms; for (const [id, t] of [...timers]) if (t.at <= now) { timers.delete(id); t.fn(); } },
-    pending: () => timers.size,
-  };
-}
-
-test('한 번 누르기: 220ms 뒤에 한 번만 알림', () => {
-  assert.equal(CLICK_GAP, 220);
-  const c = clock(); const log = [];
-  const gate = createClickGate({ onSingle: (k) => log.push(['one', k]), onDouble: (k) => log.push(['two', k]), setT: c.setT, clearT: c.clearT });
-  gate.click(7);
-  c.tick(219);
-  assert.deepEqual(log, []);
-  c.tick(1);
-  assert.deepEqual(log, [['one', 7]]);
+test('@이름만 번호로 바꿔요: 긴 이름부터, 조사가 붙어도, 메일·코드·더 긴 영문 이름은 그대로', () => {
+  assert.equal(hide('@가온 @가온유 @소풍 가는 고라니님'), `@${P(1)} @${P(2)} @${P(4)}님`);
+  assert.equal(hide('@가온이 말했어요, (@Ann)'), `@${P(1)}이 말했어요, (@${P(3)})`);
+  assert.equal(hide('@가온님의 봇 정리해 줘'), `@${P(1)}님의 봇 정리해 줘`);
+  for (const same of ['me@가온.kr', '@Anna', '가온이 @ 모르는 이', '`@가온`', '```\n@가온\n```', '@@가온']) assert.equal(hide(same), same);
 });
 
-test('두 번 누르기: 220ms 안에 또 누르면 한 번 누르기는 취소하고 두 번 누르기만 알림', () => {
-  const c = clock(); const log = [];
-  const gate = createClickGate({ onSingle: (k) => log.push(['one', k]), onDouble: (k) => log.push(['two', k]), setT: c.setT, clearT: c.clearT });
-  gate.click(7);
-  c.tick(150);
-  gate.click(7);
-  c.tick(1000);
-  assert.deepEqual(log, [['two', 7]]);
-  assert.equal(c.pending(), 0);
+test('모두를 부르는 말은 사람 이름으로 보지 않아요', () => {
+  assert.equal(hide('@all 확인', [{ userId: 9, name: 'al' }, { userId: 8, name: 'a' }]), '@all 확인');
+  assert.equal(hide('@전체 확인', [{ userId: 9, name: '전' }]), '@전체 확인');
 });
 
-test('다른 사람을 연달아 누르면 각각 한 번 누르기, 세 번째는 새로 시작, cancel 은 기다리는 것을 버림', () => {
-  const c = clock(); const log = [];
-  const gate = createClickGate({ onSingle: (k) => log.push(['one', k]), onDouble: (k) => log.push(['two', k]), setT: c.setT, clearT: c.clearT });
-  gate.click(1); gate.click(2);
-  c.tick(300);
-  assert.deepEqual(log, [['one', 1], ['one', 2]]);
-  log.length = 0;
-  gate.click(3); gate.click(3); gate.click(3);
-  c.tick(300);
-  assert.deepEqual(log, [['two', 3], ['one', 3]]);
-  log.length = 0;
-  gate.click(4); gate.cancel();
-  c.tick(300);
-  assert.deepEqual(log, []);
+test('같은 이름이 둘이면 부른 사람부터, 나온 차례대로', () => {
+  const two = [{ userId: 1, name: '가온' }, { userId: 7, name: '가온' }];
+  assert.equal(hide('@가온 봐 주세요', two, [7]), `@${P(7)} 봐 주세요`);
+  assert.equal(hide('@가온 @가온 @가온', two, [1, 7]), `@${P(1)} @${P(7)} @${P(7)}`);
 });
 
-const people = [
-  { id: 3, name: '다은', title: '디자이너', email: 'da@x.kr' },
-  { id: 1, name: '나', title: '개발자', statusText: '회의 중' },
-  { id: 2, name: '가람', title: '기획자' },
-  { id: 4, name: '라온', email: 'raon@x.kr' },
-];
-
-test('정렬: 나 먼저, 나머지는 가나다순', () => {
-  assert.deepEqual(sortPeople(people, 3).map((u) => u.name), ['다은', '가람', '나', '라온']);
-  assert.deepEqual(sortPeople(people, 99).map((u) => u.name), ['가람', '나', '다은', '라온']);
-  assert.deepEqual(people.map((u) => u.id), [3, 1, 2, 4]); // 원래 배열은 그대로
+test('한 글에 담는 사람이 넘치면 넘친 이름은 글자로 남겨 이름 없는 표시가 생기지 않아요', () => {
+  const many = Array.from({ length: PEOPLE_MAX + 2 }, (_, i) => ({ userId: i + 1, name: `사람${i + 1}호` }));
+  const out = hide(many.map((p) => `@${p.name}`).join(' '), many);
+  assert.equal(peopleIn(out).length, PEOPLE_MAX);
+  assert.ok(out.endsWith(`@사람${PEOPLE_MAX + 2}호`));
 });
 
-test('거르기: 이름·직함·메일 검색(대소문자 무시, 앞뒤 공백 무시)', () => {
-  const names = (q) => filterPeople(people, q).map((u) => u.name);
-  assert.deepEqual(names(''), ['다은', '나', '가람', '라온']);
-  assert.deepEqual(names('디자'), ['다은']);
-  assert.deepEqual(names(' 가람 '), ['가람']);
-  assert.deepEqual(names('RAON'), ['라온']);
-  assert.deepEqual(filterPeople(undefined, 'x'), []);
+test('글·제목·메모·인용·투표까지 바꾸고, 파일 이름과 열쇠는 두어요', () => {
+  const content = { text: '@가온', title: '@가온에게', note: 'x', mid: '@가온', files: [{ name: '@가온.png', key: 'k' }],
+    poll: { question: '@Ann 어때요', options: ['@가온', '아니요'] }, quotes: [{ messageId: 5, authorId: 2, author: '가온유', text: '@가온 이라고' }] };
+  const out = hidePeople(content, room);
+  assert.deepEqual(out.files, content.files);
+  assert.equal(out.mid, '@가온');
+  assert.equal(out.quotes[0].author, P(2));
+  assert.deepEqual(peopleIn(out).sort(), [1, 2, 3]);
+  assert.ok(!/가온|Ann/.test(JSON.stringify({ ...out, files: 0, mid: 0 })), '이름이 글자로 남지 않아요');
+  assert.deepEqual(drawPeople(out, { 1: '가온', 2: '가온유', 3: 'Ann' }), content, '같은 이름이면 처음과 똑같이 보여요');
+  const later = drawPeople(out, { 1: '잠자는 수달', 2: '가온유', 3: 'Ann' });
+  assert.equal(later.text, '@잠자는 수달');
+  assert.equal(later.quotes[0].text, '@잠자는 수달 이라고');
+  assert.equal(later.poll.options[0], '@잠자는 수달');
 });
 
-test('고르는 창의 순서: 즐겨찾기(가나다) 먼저, 나머지 가나다, 나는 뺌', () => {
-  const r = splitFavorites(people, [4, 3, 1], 1);
-  assert.deepEqual(r.favorites.map((u) => u.name), ['다은', '라온']);
-  assert.deepEqual(r.others.map((u) => u.name), ['가람']);
-  assert.deepEqual(splitFavorites(people, [], 1).others.map((u) => u.name), ['가람', '다은', '라온']);
+test('이름이 없는 글은 손대지 않고, 모르는 사람은 번호 대신 알 수 없음', () => {
+  const plain = { text: '안녕' };
+  assert.equal(drawPeople(plain, {}), plain);
+  assert.equal(drawText(`@${P(5)} 님`, {}), '@알 수 없음 님');
+  assert.equal(cleanTyped(`@${P(5)}`), '@5', '사람이 넣은 표시는 남의 이름을 불러오지 못해요');
 });
 
-test('↑↓ 로 옮기기: 끝에서 멈추고, 고른 것이 없으면 아래는 첫 줄·위는 마지막 줄', () => {
-  const ids = [5, 6, 7];
-  assert.equal(moveActive(ids, null, 1), 5);
-  assert.equal(moveActive(ids, null, -1), 7);
-  assert.equal(moveActive(ids, 5, 1), 6);
-  assert.equal(moveActive(ids, 7, 1), 7);
-  assert.equal(moveActive(ids, 5, -1), 5);
-  assert.equal(moveActive(ids, 99, 1), 5); // 걸러져 사라진 줄이면 처음부터
-  assert.equal(moveActive([], 5, 1), null);
+test('자동 안내 글은 새 이름으로 다시 만들어 조사까지 맞고 번역도 살아 있어요', () => {
+  const { text, l10n } = sharedText('notes.question.limit', { name: '가온', asker: 'Ann' });
+  const hidden = hidePeople({ text, l10n }, room);
+  assert.deepEqual(peopleIn(hidden).sort(), [1, 3]);
+  assert.ok(!hidden.text.includes('가온'));
+  const drawn = drawPeople(hidden, { 1: '잠자는 수달', 3: 'Ann' });
+  assert.ok(drawn.text.includes('잠자는 수달') && l10nMatches(drawn.l10n, drawn.text));
 });
 
-test('그룹 대화 기본 이름: 고른 사람 이름을 ", " 로 잇고 길면 …로 줄임, 아무도 없으면 빈 글자', () => {
-  assert.equal(groupDefaultName(['가람', '다은']), '가람, 다은');
-  assert.equal(groupDefaultName([]), '');
-  const long = groupDefaultName(['김아무개', '이아무개', '박아무개', '최아무개', '정아무개', '강아무개', '조아무개', '윤아무개', '장아무개']);
-  assert.ok(long.length <= 40 && long.endsWith('…'));
-  assert.equal(groupDefaultName(['가', '나'], 3), '가,…');
+test('사다리 참가자도 바뀌고, 둘 다 모르는 사람이면 칸이 겹치지 않아요', () => {
+  const ladder = { title: '청소', players: ['가온', 'Ann', '손님'], results: ['당첨', '꽝', '꽝'] };
+  const hidden = hidePeople({ text: ladderText(ladder), ladder }, room);
+  assert.deepEqual(hidden.ladder.players, [P(1), P(3), '손님']);
+  const drawn = drawPeople(hidden, { 1: '잠자는 수달', 3: 'Ann' });
+  assert.deepEqual(drawn.ladder.players, ['잠자는 수달', 'Ann', '손님']);
+  assert.equal(drawn.text, ladderText(drawn.ladder));
+  assert.equal(new Set(drawPeople(hidden, {}).ladder.players).size, 3);
 });
 
-test('둘째 줄: 직함 · 상태 메시지, 없으면 접속 중/자리 비움 / 즐겨찾기 켜고 끄기', () => {
-  assert.equal(peopleSub({ title: '개발자', statusText: '회의 중' }, true), '개발자 · 접속 중'); // 시안: 직함 · (사용 중지 / 접속 중 / 이메일)
-  assert.equal(peopleSub({ title: '개발자', email: 'a@x.com' }, false), '개발자 · a@x.com');
-  assert.equal(peopleSub({ title: '개발자', email: 'a@x.com', disabled: true }, true), '개발자 · 사용 중지');
-  assert.equal(peopleSub({ email: 'a@x.com' }, false), 'a@x.com');
-  assert.equal(peopleSub({ title: '기획자' }, false), '기획자');
-  assert.equal(peopleSub({}, true), '접속 중');
-  assert.equal(peopleSub({}, false), '자리 비움');
-  assert.deepEqual(toggleFavorite([1, 2], 3), [1, 2, 3]);
-  assert.deepEqual(toggleFavorite([1, 2, 3], 2), [1, 3]);
+test('열린 화면: 구성원의 이름이 바뀌면 이미 그린 글·인용·공지·판정·스레드가 한꺼번에 바뀌고 다시 돌아와요', () => {
+  const message = { id: 10, authorId: 1, authorName: '가온', body: '@가온 @가온유 봐요', names: { 1: '가온', 2: '가온유' }, meta: { quotes: [{ authorId: 1, author: '가온', text: '@가온 글' }], files: [{ id: 1, name: '@가온.png' }] } };
+  const snap = { room: { id: 3 }, members: [{ userId: 1, name: '가온' }, { userId: 2, name: '가온유' }], messages: [message, { id: 11, authorId: 2, authorName: '가온유', body: '@가온 글자 그대로' }],
+    pins: [{ messageId: 10, authorId: 1, authorName: '가온', pinnedBy: 1, pinnedByName: '가온', body: '@가온', names: { 1: '가온' } }], decisions: [{ decidedBy: 1, decidedByName: '가온', title: '@가온', names: { 1: '가온' } }] };
+  const hiddenNow = applyRoomEvent(snap, 'member.changed', { member: { userId: 1, name: '잠자는 수달' } });
+  const m = hiddenNow.messages[0];
+  assert.equal(m.authorName, '잠자는 수달');
+  assert.equal(m.body, '@잠자는 수달 @가온유 봐요');
+  assert.deepEqual(m.meta.quotes[0], { authorId: 1, author: '잠자는 수달', text: '@잠자는 수달 글' });
+  assert.equal(m.meta.files[0].name, '@가온.png');
+  assert.equal(hiddenNow.messages[1], snap.messages[1], '상관없는 글은 다시 그리지 않아요');
+  assert.deepEqual([hiddenNow.pins[0].authorName, hiddenNow.pins[0].pinnedByName, hiddenNow.pins[0].body], ['잠자는 수달', '잠자는 수달', '@잠자는 수달']);
+  assert.deepEqual([hiddenNow.decisions[0].decidedByName, hiddenNow.decisions[0].title], ['잠자는 수달', '@잠자는 수달']);
+  assert.deepEqual(applyRoomEvent(hiddenNow, 'member.changed', { member: { userId: 1, name: '가온' } }).messages[0], message, '공개로 돌리면 처음 그대로');
+  const thread = applyThreadEvent({ rootId: 10, root: message, replies: [{ ...message, id: 12 }] }, 'member.changed', { member: { userId: 1, name: '잠자는 수달' } });
+  assert.deepEqual([thread.root.authorName, thread.replies[0].body], ['잠자는 수달', '@잠자는 수달 @가온유 봐요']);
+  assert.equal(renamePerson(snap, { userId: 1, name: '가온' }), snap, '이름이 그대로면 같은 값');
 });
 
-test('설정: favoritePeople 은 양의 정수만 중복 없이 받고, sideView 는 더 받지 않음', () => {
-  assert.deepEqual(cleanPrefs({ favoritePeople: [3, 3, 'a', -1, 2.5, 7] }), { favoritePeople: [3, 7] });
-  assert.deepEqual(favoritePeopleOf(undefined), []);
-  assert.deepEqual(cleanPrefs({ sideView: 'people' }), {});
+test('열린 화면: 같은 이름의 두 사람이 한 글에 있어도 바꾼 사람의 자리만 바뀌고, 사다리의 참가자 이름도 바뀌어요', () => {
+  const said = `@${P(5)} 님, @${P(6)} 님`;
+  const both = { id: 1, body: '@민수 님, @민수 님', said, names: { 5: '민수', 6: '민수' } };
+  const next = renamePerson(both, { userId: 6, name: '졸린 수달' });
+  assert.equal(next.body, '@민수 님, @졸린 수달 님');
+  assert.equal(renamePerson(next, { userId: 5, name: '하품하는 여우' }).body, '@하품하는 여우 님, @졸린 수달 님');
+  assert.equal(next.said, said);
+  // 본문이 그 글에서 나온 것이 아니면(화면이 따로 고쳐 둔 글) 글자로 찾아 바꿔요
+  assert.equal(renamePerson({ ...both, body: '고친 글 @민수' }, { userId: 6, name: '졸린 수달' }).body, '고친 글 @졸린 수달');
+  const ladder = { title: '청소', players: ['가온', '나래'], results: ['당첨', '꽝'] };
+  const game = renamePerson({ id: 2, body: ladderText(ladder), names: { 1: '가온' }, meta: { ladder } }, { userId: 1, name: '졸린 수달' });
+  assert.deepEqual(game.meta.ladder.players, ['졸린 수달', '나래']);
+  assert.equal(game.body, ladderText(game.meta.ladder));
+  assert.deepEqual(ladder.players, ['가온', '나래'], '받은 값은 그대로');
+  // 이 채널을 나간 사람이 이름을 바꾸면(renamed) 구성원 목록은 두고 남은 글만
+  const snap = { room: { id: 3 }, members: [{ userId: 2, name: '가온유' }], messages: [{ id: 1, authorId: 1, authorName: '가온', body: '네' }] };
+  const after = applyRoomEvent(snap, 'member.changed', { renamed: { userId: 1, name: '졸린 수달' } });
+  assert.deepEqual([after.messages[0].authorName, after.members], ['졸린 수달', snap.members]);
+  assert.equal(applyThreadEvent({ rootId: 1, root: snap.messages[0], replies: [] }, 'member.changed', { renamed: { userId: 1, name: '졸린 수달' } }).root.authorName, '졸린 수달');
 });
 
-test('사람 칸은 없음: 막대에 사람 단추·PeoplePanel·PeopleDialog 가 없고 둘째 칸은 늘 대화 목록', () => {
-  const app = read('src/App.jsx');
-  assert.ok(!/PeoplePanel|PeopleDialog|showSideView|sideView/.test(app));
-  assert.throws(() => read('src/components/PeoplePanel.jsx'));
-  assert.ok(!/label="사람"/.test(read('src/components/Rail.jsx')));
+test('이름을 따라 바꿀 때 메일 주소·다른 낱말·코드는 건드리지 않고, 이름이 같은 사람이 든 사다리도 그 사람 칸만 바뀌어요', () => {
+  const was = [{ userId: 1, name: 'kim' }], now = [{ userId: 1, name: '졸린 수달' }];
+  const text = '@kim 님 me@kim.com @kimberly \x60npm i @kim/pkg\x60';
+  assert.deepEqual(saidNames('me@kim.com @kimberly', was), {});
+  assert.deepEqual(followNames(text, saidNames(text, was), now), { text: '@졸린 수달 님 me@kim.com @kimberly \x60npm i @kim/pkg\x60', names: { 1: '졸린 수달' } });
+  const open = renamePerson({ id: 1, body: text, names: { 1: 'kim' }, meta: { quotes: [{ authorId: 9, author: '나래', text }] } }, now[0]);
+  for (const s of [open.body, open.meta.quotes[0].text]) assert.equal(s, '@졸린 수달 님 me@kim.com @kimberly \x60npm i @kim/pkg\x60');
+  const saidPlayers = [P(5), P(6), '손님'], ladder = { title: '', players: ['민수', '민수 2', '손님'], results: ['가', '나', '다'] };
+  const two = renamePerson({ id: 2, body: ladderText(ladder), names: { 5: '민수', 6: '민수' }, saidPlayers, meta: { ladder } }, { userId: 6, name: '졸린 수달' });
+  assert.deepEqual(two.meta.ladder.players, ['민수', '졸린 수달', '손님']);
+  assert.equal(two.body, ladderText(two.meta.ladder));
+  assert.deepEqual(renamePerson(two, { userId: 5, name: '하품하는 여우' }).meta.ladder.players, ['하품하는 여우', '졸린 수달', '손님']);
 });
 
-test('다이렉트 메시지 보내기 창: 한 번 누르면 고르기만, 두 번 누르거나 Enter 면 열기, 확인 단추는 고르기 전엔 꺼짐', () => {
-  const dialogs = read('src/dialogs/RoomDialogs.jsx');
-  assert.match(dialogs, /title=\{t\(admins \? 'room\.dlg\.dmAdmin' : 'room\.dlg\.dmTitle'\)\}/); // 관리자에게 부탁할 때는 관리자만 고르는 같은 창(MA6b-05)
-  assert.match(dialogs, /placeholder="이름 · 직함 · 이메일 검색" onSelect=\{setChosen\} onOpen=\{open\}/);
-  assert.match(dialogs, /<BusyButton className="btn primary" disabled=\{!chosen\} why=(?:\{'|")사람을 선택해 주세요\.(?:'\}|") onClick=\{\(\) => \{ open\(chosen\); \}\}>[^]*?대화하기<\/BusyButton>/);
-  // 고르기 전에 늘 보이던 안내 문구는 없어요: 창 제목과 검색 칸이 이미 말해요(D-24)
-  assert.doesNotMatch(dialogs, /메시지를 보낼 사람을 선택해 주세요/);
-  assert.match(dialogs, />취소<\/button>/);
-  const picker = read('src/components/PeoplePicker.jsx');
-  assert.match(picker, /onClick=\{\(\) => pick\(u\)\} onDoubleClick=\{mode === 'single' \? \(\) => onOpen\?\.\(u\) : undefined\}/);
-  assert.match(picker, /pick = \(u\) => \(mode === 'single' \? onSelect\?\.\(u\)/); // 한 번 누르기는 열지 않고 고르기만
-  assert.match(picker, /e\.key === 'Enter'[^]*?if \(mode === 'single'\) onOpen\?\.\(u\)/); // Enter: 고른 줄, 없으면 첫 줄
-  assert.match(picker, /e\.key === 'ArrowDown' \|\| e\.key === 'ArrowUp'/);
-  assert.match(picker, /limit=\$\{PEOPLE_LIST_MAX\}/); // 서버 상한까지 한 번에
-  assert.match(picker, /splitFavorites\(filterPeople\(pool, q, hits\), favorites, user\.id\)/);
-  assert.match(picker, /full = \(users\?\.length \|\| 0\) >= PEOPLE_LIST_MAX/); // 상한까지 찼으면 검색어로 서버에서 더 찾음
-  assert.match(picker, /<i className="presence" \/>/);
-  assert.match(read('src/App.jsx'), /<DmDialog user=\{user\} online=\{connected \? online : null\} favorites=\{favoritePeople\}/);
+test('표시를 감싸는 글자는 겹쳐 넣어도 모두 떼요', () => {
+  assert.equal(cleanTyped('\uE000\uE0005\uE001\uE001'), '5');
+  assert.deepEqual(peopleIn(cleanTyped({ text: '\uE000\uE0005\uE001\uE001', note: '\uE0017\uE000' })), []);
 });
 
-test('그룹 대화 만들기 창: 고른 사람 칩(N명 선택·빼기), 0명이어도 만들기(이름이 있으면), 이름 비우면 이름 이어 쓰기, 목표·링크·역할은 기본 입력, 단계 편집과 추가 설정은 접어 둠', () => {
-  const d = read('src/dialogs/RoomDialogs.jsx');
-  assert.match(d, /title="새 채널"/);
-  assert.match(d, /\{n\}명 선택/);
-  assert.match(d, /aria-label="\{name\} 빼기"/);
-  assert.ok(!/invite\.length < 1/.test(d), '사람 0명이어도 만들 수 있음');
-  assert.match(d, /label="함께할 사람" optional /, '나중에 초대해도 되는 것은 (선택)이 말함(D-24)');
-  assert.match(d, /const finalTitle = title\.trim\(\) \|\| autoTitle;/);
-  assert.match(d, /placeholder=\{autoTitle \|\| '예: 주문 취소 기능 개선'\}/);
-  assert.match(d, /mode="multi"/);
-  assert.match(d, /<summary>설정 더 보기<\/summary>/);
-  // 워크스페이스와 설명은 추가 설정, 공동 작업의 기준 자료는 기본 화면에 둬요.
-  const more = d.slice(d.indexOf('<summary>설정 더 보기</summary>'), d.indexOf('export function InviteDialog'));
-  for (const f of ['워크스페이스', '설명']) assert.ok(more.includes(`label="${f}"`), f);
-  // 진행 단계를 고치는 칸은 독립적으로 펼칠 수 있어요.
-  const head = d.slice(d.indexOf('label="함께할 사람"'), d.indexOf('<summary>설정 더 보기</summary>'));
-  assert.match(head, /<details className="more-settings">\s*<summary>진행 단계<\/summary>\s*<StageEditor/);
-  for (const f of ['진행 방식', '봇 지침', '링크', '내 담당 역할', '함께할 사람의 담당 역할']) { assert.ok(head.includes(`label="${f}"`), f); assert.ok(!more.includes(`label="${f}"`), f); }
-  // 한 명만 골라도 다이렉트 메시지로 바꾸지 않고 그룹으로 만든다: 방 만들기 요청에 invite 를 그대로 실음
-  assert.match(d, /kind, visibility, spaceId: space\?\.id, role: roleText\(myRole\), ai: startAi\(defaultAi\), invite: invite\.map/);
-  assert.ok(!/api\('POST', '\/api\/dm'/.test(d));
+test('쓰던 글: @이름이 누구인지 함께 남기고, 그사이 바뀐 이름을 따라가요', () => {
+  const members = [...room, { userId: 5, name: '민수' }, { userId: 6, name: '민수' }];
+  assert.deepEqual(saidNames('@가온유 @가온님의 봇 정리해 줘', members), { 1: '가온', 2: '가온유' });
+  assert.deepEqual(saidNames('@민수 봐요', members), {}, '같은 이름이 여럿이면 누구인지 몰라요');
+  assert.deepEqual(saidNames('@민수 봐요', members, [{ userId: 6 }]), { 6: '민수' });
+  assert.deepEqual(saidNames('이름 없음', members), {});
+  const text = '@가온 @가온유 봐요 @나간이';
+  const now = members.map((m) => (m.userId === 1 ? { ...m, name: '졸린 수달' } : m));
+  const next = followNames(text, { 1: '가온', 2: '가온유', 9: '나간이' }, now);
+  assert.equal(next.text, '@졸린 수달 @가온유 봐요 @나간이');
+  assert.deepEqual(next.names, { 1: '졸린 수달', 2: '가온유', 9: '나간이' }, '나간 사람은 그대로 들고 있어요');
+  assert.deepEqual(followNames(next.text, next.names, now), next, '한 번 따라간 뒤에는 그대로');
+  assert.deepEqual(followNames('지운 글', next.names, now), { text: '지운 글', names: {} });
 });
 
-test('채널·다이렉트 메시지 목록: 새로 만들기 + 는 목록 머리(정렬 왼쪽)에, 빈 목록 안에는 두지 않음', () => {
-  const side = read('src/components/Sidebar.jsx');
-  assert.match(side, /label="새 채널" shortcut="⌘N"[^\n]*onClick=\{onNew\}><Icon\.Plus size=\{15\} \/>/);
-  assert.match(side, /label="새 다이렉트 메시지" onClick=\{onNewDm\}><Icon\.Plus size=\{15\} \/>/);
-  // 비었을 때 만들기는 목록 머리 + 와 오른쪽 칸 하나(U-018·U-038). 빈 목록 안에는 새로 만들기 단추를 두지 않아요
-  assert.doesNotMatch(side, /onClick=\{onNewDm\}><Icon\.Plus size=\{14\} \/>새 다이렉트 메시지<\/button>/);
-  assert.doesNotMatch(side, /onAdd=\{onNewDm\}/);
-  assert.ok(!side.includes('SidebarLeft')); // 접기 단추는 App 의 .list-toggle 하나
-});
-
-test('이름 규칙: 화면 글에 1:1 대화 대신 다이렉트 메시지를 씀', () => {
-  for (const f of ['src/components/Sidebar.jsx', 'src/dialogs/RoomDialogs.jsx', 'src/dialogs/ChatGroupDialog.jsx', 'src/lib/soloShare.js']) assert.ok(!/1:1 대화/.test(read(f).replace(/\/\/[^\n]*/g, '')), f);
-  assert.match(read('src/components/Sidebar.jsx'), /label="다이렉트 메시지" n=\{roomsMore \? null : plain\.length\}/);
-  assert.match(read('src/dialogs/ChatGroupDialog.jsx'), /nav\.group\.\$\{k\}\.addTitle/);
-  assert.match(read('core/i18n/ko/nav.mjs'), /addTitle: '‘\{name\}’에 넣을 다이렉트 메시지'/);
-});
-
-test('화면 연결: 글쓴이 이름·아바타 누르기는 220ms 규칙을 쓰고 프로필 창에 즐겨찾는 사람 단추가 있음', () => {
-  const msg = read('src/components/Message.jsx');
-  assert.match(msg, /createClickGate\(\{/);
-  assert.match(msg, /m\.authorIsAi \|\| m\.authorId === ctx\.user\?\.id\) return profileOf/);
-  assert.match(read('src/dialogs/ProfileDialog.jsx'), /즐겨찾는 사람에서 빼기/);
-  assert.match(read('src/App.jsx'), /<Room key=\{snap\.room\.id\} onDm=\{openPerson\}/);
-});
-
-test('두 창 모두 가운데 뜨는 팝업(Modal)이고, 사람은 모두 받아 목록 안에서만 스크롤함', () => {
-  const d = read('src/dialogs/RoomDialogs.jsx');
-  // 두 창은 같은 너비(lg)·같은 "함께할 사람" 칸이라 머리·찾기 칸·사람 줄 자리가 같음
-  assert.match(d, /<Modal size="pick-dialog" title=\{t\(admins \? 'room\.dlg\.dmAdmin' : 'room\.dlg\.dmTitle'\)\}/);
-  assert.match(d, /<Field label="함께할 사람">\s*<PeoplePicker autoFocus mode="single"/);
-  assert.match(read('src/components/PeoplePicker.jsx'), /<input type="radio" tabIndex=\{-1\} aria-hidden="true"/); // 한 명 고르기도 같은 칸에 고름 표시
-  assert.match(d, /<Modal lockOutside lockEscape=\{edited\} size="pick-dialog" title="새 채널"/);
-  assert.match(read('src/shell.css'), /\.modal\.pick-dialog \{ width: 560px; \}\n\.modal\.pick-dialog \.modal-body \{ scrollbar-gutter: stable; \}/); // 두 창 같은 너비, 스크롤 자리도 같게
-  assert.match(d, /<PeoplePicker compact mode="multi"[^\n]*\n[^\n]*\n\s*\{invite\.length > 0 && \(\n\s*<ul className="pick-chips"/); // compact: 이름 칸이 목록에 묻히지 않게(U-036) // 칩 줄은 목록 아래(찾기 칸이 밀리지 않게)
-  assert.match(read('src/components/PeoplePicker.jsx'), /<\/span>\n\s*\{\/\*[^\n]*\*\/\}\n\s*\{mode === 'multi' \? <input type="checkbox"/); // 고름 표시는 이름 뒤(줄 오른쪽 끝)
-  const picker = read('src/components/PeoplePicker.jsx');
-  assert.match(picker, /api\('GET', `\/api\/users\?q=&limit=\$\{PEOPLE_LIST_MAX\}/); // 50명 상한 없이(서버 상한까지)
-  const css = read('src/styles.css');
-  assert.match(css, /\.pick-list \{[^}]*max-height: 300px;[^}]*overflow-y: auto;/);
-  assert.match(css, /\.pick-row \{ content-visibility: auto;/); // 천 명이어도 보이는 줄만 그림
-});
-
-test('아바타는 따로 누르는 단추("<이름> 프로필 보기"): 프로필 창만 열고 줄을 고르거나 켜거나 열지 않음', () => {
-  const picker = read('src/components/PeoplePicker.jsx');
-  assert.match(picker, /aria-label="\{name\} 프로필 보기"/);
-  assert.match(picker, /onClick=\{\(e\) => \{ e\.stopPropagation\(\); showProfile\(u\); \}\} onDoubleClick=\{\(e\) => e\.stopPropagation\(\)\}/);
-  assert.match(picker, /const showProfile = \(u\) => openProfile\(\{ userId: u\.id, person: \{ name: u\.name, email: u\.email, title: u\.title, statusText: u\.statusText \} \}\)/);
-  assert.match(picker, /if \(e\.shiftKey\) \{ showProfile\(u\); return; \}/); // 키보드: Shift+Enter
-});
-
-test('프로필 창은 다른 팝업보다 뒤에 그려 그 위에 뜨고, 닫으면 포커스가 누른 아바타 단추(고르는 창 안)로 돌아감', () => {
-  const app = read('src/App.jsx');
-  const host = app.indexOf('<ProfileHost ');
-  for (const later of ["overlay?.type === 'dm'", "overlay?.type === 'new'", "overlay?.type === 'chatGroup'"]) assert.ok(app.indexOf(later) < host, `${later} 보다 뒤`);
-  assert.ok(host < app.indexOf('className="list-toggle"'));
-  // 창은 연 단추(지금 포커스)를 기억했다가 닫을 때 되돌려 줌 / Esc·바깥 누르기는 맨 위 창만 닫음
-  const ui = read('src/ui.jsx');
-  assert.match(ui, /const opener = takeOpener\(document\.activeElement/);
-  assert.match(ui, /focusOrWait\(\[waitingFor\(box\), opener\]\.find\(\(el\) => el && document\.contains\(el\)\)/); // 움직임은 dockFocus.test.mjs
-  assert.match(ui, /topBox\(trapStack\) !== box/);
-});
-
-test('고르는 창 Enter: 고른 줄이 없고 검색어도 비었으면 첫 줄을 열지 않음(검색어가 있을 때만 첫 줄)', () => {
-  const picker = read('src/components/PeoplePicker.jsx');
-  assert.match(picker, /const u = rows\.find\(\(r\) => r\.id === picked\) \|\| \(q\.trim\(\) \? rows\[0\] : null\);/);
-  assert.ok(!/\|\| rows\[0\];/.test(picker));
-});
-
-test('이름 누르기 타이머: 방을 떠나거나 로그아웃·계정 전환(resetSession) 때 버림', () => {
-  assert.match(read('src/components/Message.jsx'), /export function cancelAuthorClicks\(\) \{ authorGate\.cancel\(\); authorClicks\.clear\(\); \}/);
-  assert.match(read('src/components/Room.jsx'), /useEffect\(\(\) => cancelAuthorClicks, \[room\.id\]\)/);
-  assert.match(read('src/App.jsx'), /cancelAuthorClicks\(\);\n\s*setMainView\('chat'\);/);
-});
-
-test('다른 기기에서 지운 그룹을 고치던 창은 닫음', () => {
-  const app = read('src/App.jsx');
-  assert.match(app, /o\?\.type === 'chatGroup' && o\.fields !== 'both' && gone\(o\.groupId\)\) \|\| \(o\?\.type === 'chatGroupDelete' && gone\(o\.groupId\)\) \? null : o/);
-  assert.match(app, /\}, \[prefs\.chatGroups\]\);/);
-});
-
-test('새 다이렉트 메시지: 줄을 눌러도 찾기 칸의 초점을 옮기지 않아 바로 Enter 로 열리고, 고르기만 한 창은 묻지 않고 닫힘', () => {
-  assert.match(read('src/components/PeoplePicker.jsx'), /onMouseDown=\{mode === 'single' \? \(e\) => \{ if \(!e\.target\.closest\('button'\)\) e\.preventDefault\(\); \} : undefined/);
-  assert.match(read('src/dialogs/RoomDialogs.jsx'), /'room\.dlg\.dmTitle'\)\} dirty=\{false\}/);
+test('방 서버 시험이 쓰는 사본도 같은 코드', () => {
+  for (const f of ['people.mjs', 'content.mjs']) assert.equal(readFileSync(new URL(`../../server/test/support/${f}`, import.meta.url), 'utf8'), readFileSync(new URL(`../core/${f}`, import.meta.url), 'utf8'));
 });

@@ -54,6 +54,7 @@ const DRAWN = {
   Globe: (p) => <I {...p}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" /></I>,
   Lock: (p) => <I {...p}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></I>,
   Up: (p) => <I sw={2} {...p} d="M12 19V5M6 11l6-6 6 6" />,
+  ArrowDown: (p) => <I sw={2} {...p} d="M12 5v14M6 13l6 6 6-6" />, // 업데이트 받기(막대의 동그란 단추)
   Reply: (p) => <I {...p} d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6v1" />,
   Copy: (p) => <I {...p}><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></I>,
   Edit: (p) => <I {...p} d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />,

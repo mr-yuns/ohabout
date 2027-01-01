@@ -20,6 +20,7 @@ import { THUMB_EDGE, FULL_EDGE, videoFile } from './fileKinds.mjs';
 import { Connection, ROOM_PROTO } from './connection.mjs';
 import { plainHttp, serverAddress } from './serverAddress.mjs';
 import { passwordMinOf } from './passwordRule.mjs';
+import { cardName, cardTitle } from '../core/myName.mjs';
 import { inviteProblem, inviteTokenFromUrl, pendingInvite } from '../core/inviteLinks.mjs';
 import { popupInviteShare } from './inviteShare.mjs';
 import { svcRunFromUrl } from '../core/serviceBotText.mjs';
@@ -55,7 +56,7 @@ import { sessionBusy, sessionSlot } from './aiSession.mjs';
 import { planAnswer, planChoicesOf, refreshPlans } from './planChoices.mjs';
 import { AI_KEYS, keptEffort, ownAfterPick, usualSetting, withUsualEffort, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, botBaseOptions, prefsWithAiOptions, normalizeAiOptions, phoneTaskMode, rememberedAfterSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow, acpAgentModes, shownAiOptions } from './aiOptions.mjs';
 import { acpSlashItems, appSlashItems, findRunnable, mergeSlashItems, shownSlashItems, typedCommand } from './aiCommands.mjs';
-import { appendFileSync, readFileSync, renameSync, statSync } from 'node:fs';
+import { appendFileSync, closeSync, fstatSync, openSync, readFileSync, readSync, renameSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { ReviewDraftMemory } from './answerReviewDrafts.mjs';
 import { basename, extname } from 'node:path';
@@ -138,7 +139,7 @@ import { watchPresence, IDLE_AWAY_SEC } from './presenceWatch.mjs';
 import { buildPreview, heicPicture } from './preview.mjs';
 import { VideoFits } from './videoFit.mjs';
 import { PHOTO } from '../core/sendFit.mjs';
-import { firstScene, videoLook } from './videoLook.mjs';
+import { firstScene, movieSeconds, videoLook } from './videoLook.mjs';
 import { claudeDocumentBytes } from './claudeDocumentPreview.mjs';
 import { folderFile } from './folderFile.mjs';
 import { TouchedFiles, quietMiss, touchedFile } from './touchedFiles.mjs';
@@ -815,12 +816,39 @@ const askPlace = async ({ names, attaching }) => (await confirmBox(attaching
   ? { message: `${t('core.content.placeAttachAsk', { n: names.length })}\n${placeNames(names)}`, approve: t('core.content.placeAttach') }
   : { message: `${t('core.content.placeLeft', { n: names.length })}\n${placeNames(names)}`, approve: t('core.content.placeSend') })).ok;
 const videoShot = { thumb: (path, size) => nativeImage.createThumbnailFromPath(path, size), open: (png) => nativeImage.createFromBuffer(png) }; // 동영상의 첫 장면(videoLook.mjs)
+// 에이전트에 붙인 동영상(이 Mac 의 앱 전용 폴더): 채널 글처럼 첫 장면과 길이 { p, s } 를 보여 주고, 보기 창에서 틀어요. 동영상이 아니거나 읽지 못하면 첫 장면은 null
+const VIDEO_MIME = { mov: 'video/quicktime', webm: 'video/webm' };
+let lookLine = Promise.resolve(); // 한 번에 하나씩(여러 동영상을 한꺼번에 그려도 메인 프로세스가 막히지 않게)
+const agentLook = ({ path, name }) => {
+  if (!videoFile({ name })) return Promise.resolve(null);
+  const run = lookLine.then(async () => {
+    const p = await firstScene(path, videoShot);
+    return p && { p, s: movieSeconds(readFileSync(path)) };
+  });
+  lookLine = run.catch(() => {});
+  return run;
+};
+/** 파일의 at 부터 length 바이트(그 부분만 읽음)와 전체 크기 */
+const readFilePart = (path, at, length) => {
+  const fd = openSync(path, 'r');
+  try {
+    const { size } = fstatSync(fd);
+    const bytes = Buffer.alloc(Math.max(0, Math.min(length, size - at)));
+    if (bytes.length) readSync(fd, bytes, 0, bytes.length, at);
+    return { bytes, size };
+  } finally { closeSync(fd); }
+};
+const agentVideo = ({ path, name }) => {
+  if (!videoFile({ name })) throw localError(t('main.app.fileCantPreviewed'));
+  return { bytes: readFileSync(path), mime: VIDEO_MIME[String(name).split('.').pop().toLowerCase()] || 'video/mp4' };
+};
 const unasked = new WeakSet(); // 위치가 남았는데 물은 적이 없다고 적힌 내용: 뺀 것을 다시 읽어서는 남았는지 모를 수 있어 그대로 믿어요
 const content = new Content({
   askPlace, cleanPlace: async (bytes) => { const now = await cleanPlace(bytes); return unasked.has(bytes) ? { ...now, left: true } : now; },
   videoLook: (file) => videoLook(file, { dir: previewTmp, ...videoShot }),
   store: chats,
   vault,
+  liveNames: () => conn.health?.liveNames === true,
   api: (method, path, body) => conn.api(method, path, body),
   upload: (path, bytes, headers) => conn.upload(path, bytes, headers),
   download: (path) => conn.download(path),
@@ -843,6 +871,20 @@ async function reconcileDeletedAuthors() {
   if (generation !== vault.generation) return;
   bookmarks.invalidate();
   send('server:event', { type: 'account.cache.removed', authors: result.authors });
+}
+// 찾기 색인의 이름 맞추기: 꺼져 있던 사이 바뀐 이름을 연결될 때마다 물어요(켜져 있는 동안은 member.changed 로).
+async function refreshIndexNames() {
+  if (conn.health?.liveNames !== true) return;
+  const generation = vault.generation;
+  await search.ready;
+  // 새 이름으로 바꾸기 전에 지금까지의 이름을 기억해 둬요(그 이름으로 쓰던 글을 보낼 때 누구인지 알아보게)
+  for (const [roomId, names] of search.names) content.rememberNames(roomId, names);
+  const wanted = search.people();
+  for (let i = 0; i < wanted.length && generation === vault.generation; i += 50) {
+    const { rooms } = await conn.api('POST', '/api/names', { rooms: wanted.slice(i, i + 50) });
+    if (generation !== vault.generation) return;
+    for (const r of rooms || []) search.setNames(r.roomId, r.names);
+  }
 }
 // 지난 글 채우기: 로그인한 뒤 뒤에서 천천히(요청 하나에 1초씩 쉬며) 내가 참여한 방의 지난 글을 받아 색인에 넣습니다(searchFill.mjs).
 // 받은 글은 위의 내용 계층을 거치며 풀려 색인에 들어갑니다. 열쇠가 아직 없는 방은 열쇠가 온 뒤에 받습니다.
@@ -1987,10 +2029,13 @@ const withTouched = (scope, value, entries) => { try { if (entries) touched.addE
 // 폰에 보낼 도구 결과 이미지(remoteImage.mjs): 작은 판(aiImageThumb)과 크게 볼 때의 선명한 판(aiImageFull)을 따로 기억하고, 만들기는 한 번에 하나씩. 계정이 바뀌면 비웁니다.
 const aiImages = remoteImages({ read: imageBytes, sizeOf: imageSize, decode: (b) => nativeImage.createFromBuffer(b), check: () => needUser() });
 // 폰에 보일 내가 보낸 사진(sentImages.mjs): 그 범위의 그 말에 붙은 그림만. 채널 첨부는 aiFiles, 홈 대화 첨부는 soloFileAt 이 찾아요.
+const sentFileAt = (scope, ref) => (isSolo(scope) ? soloFileAt(scope, ref) : aiFiles.resolve(scope, ref));
 const sentPics = sentImages({
   log: (scope) => orchestrator.shellAttachmentLog(scope),
-  read: (scope, ref) => readFileSync((isSolo(scope) ? soloFileAt(scope, ref) : aiFiles.resolve(scope, ref)).path),
+  read: (scope, ref) => readFileSync(sentFileAt(scope, ref).path),
   sizeOf: imageSize, decode: (b) => nativeImage.createFromBuffer(b), check: () => needUser(),
+  look: async (scope, ref) => agentLook(sentFileAt(scope, ref)),
+  readPart: (scope, ref, at, length) => readFilePart(sentFileAt(scope, ref).path, at, length),
 });
 // 내 계정의 보내기 동의(원격 요청의 확인과 묻기 안내의 철회 확인이 함께 씀)
 const myAiConsents = async () => { needUser(); return conn.api('GET', '/api/me/ai-consents'); };
@@ -2121,6 +2166,8 @@ const remoteAi = new RemoteAi({
     aiImageFull: (ref) => aiImages.full(ref),
     sentThumb: (scope, entryId, i) => sentPics.thumb(scope, entryId, i),
     sentFull: (scope, entryId, i) => sentPics.full(scope, entryId, i),
+    sentLook: (scope, entryId, i) => sentPics.look(scope, entryId, i),
+    sentVideo: (scope, entryId, i, part) => sentPics.video(scope, entryId, i, part),
     soloStart: remoteSoloStart,
     soloSend: remoteSoloSend,
     // 폰 새 작업의 여러 파일(solo.file, PH-018 후속): 다 받은 파일을 Mac 새 작업 화면의 첨부와 같은 보관소(soloFiles, 내용으로 그림인지 봄)에 둬요.
@@ -2447,7 +2494,8 @@ function remoteImage(files, slot, image) {
   return [rec.id];
 }
 // 폰에서 홈 대화로 보내기: solo:chat 과 같은 경로(글과 작은 그림, 새 폰은 먼저 받아 둔 파일 files. 글이 그 작업의 명령이면 명령으로: typedCommand). 확인이 필요한 대화는 폰에서 묻게 돌려보내요(prepare 의 remote).
-async function remoteSoloSend(rawKey, text, image, files = [], askId = '', agree = '') {
+// now: 폰이 일하는 중 [지금 보내기]로 파일을 붙여 보낸 말(solo.chat 의 now: 줄에 세운 뒤 곧바로 이어 넣음)
+async function remoteSoloSend(rawKey, text, image, files = [], askId = '', agree = '', now = false) {
   needUser();
   const key = soloNo(rawKey);
   const body = cleanText(text, 100000, 'sendBody');
@@ -2461,7 +2509,7 @@ async function remoteSoloSend(rawKey, text, image, files = [], askId = '', agree
   if (!files.every((id) => soloFiles.staged.get(String(id))?.roomId === soloSlot(key))) throw Object.assign(localError(t('main.remoteAi.couldntProcessRequest')), { code: 'bad_request', remote: true });
   const ids = [...remoteImage(soloFiles, soloSlot(key), image), ...files];
   const attach = ids.length ? soloFiles.commit(soloSlot(key), ids) : null;
-  orchestrator.solo.chat(c, body, attach, as.command, as.op, null, { askId });
+  orchestrator.solo.chat(c, body, attach, as.command, as.op, null, { askId, now: now === true });
   return true;
 }
 // 글로만 온 "/이름 …"이 명령인지(aiCommands.mjs typedCommand). 목록은 Mac 입력칸의 "/" 목록과 같은 것
@@ -2523,7 +2571,7 @@ async function phoneCommand(scope, body) {
   return !!(as.command || as.op);
 }
 // 폰에서 채널의 내 AI 에게 묻기: ai:chat 과 같은 경로(고른 글 없이 글과 작은 그림, 새 폰은 먼저 받아 둔 파일 files. 글이 명령이면 명령으로: typedCommand). 채널에 올리는 일은 폰이 방 서버로 직접 합니다.
-async function remoteRoomAsk(rawRoom, text, image, files = [], askId = '', stopRepeats = false, agree = '') {
+async function remoteRoomAsk(rawRoom, text, image, files = [], askId = '', stopRepeats = false, agree = '', now = false) {
   needUser();
   const roomId = roomNo(rawRoom);
   const body = cleanText(text, 100000, 'sendBody');
@@ -2533,7 +2581,7 @@ async function remoteRoomAsk(rawRoom, text, image, files = [], askId = '', stopR
   still();
   roomFiles.roomAskReady(roomId, files); // 준비 확인(remoteRoomReady) → 받아 둔 파일 확인. 보낼 수 없으면 되풀이를 묻지 않아요
   await orchestrator.solo.roomElsewhere(roomId, { remote: true, agree });
-  return orchestrator.chatAsked(roomId, phoneRepeats(stopRepeats), (stop) => { still(); roomFiles.roomAsk(roomId, body, image, files, askId, stop, as); }, { command: !!(as.command || as.op) }); // askFromPhone(remoteRoomFiles.mjs)
+  return orchestrator.chatAsked(roomId, phoneRepeats(stopRepeats), (stop) => { still(); roomFiles.roomAsk(roomId, body, image, files, askId, stop, now === true ? { ...as, now: true } : as); }, { command: !!(as.command || as.op) }); // askFromPhone(remoteRoomFiles.mjs)
 }
 // 폰 채널의 내 AI 의 파일·묻기(remoteRoomFiles.mjs): Mac 채널 입력창과 같은 보관소(aiFiles)·같은 준비 확인
 const roomFiles = remoteRoomFiles({ files: aiFiles, ready: remoteRoomReady, ask: (...args) => orchestrator.askFromPhone(...args), image: (roomId, img) => remoteImage(aiFiles, roomId, img) });
@@ -2747,6 +2795,7 @@ conn.on('message', (raw) => {
   if (raw?.type === 'hello' || raw?.type === 'account.deletion.changed') {
     reconcileDeletedAuthors().catch((error) => appLog.warn('chats', '작성자의 삭제 확인 기록을 읽지 못했어요', error)); // hangul-ok: log
   }
+  if (raw?.type === 'hello') refreshIndexNames().catch((error) => appLog.warn('chats', '찾기에 둔 글의 이름을 맞추지 못했어요', error)); // hangul-ok: log
   if (raw?.type === 'settings.changed' && raw.key === 'botIsolation') isolationPush.seen(raw.value);
   // 방 기억이 다른 기기에서 바뀜(내용 없이 키·판만 옴): 다시 읽어 화면에 알려요.
   if (raw?.type === 'sealed.changed') { routeSealed(raw, { myStyle, botMemory }); return; } // style:* 는 내 방식, 나머지는 방 기억
@@ -2804,6 +2853,8 @@ conn.on('message', (raw) => {
   // 방 서버가 내가 방에서 빠졌다고 알림(다른 기기에서 나감, 공간에서 빠짐 등): 사본을 바로 지우지 않고 표시만 해 둡니다(7일 뒤에 지움).
   // 이 앱에서 직접 나간 경우는 그 요청이 성공했을 때 바로 지웁니다(api 통로). 이 Mac 에만 있는 옛 글이 방 서버의 말만으로 사라지지 않게.
   if (raw.type === 'event' && raw.event === 'member.changed' && orchestrator.me && raw.data?.left === orchestrator.me.id) noteLeftRoom(Number(raw.roomId));
+  const renamed = raw.type === 'event' && raw.event === 'member.changed' ? raw.data?.member ?? raw.data?.renamed : null;
+  if (renamed) search.setNames(Number(raw.roomId), { [renamed.userId]: renamed.name });
   const msg = content.openEvent(raw);
   if (msg.type === 'event' && msg.event === 'message.created' && msg.data?.threadId) noteThreads([msg.data], true);
   send('server:event', msg);
@@ -3004,7 +3055,7 @@ async function startSession(token, user, keys, { remember = true, keep } = {}) {
     dropAccount(a.id);
   }
   const before = held.list();
-  putAccount({ id, base, serverUrl, userId: user.id, email: user.email || '', name: user.realName || user.name || '', title: user.title || '', tone: user.tone ?? null, token, keep: sessionKeep }, remember);
+  putAccount({ id, base, serverUrl, userId: user.id, email: user.email || '', name: cardName(user), title: cardTitle(user), tone: user.tone ?? null, token, keep: sessionKeep }, remember);
   held.signedIn({ id, serverUrl, userId: user.id });
   if (!store.lostAccounts()) dropUnsentExcept([...accountList(), ...held.list()]); // 목록에 없던 다른 계정이 남겨 둔 파일과 지시: 화면이 그 계정의 글을 지우는 때(App.jsx dropStrayDrafts)와 같게
   before.filter((x) => x.id !== id && !held.find(x.id)).forEach(cleared.note); // 위와 화면이 지운 것을 서버에 알려요
@@ -3818,7 +3869,7 @@ async function parkSession() {
   const id = accountIdOf(sessionBase, me.id);
   const saved = await accountKeys(id).save({ serverUrl: sessionBase, userId: me.id, publicKey: vault.me.publicKey, privateKey: vault.me.privateKey, signPublicKey: vault.me.signPublicKey, signKey: vault.me.signKey });
   if (!saved) throw localError(t('main.app.cantSwitchAccountsBecause'));
-  putAccount({ id, base: sessionBase, serverUrl: store.get('serverUrl'), userId: me.id, email: me.email || '', name: me.realName || me.name || '', title: me.title || '', tone: me.tone ?? null, token, keep: sessionKeep });
+  putAccount({ id, base: sessionBase, serverUrl: store.get('serverUrl'), userId: me.id, email: me.email || '', name: cardName(me), title: cardTitle(me), tone: me.tone ?? null, token, keep: sessionKeep });
   await endSession({ park: true });
 }
 // 세워 둔 계정의 로그인을 서버에서 끝냅니다(지금 연결과 다른 토큰이라 직접 보냄). 닿지 못해도 이 Mac 에서는 지웁니다.
@@ -4680,12 +4731,13 @@ handle('ai:chat', async (rawRoom, text, fileIds, opts) => {
       ? commitPostedFiles(posted, ids)
       : ids.length ? aiFiles.commit(roomId, ids) : null;
     // via: 에이전트 탭에서 이어 간 작업 공간(서비스 봇 v2 PR 7)이 보낸 요청이면 'desk'. 두 화면이 같은 기록에 "에이전트 탭에서 보냄"을 보여요.
-    try { orchestrator.chat(roomId, body, attach, command, quotes, op, target, opts?.via === 'desk' ? 'desk' : '', null, '', stopRepeats); } catch (e) { returnFiles(roomId, attach); throw e; }
+    // now: 일하는 중 [지금 보내기]로 파일·고른 글을 붙인 말(줄에 세운 뒤 곧바로 이어 넣음)
+    try { orchestrator.chat(roomId, body, attach, command, quotes, op, target, opts?.via === 'desk' ? 'desk' : '', null, '', stopRepeats, '', null, null, opts?.now === true); } catch (e) { returnFiles(roomId, attach); throw e; }
   }, { command: !!(command || op) });
   if (!sent) throw Object.assign(localError(t('main.app.couldntProcessRequestPlease')), { code: 'cancelled' }); // 화면은 쓴 글을 되돌려 놓기만 해요
   return true;
 });
-// 일하는 중에 보내기(Enter): 지금 도는 내 대화·흐름 작업에 글을 이어 넣습니다. 글만 받고(파일·고른 글·명령은 끝난 뒤 보내기로),
+// 일하는 중에 보내기(⌘Enter·보내기 단추): 지금 도는 내 대화·흐름 작업에 글을 이어 넣습니다. 글만 받고(파일·고른 글을 붙인 말은 ai:chat 의 now 로, 명령은 끝난 뒤 보내기로),
 // 글의 상한은 ai:chat 과 같습니다. 끼워 넣지 못하면 { ok: false } 를 돌려주고 화면이 ai:chat 으로 줄을 세웁니다.
 // ! 셸 모드: 내가 친 명령을 이 채널의 참고 폴더에서 실행합니다(승인 방식과 상관없이, Claude Code 의 ! 와 같음). 줄을 서고 [중지]로 멈춥니다.
 // 셸 명령은 화면이 아니라 사람이 직접 친 것만 받습니다(화면에 끼어든 스크립트가 몰래 명령을 실행하지 못하게. 승인 단추와 같은 기준).
@@ -6156,6 +6208,14 @@ handle('aiFile:preview', async (roomId, ref) => {
   const { path, name } = aiFiles.resolve(roomNo(roomId), fileRef(ref));
   return buildPreview({ name, mime: '', bytes: readFileSync(path) }, previewTmp);
 });
+handle('aiFile:look', async (roomId, ref) => {
+  if (ref?.id) await aiFiles.ready([ref.id]);
+  return agentLook(aiFiles.resolve(roomNo(roomId), fileRef(ref)));
+});
+handle('aiFile:video', async (roomId, ref) => {
+  if (ref?.id) await aiFiles.ready([ref.id]);
+  return agentVideo(aiFiles.resolve(roomNo(roomId), fileRef(ref)));
+});
 // 내가 내 AI 에 붙였던 파일을 다시 꺼내 저장합니다(내가 고른 파일이라 격리 표시는 붙이지 않습니다).
 handle('aiFile:save', async (roomId, ref, name) => {
   if (ref?.id) await aiFiles.ready([ref.id]);
@@ -6868,7 +6928,8 @@ handle('solo:chat', async (rawKey, text, fileIds, opts) => {
   await soloFiles.ready(ids);
   still();
   const attach = ids.length ? soloFiles.commit(soloSlot(key), ids) : null;
-  try { orchestrator.solo.chat(c, body, attach, command, op, target); } catch (e) { returnFiles(key, attach); throw e; }
+  // now: 일하는 중 [지금 보내기]로 파일을 붙인 말(줄에 세운 뒤 곧바로 이어 넣음)
+  try { orchestrator.solo.chat(c, body, attach, command, op, target, { now: opts?.now === true }); } catch (e) { returnFiles(key, attach); throw e; }
   return true;
 });
 handle('solo:shell', async (rawKey, text) => {
@@ -6985,6 +7046,16 @@ handle('soloFile:preview', async (rawKey, ref) => {
   if (ref?.id) await soloFiles.ready([ref.id]);
   const { path, name } = soloFileAt(soloNo(rawKey), fileRef(ref));
   return buildPreview({ name, mime: '', bytes: readFileSync(path) }, previewTmp);
+});
+handle('soloFile:look', async (rawKey, ref) => {
+  needUser();
+  if (ref?.id) await soloFiles.ready([ref.id]);
+  return agentLook(soloFileAt(soloNo(rawKey), fileRef(ref)));
+});
+handle('soloFile:video', async (rawKey, ref) => {
+  needUser();
+  if (ref?.id) await soloFiles.ready([ref.id]);
+  return agentVideo(soloFileAt(soloNo(rawKey), fileRef(ref)));
 });
 handle('soloFile:save', async (rawKey, ref, name) => {
   needUser();

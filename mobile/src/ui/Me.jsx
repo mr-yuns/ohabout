@@ -6,10 +6,10 @@ import { LeaveAsk } from './leaveAsk.jsx';
 import { leaveSaved } from './leaveThen.js';
 import { Avatar, AvatarColors, Busy, Choice, ConfirmSheet, ErrorLine, ErrorState, FailRow, Field, Header, HelpFold, Icon, KvRow, NavRow, NewDot, NotLoadedRow, Section, Sheet, SheetAction, Skeleton, SlideGroup, Spinner, Switch, errorText, haptic, putPhoto, usePull, toView } from './parts.jsx';
 import { usePhotoPicker } from './AccountPhoto.jsx';
-import ProfileOpen from './ProfileOpen.jsx';
+import ProfileOpen, { Redraw } from './ProfileOpen.jsx';
 import { Ico, Match, Meter } from '@app/components/authParts.jsx';
 import { shortWhen, whenText } from '@app/lib/format.js';
-import { botOwnerName, nameMissing, ownName, profileBody, profileChanges, profileFields, useFollowProfile, useProfilePrivacy } from '@app/lib/profileEdit.js';
+import { botOwnerName, cardMail, cardName, nameMissing, ownName, profileBody, profileChanges, profileFields, useFollowProfile, useProfilePrivacy } from '@app/lib/profileEdit.js';
 import { useReread } from '@app/lib/useReread.js';
 import { keepDevices, lastDevices } from '@app/lib/lastDevices.js';
 import { SearchField } from './tabParts.jsx';
@@ -512,11 +512,11 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, a
         : <p className="settings-none" role="status">{t('mobile.me.findNone')}</p>) : <>
       {/* 프로필은 큰 유리 카드 하나(글라스 시안 PhoneSettings) */}
       <Section className="profile-section">
-        <button type="button" className="profile-card" onClick={() => { haptic('tap'); onGo('settings.account'); }} aria-label={t('mobile.me.accountOpen', { name: ownName(user), email: user.email })}>
-          <Avatar id={user.id} name={ownName(user)} tone={user.tone} photoV={user.photoV} size="xl" />
+        <button type="button" className="profile-card" onClick={() => { haptic('tap'); onGo('settings.account'); }} aria-label={cardMail(user) ? t('mobile.me.accountOpen', { name: cardName(user), email: user.email }) : `${cardName(user)}, ${t('settings.nav.account')}`}>
+          <Avatar id={user.id} name={cardName(user)} tone={user.tone} photoV={user.photoV} size="xl" />
           <span className="profile-text">
-            <span className="profile-name">{ownName(user)}</span>
-            <span className="profile-sub">{user.email}</span>
+            <span className="profile-name">{cardName(user)}</span>
+            {cardMail(user) && <span className="profile-sub">{cardMail(user)}</span>}
           </span>
           <Icon.Right size={16} className="nav-chev" />
         </button>
@@ -658,8 +658,8 @@ function AccountSwitch({ room, user, toast }) {
   return (
     <>
       <div className="nav-row static" aria-current="true">
-        <Avatar id={user.id} name={ownName(user)} tone={user.tone} photoV={user.photoV} size="sm" />
-        <span className="nav-text"><span className="nav-title">{ownName(user)}</span><span className="nav-sub">{user.email}</span></span>
+        <Avatar id={user.id} name={cardName(user)} tone={user.tone} photoV={user.photoV} size="sm" />
+        <span className="nav-text"><span className="nav-title">{cardName(user)}</span><span className="nav-sub">{user.email}</span></span>
         <Icon.Check size={18} className="nav-check" />
       </div>
       {list.map((a) => (
@@ -704,6 +704,7 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
   const noName = nameMissing(name, user);
   const changed = !noName && dirty;
   const privacy = useProfilePrivacy(user, { patch: (body) => room.api('PATCH', '/api/me', body), onUser, onError: (e) => toast(errorText(e), 'bad'), edit: { changes, take: followProfile } });
+  const hidden = privacy?.on === true; // 비공개: 이름 칸은 임시 이름, 직함과 사진은 비어요
   // 구성원 목록에서 나 숨기기(서버가 features.selfHide 를 알릴 때만). 관리자가 숨긴 것은 여기서 알 수 없고 풀 수도 없어요.
   const [selfHidden, setSelfHidden] = useState(!!user.selfHidden);
   const [hideBusy, setHideBusy] = useState(false);
@@ -736,27 +737,25 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
       right={<Busy className="bar-save" disabled={!changed} onClick={save} onError={(e) => toast(errorText(e), 'bad')}>{t('common.save')}</Busy>}>
       {/* 얼굴을 누르면 사진·색 시트(사진 선택 · 사진 지우기 · 색 여섯 개), 저장은 머리 오른쪽 [저장] */}
       <div className="profile-hero">
-        <button type="button" className="profile-pic" onClick={() => { haptic('tap'); setLook(true); }} aria-label={t('account.profile.photoAndColor')}>
-          <Avatar id={user.id} name={name || ownName(user)} tone={tone} photoV={user.photoV} photo={photo} preview size="xl" />
-          <span className="profile-pic-edit" aria-hidden="true"><Icon.Camera size={16} /></span>
+        <button type="button" className="profile-pic" onClick={() => { haptic('tap'); setLook(true); }} aria-label={t(hidden ? 'account.profile.avatarColor' : 'account.profile.photoAndColor')}>
+          <Avatar id={user.id} name={hidden ? privacy.alias : name || ownName(user)} tone={tone} photoV={user.photoV} photo={hidden ? '' : photo} preview size="xl" />
+          <span className="profile-pic-edit" aria-hidden="true">{hidden ? <Icon.Edit size={16} /> : <Icon.Camera size={16} />}</span>
         </button>
         {photoError ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {photoError}</p> : null}
         {photoNode}
       </div>
-      <Sheet open={look} onClose={() => setLook(false)} title={t('account.profile.photoAndColor')}>
-        <SheetAction icon="Image" onClick={() => { setLook(false); pickPhoto(); }}>{t('account.profile.pickPhoto')}</SheetAction>
-        {hasPhoto ? <SheetAction icon="Trash" danger onClick={() => { setLook(false); setPhoto(''); }}>{t('account.profile.removePhoto')}</SheetAction> : null}
+      <Sheet open={look} onClose={() => setLook(false)} title={t(hidden ? 'account.profile.avatarColor' : 'account.profile.photoAndColor')}>
+        {hidden ? null : <SheetAction icon="Image" onClick={() => { setLook(false); pickPhoto(); }}>{t('account.profile.pickPhoto')}</SheetAction>}
+        {hasPhoto && !hidden ? <SheetAction icon="Trash" danger onClick={() => { setLook(false); setPhoto(''); }}>{t('account.profile.removePhoto')}</SheetAction> : null}
         <div className="look-colors"><AvatarColors value={tone ?? (Number(user.id) || 0) % 6} onChange={setTone} /></div>
       </Sheet>
       <Section className="account-card">
         <div className="form-card">
-          <Field label={t('account.profile.name')} hint={`${name.length}/30`}><input value={name} maxLength={30} aria-invalid={noName} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>
+          <ProfileOpen privacy={privacy} disabled={noName} />
+          {hidden ? <div className="profile-shut"><Field label={t('account.profile.name')}><input value={privacy.alias} readOnly /></Field><Redraw privacy={privacy} /></div> : <Field label={t('account.profile.name')} hint={`${name.length}/30`}><input value={name} maxLength={30} aria-invalid={noName} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>}
           {noName ? <p className="field-error" role="alert">{t('account.profile.nameRequired')}</p> : null}
-          <ProfileOpen privacy={privacy} field="name" disabled={noName} />
-          <Field label={t('account.profile.title')} hint={`${title.length}/30`}><input value={title} maxLength={30} placeholder={t('account.profile.titlePh')} onChange={(e) => setTitle(e.target.value)} autoComplete="organization-title" /></Field>
-          <ProfileOpen privacy={privacy} field="title" />
+          {hidden ? <Field label={t('account.profile.title')}><input value="" readOnly /></Field> : <Field label={t('account.profile.title')} hint={`${title.length}/30`}><input value={title} maxLength={30} placeholder={t('account.profile.titlePh')} onChange={(e) => setTitle(e.target.value)} autoComplete="organization-title" /></Field>}
           <dl className="account-email"><dt className="field-label">{t('account.profile.email')}</dt><dd>{user.email}</dd></dl>
-          <ProfileOpen privacy={privacy} field="email" />
           <Field label={t('account.profile.status')} hint={`${statusText.length}/60`}><input value={statusText} maxLength={60} placeholder={t('account.profile.statusPh')} onChange={(e) => setStatusText(e.target.value)} /></Field>
         </div>
       </Section>

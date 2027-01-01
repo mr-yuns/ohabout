@@ -10,11 +10,11 @@ import { usePacedText } from '@app/lib/pacedReveal.js';
 import { useT } from '@app/lib/i18n.jsx';
 import {
   APPROVAL_STATE, STATUS_LABEL, askedText, blockedText, dockIndex, dockedGroup, dockedWaitKind, dockedWaitText, dockParts, dockStep, showPlan, elapsedText, groupLabel, groupParts, keptPlan, groupStatus, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, nestParts,
-  failNote, partTarget, shownTarget, thinkingLabel, todoLabel, todoStrip, toolMeta,
+  failNote, partTarget, picsOf, shownTarget, thinkingLabel, todoLabel, todoStrip, toolMeta,
 } from '@app/lib/aiParts.js';
 import { Icon, haptic } from './parts.jsx';
 import { DiffN } from './Review.jsx';
-import { AgentOpen } from './agentOpen.js';
+import { AgentOpen, PicStrip } from './agentOpen.js';
 import { agentRefOf } from '@app/lib/agentPane.js';
 import { joinAsks, toldAsks } from '@app/lib/askRows.js';
 import { liveAgents, nowDoing } from '@app/lib/turnProgress.js';
@@ -202,7 +202,9 @@ export function AskLines({ p }) {
 function ToolRow({ p, kids }) {
   const { t } = useT();
   const meta = toolMeta(p);
-  const n = imageCount(p);
+  const Pics = useContext(PicStrip);
+  const refs = picsOf(p);
+  const n = Pics && refs.length ? 0 : imageCount(p); // 그림을 줄 아래에 보이면 셈은 적지 않아요
   const tail = states(p, <>
     {n > 0 ? <span className="ai-step-state">{t('ai.parts.imageCount', { n })}</span> : null}
     {meta ? <span className={`ai-step-state${Number.isInteger(p.exit) && p.exit !== 0 ? ' error' : ''}`}>{meta}</span> : null}
@@ -216,7 +218,8 @@ function ToolRow({ p, kids }) {
   const body = hasAsks(p) || toolInput(p) || toolOutput(p) ? <><AskLines p={p} />{toolInput(p) || toolOutput(p) ? <ToolBody p={p} /> : null}</> : null;
   const openAgent = useContext(AgentOpen);
   const press = openAgent && p.group === 'agent' ? () => openAgent(agentRefOf(p)) : null;
-  return <Step p={p} onPress={press} className={p.sub ? 'sub' : ''} mark={mark} label={`${p.sub ? '↳ ' : ''}${stepLabel(p) || p.tool || t('ai.parts.tool')}`} target={partTarget(p)} why={why} tail={<>{tail}{p.task?.id ? <TaskTail p={p} /> : null}</>} kids={sub} body={body} />;
+  const step = <Step p={p} onPress={press} className={p.sub ? 'sub' : ''} mark={mark} label={`${p.sub ? '↳ ' : ''}${stepLabel(p) || p.tool || t('ai.parts.tool')}`} target={partTarget(p)} why={why} tail={<>{tail}{p.task?.id ? <TaskTail p={p} /> : null}</>} kids={sub} body={body} />;
+  return Pics && refs.length ? <>{step}<Pics refs={refs} /></> : step; // 그림은 접지 않고 그 줄 바로 아래에(Mac ToolPart 와 같음)
 }
 
 export const diffLabel = (p, t) => t(p.created ? 'mobile.aiState.fileCreate' : 'chat.approval.tools.edit');

@@ -31,7 +31,7 @@ test('스레드 답글을 채널에도: 입력칸 체크 → postThread 가 채�
     const copy = copyBody(it.also, it.cid);
     assert.deepEqual([copy.mentions, copy.meta], [mentions, { fromThread: 7 }]);
   }
-  assert.match(app, /copyBody\(\{ \.\.\.also, mentions: body\.mentions \}, newCid\(\)/); // 줄 없이 바로 보내는 길도
+  assert.match(app, /copyBody\(\{ \.\.\.also, mentions: body\.mentions, names: body\.names \}, newCid\(\)/); // 줄 없이 바로 보내는 길도
   assert.match(app, /finishSent\(it\.cid, \{ gone: !real, reply: real \}\);/);
   assert.match(app, /const done = !copyBehind\(outboxRef\.current, cid\) && await sendThreadCopy\(it\.roomId, copyBody\(it\.also, cid, back, replyRef\(reply\?\.id, reply\?\.meta\?\.files\)\), true\);\s+if \(gen !== sessionGen\.current\) return;[\s\S]{0,900}if \(done !== true\) return;\s+\}\s+\}\s+updateOutbox/); // 사본을 다 보낸 뒤에 줄을 뺌(끊긴 때의 움직임은 sendQueue.test.mjs)
   assert.match(read('../src/components/Composer.jsx'), /setAlsoChannel\(false\);/); // 보낸 뒤 체크를 끔

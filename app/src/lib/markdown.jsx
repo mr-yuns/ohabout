@@ -298,7 +298,7 @@ function LocalImage({ r, alt, files, row }) {
   if (failed) return <span className="md-image-alt" title={r.abs}>{alt}</span>;
   const box = sized(now?.dims);
   if (!src) return <span className={`md-image md-image-wait${box.className}`} style={box.style} aria-label={t('chat.attachUi.loadingOf', { name: alt })} />;
-  return <ShownImage src={src} alt={alt} pic={r.abs} onOpen={() => files.open(r.abs, 0, 0, { row })} />;
+  return <ShownImage src={src} alt={alt} pic={r.abs} onOpen={() => (files.picture ? files.picture(r.abs, row) : files.open(r.abs, 0, 0, { row }))} />;
 }
 // pic: 크게 보던 그림을 닫으면 이 칸으로 돌아와요(agentPics.js picCell)
 function ShownImage({ src, alt, pic, onOpen }) {
