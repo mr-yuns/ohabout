@@ -17,6 +17,8 @@ after(() => { if (temp) rmSync(temp, { recursive: true, force: true }); });
 
 const left = () => (existsSync(root) ? readdirSync(root) : []);
 const seconds = (b) => movieSeconds(b.length, async (from, count) => new Uint8Array(b.subarray(from, from + count)));
+// 시험 폴더의 이 이름 아래에서 줄이고 있는 프로세스 번호
+const running = (name) => execFileSync('/bin/ps', ['-Ao', 'pid=,command='], { encoding: 'utf8', maxBuffer: 3e7 }).split('\n').map((l) => l.trim()).filter((l) => l.includes(temp) && l.includes(name) && /^\d+ \S*osascript /.test(l)).map((l) => Number.parseInt(l, 10));
 async function give(fits, id, name, bytes, max) {
   await fits.open(id, { name, size: bytes.length, max });
   for (let i = 0; i < bytes.length; i += 4e6) await fits.write(id, bytes.subarray(i, i + 4e6));
@@ -52,10 +54,15 @@ test('줄이는 중에 그만두면 바로 멈추고 프로세스와 파일이 �
   const b = fits.fit('b', 540);
   await moving;
   assert.deepEqual(left().sort(), ['fit-a', 'fit-b']);
-  const at = Date.now();
+  // 걸린 시간은 기계마다 달라요. 프로세스를 얼려 스스로 끝날 수 없게 하고, 그만두기가 끝내는지를 봐요(30초 동안 나아가지 않아 끝나는 것보다 먼저)
+  const [pid] = running('fit-a');
+  assert.ok(pid);
+  process.kill(pid, 'SIGSTOP');
+  let timer; const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('그만두기가 프로세스를 끝내지 않음')), 20000); });
   fits.stop('a');
-  await assert.rejects(a, { code: 'cancelled' });
-  assert.ok(Date.now() - at < 1500, `${Date.now() - at}ms`);
+  await assert.rejects(Promise.race([a, late]), { code: 'cancelled' });
+  clearTimeout(timer);
+  assert.deepEqual(running('fit-a'), []);
   assert.ok((await b).length <= 5e6);
   assert.deepEqual(left(), []);
   // 로그인이 끝남: 받는 중이던 것도 모두 치움
@@ -73,7 +80,7 @@ test('앱이 갑자기 꺼지면 줄이던 프로세스도 스스로 끝남', { 
     const b = readFileSync(${JSON.stringify(file)}); const f = new VideoFits({ root: ${JSON.stringify(join(temp, 'killed'))} });
     await f.open('k', { name: 'k.mov', size: b.length, max: 5e6 }); await f.write('k', b); f.fit('k', 1080, () => process.kill(process.pid, 'SIGKILL')).catch(() => {});`;
   assert.throws(() => execFileSync(process.execPath, ['--input-type=module', '-e', code], { stdio: 'ignore', timeout: 30000 }), { signal: 'SIGKILL' });
-  const mine = () => execFileSync('/bin/ps', ['-Ao', 'command'], { encoding: 'utf8', maxBuffer: 3e7 }).split('\n').filter((l) => l.includes(join(temp, 'killed')) && l.includes('osascript')).length;
+  const mine = () => running('killed').length;
   for (let i = 0; i < 50 && mine(); i += 1) await new Promise((ok) => setTimeout(ok, 100));
   assert.equal(mine(), 0);
 });
