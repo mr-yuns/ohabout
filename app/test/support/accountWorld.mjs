@@ -42,7 +42,7 @@ export async function world(t, options = {}) {
     c.vault.on('problem', (e) => c.problems.push(e));
     c.asks = [];
     c.vault.on('ask', (a) => c.asks.push(a));
-    c.content = new Content({ vault: c.vault, api: c.api, resyncGapMs: 0 });
+    c.content = new Content({ vault: c.vault, api: c.api, resyncGapMs: 0, liveNames: () => true });
     c.req = (method, path, body) => c.content.request(method, path, body);
     c.start = async (r) => {
       open.add(c);
