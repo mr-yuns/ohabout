@@ -2125,7 +2125,7 @@ export default function App() {
     clearInviteUrls(); // 만들어 둔 초대 주소
     clearReads(); // 채널 정보가 지난 글에서 모은 것
     presenceQueue.current.clear(); // 앞 계정의 접속 사건이 늦게 반영되지 않게(잡아 둔 차례도 거둠)
-    if (me) keepFace(me, hold ? photoNow(me.userId, me.name) : ''); // 계정 목록의 내 얼굴(로그아웃이면 버림)
+    if (me) keepFace(me, hold ? photoNow(me.userId, cardName(userRef.current)) : ''); // 계정 목록의 내 얼굴(로그아웃이면 버림)
     clearProfiles(); // 로그아웃·계정 전환 뒤 이전 계정의 프로필과 늦은 사진 응답을 버립니다.
     roomHistory.current = new RoomHistory();
     typingStore.clear();

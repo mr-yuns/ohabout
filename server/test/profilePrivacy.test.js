@@ -887,6 +887,17 @@ test('스위치 정하기(서버가 켜질 때): 회사 계정은 회사 안에�
   back.prepare('UPDATE users SET show_name = 1, show_email = 1, name = real_name WHERE email = ?').run(person('work', people.work).email);
   back.close();
   assert.deepEqual(await again(), want);
+  // 옛 서버에서 공개 메일 계정이 이름이나 직함을 가렸으면, 다시 올려도 묻지 않고 공개하지 않아요
+  const hid = new DatabaseSync(dbPath);
+  hid.prepare('UPDATE users SET show_name = 0, show_title = 0, name = alias, title = \'\' WHERE email = ?').run(person('plain', people.plain).email);
+  hid.prepare('UPDATE users SET show_title = 0, title = \'\' WHERE email = ?').run(person('shown', people.shown).email);
+  hid.close();
+  const shut = [0, false, true, '', 0, 0, 0];
+  assert.deepEqual(await again(), { ...want, plain: shut, shown: shut });
+  // 회사 메일이던 도메인이 공개 메일이 되면 회사 밖에서 늘 임시 이름이던 계정이라, 비공개로 시작해요
+  const moved = await start(t, { dbPath, publicEmailDomains: [...PUBLIC, people.work] });
+  await moved.srv.close();
+  assert.deepEqual(read().work, shut);
 });
 
 test('운영 설정(configFromEnv)은 시험용 환경 값을 보지 않고 늘 비공개로 시작해요', async () => {

@@ -1346,6 +1346,8 @@ function migrateProfilePrivacy(db, privateProfiles) {
 
 /**
  * 프로필 공개 스위치(profile_open)를 정하지 않은 계정을 정하고, 회사 밖에서 보이는 값을 스위치에 맞춰요. 회사인지는 서버 설정(공개 메일 도메인)이 정해서 서버가 켜질 때마다 불러요.
+ * 공개로 정했는데 회사 밖에서 보이는 값이 가려져 있으면 비공개로 봐요: 서버를 옛 판으로 되돌린 사이 본인이 가렸거나(옛 판은 profile_open 을 몰라요),
+ * 회사 메일이던 도메인이 공개 메일이 된 계정이라, 묻지 않고 공개하지 않아요.
  * 정하지 않은 계정: 회사 계정은 공개(회사 안에서는 이미 진짜 이름이 보이던 계정이에요), 그 밖의 계정은 이름과 직함을 모두 공개해 두었을 때만 공개.
  */
 export function settleProfiles(db, { privateProfiles, companyOf }) {
@@ -1355,7 +1357,9 @@ export function settleProfiles(db, { privateProfiles, companyOf }) {
   const fixes = [];
   for (const u of rows) {
     const company = !!companyOf(u.email);
-    const open = u.profile_open ?? (!privateProfiles ? u.show_name : Number(company || (!!u.show_name && (!!u.show_title || !u.real_title))));
+    const shown = !!u.show_name && (!!u.show_title || !u.real_title);
+    const settled = privateProfiles && u.profile_open === 1 && !company && !shown ? 0 : u.profile_open;
+    const open = settled ?? (!privateProfiles ? u.show_name : Number(company || shown));
     const out = privateProfiles ? Number(!!open && !company) : u.show_name;
     const title = privateProfiles ? out : u.show_title, email = privateProfiles ? 0 : u.show_email;
     const next = [open, out ? u.real_name : u.alias, title ? u.real_title : '', out, title, email];

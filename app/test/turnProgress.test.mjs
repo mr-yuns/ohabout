@@ -405,6 +405,7 @@ test('답의 흐름: 찍은 화면은 낸 일의 줄 오른쪽 끝에(images), �
   assert.deepEqual(pic(list), ['봤어요', ['a.png', 'b.png'], '가운데 글', ['c.png'], '끝'], '글과 글 사이의 일은 그림이 있어도 한 줄');
   assert.deepEqual(pic(list, { live: true }), pic(list), '도는 중에도 같은 자리');
   assert.deepEqual(pic([say('가'), made('x'), made('y'), tool('read', 'z.md'), shot('a'), say('나')]), ['가', [], { made: ['x.png', 'y.png'] }, ['a.png'], '나'], '만든 그림은 줄에 작게 두지 않고, 다음 일은 새 줄');
+  assert.deepEqual(pic([say('가'), shot('a'), shot('a'), say('나'), made('x'), made('x')]), ['가', ['a.png'], '나', [], { made: ['x.png'] }], '같은 그림은 한 칸만');
   assert.deepEqual(flowTurn([made('x'), shot('a')]).filter((b) => b.kind === 'steps').map((b) => b.n), [0, 1], '그림 줄은 일 묶음 순번을 세지 않음');
   // 폰이 받는 조각(참조 글)도 같고, 옛 Mac 이 준 그림 수(숫자)는 그리지 않아요
   assert.deepEqual(pic([say('가'), tool('browser', 'shot', { images: ['d.png'] }), say('나')]), ['가', ['d.png'], '나']);

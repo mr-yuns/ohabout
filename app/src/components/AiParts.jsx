@@ -223,7 +223,7 @@ function ToolImage({ im, name, onOpen, small = false }) {
   useEffect(() => {
     let alive = true;
     if (!window.room?.aiImage) { setFailed(true); return undefined; }
-    thumbOf(aiImageSource, { id: im.ref }).then((s) => tinyPic(s, small ? SMALL_CELL : CELL)).then((s) => alive && setSrc(s), () => alive && setFailed(true));
+    thumbOf(aiImageSource, { id: im.ref }).then((s) => tinyPic(im.ref, s, small ? SMALL_CELL : CELL)).then((s) => alive && setSrc(s), () => alive && setFailed(true));
     return () => { alive = false; };
   }, [im.ref, small]);
   if (failed && small) return <span className="part-image" title={t('ai.parts.imageMissing')}><Icon.Image size={14} /></span>;

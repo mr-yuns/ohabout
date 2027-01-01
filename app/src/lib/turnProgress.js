@@ -117,7 +117,7 @@ function blocksOf(parts) {
     if (pics.length && blocks.at(-1)?.kind === 'pics' && blocks.at(-2)?.kind === 'steps') {
       blocks.at(-2).parts.push(...mine);
       blocks.at(-1).parts.push(...mine.filter((x) => madePics([x]).length));
-      blocks.at(-1).images.push(...pics);
+      blocks.at(-1).images = madePics(blocks.at(-1).parts);
       continue;
     }
     if (blocks.at(-1)?.kind === kind) blocks.at(-1).parts.push(...mine);

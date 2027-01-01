@@ -1,7 +1,7 @@
 // 작은 칸에 그릴 그림을 미리 줄이는 크기(lib/tinyPic.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tinyPic, tinySize } from '../src/lib/tinyPic.js';
+import { clearTiny, tinyPic, tinySize } from '../src/lib/tinyPic.js';
 
 test('칸을 꽉 채우는 가장 작은 크기로 줄이고, 칸보다 작은 그림은 그대로', () => {
   const cell = { w: 68, h: 52 };
@@ -16,5 +16,23 @@ test('줄이지 못하면 원본을 그대로 씀', async (t) => {
   t.after(() => { [globalThis.window, globalThis.Image] = kept; });
   globalThis.window = { devicePixelRatio: 2 };
   globalThis.Image = class { decode() { return Promise.reject(new Error('broken')); } };
-  assert.equal(await tinyPic('data:broken', { w: 34, h: 26 }), 'data:broken');
+  assert.equal(await tinyPic('broken', 'data:broken', { w: 34, h: 26 }), 'data:broken');
+});
+
+test('같은 그림은 한 번만 줄이고, 실패한 그림과 비운 뒤에는 다시 줄여 봐요', async (t) => {
+  const kept = [globalThis.window, globalThis.Image];
+  t.after(() => { [globalThis.window, globalThis.Image] = kept; clearTiny(); });
+  let tries = 0, ok = true;
+  globalThis.window = { devicePixelRatio: 2 };
+  globalThis.Image = class { naturalWidth = 10; naturalHeight = 10; decode() { tries += 1; return ok ? Promise.resolve() : Promise.reject(new Error('broken')); } };
+  const box = { w: 34, h: 26 };
+  await Promise.all([tinyPic('a', 'data:a', box), tinyPic('a', 'data:a', box)]);
+  assert.equal(tries, 1);
+  clearTiny(); // 계정을 바꾸면 앞 계정의 그림이 남지 않아요
+  await tinyPic('a', 'data:a', box);
+  assert.equal(tries, 2);
+  ok = false;
+  await tinyPic('b', 'data:b', box);
+  await tinyPic('b', 'data:b', box);
+  assert.equal(tries, 4);
 });

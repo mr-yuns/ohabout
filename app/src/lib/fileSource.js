@@ -7,6 +7,7 @@ import { t as tNow } from '../../core/i18n/index.mjs';
 import { askTogether } from '../../core/placeAsk.mjs';
 import { canFit, fitFile, fitLook, mayFit, stopFit } from './videoFit.js';
 import { shrinkImage } from './imageShrink.js';
+import { clearTiny } from './tinyPic.js';
 import { workLine } from './workLine.js';
 import { NEW } from './outbox.js';
 
@@ -202,6 +203,7 @@ export function clearThumbs() {
   imageSizes.clear();
   forgetFulls();
   thumbCache.clear();
+  clearTiny();
   thumbChars = 0;
 }
 

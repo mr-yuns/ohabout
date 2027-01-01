@@ -45,7 +45,7 @@ export function useProfilePrivacy(user, { patch, onUser, onError, edit = {} }) {
       onUser(next);
     } catch (e) { setOn(saved); onError(e); } finally { setBusy(false); }
   };
-  const typed = () => Object.fromEntries(Object.entries(edit.changes || {}).filter(([k]) => k === 'name' || k === 'title'));
+  const typed = () => Object.fromEntries(Object.entries(edit.changes || {}).filter(([k, v]) => k === 'title' || (k === 'name' && seenName(v)))); // 지운 이름은 보내지 않아요(적어 둔 이름이 남아요)
   return {
     on, alias: user.alias || '', outside: !saved && user.companyAccount === true, busy,
     turn: (hide) => { setOn(hide); return send({ open: !hide, shows: {} }, hide ? typed() : {}); },
