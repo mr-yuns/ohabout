@@ -268,8 +268,10 @@ test('MA5b-35: 화면을 나눠 볼 때 작업 공간 칸이 닫힌 채널의 �
   assert.deepEqual([closed.modal, closed.banner], [null, [channel, other]], '글을 쓰는 중일 수 있어 가운데 창은 띄우지 않음');
   assert.deepEqual(approvalsHere(closed.banner, solo, [7]), [channel], '보이지 않는 방 8 은 종·목록이 알림');
   assert.deepEqual(approvalsHere(place([solo, 7]).banner, solo, [7]), []);
-  // 채널의 되묻는 선택지는 작업 공간 칸에 그리지 않으니 칸이 열려 있어도 띠로
-  assert.deepEqual(approvalPlacement([{ id: 3, roomId: 7, choice: true }], { currentId: solo, aiShown: true, visibleScopes: [solo, 7] }).banner.length, 1);
+  // 채널의 되묻는 선택지도 그 칸에서 답해요
+  const asked = [{ id: 3, roomId: 7, choice: true }];
+  assert.deepEqual(approvalPlacement(asked, { currentId: solo, aiShown: true, visibleScopes: [solo, 7] }).banner, []);
+  assert.deepEqual(approvalPlacement(asked, { currentId: solo, aiShown: true, visibleScopes: [solo] }).banner, asked);
   const app = read('src/App.jsx');
   assert.match(app, /homeShown \? waitingApprovals\.filter\(\(a\) => previewRooms\.includes\(a\.roomId\)\) : approvalsHere\(waitingApprovals, stripHere, previewRooms\)/);
   assert.match(app, /\.\.\.previewRooms\.filter\(\(id\) => previewAi\.has\(id\)\)\]/, '칸이 실제로 그려진 방만');

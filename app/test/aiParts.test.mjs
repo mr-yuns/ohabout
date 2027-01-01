@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { approvalBannerText, approvalPlacement, entryFlags, turnEndKey, entryParts, groupLabel, groupParts, inPanel, keepLines, queueNote, remainLabel, thinkingLabel, todoLabel } from '../src/lib/aiParts.js';
+import { approvalBannerText, approvalPlacement, entryFlags, turnEndKey, entryParts, groupLabel, groupParts, keepLines, queueNote, remainLabel, thinkingLabel, todoLabel } from '../src/lib/aiParts.js';
 import { RoomHistory, roomKey, sidebarOrder, stepRoom } from '../src/lib/roomNav.js';
 import { setLocale } from '../core/i18n/index.mjs';
 
@@ -89,7 +89,8 @@ test('승인 표시 위치: 보는 방은 승인 칸(창이 닫혀 있으면 가
   assert.deepEqual(approvalPlacement([a], { currentId: 10, aiShown: true }), { modal: null, banner: [] }); // 말풍선 안 승인 칸만
   assert.deepEqual(approvalPlacement([b], { currentId: 10, aiShown: true }), { modal: null, banner: [b] }); // 다른 방은 끼어들지 않음
   assert.deepEqual(approvalPlacement([a], { currentId: 10, aiShown: false, dismissed: new Set([1]) }), { modal: null, banner: [a] }); // 닫으면 알림 줄에 남음
-  assert.equal(approvalPlacement([c], { currentId: 10, aiShown: true }).modal, c); // 되묻는 선택지는 창으로
+  assert.deepEqual(approvalPlacement([c], { currentId: 10, aiShown: true }), { modal: null, banner: [] }); // 되묻는 선택지도 보이는 대화의 칸에서
+  assert.equal(approvalPlacement([c], { currentId: 10, aiShown: false }).modal, c);
   // 알림 줄 글은 "{주어} 승인을 기다려요 · ‘대화 제목’"(최종 디자인 검토 B4: 두 앱 같은 글, 긴 제목은 끝에 두어 CSS 말줄임)
   assert.equal(approvalBannerText([b, a], 10), '다른 작업 1개가 승인·답을 기다려요 · ‘주문’', '여러 작업: 지금 연 작업은 빼고 "다른 작업 N개"(U-008)');
   assert.equal(approvalBannerText([b, { ...b, id: 9 }], 10), '내 에이전트가 승인을 기다려요 · ‘주문’', '같은 작업의 요청 여러 건은 작업 하나');
@@ -121,19 +122,19 @@ test('분할된 홈 질문과 입력 폼은 각 대화에 남고, 숨긴 세션�
   assert.match(approvalBannerText([right], 7), /입력을 기다려요/);
 });
 
-test('MA5b-11 채널의 되묻는 질문: 창을 닫으면 작업 공간 칸에 남아 거기서 답하고, 칸이 닫혀 있으면 알림 줄로 가요', () => {
+test('채널의 되묻는 질문: 작업 대화가 보이면 그 칸에서 바로 답하고, 안 보일 때만 창으로 물어요. 창을 닫으면 알림 줄에 남아요', () => {
   const ask = { id: 5, roomId: 10, choice: true };
   const place = (o) => approvalPlacement([ask], { currentId: 10, ...o });
-  assert.deepEqual(place({ aiShown: true }), { modal: ask, banner: [] }, '먼저 창으로');
-  assert.equal(inPanel(ask), false, '창이 떠 있는 동안 칸에 겹쳐 그리지 않음');
+  assert.deepEqual(place({ aiShown: true }), { modal: null, banner: [] }, '보이는 대화의 칸에서');
+  assert.deepEqual(place({ aiShown: false, visibleScopes: [10] }), { modal: null, banner: [] }, '나눠 본 칸도');
+  assert.deepEqual(place({ aiShown: false }), { modal: ask, banner: [] }, '칸이 안 보이면 창으로');
   const dismissed = new Set([5]);
-  assert.equal(inPanel(ask, dismissed), true, '닫으면 칸에');
+  assert.deepEqual(place({ aiShown: false, dismissed }), { modal: null, banner: [ask] }, '창을 닫으면 알림 줄에');
   assert.deepEqual(place({ aiShown: true, dismissed }), { modal: null, banner: [] });
-  assert.deepEqual(place({ aiShown: true, visibleScopes: [10], dismissed }), { modal: null, banner: [] });
-  assert.deepEqual(place({ aiShown: false, dismissed }), { modal: null, banner: [ask] }, '칸이 안 보이면 알림 줄에');
-  assert.equal(inPanel({ id: 1 }), true, '승인은 늘 칸에');
-  // 화면도 같은 판정을 써요(판정이 갈리면 질문이 어디에도 안 보임)
-  assert.equal((readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8').match(/inPanel\(a, dismissedApprovals\)/g) || []).length, 2);
+  // 칸에 넘기는 목록도 거르지 않아요(거르면 질문이 어디에도 안 보임)
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /const roomApprovals = snap \? windowRequests\.filter\(\(a\) => a\.roomId === snap\.room\.id\) : \[\]/);
+  assert.match(app, /approvals=\{windowRequests\.filter\(\(a\) => a\.roomId === id\)\}/);
 });
 
 test('별도 창의 대기 요청은 대화 AI를 열면 대화 안에, 닫으면 이동 알림에만 보입니다', () => {
