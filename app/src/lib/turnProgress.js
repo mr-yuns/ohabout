@@ -108,17 +108,17 @@ function blocksOf(parts) {
     const kind = inTalk(p) ? 'show' : hush(p) ? '' : 'steps';
     if (!kind) continue;
     const mine = [p, ...(kids.get(p.id) || [])];
-    const pics = kind === 'steps' ? picsOf(p) : [];
+    const pics = kind === 'steps' ? mine.flatMap(picsOf) : []; // 딸린 보조 에이전트 도구의 그림도
     // 그림을 낸 일은 그 줄 바로 아래에 그림을 두고 흐름을 이어요(2027-01-01 소유자: 그림은 대화 중간 제자리에). 그림을 낸 일이 잇달면 한 줄·한 그림 줄로 모아요
     if (pics.length && blocks.at(-1)?.kind === 'pics' && blocks.at(-2)?.kind === 'steps') {
       blocks.at(-2).parts.push(...mine);
-      blocks.at(-1).parts.push(p);
+      blocks.at(-1).parts.push(...mine.filter((x) => picsOf(x).length));
       blocks.at(-1).images.push(...pics);
       continue;
     }
     if (blocks.at(-1)?.kind === kind) blocks.at(-1).parts.push(...mine);
     else blocks.push({ kind, id: p.id, parts: mine });
-    if (pics.length) blocks.push({ kind: 'pics', id: `${p.id}:pics`, parts: [p], images: [...pics] });
+    if (pics.length) blocks.push({ kind: 'pics', id: `${p.id}:pics`, parts: mine.filter((x) => picsOf(x).length), images: [...pics] });
   }
   return { all, blocks, todo };
 }

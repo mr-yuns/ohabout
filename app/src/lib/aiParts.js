@@ -120,6 +120,8 @@ export function taskCommand(x, { entries = [], live = [] } = {}) {
 }
 
 /** 흐름에 그대로 보일 도구 결과 그림(화면 캡처·본 그림·만든 그림): Mac 기록은 { ref }, 폰이 받는 것은 참조 글. 옛 Mac 이 폰에 준 그림 수(숫자)는 흐름에 그리지 못해요(turnProgress.js flowTurn·agentDetail.js agentFlow) */
+/** 그림 하나의 참조 글(Mac 조각은 { ref }, 폰이 받는 조각은 글) */
+export const picRef = (x) => (typeof x === 'string' ? x : String(x?.ref || ''));
 export const picsOf = (p) => (p?.kind === 'tool' && Array.isArray(p.images) ? p.images.filter((x) => (typeof x === 'string' ? x : x?.ref)) : []);
 
 // 같은 종류의 도구 사용이 연달아 나오면 한 줄로 묶습니다(Claude Code 의 "Read 3 files" 처럼). 2개부터 묶습니다.

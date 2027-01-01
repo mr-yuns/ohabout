@@ -9,7 +9,7 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, us
 import { ImageOpener, Markdown, safeDataImage } from '@app/lib/markdown.jsx';
 import { activityLine, clock as clockOf, dayStarts, shortWhen } from '@app/lib/format.js';
 import { toWire } from '@app/lib/listInput.js';
-import { picsOf, steerFits, turnEndKey } from '@app/lib/aiParts.js';
+import { picRef, picsOf, steerFits, turnEndKey } from '@app/lib/aiParts.js';
 import { waitsForMe } from '@app/lib/aiDoing.js';
 import { useAiView } from '@app/lib/aiView.js';
 import { copyText } from '@app/lib/copy.js';
@@ -510,7 +510,7 @@ export function ToolImages({ refs, row = '', flow = false }) {
 }
 /** 흐름에 없는 도구 결과 그림(기록 줄의 images 중 조각에 없는 것): 옛 Mac 은 조각에 그림 수만 줘요 */
 const unplaced = (e) => {
-  const placed = new Set((e.parts || []).flatMap(picsOf));
+  const placed = new Set((e.turnParts || e.parts || []).flatMap(picsOf).map(picRef)); // 끼워 넣은 말로 나뉜 차례는 앞 묶음에서 그린 그림까지
   return (e.images || []).filter((r) => !placed.has(r));
 };
 /** 흐름·단계 줄·보조 에이전트 판의 그림 줄(PicStrip): 이 대화의 그림과 함께 넘겨 봐요 */
@@ -1159,13 +1159,22 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
   // 승인·질문 카드에 답을 기다리는 동안 끼워 넣었으면 그때 떠 있던 카드 번호들: 그 카드 밑에 "답한 뒤 에이전트가 봐요" 한 줄(Mac 과 같음)
   const [steerNote, setSteerNote] = useState(null);
   const noteSteered = () => { if (steerMode === 'now' && dock.list.length) setSteerNote(new Set(dock.list.map((d) => d.id))); };
+  const steeredSeen = useRef(null);
+  useEffect(() => {
+    const e = s.entries.findLast?.((x) => x?.type === 'me');
+    const id = e?.steered && (e.files?.length || e.quotes > 0) ? e.id : '';
+    if (steeredSeen.current === null) { steeredSeen.current = id; return; } // 처음 연 기록의 옛 줄에는 띄우지 않아요
+    if (!id || steeredSeen.current === id) return;
+    steeredSeen.current = id;
+    noteSteered();
+  }, [s.entries]); // eslint-disable-line react-hooks/exhaustive-deps
   // 입력칸의 보내기: 일하는 중이고 끼워 넣을 수 있으면 지금 하는 일에 넣어요(Mac 입력칸의 보내기 단추·⌘Enter 와 같음). 사진·파일을 붙인 말도 함께 넣어요(Mac 이 줄에 세운 뒤 곧바로).
   // 못 넣으면 대기열로 가고, 대기 줄에 바로 보여서 따로 알리지 않아요. 계획 카드의 고칠 점은 글만이라 붙인 말은 줄에서 가요.
   const composerSend = async (text, att, tag) => {
     const now = !!steerMode && (!att || steerMode === 'now');
     const r = await send(text, now ? { ...(att?.bytes ? { image: att } : att || {}), now: true } : att, tag); // 옛 그림 한 장(bytes)도 같은 모양으로
     if (!now) return;
-    if (r?.steered || (att && r?.queued && !r.idle)) noteSteered();
+    if (r?.steered) noteSteered(); // 붙인 말은 Mac 이 줄에 세운 뒤 넣어서, 넣었다는 기록 줄이 오면 알려요(아래 steeredSeen)
   };
   // [지금 보내기]는 보내는 동안 막아요(빨리 두 번 눌러 대기 요청 두 개가 끼워 넣어지지 않게, Mac 도 본 번호로 한 번 더 확인)
   const [promoting, setPromoting] = useState(false);

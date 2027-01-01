@@ -1175,7 +1175,6 @@ export function spawnedByApp(pid, stamp = '', { self = process.pid, parentOf = p
 export const CLAUDE_IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
 export const CLAUDE_IMAGE_MAX = 3.75 * 1024 * 1024; // 한 장의 크기 상한(base64 로 5MB 안쪽)
 export const CLAUDE_IMAGES_MAX = 10;
-/** 그림 경로들 → { blocks: image 블록 목록, skipped: 넘기지 못한 파일 이름 } (fs 함수는 시험에서 바꿔 끼움) */
 /**
  * 일하는 중에 보낸 말에 붙인 파일의 폴더를 이 차례의 읽기 허용(readDirs)에 더해요. 승인 판단(judgeTool)이 같은 목록을 보므로 그 파일은 묻지 않고 읽어요.
  * 앱이 만든 절대 경로만 받아요(첨부 폴더 하나).
@@ -1184,6 +1183,7 @@ export function openDirs(readDirs, dirs = []) {
   for (const d of Array.isArray(dirs) ? dirs : []) if (typeof d === 'string' && d.startsWith('/') && !d.includes('..') && !readDirs.includes(d)) readDirs.push(d);
 }
 // 일하는 중에 보낸 말의 그림도 첫 말처럼 이미지 블록으로 실어요(soloRunner.steer). 읽지 못한 그림은 빼고 글과 파일 안내는 그대로 가요.
+/** 그림 경로들 → { blocks: image 블록 목록, skipped: 넘기지 못한 파일 이름 } (fs 함수는 시험에서 바꿔 끼움) */
 export function claudeImageBlocks(paths = [], { read = readFileSync, size = (p) => statSync(p).size } = {}) {
   const blocks = [];
   const skipped = [];

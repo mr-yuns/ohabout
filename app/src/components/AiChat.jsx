@@ -1665,6 +1665,16 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
   // 승인·질문 카드에 답을 기다리는 동안 끼워 넣은 말이 있으면 그때 떠 있던 요청 번호들: 그 카드 밑에 "답한 뒤 AI가 봐요" 한 줄(소유자 결정 2026-12-20, 덧붙이기)
   const [steerNote, setSteerNote] = useState(null);
   useEffect(() => { setSteerNote(null); }, [scopeKey]);
+  // 파일·고른 글을 붙인 말은 Mac 이 줄에 세운 뒤 곧바로 넣어요: 넣었다는 기록 줄이 와야 카드 아래 안내를 띄워요(못 넣고 줄에 남으면 띄우지 않음)
+  const steeredSeen = useRef(null);
+  useEffect(() => {
+    const e = entries.findLast?.((x) => x?.type === 'me');
+    const id = e?.steered && (e.files?.length || e.quotes?.length) ? e.id : '';
+    if (steeredSeen.current === null) { steeredSeen.current = id; return; } // 처음 연 기록의 옛 줄에는 띄우지 않아요
+    if (!id || steeredSeen.current === id) return;
+    steeredSeen.current = id;
+    if (working) noteSteered();
+  }, [entries]); // eslint-disable-line react-hooks/exhaustive-deps
   const [dockFocusN, setDockFocusN] = useState(0);
   const dockAt = dockIndex(dock, dockId);
   const dockRef = useRef(null);
@@ -2351,7 +2361,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
       // 파일·고른 글을 붙인 말도 [지금 보내기]면 곧바로 이어 넣어요(글만이면 위에서 api.steer). 명령은 끝난 뒤 보내요
       const now = how === 'now' && working && steerMode === 'now' && (files.length > 0 || picked.length > 0) && command !== true;
       request = submit(body, files.map((f) => f.id), picked, ask, command, now);
-      if (now) { stick.current = true; noteSteered(); }
+      if (now) stick.current = true; // 실제로 넣었는지는 기록에 "진행 중에 보냄" 줄이 오면 알아요(아래 steeredSeen)
       if (working && how === 'later') enqueuePending.current = {scopeKey, request};
       await request;
       heldAsks.done(ask);

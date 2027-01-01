@@ -78,9 +78,11 @@ export class QueueKeep {
   }
   /** 끼워 넣은 지시를 에이전트가 읽었어요: 끄는 중에 이미 굳혔어도 돌려놓지 않아요. */
   read(id) {
-    const row = this.#live.get(id) || this.#left.find((x) => x.id === id);
+    const live = this.#live.get(id);
+    const row = live || this.#left.find((x) => x.id === id);
     if (!row) return;
     this.#live.delete(id);
+    if (live) this.#dropFiles(live.item); // 붙인 파일의 보관 사본: 에이전트가 원래 첨부 폴더에서 읽으니 더 두지 않아요
     this.#left = this.#left.filter((x) => x.id !== id);
     this.touch();
   }

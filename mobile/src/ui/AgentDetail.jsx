@@ -180,7 +180,7 @@ export default function AgentPage({ id, remote, scope, agentRef = {}, active = t
     const parts = b.parts || [b.part];
     if (b.kind === 'part' && !['tool', 'diff', 'thinking'].includes(b.part.kind)) return <AgentSteps key={b.id} parts={parts} me={me} />;
     const line = stepsLine(parts, { live: view.live });
-    return line ? <StepsLine key={b.id} line={line} k={`${id}:${b.id}`} parts={parts} withTodo={!view.live} /> : null;
+    return line ? <PicStrip.Provider key={b.id} value={null}><StepsLine line={line} k={`${id}:${b.id}`} parts={parts} withTodo={!view.live} /></PicStrip.Provider> : null; // 그림은 흐름의 그림 줄에만
   };
 
   return (

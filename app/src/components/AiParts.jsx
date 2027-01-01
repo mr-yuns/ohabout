@@ -204,7 +204,7 @@ export function ToolImages({ images, label }) {
   if (!images?.length) return null;
   return (
     <div className="part-images">
-      {images.map((im, i) => <ToolImage key={im.ref} im={im} name={`${label} ${i + 1}`} onOpen={opener?.image ? () => opener.image(im.ref, `${label} ${i + 1}`, row) : null} />)}
+      {images.map((im, i) => <ToolImage key={`${im.ref}:${i}`} im={im} name={`${label} ${i + 1}`} onOpen={opener?.image ? () => opener.image(im.ref, `${label} ${i + 1}`, row) : null} />)}
     </div>
   );
 }

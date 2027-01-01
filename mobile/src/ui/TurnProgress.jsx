@@ -96,7 +96,7 @@ export const TurnFlow = memo(function TurnFlow({ parts, foldKey, live = false, n
   const blocks = useMemo(() => keepBlocks(flowTurn(parts, { boardById: byId, live, now }), keep.current), [parts, byId, live, now]);
   // 도구 결과 그림은 낸 일 바로 아래 제자리에(Mac 과 같음)
   return blocks.map((b) => (b.kind === 'show' ? <PartList key={b.id} parts={b.parts} /> : b.kind === 'pics' ? (Pics ? <Pics key={b.id} refs={b.images} /> : null)
-    : <StepsLine key={b.id} line={b} k={`${foldKey}:work:${b.n}`} parts={b.parts} withTodo={!live} />));
+    : <PicStrip.Provider key={b.id} value={null}><StepsLine line={b} k={`${foldKey}:work:${b.n}`} parts={b.parts} withTodo={!live} /></PicStrip.Provider>)); // 펼친 줄 안에는 장수만(그림은 바로 아래 그림 줄에)
 });
 
 // 할 일 카드의 보조 에이전트(백그라운드 명령) 한 줄: 이름 · 시간 › 과 아래 하는 일. 누르면 판(보조 에이전트의 대화, 다른 작업은 최근 단계와 [멈추기])
