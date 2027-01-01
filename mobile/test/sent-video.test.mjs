@@ -5,6 +5,7 @@ import { e2ee } from '@core/index.mjs';
 import { RemoteAi as PhoneRemote } from '../src/bridge/remote.js';
 import { RemoteAi as MacRemote } from '../../app/electron/remoteAi.mjs';
 import { sentImages } from '../../app/electron/sentImages.mjs';
+import { sentVideo as watchVideo } from '../src/ui/aiImages.js';
 
 const pair = e2ee.generateKeyPair();
 const ME = { userId: 4, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
@@ -52,4 +53,20 @@ test('잦다고 거절되면 쉬었다가 같은 조각을 다시 청함', async
 test('없는 파일이면 그대로 실패', async () => {
   const { phone } = pairUp();
   await assert.rejects(phone.ai.sentVideo({ key: 'claude:k1', entryId: 'm9', i: 0 }));
+});
+
+test('그만 받기(보기 화면을 닫음)면 다음 조각을 청하지 않음. 한 번에 하나만: 같은 것은 함께 쓰고 다른 것을 누르면 앞의 것을 멈춤', async () => {
+  const { phone, asked } = pairUp();
+  const a = watchVideo(phone, JSON.stringify({ key: 'claude:k1', entryId: 'm1', i: 0 }));
+  const same = watchVideo(phone, JSON.stringify({ key: 'claude:k1', entryId: 'm1', i: 0 }));
+  assert.equal(a.wait, same.wait, '같은 동영상은 받기 하나');
+  a.leave();
+  const other = watchVideo(phone, JSON.stringify({ key: 'claude:k1', entryId: 'm1', i: 1 }));
+  await assert.rejects(a.wait, (e) => e.code === 'aborted', '다른 것을 누르면 앞의 것은 멈춤');
+  other.leave();
+  await assert.rejects(other.wait);
+  const n = asked.length;
+  await new Promise((r) => { setTimeout(r, 50); });
+  assert.equal(asked.length, n, '멈춘 뒤에는 더 청하지 않음');
+  assert.ok(n < 3, `끝까지 받지 않음 (${asked.join(',')})`);
 });

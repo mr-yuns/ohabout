@@ -34,7 +34,7 @@ import { notificationLine } from '@core/notificationPreview.mjs';
 import { switchLine } from '@core/workspaceSwitch.mjs';
 import { writeArea } from './focusZoom.js';
 import { againText, replacesLink, resendStatus, retryAction, seatQuestions, aiName, attachArg, attachFor, attachInfoFor, fileProblems, fileRoom, IMAGE_MAX, imageProblem, uploadMemo } from './aiState.js';
-import { fullImage, imageKey, sentLook, smallImage, smallImageNow } from './aiImages.js';
+import { fullImage, imageKey, sentLook, sentVideo, smallImage, smallImageNow } from './aiImages.js';
 import { imageWithin } from './imagePreview.js';
 import { readMacOnce } from './macRead.js';
 import { shellStatus } from '../../../app/electron/ai/shellText.mjs';
@@ -312,10 +312,10 @@ function SentPics({ e, where, toast = null }) {
   if (!cells.length) return null;
   const list = cells.flatMap((c) => (c.pic ? [c.pic] : []));
   return <PicRow className={`ai-sent${cells.length === 1 ? ' one' : ''}`} list={list} cells={cells} draw={(x, onOpen) => <SentPic key={x.key} f={{ name: x.f.name, blob: x.blob }} r={x.r} onOpen={onOpen} />}
-    film={(x) => <SentFilm key={x.key} f={x.f} r={x.r} toast={toast} />} />;
+    film={(x, tile) => <SentFilm key={x.key} f={x.f} r={x.r} tile={tile} toast={toast} />} />;
 }
 /** 보낸 동영상 한 칸: 첫 장면(이 폰에 있으면 여기서, 아니면 Mac 이 읽어 줌) · 재생 표시 · 길이. 누르면 틀어요(이 폰에 없으면 Mac 에서 받는 동안 기다림) */
-function SentFilm({ f, r, toast }) {
+function SentFilm({ f, r, tile = false, toast }) {
   const { t } = useT();
   const remote = useAiRemote();
   const id = `sent-${imageKey(remote, r)}`;
@@ -328,19 +328,25 @@ function SentFilm({ f, r, toast }) {
     return () => { alive = false; };
   }, [id, f.blob, f.film, remote, r]);
   const look = useLook(id);
-  const [view, setView] = useState(null); // 보기 화면에 넘길 파일 { name, blob? , loading? }
+  const [view, setView] = useState(null); // 보기 화면에 넘길 파일 { name, blob? , loading?, part?: 받은 만큼 0~1 }
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  const leave = useRef(null); // 받는 중인 것을 그만 봄(닫기·화면에서 빠짐)
+  useEffect(() => () => { alive.current = false; leave.current?.(); }, []);
+  const close = () => { leave.current?.(); leave.current = null; setView(null); };
   const open = async () => {
     haptic('tap');
     if (f.blob) { setView({ name: f.name, blob: f.blob, size: f.blob.size }); return; }
-    setView({ name: f.name, loading: true, size: f.size });
+    setView({ name: f.name, loading: true, size: f.size, part: 0 });
     try {
       if (!remote?.ai?.sentVideo) throw new Error(t('mobile.aiParts.imgOnMac'));
-      const blob = await remote.ai.sentVideo(JSON.parse(r));
+      const got = sentVideo(remote, r, (part) => { if (alive.current) setView((v) => (v?.loading ? { ...v, part } : v)); });
+      leave.current = got.leave;
+      const blob = await got.wait;
+      leave.current = null;
       if (alive.current) setView((v) => (v ? { name: f.name, blob, size: blob.size } : v));
     } catch (e) {
-      if (!alive.current) return;
+      leave.current = null;
+      if (!alive.current || e?.code === 'aborted') return;
       setView(null);
       toast?.(errorText(e), 'bad');
     }
@@ -348,12 +354,12 @@ function SentFilm({ f, r, toast }) {
   const size = f.size != null ? fileSize(f.size) : f.blob ? fileSize(f.blob.size) : '';
   return (
     <>
-      <button type="button" className="video-card" aria-label={t('mobile.message.videoAria', { name: f.name, size })} onClick={open}>
+      <button type="button" className={`video-card${tile ? ' tile' : ''}`} aria-label={t('mobile.message.videoAria', { name: f.name, size })} onClick={open}>
         {look ? <img src={look.url} alt="" draggable={false} /> : null}
         <span className="video-play" aria-hidden="true"><Icon.Play size={18} /></span>
         {look?.seconds || size ? <em aria-hidden="true">{look?.seconds ? videoTime(look.seconds) : size}</em> : null}
       </button>
-      {view ? <FileViewer file={view} onClose={() => setView(null)} /> : null}
+      {view ? <FileViewer file={view} onClose={close} /> : null}
     </>
   );
 }
@@ -576,7 +582,10 @@ function PicRow({ className, list, draw, cells = null, film = null }) {
   const open = (x) => (openIn ? openIn(x.row, x.f.id, { start: x, list, box: area() }) : setStart(x));
   return (
     <div className={className} ref={box}>
-      {(cells || list.map((pic) => ({ pic }))).map((c) => (c.pic ? draw(c.pic, () => open(c.pic)) : film(c.film)))}
+      {cells?.length > 1 ? (
+        // 사진·동영상이 둘 이상이면 채널·Mac 과 같은 묶음으로(@app/lib/shots.js, @app/ui/shots.css)
+        <div className={`shots n${Math.min(cells.length, 6)}`}>{cells.map((c, i) => <div key={i}>{c.pic ? draw(c.pic, () => open(c.pic)) : film(c.film, true)}</div>)}</div>
+      ) : (cells || list.map((pic) => ({ pic }))).map((c) => (c.pic ? draw(c.pic, () => open(c.pic)) : film(c.film, false)))}
       {start ? <BigImage start={start} list={list} box={area()} onClose={() => setStart(null)} /> : null}
     </div>
   );

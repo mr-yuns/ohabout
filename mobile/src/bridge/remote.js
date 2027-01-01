@@ -308,7 +308,7 @@ export class RemoteAi extends Emitter {
       sent: (at) => v.request('ai.sent', at).then((v) => v.src), sentFull: (at) => this.#fullImage(v, 'ai.sent', at),
       // 내가 그 말에 붙여 보낸 동영상(files[].film): 첫 장면과 길이 { p, s } | null, 트는 내용(조각으로 받아 Blob, progress(받은 바이트, 전체))
       sentLook: (at) => v.request('ai.sentLook', at).then((r) => (typeof r?.look?.p === 'string' && r.look.p ? r.look : null)),
-      sentVideo: (at, progress) => this.#sentVideo(v, at, progress),
+      sentVideo: (at, progress, signal) => this.#sentVideo(v, at, progress, signal),
       // 입력칸의 "/" 목록(place: { key }·{ roomId }·{ botId }·{ ai, folder }). null: Mac 이 읽지 못함. 옛 Mac 은 bad_op
       commands: (place) => v.request('ai.commands', place).then((r) => (Array.isArray(r?.items) ? r.items : null)),
       // 입력칸의 @파일 찾기(같은 place, 서비스 봇은 없음) → [{ path, dir }]. 옛 Mac 은 bad_op
@@ -361,13 +361,16 @@ export class RemoteAi extends Emitter {
 
   // 보낸 동영상: Mac 이 REMOTE_FILE_PART 바이트씩 나눠 줘요. 올릴 때(uploadFiles)처럼 조각 사이를 쉬어 같은 때 오가는 진행·결과가 막히지 않게 하고,
   // 잦다고 거절(rate_limited)·답을 못 받음(timeout)·바쁨(busy)은 쉬었다가 같은 조각을 다시 청해요. 처음 물은 Mac 에만 물어요.
-  async #sentVideo(v, at, progress) {
+  // signal: 그만 받기(보기 화면을 닫음). 다음 조각을 청하기 전에 멈춰요.
+  async #sentVideo(v, at, progress, signal = null) {
     const sid = v.mac?.sid;
     let last = 0;
+    const stop = () => { if (signal?.aborted) throw err('aborted', tNow('common.cancel')); };
     const part = async (n) => {
       for (let tries = 0; ; tries += 1) {
         const gap = this.filePaceMs - (this.now() - last);
         if (n > 0 && gap > 0) await new Promise((r) => setTimeout(r, gap));
+        stop();
         last = this.now();
         try { return await v.request('ai.sentVideo', { ...at, part: n }, sid); } catch (e) {
           if (!['rate_limited', 'timeout', 'busy'].includes(e?.code) || tries >= FILE_RETRIES) throw e;
@@ -376,6 +379,7 @@ export class RemoteAi extends Emitter {
       }
     };
     const bad = () => err('bad_request', tNow('mobile.bridge.processFailed'));
+    stop();
     const first = await part(0);
     const { parts, size } = first || {};
     if (first?.part !== 0 || !Number.isSafeInteger(parts) || parts < 1 || parts > SENT_VIDEO_PARTS_MAX || !Number.isSafeInteger(size) || size < 0 || size > parts * REMOTE_FILE_PART) throw bad();

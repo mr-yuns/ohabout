@@ -90,7 +90,7 @@ test('보낸 동영상은 사진처럼 말풍선 밖 첫 장면 칸(재생 표�
     assert.match(only, /<div class="ai-sent one"><button type="button" class="video-card" aria-label="[^"]*영상\.mp4[^"]*"><span class="video-play"/);
     assert.match(only, /<em aria-hidden="true">2KB<\/em>/, '첫 장면을 받기 전에는 크기');
     const mixed = draw({ text: '봐 줘', files: [{ name: 'a.png', image: true, pic: true }, { name: 'b.mov', image: false, blob: new Blob(['x'], { type: 'video/quicktime' }) }, { name: 'c.txt', image: false }] });
-    assert.match(mixed, /<div class="ai-sent"><span class="ai-image wait"[^>]*><\/span><button type="button" class="video-card"/, '사진과 동영상이 보낸 차례대로 한 줄에');
+    assert.match(mixed, /<div class="ai-sent"><div class="shots n2"><div><span class="ai-image wait"[^>]*><\/span><\/div><div><button type="button" class="video-card tile"/, '사진과 동영상이 보낸 차례대로 한 묶음에(채널·Mac 과 같게)');
     assert.match(mixed, /class="ai-file">.*?c\.txt/);
     assert.doesNotMatch(mixed, /class="ai-file">[^<]*<[^>]*>[^<]*b\.mov/);
     const old = draw({ text: '봐 줘', files: [{ name: '영상.mp4', image: false }] });

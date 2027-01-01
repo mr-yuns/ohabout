@@ -31,11 +31,31 @@ const lookCache = new Map(); // Mac·보낸 동영상의 자리 → Promise<{ p,
 export function sentLook(remote, r) {
   const k = imageKey(remote, r);
   if (!lookCache.has(k)) {
-    lookCache.set(k, remote.ai.sentLook(JSON.parse(r)).catch((e) => { lookCache.delete(k); throw e; }));
+    const wait = remote.ai.sentLook(JSON.parse(r)).then((x) => { if (!x && lookCache.get(k) === wait) lookCache.delete(k); return x; }, (e) => { if (lookCache.get(k) === wait) lookCache.delete(k); throw e; }); // 읽지 못한 것은 다음에 다시
+    lookCache.set(k, wait);
     while (lookCache.size > 40) lookCache.delete(lookCache.keys().next().value);
   }
   return lookCache.get(k);
 }
+let film = null; // 받는 중인 보낸 동영상 하나 { k, ctrl, wait, fns, part }
+/**
+ * 내가 보낸 동영상의 내용(Mac 에서 조각으로 받음). 한 번에 하나만 받아요: 같은 것이면 그 받기를 함께 쓰고, 다른 것을 누르면 앞의 것을 멈춰요
+ * (둘이 함께 받으면 사용자당 전송 한도를 넘어 진행·결과까지 막혀요). progress(0~1). → { wait: Promise<Blob>, leave(): 그만 봄, 보는 곳이 없으면 멈춤 }
+ */
+export function sentVideo(remote, r, progress = null) {
+  const k = imageKey(remote, r);
+  if (film?.k !== k) {
+    film?.ctrl.abort();
+    const ctrl = new AbortController();
+    const row = { k, ctrl, fns: new Set(), part: 0 };
+    row.wait = remote.ai.sentVideo(JSON.parse(r), (got, all) => { row.part = all ? got / all : 1; row.fns.forEach((fn) => fn(row.part)); }, ctrl.signal)
+      .finally(() => { if (film === row) film = null; });
+    film = row;
+  }
+  const row = film;
+  if (progress) { row.fns.add(progress); progress(row.part); }
+  return { wait: row.wait, leave: () => { row.fns.delete(progress); if (!row.fns.size && film === row) { row.ctrl.abort(); film = null; } } };
+}
 /** 이미 받은 작은 그림(없으면 '') */
 export const smallImageNow = (remote, r) => imageCache.get(imageKey(remote, r))?.src || '';
-export function forgetAiImages() { imageCache.clear(); fullCache.clear(); lookCache.clear(); }
+export function forgetAiImages() { imageCache.clear(); fullCache.clear(); lookCache.clear(); film?.ctrl.abort(); film = null; }

@@ -106,27 +106,37 @@ test('앱을 다시 켠 뒤의 ACP 지난 말: 기록 옆 사본을 그 말의 �
 // 보낸 동영상(카카오톡처럼 첫 장면·재생 표시·길이): 폰이 'ai.sentLook'·'ai.sentVideo' 로 청하는 것
 const VIDEO = Buffer.alloc(300 * 1024, 7); // 128KB 조각 셋
 function filmSetup() {
-  const reads = []; const looks = [];
+  const reads = []; const looks = []; const parts = [];
   const logs = { 'claude:k1': [{ id: 'm1', type: 'me', batch: BATCH, files: [{ name: '영상.mp4', file: '1-영상.mp4', image: false, size: VIDEO.length, mime: 'application/octet-stream' }, { name: '메모.txt', file: '2-메모.txt', image: false }, { name: '화면.png', file: '3-화면.png', image: true, mime: 'image/png' }] }] };
   const s = { user: true };
-  const pics = sentImages({ log: (scope) => logs[scope], read: (scope, ref) => { reads.push([scope, ref]); return ref.file.endsWith('.mp4') ? VIDEO : Buffer.from('x'); }, sizeOf: () => ({ width: 10, height: 10 }), decode: () => img, check: () => { if (!s.user) throw new Error('로그아웃'); }, look: async (f) => { looks.push(f.name); return { p: 'QUFB', s: 7.2 }; } });
-  return { pics, reads, looks, s };
+  const pics = sentImages({ log: (scope) => logs[scope], read: (scope, ref) => { reads.push([scope, ref]); return ref.file.endsWith('.mp4') ? VIDEO : Buffer.from('x'); }, sizeOf: () => ({ width: 10, height: 10 }), decode: () => img, check: () => { if (!s.user) throw new Error('로그아웃'); }, look: async (scope, ref) => { looks.push(ref.file); return s.slow ? null : { p: 'QUFB', s: 7.2 }; },
+    readPart: (scope, ref, at, length) => { parts.push([ref.file, at]); return { bytes: VIDEO.subarray(at, at + length), size: VIDEO.length }; } });
+  return { pics, reads, looks, parts, s };
 }
 
 test('보낸 동영상: 첫 장면은 한 번만 읽어 기억하고, 동영상이 아닌 파일·없는 차례는 거절', async () => {
   const { pics, reads, looks, s } = filmSetup();
   assert.deepEqual(await pics.look('claude:k1', 'm1', 0), { p: 'QUFB', s: 7.2 });
   await pics.look('claude:k1', 'm1', 0);
-  assert.deepEqual(looks, ['영상.mp4'], '기억한 것은 다시 읽지 않음');
-  for (const i of [1, 2, 9]) await assert.rejects(pics.look('claude:k1', 'm1', i), undefined, `${i}`);
-  await assert.rejects(pics.look('claude:k2', 'm1', 0), undefined, '다른 작업');
-  assert.equal(reads.length, 1);
+  assert.deepEqual(looks, ['1-영상.mp4'], '기억한 것은 다시 읽지 않음');
+  for (const i of [1, 2, 9]) assert.throws(() => pics.look('claude:k1', 'm1', i), undefined, `${i}`);
+  assert.throws(() => pics.look('claude:k2', 'm1', 0), undefined, '다른 작업');
+  assert.equal(reads.length, 0, '파일은 자리로만 넘김(읽는 것은 첫 장면을 만드는 쪽)');
   s.user = false;
   assert.throws(() => pics.look('claude:k1', 'm1', 0), /로그아웃/);
 });
 
+test('첫 장면을 만들지 못했으면(오래 걸림) 기억하지 않고 다음에 다시, 여럿이 와도 한 번에 하나씩', async () => {
+  const { pics, looks, s } = filmSetup();
+  s.slow = true;
+  assert.equal(await pics.look('claude:k1', 'm1', 0), null);
+  s.slow = false;
+  assert.deepEqual(await pics.look('claude:k1', 'm1', 0), { p: 'QUFB', s: 7.2 });
+  assert.equal(looks.length, 2);
+});
+
 test('보낸 동영상의 내용: 128KB 조각으로, 0번에만 종류, 다 이으면 원본과 같음. 없는 조각은 null', () => {
-  const { pics, reads } = filmSetup();
+  const { pics, parts } = filmSetup();
   const first = pics.video('claude:k1', 'm1', 0, 0);
   assert.equal(first.parts, 3);
   assert.equal(first.size, VIDEO.length);
@@ -134,7 +144,7 @@ test('보낸 동영상의 내용: 128KB 조각으로, 0번에만 종류, 다 이
   const rest = [1, 2].map((n) => pics.video('claude:k1', 'm1', 0, n));
   assert.ok(rest.every((x) => !('mime' in x)));
   assert.ok(Buffer.concat([first, ...rest].map((x) => Buffer.from(x.data, 'base64'))).equals(VIDEO));
-  assert.equal(reads.length, 1, '차례로 받는 조각은 한 번 읽은 것으로');
+  assert.deepEqual(parts, [['1-영상.mp4', 0], ['1-영상.mp4', 131072], ['1-영상.mp4', 262144]], '조각마다 그 부분만 읽음');
   assert.equal(pics.video('claude:k1', 'm1', 0, 3), null);
   assert.throws(() => pics.video('claude:k1', 'm1', 1, 0), undefined, '동영상이 아닌 파일');
 });

@@ -25,9 +25,10 @@ const LOOKS_MAX = 64;
  * @param {(scope: string|number) => object[]} o.log 그 범위의 이번 실행 기록
  * @param {(scope: string|number, ref: { batch: string, file: string }) => Buffer} o.read 첨부 파일 읽기(모양·폴더 확인은 aiFiles.resolve)
  * @param o.sizeOf @param o.decode @param o.check remoteImages 와 같음
- * @param {(file: { name: string, bytes: Uint8Array }) => Promise<{ p: string, s?: number } | null>} [o.look] 동영상의 첫 장면과 길이(Mac electron/videoLook.mjs)
+ * @param {(scope: string|number, ref: { batch: string, file: string }) => Promise<{ p: string, s?: number } | null>} [o.look] 동영상의 첫 장면과 길이(그 파일의 자리로, Mac electron/videoLook.mjs)
+ * @param {(scope: string|number, ref: { batch: string, file: string }, at: number, length: number) => { bytes: Uint8Array, size: number }} [o.readPart] 동영상의 at 부터 length 바이트와 전체 크기(없으면 read 로 통째)
  */
-export function sentImages({ log, read, sizeOf, decode, check = () => {}, look = async () => null }) {
+export function sentImages({ log, read, sizeOf, decode, check = () => {}, look = async () => null, readPart = null }) {
   const kept = new Map(); // 범위·말·차례 → src
   const saved = new Map(); // 범위·말·차례 → { batch, file, mime }
   let chars = 0;
@@ -46,16 +47,18 @@ export function sentImages({ log, read, sizeOf, decode, check = () => {}, look =
   };
   const maker = remoteImages({ read: bytesOf, sizeOf, decode, check, edgeMax: SENT_EDGE_MAX });
   // 동영상: 그 말의 그 파일이 첨부 폴더에 있는 동영상일 때만 읽어요(이번 실행의 말 또는 기억해 둔 ACP 사본)
-  const looks = new Map(); // 범위·말·차례 → 약속({ p, s } | null)
-  let lastFilm = null; // 차례로 받는 조각: 마지막에 읽은 동영상 { ref, bytes, mime }
-  const filmOf = (ref) => {
-    const [scope, entryId, i] = JSON.parse(ref);
+  const looks = new Map(); // 범위·말·차례 → 약속({ p, s })
+  let lookLine = Promise.resolve(); // 첫 장면은 한 번에 하나씩(여러 동영상이 한꺼번에 와도 메인 프로세스가 막히지 않게)
+  /** 그 말의 그 동영상 → { scope, ref: { batch, file }, name, mime } */
+  const filmOf = (key) => {
+    const [scope, entryId, i] = JSON.parse(key);
     const entry = (log(scope) || []).find((e) => e?.id === entryId && e.type === 'me');
     const file = entry?.files?.[i];
-    const at = entry && sentFilm(entry, file) ? { batch: entry.batch, file: file.file, name: file.name || file.file, mime: file.mime || '' } : films.get(ref);
+    const at = entry && sentFilm(entry, file) ? { batch: entry.batch, file: file.file, name: file.name || file.file, mime: file.mime || '' } : films.get(key);
     if (!at) throw new Error(t('main.app.fileNotFound'));
-    return { bytes: read(scope, { batch: at.batch, file: at.file }), name: at.name, mime: at.mime };
+    return { scope, ref: { batch: at.batch, file: at.file }, name: at.name, mime: at.mime };
   };
+  const partOf = readPart || ((scope, ref, at, length) => { const b = read(scope, ref); return { bytes: b.subarray(at, at + length), size: b.length }; });
   const films = new Map(); // 범위·말·차례 → 기억해 둔 ACP 사본의 { batch, file, name, mime }
   return {
     /** 폰에 보낸 지난 기록 한 쪽의 그림을 기억 */
@@ -78,30 +81,31 @@ export function sentImages({ log, read, sizeOf, decode, check = () => {}, look =
     },
     thumb: (scope, entryId, i) => maker.thumb(refOf(scope, entryId, i)),
     full: (scope, entryId, i) => maker.full(refOf(scope, entryId, i)),
-    /** 동영상의 첫 장면과 길이 { p, s } | null(읽지 못한 형식) */
+    /** 동영상의 첫 장면과 길이 { p, s } | null(읽지 못한 형식·오래 걸림: 기억하지 않아 다음에 다시 읽어요) */
     look(scope, entryId, i) {
       check();
-      const ref = refOf(scope, entryId, i);
-      if (!looks.has(ref)) {
-        const wait = Promise.resolve().then(() => filmOf(ref)).then((f) => look({ name: f.name, bytes: f.bytes }));
-        looks.set(ref, wait.catch((e) => { looks.delete(ref); throw e; }));
+      const key = refOf(scope, entryId, i);
+      if (!looks.has(key)) {
+        const f = filmOf(key);
+        const wait = lookLine.then(() => look(f.scope, f.ref));
+        lookLine = wait.catch(() => {});
+        const held = wait.then((got) => { if (!got?.p && looks.get(key) === held) looks.delete(key); return got?.p ? got : null; }, (e) => { if (looks.get(key) === held) looks.delete(key); throw e; });
+        looks.set(key, held);
         for (const k of looks.keys()) { if (looks.size <= LOOKS_MAX) break; looks.delete(k); }
       }
-      return looks.get(ref);
+      return looks.get(key);
     },
-    /** 트는 내용의 part 번째 조각 { data: base64, part, parts, size, mime }. 없는 조각이면 null */
+    /** 트는 내용의 part 번째 조각 { data: base64, part, parts, size, mime }. 그 조각만 읽어요. 없는 조각이면 null */
     video(scope, entryId, i, part) {
       check();
-      const ref = refOf(scope, entryId, i);
-      if (part === 0 || lastFilm?.ref !== ref) lastFilm = { ref, ...filmOf(ref) };
-      const { bytes, mime, name } = lastFilm;
-      const parts = Math.max(1, Math.ceil(bytes.length / REMOTE_FILE_PART));
-      if (!Number.isSafeInteger(part) || part < 0 || part >= parts || parts > SENT_VIDEO_PARTS_MAX) return null;
-      const data = Buffer.from(bytes.subarray(part * REMOTE_FILE_PART, (part + 1) * REMOTE_FILE_PART)).toString('base64');
-      if (part === parts - 1) lastFilm = null;
-      return { data, part, parts, size: bytes.length, ...(part === 0 ? { mime: /^video\//.test(mime) ? mime : VIDEO_MIME[String(name).split('.').pop().toLowerCase()] || 'video/mp4' } : {}) };
+      if (!Number.isSafeInteger(part) || part < 0 || part >= SENT_VIDEO_PARTS_MAX) return null;
+      const f = filmOf(refOf(scope, entryId, i));
+      const { bytes, size } = partOf(f.scope, f.ref, part * REMOTE_FILE_PART, REMOTE_FILE_PART);
+      const parts = Math.max(1, Math.ceil(size / REMOTE_FILE_PART));
+      if (part >= parts || parts > SENT_VIDEO_PARTS_MAX) return null;
+      return { data: Buffer.from(bytes).toString('base64'), part, parts, size, ...(part === 0 ? { mime: /^video\//.test(f.mime) ? f.mime : VIDEO_MIME[String(f.name).split('.').pop().toLowerCase()] || 'video/mp4' } : {}) };
     },
-    clear() { kept.clear(); saved.clear(); films.clear(); looks.clear(); lastFilm = null; chars = 0; maker.clear(); },
+    clear() { kept.clear(); saved.clear(); films.clear(); looks.clear(); chars = 0; maker.clear(); },
     size: () => ({ kept: kept.size, chars }),
   };
 }

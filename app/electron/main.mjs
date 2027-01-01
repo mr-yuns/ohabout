@@ -55,7 +55,7 @@ import { sessionBusy, sessionSlot } from './aiSession.mjs';
 import { planAnswer, planChoicesOf, refreshPlans } from './planChoices.mjs';
 import { AI_KEYS, keptEffort, ownAfterPick, usualSetting, withUsualEffort, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, botBaseOptions, prefsWithAiOptions, normalizeAiOptions, phoneTaskMode, rememberedAfterSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow, acpAgentModes, shownAiOptions } from './aiOptions.mjs';
 import { acpSlashItems, appSlashItems, findRunnable, mergeSlashItems, shownSlashItems, typedCommand } from './aiCommands.mjs';
-import { appendFileSync, readFileSync, renameSync, statSync } from 'node:fs';
+import { appendFileSync, closeSync, fstatSync, openSync, readFileSync, readSync, renameSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { ReviewDraftMemory } from './answerReviewDrafts.mjs';
 import { basename, extname } from 'node:path';
@@ -817,10 +817,25 @@ const askPlace = async ({ names, attaching }) => (await confirmBox(attaching
 const videoShot = { thumb: (path, size) => nativeImage.createThumbnailFromPath(path, size), open: (png) => nativeImage.createFromBuffer(png) }; // 동영상의 첫 장면(videoLook.mjs)
 // 에이전트에 붙인 동영상(이 Mac 의 앱 전용 폴더): 채널 글처럼 첫 장면과 길이 { p, s } 를 보여 주고, 보기 창에서 틀어요. 동영상이 아니거나 읽지 못하면 첫 장면은 null
 const VIDEO_MIME = { mov: 'video/quicktime', webm: 'video/webm' };
-const agentLook = async ({ path, name }) => {
-  if (!videoFile({ name })) return null;
-  const p = await firstScene(path, videoShot);
-  return p && { p, s: movieSeconds(readFileSync(path)) };
+let lookLine = Promise.resolve(); // 한 번에 하나씩(여러 동영상을 한꺼번에 그려도 메인 프로세스가 막히지 않게)
+const agentLook = ({ path, name }) => {
+  if (!videoFile({ name })) return Promise.resolve(null);
+  const run = lookLine.then(async () => {
+    const p = await firstScene(path, videoShot);
+    return p && { p, s: movieSeconds(readFileSync(path)) };
+  });
+  lookLine = run.catch(() => {});
+  return run;
+};
+/** 파일의 at 부터 length 바이트(그 부분만 읽음)와 전체 크기 */
+const readFilePart = (path, at, length) => {
+  const fd = openSync(path, 'r');
+  try {
+    const { size } = fstatSync(fd);
+    const bytes = Buffer.alloc(Math.max(0, Math.min(length, size - at)));
+    if (bytes.length) readSync(fd, bytes, 0, bytes.length, at);
+    return { bytes, size };
+  } finally { closeSync(fd); }
 };
 const agentVideo = ({ path, name }) => {
   if (!videoFile({ name })) throw localError(t('main.app.fileCantPreviewed'));
@@ -1998,11 +2013,13 @@ const withTouched = (scope, value, entries) => { try { if (entries) touched.addE
 // 폰에 보낼 도구 결과 이미지(remoteImage.mjs): 작은 판(aiImageThumb)과 크게 볼 때의 선명한 판(aiImageFull)을 따로 기억하고, 만들기는 한 번에 하나씩. 계정이 바뀌면 비웁니다.
 const aiImages = remoteImages({ read: imageBytes, sizeOf: imageSize, decode: (b) => nativeImage.createFromBuffer(b), check: () => needUser() });
 // 폰에 보일 내가 보낸 사진(sentImages.mjs): 그 범위의 그 말에 붙은 그림만. 채널 첨부는 aiFiles, 홈 대화 첨부는 soloFileAt 이 찾아요.
+const sentFileAt = (scope, ref) => (isSolo(scope) ? soloFileAt(scope, ref) : aiFiles.resolve(scope, ref));
 const sentPics = sentImages({
   log: (scope) => orchestrator.shellAttachmentLog(scope),
-  read: (scope, ref) => readFileSync((isSolo(scope) ? soloFileAt(scope, ref) : aiFiles.resolve(scope, ref)).path),
+  read: (scope, ref) => readFileSync(sentFileAt(scope, ref).path),
   sizeOf: imageSize, decode: (b) => nativeImage.createFromBuffer(b), check: () => needUser(),
-  look: (file) => videoLook(file, { dir: previewTmp, ...videoShot }),
+  look: async (scope, ref) => agentLook(sentFileAt(scope, ref)),
+  readPart: (scope, ref, at, length) => readFilePart(sentFileAt(scope, ref).path, at, length),
 });
 // 내 계정의 보내기 동의(원격 요청의 확인과 묻기 안내의 철회 확인이 함께 씀)
 const myAiConsents = async () => { needUser(); return conn.api('GET', '/api/me/ai-consents'); };
