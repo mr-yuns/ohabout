@@ -154,6 +154,8 @@ export const originOf = (url, vars = {}) => { const s = String(fill(url || '', v
 
 const httpUrl = (u) => { try { const x = new URL(u.replace(VAR, 'x')); return /^https?:$/.test(x.protocol) && !x.username && !x.password; } catch { return false; } };
 
+/** 머리글 명령이 꾸러미의 파일을 쓰는지(플러그인 폴더 변수나 ./ 로 시작하는 경로) */
+export const helperNeedsFiles = (cmd) => !!cmd && /\$\{?\w*PLUGIN_ROOT\b|(^|[\s'"])\.{1,2}\//.test(cmd);
 /** 머리글을 만드는 명령: Claude 의 headersHelper, Codex 의 http_headers_helper(…_env_vars 가 함께 있으면 셸 글이 아니라 실행 파일의 경로) */
 function helperOf(raw) {
   const s = [raw.headersHelper, raw.http_headers_helper].find((v) => typeof v === 'string' && v.trim() && v.length < 20000 && !v.includes('\0'))?.trim() || '';

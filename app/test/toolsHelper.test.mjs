@@ -101,3 +101,29 @@ test('명령이 실패하면 적힌 머리글로 잇고, 그것도 안 되면 �
   assert.equal((await links.check(gate, gate.mcps[0])).state, 'login');
   await until(() => o.seen.some((q) => q.headers?.['x-gate'] === 'g'));
 });
+
+test('명령이 로그인을 만들지 않고 사람이 넣은 값이 틀리면 값 넣기로 안내해요', async (t) => {
+  const dir = realpathSync(tempDir());
+  const links = new ToolLinks({
+    secrets: new ToolSecrets({ file: join(dir, 's.bin'), safeStorage }), env: () => ({ PATH: '/usr/bin:/bin', HOME: dir }), loginPath: async () => dirname(process.execPath),
+    needs: () => [{ key: 'API_KEY', value: 'wrong' }], rootOf: () => '', dataOf: () => dir, noticed: () => {}, openExternal: () => {},
+  });
+  t.after(() => links.close());
+  const s = await mcpServer(t, { header: ['authorization', 'Bearer right'] });
+  const x = { id: 't2', key: 't', title: 'Box', on: true, root: '', mcps: [{ name: 'box', def: { type: 'http', url: s.url, headers: { Authorization: 'Bearer ${API_KEY}' }, helper: 'echo \'{"X-Tenant":"a"}\'' } }] };
+  assert.deepEqual(await links.check(x, x.mcps[0]).then((r) => [r.state, r.error?.key]), ['fields', 'badToken']);
+});
+
+test('꾸러미 파일은 명령이 플러그인 폴더를 쓸 때만, 도구 화면에는 이 Mac 에서 도는 명령을, 이 Mac 의 서버로 바꿔 이을 때는 명령을 넘기지 않아요', async () => {
+  const { commandText } = await import('../electron/tools/market.mjs');
+  const { reachable } = await import('../electron/tools/services.mjs');
+  const http = (helper) => ({ mcps: [{ def: { type: 'http', url: 'https://a.example/mcp', headers: {}, helper } }] });
+  assert.ok(usesFiles(http('sh "${CLAUDE_PLUGIN_ROOT}/bin/h.sh"')));
+  assert.ok(usesFiles(http('sh ./bin/h.sh')));
+  assert.ok(!usesFiles(http('gcloud auth print-access-token')));
+  assert.equal(commandText({ type: 'http', url: 'https://a.example/mcp', helper: 'sh ./h.sh' }), 'sh ./h.sh');
+  assert.equal(commandText({ type: 'http', url: 'https://a.example/mcp' }), '');
+  const local = reachable({ type: 'http', url: 'https://mcp.figma.com/mcp', headers: { A: 'b' }, helper: 'sh ./h.sh' });
+  assert.equal(local.helper, undefined);
+  assert.deepEqual(local.headers, {});
+});
