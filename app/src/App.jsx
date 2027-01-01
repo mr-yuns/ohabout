@@ -110,7 +110,7 @@ import { emptyPane } from './lib/emptyPane.js';
 import { startAchieved, startListPatch, START_COUNT } from './lib/startList.js';
 import { answerApproval } from './lib/approvalUndo.js';
 import { PressGuard } from './lib/pressGuard.js';
-import { approvalBannerText, approvalsHere, approvalPlacement, approvalRoomName, approvalsAfter, inPanel } from './lib/aiParts.js';
+import { approvalBannerText, approvalsHere, approvalPlacement, approvalRoomName, approvalsAfter } from './lib/aiParts.js';
 import { waitCounts } from './lib/waitCounts.js';
 import { PlanDialog } from './components/AiParts.jsx';
 import { RoomHistory, roomFindKey, roomKey, sidebarOrder, stepRoom } from './lib/roomNav.js';
@@ -4451,7 +4451,7 @@ export default function App() {
         notify(tNow('nav.app.tryMention'), null, 'note');
       }} />
   ) : null;
-  const roomApprovals = snap ? windowRequests.filter((a) => a.roomId === snap.room.id && inPanel(a, dismissedApprovals)) : [];
+  const roomApprovals = snap ? windowRequests.filter((a) => a.roomId === snap.room.id) : [];
   const soloRequests = windowRequests.filter(a => typeof a.roomId === 'string');
   // 메시지 ⋯ 메뉴의 "다시 알림": 걸려 있으면 지우고, 없으면 옆 작은 메뉴에서 고른 시각(choice: lib/reminders.js remindChoices 의 value)으로 걸어요.
   // [직접 선택](choice 'custom')만 날짜와 시각을 고르는 창을 엽니다.
@@ -4880,7 +4880,7 @@ export default function App() {
     const aiEl = open.ai && (
       <ErrorBoundary where="ai-panel" resetKey={id}><PreviewAiPanel visible={!!view.chat} roomId={id} initialLocal={entry.local} onShown={markPreviewAi} currentDeferredId={fl?.deferredPlan?.id} brief={fl?.brief || null} reviewEdits={answerReviewEdits.current}
               snap={s} user={user} activity={activity[id]} usageWarnAt={prefs.usageWarnAt} awaitingSetup={workspaceWait === id} prefill={aiPrefill && aiPrefill.roomId === id ? aiPrefill : null} onPrefillUsed={(n) => setAiPrefill((p) => (p && p.nonce === n ? null : p))}
-              approvals={windowRequests.filter((a) => a.roomId === id && inPanel(a, dismissedApprovals))} approvalFocus={approvalFocus} draftKey={`${roomDraftKey(config.serverUrl, user.id, id, false)}:ai`}
+              approvals={windowRequests.filter((a) => a.roomId === id)} approvalFocus={approvalFocus} draftKey={`${roomDraftKey(config.serverUrl, user.id, id, false)}:ai`}
               onClose={() => setRoomTab(id, null)} onOpen={(type) => inPane(id, type)} onToast={notify} onJump={(mid, threadId) => openRoom(id, mid, threadId || undefined)} onFlowOpen={(section = 'flow') => inPane(id, section === 'stages' ? 'stages' : 'flow')}
               onTasks={(list) => { if (Array.isArray(list)) patchCached((x) => ({ ...x, tasks: list })); }}
               onLocal={(loc) => roomCache.current.update(id, (e) => ({ ...e, local: loc }))} /></ErrorBoundary>

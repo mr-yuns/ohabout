@@ -170,19 +170,22 @@ async function dialog() {
   return (await import(pathToFileURL(out).href)).default;
 }
 
-test('새로운 기능 창: 공통 창 머리·[닫기] 기본 단추, 새 기능 이름과 설명, 고친 것 한 줄. 버전이 하나면 버전 고르기를 숨김', async () => {
+test('새로운 기능 창: 공통 창 머리·[닫기] 기본 단추, 요약과 주요 변경·개선·수정 구역(PR 번호는 뺌). 버전이 하나면 버전 고르기를 숨김', async () => {
   const WhatsNewDialog = await dialog();
   const render = (releases) => renderToStaticMarkup(React.createElement(WhatsNewDialog, { releases, onClose() {} }));
   assert.equal(render([]), '', '노트가 없으면 아무것도 그리지 않음');
-  const one = { id: '1.0.0', date: '2026-12-29', features: [{ name: '예약 전송', text: '메시지를 정한 시각에 보낼 수 있어요.' }], fixes: true };
+  const one = { id: '1.0.0', date: '2026-12-29', intro: { text: '예약을 더했어요.' }, features: [{ name: '예약 전송', text: '메시지를 정한 시각에 보낼 수 있어요. (#12)' }], improvements: [{ text: '목록이 빨라졌어요. (#13, 홍길동)' }], fixed: [{ text: '알림이 늦던 문제를 고쳤어요. (#14)' }], fixes: true };
   const html = render([one]);
   assert.match(html, /class="modal wn"/);
   assert.match(html, /class="modal-head"[\s\S]*<h1>새로운 기능<\/h1>/);
   assert.match(html, /class="modal-foot"><button type="button" class="btn primary" data-autofocus="true">닫기<\/button>/);
-  assert.match(html, /<ul class="wn-features" aria-label="새 기능">[\s\S]*<strong>예약 전송<\/strong><p>메시지를 정한 시각에 보낼 수 있어요\.<\/p>/);
-  assert.match(html, /<p class="wn-fixes">버그 수정 및 기능 개선<\/p>/);
+  assert.match(html, /<p class="wn-intro">예약을 더했어요\.<\/p>/);
+  assert.match(html, /<h3 [^>]*>주요 기능<\/h3><ul class="wn-features">[\s\S]*<strong>예약 전송<\/strong><p>메시지를 정한 시각에 보낼 수 있어요\.<\/p>/);
+  assert.match(html, /<h3 [^>]*>개선<\/h3><ul class="wn-list"><li><p>목록이 빨라졌어요\.<\/p>[\s\S]*<h3 [^>]*>수정<\/h3><ul class="wn-list"><li><p>알림이 늦던 문제를 고쳤어요\.<\/p>/);
+  assert.doesNotMatch(html, /#\d|홍길동/, 'PR 번호와 도운 사람은 저장소와 웹사이트에서만');
   assert.doesNotMatch(html, /aria-label="버전"/, '버전이 하나면 고를 것이 없음');
-  const fixOnly = render([{ id: '1.0.1', date: '2027-01-05', features: [], fixes: true }, one]);
+  const fixOnly = render([{ id: '1.0.1', date: '2027-01-05', features: [], fixed: [{ text: '고쳤어요.' }], fixes: true }, one]);
+  assert.match(fixOnly, /<h3 [^>]*>수정<\/h3>/);
   assert.match(fixOnly, /aria-label="버전"/, '버전이 둘 이상이면 버전 고르기');
   assert.equal((fixOnly.match(/class="wn-features"/g) || []).length, 1, '새 기능이 없는 버전은 목록을 그리지 않음');
 });

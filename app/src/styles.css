@@ -1150,7 +1150,12 @@ button.ai-auto-note:hover { background: var(--hover); color: var(--ink-2); }
 .wn-features { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .wn-features strong { display: block; color: var(--ink); font-weight: 600; line-height: var(--lh-body); }
 .wn-features p { margin: 2px 0 0; color: var(--sub); line-height: var(--lh-body); word-break: keep-all; overflow-wrap: anywhere; user-select: text; }
-.wn-fixes { margin: 0; color: var(--sub); font-size: var(--fs-meta); }
+.wn-intro { margin: 0; color: var(--ink); line-height: var(--lh-body); word-break: keep-all; overflow-wrap: anywhere; user-select: text; }
+.wn-release section { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.wn-release h3 { margin: 0; color: var(--sub); font-size: var(--fs-meta); font-weight: 600; line-height: var(--lh-ui); }
+.wn-list { display: grid; gap: 4px; margin: 0; padding-left: 16px; list-style: disc; }
+.wn-list li::marker { color: var(--sub); }
+.wn-list p { margin: 0; line-height: var(--lh-body); word-break: keep-all; overflow-wrap: anywhere; user-select: text; }
 .choice-q + .choice-q { margin-top: 18px; }
 .choice-text { margin: 4px 0 8px; font-weight: 600; white-space: pre-wrap; }
 .choice-options { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }

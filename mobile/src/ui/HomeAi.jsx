@@ -84,7 +84,7 @@ const AgentMark = ({ ai }) => <AgentIcon icon={agentIconOf(ai)} label={aiName(ai
 // enter: (key) => 막 도착한 줄의 표시(@app/lib/arrivals.js). 불러오기를 기다린 뒤 온 줄·새로 생긴 줄만 차례로 떠오릅니다.
 // actions: 줄 동작(RowActions.jsx useTaskActions). 있으면 줄을 밀고 길게 눌러 Mac 작업 메뉴와 같은 일을 해요(없으면 탭으로 열기만, 홈 탭·흐린 지난 목록).
 /** Mac 이 꺼졌을 때 흐린 줄의 시트 항목: 같은 작업 시트(rowActions.js taskSheetItems)를 모두 흐리게 */
-export const dimSheetItems = (row) => (row ? taskSheetItems(row).items.map((x) => (x.sep ? x : { ...x, disabled: true })) : []);
+export const dimSheetItems = (row) => (row ? taskSheetItems(row).items.map((x) => (x.sep ? x : { ...x, disabled: true, why: '' })) : []);
 
 /** Mac 에 닿지 못할 때 흐린 지난 작업의 시트(에이전트 탭·홈): 제목 아래 그 까닭 한 줄과 흐린 항목. 닫히는 동안은 그대로 보이고, Mac 이 다시 켜지면 닫아요. */
 export function DimTaskSheet({ row, remote, onClose }) {
@@ -857,7 +857,7 @@ function TaskInfoActions({ row, open, fresh, onRun }) {
     setBusy('');
     onRun(next || row, id);
   };
-  return <SheetItems items={taskScreenItems(row)} notes={taskSheetItems(row).notes} busy={busy} onPick={(id) => void pick(id)} />;
+  return <SheetItems items={taskScreenItems(row)} busy={busy} onPick={(id) => void pick(id)} />;
 }
 
 // mac: 그 작업을 만든 Mac(연 자리가 알면). 이 화면의 모든 요청은 remote(bridge/remote.js TaskRemote) 하나로 그 Mac 에 가요

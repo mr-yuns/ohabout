@@ -23,7 +23,7 @@
 | `mobile-test` | `ubuntu-latest` | 여섯 묶음(`mobile-part`)으로 나눠 동시에 도는 모바일 화면 빌드와 단위 시험, Java 21의 Android 암호문 호환 시험, 격리 방 서버와의 연동 시험 |
 | `app-test` | `ubuntu-latest` | Mac 이 없어도 되는 앱 시험을 여덟 묶음(`app-part`)으로 나눠 동시에 돌림 |
 | `mac-test`(`mac.yml`) | `macos-latest` | Mac 이 있어야 하는 앱 시험을 두 묶음(`mac-part`)으로 나눠 돌리고, 묶은 앱을 깨끗한 Mac 에서 켜 봄 |
-| `mobile-ios-native`(`mac.yml`) | `macos-latest` | Apple Swift와 CryptoKit으로 iOS 알림 미리보기의 암호문 호환 시험 |
+| `mobile-ios-native`(`mac.yml`) | `macos-latest` | Apple Swift로 iOS 알림 미리보기의 암호문 호환, 고른 파일과 동영상 줄이기, 언어 파일 문법 시험 |
 
 - `server-test`·`mobile-test`·`app-test`·`mac-test`는 나눠 돌린 묶음의 결과를 모으는 작업이고, `main` 의 필수 검사 이름입니다. 묶음 수를 바꿔도 필수 검사는 그대로입니다.
 - `ci.yml` 은 3~5분에 끝나게 유지합니다. 시험 파일은 걸리는 시간(`ci/test-times.json`)이 고르게 나뉘고(`ci/test-files.mjs`), 적히지 않은 새 파일은 짧은 것으로 봅니다. 한 묶음만 느려지면 그 파일의 초를 고칩니다. 묶음은 모두 더해 20개를 넘지 않게 합니다(GitHub 이 한꺼번에 돌려 주는 수).

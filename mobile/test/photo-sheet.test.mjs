@@ -181,7 +181,7 @@ test('이미 담은 사진: 판을 다시 열면 골라진 것으로 보이고, 
   assert.deepEqual(await p.take(), [shot('C'), shot('D')]);
   const sheet = read('src/ui/PhotoSheet.jsx');
   assert.match(sheet, /added: how\.current\.added, remove: \(key\) => how\.current\.onRemove\(key\)/);
-  assert.match(read('src/ui/Composer.jsx'), /added=\{asking \|\| !onPhotos \? files : undefined\} onRemove=\{removeFile\}/, '질문에 담은 사진도');
+  assert.match(read('src/ui/Composer.jsx'), /added=\{files\} onRemove=\{removeFile\}/);
   assert.match(read('src/ui/HomeAi.jsx'), /added: attach\.files, onRemove: attach\.remove/);
 });
 
@@ -214,7 +214,7 @@ test('가져오기: 조각으로 이어 받은 바이트 그대로, 그만두면
   assert.equal(canListPhotos(), false, '부품이 없는 곳에서는 사진 줄 없이');
 });
 
-test('바로 보내기: 누르자마자 그림이 보이는 줄, 올린 것은 다시 올리지 않고, 서버 번호로 바뀌어도 같은 그림', async () => {
+test('보낼 줄의 사진: 누르자마자 그림이 보이는 줄, 올린 것은 다시 올리지 않고, 서버 번호로 바뀌어도 같은 그림', async () => {
   const png = new Uint8Array(33); // 가로 640 세로 480 PNG 머리
   png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 2, 128, 0, 0, 1, 224]);
   const files = [new File([png], 'a.png', { type: 'image/png' }), new File([new Uint8Array(4)], 'b.mov', { type: 'video/quicktime' })];
@@ -320,10 +320,11 @@ test('허용은 판을 열었을 때만 묻고, 앱을 켤 때나 채널에 들�
   assert.match(sheet, /if \(!open \|\| !able\) return undefined;\n\s*let live = true;[\s\S]{0,400}if \(s === 'ask'\) got\(await source\.ask\(\)\)/);
   for (const f of ['src/ui/MobileApp.jsx', 'src/ui/RoomScreen.jsx', 'src/ui/Composer.jsx', 'src/main.jsx']) assert.doesNotMatch(read(f), /phonePhotos|recentPhotos/, f);
   assert.doesNotMatch(sheet, /RetryButton/, '다시 받기는 그림만');
-  // 채널·DM·스레드는 바로 보내기, 질문을 쓰는 중이면 그 질문에 붙이기, 에이전트는 담기(LEAD-UI-05: 같은 판)
-  assert.match(read('src/ui/Composer.jsx'), /<PhotoSheet open=\{toolMenu\}[^\n]*send=\{!asking && !!onPhotos\}/);
+  // 어디서나 입력칸에 담기(2027-01-01 소유자 결정: 고르자마자 보내지 않음)
+  assert.match(read('src/ui/Composer.jsx'), /<PhotoSheet open=\{toolMenu\}[^\n]*limit=\{left\}[^\n]*onPhotos=\{attach\} onFiles=\{attach\}/);
   assert.match(read('src/ui/AiParts.jsx'), /<PhotoSheet open=\{open\}(?![^\n]* send)/);
-  assert.match(read('src/ui/RoomScreen.jsx'), /onPhotos=\{postPhotos\}/);
+  assert.doesNotMatch(read('src/ui/RoomScreen.jsx'), /postPhotos|onPhotos/);
+  assert.doesNotMatch(sheet, /photos\.send/);
 });
 
 test('허용을 묻는 동안에는 목록을 부르지 않음: 묻는 창 뒤에 "불러오지 못했어요"가 뜨지 않게', async () => {

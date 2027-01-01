@@ -10,6 +10,7 @@ import { Markdown } from '../lib/markdown.jsx';
 import { num, AI_CHECK_FAILED, aiInfoOf, aiLabelOf, aiCheckLabel, aiSwitchBlockOf, clock, shortWhen } from '../lib/format.js';
 import AiLoginButton from './AiLogin.jsx';
 import { pathParts } from '../lib/pathParts.js';
+import { contextCounts } from '../lib/sources.js';
 import { useFolderPick } from './FolderPick.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { directedPrefill, directedText } from '../lib/quoteFlow.js';
@@ -146,7 +147,7 @@ function AnswerEntry({ e, roomId, dm = null, reviewEdits, onToast }) {
       {/* 이 조사에 함께 넘긴 방의 글: 이 Mac 의 기록에만 있습니다(글쓴이가 지워도 무엇을 참고했는지 확인할 수 있게). */}
       {e.contextText && (
         <details className="ai-activity">
-          <summary>{t('workspace.ans.contextView', { note: e.contextNote || t('workspace.ans.contextNote') })}</summary>
+          <summary>{t('workspace.ans.contextView', { note: (contextCounts(e.contextNote) ? t('misc.sources.context', contextCounts(e.contextNote)) : e.contextNote) || t('workspace.ans.contextNote') })}</summary>
           <pre className="code-block selectable">{e.contextText.replace(/<\/?room_message_[0-9a-zA-Z]+>\n?/g, '')}</pre>
         </details>
       )}

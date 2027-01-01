@@ -94,6 +94,10 @@ button.ua-audit:active { background: var(--press); }
 .wn-rel time { color: var(--sub); font-size: var(--fs-md); }
 .wn-rel ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 .wn-rel li b { display: block; font-size: var(--fs-base); font-weight: 600; }
-.wn-rel li p, .wn-rel .wn-fix { margin: 0; color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
+.wn-rel li p { margin: 0; color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
+.wn-rel > p { margin: 0; font-size: var(--fs-base); line-height: var(--lh-body); }
+.wn-rel section { display: grid; gap: 6px; padding-top: 4px; }
+.wn-rel h4 { margin: 0; color: var(--sub); font-size: var(--fs-md); font-weight: 600; }
+.wn-rel ul.wn-list { padding-left: 16px; list-style: disc; gap: 4px; }
 .fb-form .field-hint { text-align: right; } /* 글자 수는 계정 화면처럼 오른쪽 */
 .fb-kind { padding-top: 8px; } /* 첫 묶음의 제목이 화면 머리에 붙지 않게 */

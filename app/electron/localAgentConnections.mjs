@@ -8,12 +8,17 @@ export function localAgentIds(value) {
 }
 
 // 연결할 수 있는 것(ready)과 설치되지 않은 것(missing)을 나눠요. 둘 다 아니면 로그인이 필요하거나 확인하지 못한 것.
-export async function probeLocalAgents(probes, requested = LOCAL_AGENTS) {
+// onReady(id): 살피기가 끝나는 대로 하나씩(가장 느린 것을 기다리지 않게)
+const usable = (s) => !!s.available && ['local', 'ok'].includes(s.login);
+export async function probeLocalAgents(probes, requested = LOCAL_AGENTS, onReady = null) {
   const rows = await Promise.all(localAgentIds(requested).map(async (id) => {
-    try { return [id, (await probes[id]()) || {}]; } catch { return [id, { available: false, login: 'unknown' }]; }
+    let s;
+    try { s = (await probes[id]()) || {}; } catch { s = { available: false, login: 'unknown' }; }
+    if (usable(s)) onReady?.(id);
+    return [id, s];
   }));
   return {
-    ready: rows.filter(([, s]) => s.available && ['local', 'ok'].includes(s.login)).map(([id]) => id),
+    ready: rows.filter(([, s]) => usable(s)).map(([id]) => id),
     missing: rows.filter(([, s]) => s.login === 'missing').map(([id]) => id),
   };
 }

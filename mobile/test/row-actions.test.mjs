@@ -107,18 +107,18 @@ test('작업 밀기(B4): 오른쪽으로 읽음(새 답이 있을 때), 왼쪽�
   assert.deepEqual(taskSwipe(task).trail.map((a) => [a.tone, a.label]), [['accent', 'solo.verb.archiveLabel']]);
 });
 
-test('작업 시트 = Mac sessionMenuItems 에서 폰이 할 수 있는 것만(같은 순서·글), 막힌 항목은 흐리게 + 까닭 한 줄', () => {
-  const { items, notes } = taskSheetItems({ ...task, unread: true });
+test('작업 시트 = Mac sessionMenuItems 에서 폰이 할 수 있는 것만(같은 순서·글), 막힌 항목은 흐리게 + 그 아래 까닭', () => {
+  const { items } = taskSheetItems({ ...task, unread: true });
   assert.deepEqual(sheet(items), ['pin', 'read', 'rename', 'fork', '|', 'archive', '|', 'delete']);
   assert.deepEqual(items.filter((x) => !x.sep).map((x) => x.text), ['solo.menu.pin', 'solo.menu.markRead', 'solo.menu.rename', 'solo.menu.fork', 'solo.verb.archiveLabel', 'common.delete'].map((k) => t(k)), 'Mac 메뉴와 같은 글(이미 번역된 글)');
   assert.equal(items.find((x) => x.id === 'delete').danger, true);
-  assert.deepEqual(notes, []);
+  assert.ok(items.every((x) => !x.why));
   for (const id of LEFT_OUT.task) assert.ok(!sheet(items).includes(id), id);
   assert.deepEqual(TASK_SHEET_IDS, ['pin', 'read', 'rename', 'fork', 'archive', 'delete']);
-  // 보내기 전 작업: 분기·보관이 흐리고 까닭이 한 번
+  // 보내기 전 작업: 분기·보관이 흐리고 까닭은 그 항목에
   const fresh = taskSheetItems({ ...task, fresh: true });
   assert.deepEqual(fresh.items.filter((x) => x.disabled).map((x) => x.id), ['fork', 'archive']);
-  assert.equal(fresh.notes.length, 1);
+  assert.ok(fresh.items.filter((x) => x.disabled).every((x) => x.why));
   // 일하는 중: 분기만 막힘
   assert.deepEqual(taskSheetItems({ ...task, busy: true }).items.filter((x) => x.disabled).map((x) => x.id), ['fork']);
   // ACP 에이전트: 분기는 지원하지 않아 Mac 줄 메뉴처럼 시트에서 빠짐(흐린 항목·까닭 줄 없음)

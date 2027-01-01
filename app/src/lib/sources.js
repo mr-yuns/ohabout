@@ -18,6 +18,13 @@ function urlLabel(url) {
   }
 }
 
+// 앱이 끝에 붙인 "채널의 최근 글 N개·답글 M개 참고"(electron/prompts.mjs contextNote, 옛 글은 '댓글'). 보는 사람의 언어로 다시 써요
+const CONTEXT = /^(?:채널의 최근 글 (\d+)개)?·?(?:[답댓]글 (\d+)개)? 참고$/; // hangul-ok: stored note text (Korean data)
+export function contextCounts(text) {
+  const m = CONTEXT.exec(String(text || ''));
+  return m && (m[1] || m[2]) ? { posts: Number(m[1] || 0), replies: Number(m[2] || 0) } : null;
+}
+
 export function sourceItems(input) {
   const raw = Array.isArray(input)
     ? input.map((r) => ({ kind: r?.kind, text: String(r?.text || '').trim() }))
@@ -28,7 +35,8 @@ export function sourceItems(input) {
     if (!r.text || seen.has(r.text)) continue;
     seen.add(r.text);
     const kind = r.kind === 'search' ? 'search' : isUrl(r.text) ? 'url' : r.kind === 'file' || isFile(r.text) ? 'file' : 'note';
-    out.push({ kind, text: r.text, label: kind === 'url' ? urlLabel(r.text) : r.text });
+    const context = kind === 'note' ? contextCounts(r.text) : null;
+    out.push({ kind, text: r.text, label: kind === 'url' ? urlLabel(r.text) : r.text, ...(context ? { context } : {}) });
   }
   return out;
 }

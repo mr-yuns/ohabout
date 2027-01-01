@@ -1387,7 +1387,7 @@ export function AboutPage({ onBack, onWhatsNew = null, prefs = null, releases = 
       </div>
       <Section>
         <NavRow static icon="Info" tone="mono" title={t('settings.about.version')} value={pkg.version} />
-        {latest ? <NavRow icon="Sparkle" tone="mono" title={t('settings.whatsNew.title')} value={<>{unread ? <NewDot className="nav-new" label={t('settings.whatsNew.unread')} /> : null}{latest.id}</>} onClick={onWhatsNew} /> : null}
+        {latest ? <NavRow icon="Sparkle" tone="mono" title={t('settings.whatsNew.title')} value={<>{unread ? <NewDot className="nav-new" label={t('settings.whatsNew.unread')} /> : null}</>} onClick={onWhatsNew} /> : null}
         {SERVICE_PAGES.map(([path, label, icon]) => (
           <NavRow key={path} icon={icon} tone="mono" title={t(label)} chevron={false} value={<Icon.Out size={16} className="nav-out" />} onClick={() => window.room.openExternal(PUBLIC_SITE_ORIGIN + path)} />
         ))}

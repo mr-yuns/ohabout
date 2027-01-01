@@ -21,6 +21,7 @@ export default {
   sources: {
     fileTip: (p) => `Opens from ${p.kind === 'dm' ? "this direct message's" : p.kind === 'channel' ? "this channel's" : "this one's"} reference folder.`,
     search: 'Searched the web for: {text}',
+    context: (p, h) => `${[p.posts ? `${h.number(p.posts)} recent channel ${p.posts === 1 ? 'message' : 'messages'}` : '', p.replies ? `${h.number(p.replies)} ${p.replies === 1 ? 'reply' : 'replies'}` : ''].filter(Boolean).join(' and ')}`,
   },
   work: {
     narrow: 'The window is too narrow',

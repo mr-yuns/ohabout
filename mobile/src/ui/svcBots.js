@@ -7,7 +7,7 @@ import { extLabelText, runCut, runSummaryView } from '@core/serviceBotText.mjs';
 import { plainTriggers } from '@core/serviceBotAuto.mjs';
 import { t } from '@core/i18n/index.mjs';
 import { answerLost, approvalQuestion } from './aiState.js';
-import { agoText, whenText } from '@app/lib/format.js';
+import { askWhen, whenText } from '@app/lib/format.js';
 
 export const LIVE = ['running', 'needs_owner', 'waiting_mac'];
 export const FOLD_LINES = 12;
@@ -143,7 +143,7 @@ export function todoRows(todo, { botName = '', roomTitle = () => '', answers = t
     const before = a.blank?.before;
     const said = a.preview || (before ? [before.author, before.text].filter(Boolean).join(': ') : '');
     return {
-      key: a.id, kind: 'ext', ask: a, icon: providerIcon(a.provider), at: agoText(a.createdAt, now), said,
+      key: a.id, kind: 'ext', ask: a, icon: providerIcon(a.provider), at: askWhen(a.createdAt, now), said,
       title: loop ? extAskTitle({ ...a, botName }) : [extWho(a.extUser), [extProviderName(a), extLabelText(a.ref, t)].filter(Boolean).join(' ')].filter(Boolean).join(' · '),
       more: a.cut || unread ? [] : [...context, ...(a.preview && a.text ? [a.text] : [])],
       notes: [
@@ -157,7 +157,7 @@ export function todoRows(todo, { botName = '', roomTitle = () => '', answers = t
     };
   });
   const missed = (todo.missed || []).map((i) => ({
-    key: i.id, kind: 'missed', icon: 'Clock', at: agoText(i.createdAt, now), title: t(i.state === 'expired' ? 'bots.homeTab.expiredTitle' : 'bots.homeTab.failedTitle'), said: '', more: [], url: '',
+    key: i.id, kind: 'missed', icon: 'Clock', at: askWhen(i.createdAt, now), title: t(i.state === 'expired' ? 'bots.homeTab.expiredTitle' : 'bots.homeTab.failedTitle'), said: '', more: [], url: '',
     notes: [[firstLine(i.ask, 80) || saidTitle(i.said, botName, 80) || RUN_KIND[i.kind] || i.kind, i.roomId ? roomTitle(i.roomId) : ''].filter(Boolean).join(' · ')],
     acts: [{ id: 'retry', again: true }],
   }));

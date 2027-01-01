@@ -587,7 +587,7 @@ export function withContextNote(sources, note) {
 
 /** 답의 "조사한 곳"에 덧붙일 한 마디: 방의 글을 몇 개 참고했는지(참고하지 않았으면 빈 글). 방의 모든 사람이 봅니다. */
 export function contextNote(used) {
-  const parts = [used?.before ? `채널의 최근 글 ${used.before}개` : '', used?.replies ? `댓글 ${used.replies}개` : ''].filter(Boolean);
+  const parts = [used?.before ? `채널의 최근 글 ${used.before}개` : '', used?.replies ? `답글 ${used.replies}개` : ''].filter(Boolean);
   return parts.length ? `${parts.join('·')} 참고` : '';
 }
 

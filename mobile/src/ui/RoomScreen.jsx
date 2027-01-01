@@ -14,7 +14,7 @@ import Message, { SettingsRun, justCame } from './Message.jsx';
 import { settingRuns } from '@app/lib/settingRuns.js';
 import { meIn } from '@app/lib/members.js';
 import Composer from './Composer.jsx';
-import { askBotPatch, botsIn, messageRequest, replyCancelPatch, replyMentionPatch, mayCall, roomDraft, sameDraft, sendRow, svcIn } from './roomDraft.js';
+import { askBotPatch, botsIn, messageRequest, replyMentionPatch, mayCall, roomDraft, sameDraft, sendRow, svcIn } from './roomDraft.js';
 import { useRoomBot } from '@app/lib/useRoomBot.js';
 import { placedKnown, placedNow, usePlacedBots } from './placedBots.js';
 import { svcOn } from './SvcBots.jsx';
@@ -60,7 +60,7 @@ import { softFocus } from './softFocus.js';
 import { useRoomActions } from './RowActions.jsx';
 import { canArchiveRoom } from '@app/lib/roomExit.js';
 import { useStableCallback } from '@app/lib/useStableCallback.js';
-import { photoItem, sendWithFiles, uploadsOf } from './photoPost.js';
+import { sendWithFiles, uploadsOf } from './photoPost.js';
 import { dropped } from './SendState.jsx';
 import { matchPending, outItem, pendingFor, tagCid, untagFailed } from '@app/lib/outbox.js'; // 보내자마자 보이는 내 글(Mac 과 같은 줄 모양·짝 맞춤 규칙)
 import { dayLabel, distinctInitials } from '@app/lib/format.js';
@@ -1104,21 +1104,6 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
     if (posted && withCopy) setAlsoChannel(false); // 보낸 글마다 다시 골라요(첨부를 올리는 중이라 보내지 못했으면(null) 체크를 그대로 둬요)
     return posted;
   };
-  // ＋ 판의 [보내기](D-13, photoPost.js): 쓰던 글은 입력칸에 그대로 두고 사진만 보내요. 답장을 막 눌러 둔 채 아직 쓰거나 붙인 것이 없으면 그 글에 대한 답장이에요.
-  const postPhotos = async (files) => {
-    const now = draft.snapshot();
-    const cleared = replyCancelPatch(now);
-    const replyTo = now.replyTo && !now.files.length && !(cleared.text ?? now.text).trim() ? now.replyTo : null;
-    const withCopy = alsoRef.current && !!threadId;
-    const item = await photoItem({ files, roomId, threadId, me, replyTo, request: requestBody, also: withCopy ? { rootId: Number(threadId) } : null, onProblem: (e) => { haptic('bad'); toast(errorText(e), 'bad'); } });
-    if (!item) return;
-    if (replyTo) draft.edit(cleared);
-    if (withCopy) setAlsoChannel(false);
-    if (!newer.current) nearBottom.current = true;
-    unreadFrom.current = 0;
-    if (newer.current) goMine();
-    return draft.push(item, deliverRef.current).catch((e) => { haptic('bad'); toast(errorText(e), 'bad'); }); // 기기에 남길 자리가 없으면 보내지 않고 알려요
-  };
   const deliverRef = useRef(deliver);
   deliverRef.current = async (item, still, auto = false) => {
     const meta = item.body?.meta;
@@ -1570,6 +1555,8 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
   const newDays = new Set(); // 날짜 줄을 먼저 두는 글(열리지 않은 글의 묶음은 날짜를 세지 않아요)
   rows.filter((row) => row.m).forEach(({ m }, i, list) => { if (!i || dayKey(list[i - 1].m.createdAt) !== dayKey(m.createdAt)) newDays.add(m); });
   const runs = settingRuns(rows.flatMap((row) => (row.ids ? [null] : newDays.has(row.m) || row.unread ? [null, row.m] : [row.m])));
+  // 스레드 원글 아래 "답글 n개". 아직 답글이 없으면 줄을 두지 않아요
+  const replyCount = threadId ? Math.max(messages.filter((x) => !isGone(x) && !x.concealed).length, hasMore || hasNewer ? snap?.root?.thread?.count || 0 : 0) : 0;
   return (
     <>
     <div ref={screenRef} className="screen room-screen" inert={active && searchOpen ? true : undefined}>
@@ -1672,7 +1659,7 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
                     {node}
                   </div>
                 ) : node}
-                {threadId && i === 0 ? <div className="thread-sep" role="separator"><span>{t('chat.msg.repliesN', { n: Math.max(messages.filter((x) => !isGone(x) && !x.concealed).length, hasMore || hasNewer ? snap?.root?.thread?.count || 0 : 0) })}</span></div> : null}
+                {threadId && i === 0 && replyCount > 0 ? <div className="thread-sep" role="separator"><span>{t('chat.msg.repliesN', { n: replyCount })}</span></div> : null}
               </React.Fragment>
             );
           })}
@@ -1745,9 +1732,9 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
         <div style={{ display: pick || messageChange ? 'none' : 'contents' }}>
         <Composer
           bot={showBotChip ? <BotChip ai={botAi} ais={macAis} opts={botOpts.opts} open={botOpen} onOpen={() => setBotOpen(true)} /> : null}
-          also={threadId ? <label className={`also-toggle${alsoChannel ? ' on' : ''}`}><input type="checkbox" role="switch" checked={alsoChannel} onChange={(e) => { haptic('select'); setAlsoChannel(e.target.checked); }} /><Icon.Channels size={16} /><span>{t('composer.alsoChannel')}</span></label> : null}
+          also={threadId ? <label className={`also-toggle${alsoChannel ? ' on' : ''}`}><input type="checkbox" role="switch" checked={alsoChannel} onChange={(e) => { haptic('select'); setAlsoChannel(e.target.checked); }} /><Icon.Channels size={16} /><span>{t(roomKind(snap?.room || dmKnown.current) === 'dm' ? 'composer.alsoDm' : 'composer.alsoChannel')}</span></label> : null}
           room={room} roomId={roomId} draft={draft} members={members} placed={placed} onMentionNeed={roster.want} waiting={namesWait} me={me} autoFocus={focusTick}
-          thread={!!threadId} dm={!!dm} onSend={send} onPost={post} onPhotos={postPhotos} onOpenFile={setFile} toast={toast} roomBot={roomBot.state} offline={offline} askReq={askReq} heldAsk={heldAsk.n} heldNote={heldAsk.note}
+          thread={!!threadId} dm={!!dm} onSend={send} onPost={post} onOpenFile={setFile} toast={toast} roomBot={roomBot.state} offline={offline} askReq={askReq} heldAsk={heldAsk.n} heldNote={heldAsk.note}
         />
         </div>
         </>

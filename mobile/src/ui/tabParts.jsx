@@ -77,3 +77,8 @@ export function SearchField({ value, onChange, label, placeholder = '', autoFocu
     </label>
   );
 }
+
+// 목록 줄의 작은 글("종류 · 이름 · 날짜"). 줄이 바뀌는 자리의 가운뎃점은 가려져 줄 끝이나 앞에 점만 남지 않아요.
+export function DotLine({ items }) {
+  return <span className="nav-sub dot-line">{items.filter(Boolean).map((x, i) => <span key={i}>{i ? <i> · </i> : null}{x}</span>)}</span>;
+}

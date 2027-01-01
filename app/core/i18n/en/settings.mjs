@@ -647,8 +647,10 @@ export default {
     unread: "New features you haven't seen",
     version: 'Version',
     allVersions: 'All versions',
-    features: 'New features',
-    fixes: 'Bug fixes and improvements',
+    features: 'Highlights',
+    first: 'Highlights',
+    improvements: 'Improvements',
+    fixed: 'Fixes',
   },
   switcher: {
     title: 'Go to task',

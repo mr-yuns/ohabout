@@ -62,3 +62,14 @@ test('조사한 곳: AI 가 비워 두면 실제로 읽은 파일과 웹 페이�
   // 경로에 든 비밀값은 그대로 비밀값 검사를 거칩니다.
   assert.equal(parseAnswer('[공유]\n답\n[메모]\nm', { refs: [{ kind: 'url', text: 'https://a.example/password=hunter2222' }] }).needsReview, true);
 });
+
+test('참고한 글의 수는 보는 사람의 언어로(옛 답의 댓글도 답글로)', async () => {
+  const { contextCounts, sourceItems } = await import('../src/lib/sources.js');
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  const last = sourceItems('src/a.js, 채널의 최근 글 10개·댓글 1개 참고').at(-1);
+  assert.deepEqual(last.context, { posts: 10, replies: 1 });
+  assert.deepEqual(contextCounts('답글 2개 참고'), { posts: 0, replies: 2 });
+  for (const text of ['참고', '문서 3개 참고', '채널의 최근 글', '']) assert.equal(contextCounts(text), null, text);
+  assert.equal(createI18n('ko').t('misc.sources.context', last.context), '채널의 최근 글 10개·답글 1개');
+  assert.equal(createI18n('en').t('misc.sources.context', last.context), '10 recent channel messages and 1 reply');
+});

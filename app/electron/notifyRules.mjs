@@ -216,6 +216,12 @@ export function knownRooms(ids, states, index) {
 /** 내가 있는 채널인지 묻는 자리(ipcGuard.mjs aiOptionScope 의 rooms). 색인(index.rooms)은 목록을 받을 때마다 새 Map 이라 물을 때마다 읽어요 */
 export const joinedIn = (index, states) => ({ has: (id) => index.rooms.has(id) || states.get(id)?.joined === true });
 
+/** 로그인 직후에는 채널 목록을 아직 못 받아 내가 있는 채널도 모르는 곳으로 보여요. 목록이 올 때까지만 잠깐 기다려요 */
+export async function whenListed(index, states, roomId, { tries = 50, ms = 100 } = {}) {
+  const rooms = joinedIn(index, states);
+  for (let i = 0; i < tries && !index.rooms.size && !rooms.has(roomId); i += 1) await new Promise((r) => { setTimeout(r, ms); });
+}
+
 // 99 을 넘으면 "99+", 0 이면 빈 글(배지 지움).
 export function badgeLabel(count) {
   const n = Number(count) || 0;

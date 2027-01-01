@@ -654,8 +654,10 @@ export default {
     unread: '아직 안 본 새로운 기능',
     version: '버전',
     allVersions: '전체 버전',
-    features: '새 기능',
-    fixes: '버그 수정 및 기능 개선',
+    features: '주요 변경',
+    first: '주요 기능',
+    improvements: '개선',
+    fixed: '수정',
   },
   switcher: {
     title: '작업으로 이동',

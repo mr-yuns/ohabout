@@ -1,5 +1,5 @@
 // ＋ 단추의 사진 판(D-13, 소유자 확정 design/agent-progress/DESIGN.md "＋ 단추는 카톡처럼"). 채널·다이렉트 메시지·스레드와 에이전트가 같은 판을 써요.
-//   맨 위: 제목 + [보내기](에이전트는 [추가]) · 카메라 칸과 최근 사진·동영상 줄 · 그 아래 [사진]·[파일]과 부른 쪽의 줄(투표·게임…)
+//   맨 위: 제목 + [추가](고른 것을 입력칸에 담음, 보내기는 입력칸에서) · 카메라 칸과 최근 사진·동영상 줄 · 그 아래 [사진]·[파일]과 부른 쪽의 줄(투표·게임…)
 //   [사진]을 누르거나 판을 위로 끌면 3칸 큰 목록으로 커져요.
 // 사진을 볼 수 없을 때(거절·부품이 없는 앱)도 [카메라]·[사진]·[파일]은 그대로 돼요. 그때 [사진]은 iOS 의 고르기 창(허용이 필요 없음)이에요.
 // [사진]·[파일]의 iOS 창은 부품이 바로 열어요(bridge/pickFile.js). 부품이 없는 곳(옛 앱·Android)과 [카메라]는 웹 화면의 파일 칸이에요.
@@ -129,13 +129,13 @@ function Photos({ kit, grid = false, limited, width, onCamera, onMore }) {
   );
 }
 
-function UseButton({ kit, send, onUse }) {
+function UseButton({ kit, onUse }) {
   const { t } = useT();
   const n = useSyncExternalStore(kit.picks.on, kit.picks.count);
   const waiting = useSyncExternalStore(kit.picks.on, kit.picks.waiting);
   return (
-    <button type="button" className={`ps-use${n ? ' on' : ''}`} disabled={!n} aria-busy={waiting || undefined} onClick={onUse} aria-label={n ? t(send ? 'mobile.photos.sendAria' : 'mobile.photos.addAria', { n }) : undefined}>
-      {waiting ? <Spinner small /> : null}{t(send ? 'mobile.photos.send' : 'mobile.photos.add')}{n ? ` ${n}` : ''}
+    <button type="button" className={`ps-use${n ? ' on' : ''}`} disabled={!n} aria-busy={waiting || undefined} onClick={onUse} aria-label={n ? t('mobile.photos.addAria', { n }) : undefined}>
+      {waiting ? <Spinner small /> : null}{t('mobile.photos.add')}{n ? ` ${n}` : ''}
     </button>
   );
 }
@@ -164,13 +164,13 @@ function Albums({ open, onClose, source, now, onPick }) {
 }
 
 /**
- * send: 고르고 [보내기]로 바로 감(채널·DM·스레드), 아니면 [추가]로 입력칸에 담음(에이전트)
- * limit: 더 고를 수 있는 수 · left: iOS 고르기 창에서 고를 수 있는 수(고른 것은 입력칸에 담겨서, 바로 보내는 최근 사진과 다를 수 있음) · limitText: 넘게 고르면 알릴 글 · max: 파일 하나의 크기 한도 · fit: 한도를 넘는 것도 고를 수 있음(보낼 때 줄여요). [파일]로 고른 것은 원본으로 봐요(keepOriginal)
+ * 고른 것은 어디서나 입력칸에 담아요(2027-01-01 소유자 결정: 바로 보내지 않음)
+ * limit: 더 고를 수 있는 수 · limitText: 넘게 고르면 알릴 글 · max: 파일 하나의 크기 한도 · fit: 한도를 넘는 것도 고를 수 있음(보낼 때 줄여요). [파일]로 고른 것은 원본으로 봐요(keepOriginal)
  * added·onRemove(key): 입력칸에 이미 담긴 것 [{ key, blob }]. 이 판에서 담은 사진은 골라진 것으로 보이고, 다시 누르면 바로 빠져요
- * onPhotos(files): 판에서 고른 사진·동영상 · onFiles(files): 카메라·iOS 고르기 창·파일에서 가져온 것(늘 입력칸에 담아요: 그 창들의 단추는 '보내기'가 아니라서)
+ * onPhotos(files): 판에서 고른 사진·동영상 · onFiles(files): 카메라·iOS 고르기 창·파일에서 가져온 것
  * children: [사진]·[파일] 아래에 둘 줄 묶음(.sheet-group)
  */
-export default function PhotoSheet({ open, onClose, title, send = false, limit = 5, left = limit, limitText = '', max = FILE_MAX, fit = false, added, onRemove, onPhotos, onFiles, toast, source = phonePhotos, able = canListPhotos(), picker = phonePicker, children = null }) {
+export default function PhotoSheet({ open, onClose, title, limit = 5, limitText = '', max = FILE_MAX, fit = false, added, onRemove, onPhotos, onFiles, toast, source = phonePhotos, able = canListPhotos(), picker = phonePicker, children = null }) {
   const { t } = useT();
   const [status, setStatus] = useState(lastStatus);
   const [cam, setCam] = useState(''); // 카메라 허용. 누르기 전에 알아 둬요(누른 자리에서 바로 열지 않으면 iOS 가 카메라를 막아요)
@@ -290,12 +290,12 @@ export default function PhotoSheet({ open, onClose, title, send = false, limit =
   const choose = async (kind, input) => {
     if (!picker.can()) { from(input); return; }
     const say = (text, tone) => toast?.(text, tone);
-    if (left < 1) { haptic('bad'); say(limitText || t('mobile.composer.tooManyFiles'), 'bad'); return; }
+    if (limit < 1) { haptic('bad'); say(limitText || t('mobile.composer.tooManyFiles'), 'bad'); return; }
     onClose();
     wakeVideo();
     let slow = 0;
     try {
-      const got = await picker.pick(kind, { many: left, max, fit, onTaken: () => { slow = setTimeout(() => { if (live.current) say(t('mobile.photos.getting')); }, SLOW); } });
+      const got = await picker.pick(kind, { many: limit, max, fit, onTaken: () => { slow = setTimeout(() => { if (live.current) say(t('mobile.photos.getting')); }, SLOW); } });
       if (!live.current) { got.drop(); return; } // 그사이 화면을 떠남
       const bad = got.failed.length ? (navigator.onLine === false ? t('mobile.photos.offline') : t('mobile.composer.fileUnreadable', { name: got.failed.join(', ') }))
         : got.big.length ? t('mobile.aiParts.fileTooBig', { name: got.big.join(', '), mb: Math.floor(max / 1024 / 1024) })
@@ -325,9 +325,9 @@ export default function PhotoSheet({ open, onClose, title, send = false, limit =
       <h2 className="sheet-title">
         {big && status === 'all' ? <button type="button" className="ps-album" aria-haspopup="dialog" onClick={() => { haptic('tap'); setAlbums(true); }}><span>{album.name || t('mobile.photos.all')}</span><Icon.Down size={14} sw={2} /></button> : t(big ? 'mobile.photos.all' : 'mobile.photos.recent')}
       </h2>
-      <UseButton kit={kit} send={send} onUse={() => how.current.use()} />
+      <UseButton kit={kit} onUse={() => how.current.use()} />
     </div>
-  ) : null), [shows, kit, big, status, album.name, send, t]);
+  ) : null), [shows, kit, big, status, album.name, t]);
   how.current.use = use;
 
   return (

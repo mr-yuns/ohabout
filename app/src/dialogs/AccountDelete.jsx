@@ -38,6 +38,8 @@ function DeleteDialog({ onClose, onPending, onOpenTab, onOpenSpace }) {
   }, [waiting]);
   const recheck = async () => { setRechecked(false); setProblem(''); setRechecked(await load()); }; // 못 읽었으면 까닭만 말해요
   const ready = handoffs !== null && !handoffs.length;
+  // 창이 열릴 때는 확인하는 중이라 칸이 꺼져 있어요. 켜지는 대로 비밀번호 칸에 초점을 둬요
+  useEffect(() => { if (ready) pass.current?.focus(); }, [ready]);
   async function submit(event) {
     event.preventDefault();
     if (busy || !ready || !password || !confirmed) return;

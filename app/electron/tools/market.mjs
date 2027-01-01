@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { t } from '../../core/i18n/index.mjs';
 import { writeWhole } from '../aside.mjs';
 import { localError } from '../localError.mjs';
-import { MARKET_FILES, categoryOf, githubOwner, gitUrl, keyOf, manifestFiles, moreFiles, packRoots, parseJson, parseMarket, readPack, registryServer, repoId, safeName, titleOf, webUrl } from './format.mjs';
+import { MARKET_FILES, categoryOf, helperNeedsFiles, githubOwner, gitUrl, keyOf, manifestFiles, moreFiles, packRoots, parseJson, parseMarket, readPack, registryServer, repoId, safeName, titleOf, webUrl } from './format.mjs';
 
 export const REGISTRY_URL = 'https://registry.modelcontextprotocol.io/v0.1/servers';
 export const STALE_MS = 6 * 3600e3;
@@ -412,7 +412,8 @@ export class ToolMarket {
 const avatar = (owner) => ({ id: `avatar ${owner.toLowerCase()}`, url: `https://github.com/${owner}.png?size=128` });
 export const repoName = (url) => safeName(String(url).replace(/\/+$/, '').split(/[/:]/).pop().replace(/\.git$/, '')) || 'tools';
 export const hostOf = (url) => { try { return new URL(String(url).replace(/\$\{[^}]*\}/g, 'x')).host; } catch { return ''; } };
-export const commandText = (def) => (def.type === 'stdio' ? [def.command, ...def.args].map((a) => (/^[\w@%+=:,./${}-]+$/.test(a) ? a : JSON.stringify(a))).join(' ').slice(0, 500) : '');
+// 이 Mac 에서 도는 명령: stdio 는 띄우는 명령, 원격은 로그인 머리글을 만드는 명령(헤더 명령도 이 Mac 에서 돌아요)
+export const commandText = (def) => (def.type === 'stdio' ? [def.command, ...def.args].map((a) => (/^[\w@%+=:,./${}-]+$/.test(a) ? a : JSON.stringify(a))).join(' ').slice(0, 500) : String(def.helper || '').slice(0, 500));
 const stampOf = (e, got = null) => e.stamp || (e.source.type === 'git' ? e.source.sha || e.version || got?.tree.head || '' : '');
 
 /** 그림 바이트 → data URL. 앞머리 바이트로 종류를 보고, 큰 그림은 줄여요. 그림이 아니면 '' */
@@ -440,7 +441,7 @@ export async function takeFiles({ tree, root, pack }) {
   const read = async (list) => { if (list.length > PACK_FILES_MAX) throw Object.assign(new Error('git large'), { kind: 'large' }); return tree.readMany(list, { max: PACK_MAX }); };
   let got;
   try { got = await read(all); } catch (e) {
-    if (e?.kind !== 'large' || pack.mcps.some((m) => /\$\{\w*(PLUGIN_ROOT|extensionPath)\}|^\.{1,2}\//.test(JSON.stringify([m.def.command, m.def.args]))) || part.length === all.length) throw e;
+    if (e?.kind !== 'large' || pack.mcps.some((m) => helperNeedsFiles(m.def.helper) || /\$\{\w*(PLUGIN_ROOT|extensionPath)\}|^\.{1,2}\//.test(JSON.stringify([m.def.command, m.def.args]))) || part.length === all.length) throw e;
     got = await read(part);
   }
   return { pack, files: [...got].map(([f, data]) => ({ path: cut(f), data, exec: tree.isExec(f) })) };

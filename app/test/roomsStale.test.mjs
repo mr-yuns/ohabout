@@ -23,7 +23,7 @@ async function show(t, C, props) {
   mock.timers.enable({ apis: ['setTimeout'] });
   t.after(() => { mock.timers.reset(); resetFails(); });
   t.mock.method(Math, 'random', () => 0.5); // 사이를 흩뜨리지 않게
-  const pass = (ms) => act(async () => { mock.timers.tick(ms); for (let i = 0; i < 5; i += 1) await Promise.resolve(); mock.timers.tick(200); });
+  const pass = (ms) => act(async () => { mock.timers.tick(ms); await new Promise((r) => { setImmediate(r); }); mock.timers.tick(200); }); // 다음 읽기를 걸 때까지: 약속을 몇 번 기다릴지 세면 붐빌 때 어긋나요
   let reads = 0;
   const all = { user: { id: 1, name: '나' }, rooms, online: new Set(), roomsLoad: 'ready', onRetryRooms: async () => { reads += 1; }, ...props };
   await m.render(h(C, { ...all, roomsStale: true }));

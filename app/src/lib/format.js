@@ -224,6 +224,14 @@ export function agoText(iso, now = Date.now()) {
   return whenText(iso, now);
 }
 
+// 줄 머리의 때(확인할 것·기다리는 부탁): 한 시간 안은 agoText("3분 전"), 그 뒤는 shortWhen("오후 3:20"·"어제"·"12월 5일").
+// 긴 날짜·시각이 좁은 줄에서 보낸 사람을 여러 줄로 꺾지 않게요.
+export function askWhen(iso, now = Date.now()) {
+  const ms = iso ? now - new Date(iso).getTime() : NaN;
+  if (!Number.isFinite(ms)) return '';
+  return ms < 3600e3 ? agoText(iso, now) : shortWhen(iso, now);
+}
+
 // 정해진 날짜(릴리스 날짜·말풍선의 정확한 시각): "11월 21일", 올해가 아니면 "2025년 11월 9일".
 // time 이면 시각을 붙이고(초 없음, clock 모양), full 이면 늘 연도와 요일까지: "2026년 11월 21일 토요일 오후 3:20".
 // 영어는 "Nov 21" · "Nov 9, 2025" · "Saturday, November 21, 2026 3:20 PM".

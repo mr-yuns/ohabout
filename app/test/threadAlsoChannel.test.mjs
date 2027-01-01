@@ -9,7 +9,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 test('스레드 답글을 채널에도: 입력칸 체크 → postThread 가 채널 글을 한 번 더 보내고 meta.fromThread 만 붙임, 채널 글에 표시', () => {
   const composer = read('../src/components/Composer.jsx');
-  assert.match(composer, /<label className="c-also" title="채널에도 보내기".*<span>채널에도 보내기<\/span><\/label>/);
+  assert.match(composer, /<label className="c-also" title=\{alsoLabel\}.*<span>\{alsoLabel\}<\/span><\/label>/);
   assert.match(composer, /\.\.\.\(threadMode && alsoChannel \? \{ alsoChannel: true \} : \{\}\)/);
   const app = read('../src/App.jsx');
   // 사본은 답글이 서버에 닿은 뒤에(settleSent·postThreadOnly), 봇 호출 없이 meta 를 새로 만들어 보냄

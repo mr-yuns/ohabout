@@ -207,6 +207,7 @@ export default {
   polish: 'Polish text',
   polishNeedsBot: 'To polish text, choose a platform for your bot in this channel.',
   alsoChannel: 'Also send to channel',
+  alsoDm: 'Also send as direct message',
   schedule: 'Schedule send',
   scheduleNoBody: 'Write a message first to schedule it.',
   count: '{a} / {b}',

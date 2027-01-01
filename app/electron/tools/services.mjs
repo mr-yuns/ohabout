@@ -10,8 +10,8 @@ export const SERVICES = {
 };
 const originOf = (url) => { try { return new URL(url).origin; } catch { return ''; } };
 export const serviceOf = (def, table = SERVICES) => (def?.url ? table[originOf(def.url)] : null) || null;
-/** 실제로 이을 정의: 이 Mac 의 앱이 여는 서버가 있으면 그 주소로(원격에 보낼 헤더와 토큰은 넘기지 않음) */
+/** 실제로 이을 정의: 이 Mac 의 앱이 여는 서버가 있으면 그 주소로(원격에 보낼 헤더·토큰·머리글 명령은 넘기지 않음) */
 export function reachable(def, table) {
   const s = serviceOf(def, table);
-  return s?.local ? { ...def, type: 'http', url: s.local, headers: {}, token: '', refused: s.error } : def;
+  return s?.local ? { ...def, type: 'http', url: s.local, headers: {}, token: '', helper: undefined, refused: s.error } : def;
 }

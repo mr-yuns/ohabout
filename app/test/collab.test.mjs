@@ -423,7 +423,7 @@ test('질문 조사의 맥락: 질문 직전의 최근 글과 댓글만, 풀지 
   const used = questionContext(before, [msg(20, '참고로 운영 기준이에요')]);
   const text = used.text;
   assert.deepEqual([used.before, used.replies], [10, 1]);
-  assert.equal(contextNote(used), '채널의 최근 글 10개·댓글 1개 참고');
+  assert.equal(contextNote(used), '채널의 최근 글 10개·답글 1개 참고');
   // 읽을 수 있는 글 15개(글 1~14 와 마지막 글) 가운데 최근 10개만: 글 1~5 는 빠지고 글 6 부터 들어갑니다. 잠긴 글과 지운 글은 넣지 않습니다.
   assert.equal(text.includes(': 글 5\n'), false);
   assert.ok(text.includes(': 글 6\n') && text.includes('발송 이력 API 는 v2 로 가기로 했어요'));
@@ -449,11 +449,11 @@ test('질문 조사의 맥락: 질문 직전의 글은 정한 시각 뒤의 것�
   assert.deepEqual([used.before, used.replies], [1, 1]);
   assert.ok(used.text.includes('방금 한 이야기') && used.text.includes('오래된 댓글'));
   assert.equal(used.text.includes('아침에 한 다른 이야기'), false);
-  assert.equal(contextNote(used), '채널의 최근 글 1개·댓글 1개 참고');
+  assert.equal(contextNote(used), '채널의 최근 글 1개·답글 1개 참고');
   // 시간 범위 안에 글이 없으면 댓글만 줍니다.
   const only = questionContext(before, replies, { since: Date.parse('2026-11-13T01:00:00Z') });
   assert.deepEqual([only.before, only.replies], [0, 1]);
-  assert.equal(contextNote(only), '댓글 1개 참고');
+  assert.equal(contextNote(only), '답글 1개 참고');
 });
 
 test('질문 조사의 맥락: 창 안에서 마지막으로 누가 들어왔으면 그 뒤의 글만 넣음(들어오기 전의 글이 새 구성원에게 전해지지 않게)', () => {

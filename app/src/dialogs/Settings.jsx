@@ -692,16 +692,18 @@ function Ai({ prefs, onPrefs, onToast, rooms = [], shown = true }) {
   };
   const agMatch = (a) => !agq.trim() || `${a.label} ${a.id} ${a.cmd || ''} ${a.maker || ''}`.toLowerCase().includes(agq.trim().toLowerCase());
   // ids: 방금 연결한 것. 다시 확인하는 동안 [연결] 단추로 돌아가 보이지 않게 그 줄부터 연결된 것으로 바꿔요
+  const markOn = (ids) => setCheck((c) => (c && !c.failed ? { ...c, ...Object.fromEntries(ids.map((id) => [id, { ...c[id], connected: true, available: true, login: 'ok' }])) } : c));
   const reload = (ids) => {
-    if (Array.isArray(ids) && ids.length) setCheck((c) => (c && !c.failed ? { ...c, ...Object.fromEntries(ids.map((id) => [id, { ...c[id], connected: true, available: true, login: 'ok' }])) } : c));
+    if (Array.isArray(ids) && ids.length) markOn(ids);
     return load(true);
   };
   const connectAll = async () => {
     let done = [];
+    const off = window.room.onAiReady?.((id) => markOn([id])); // 끝난 것부터 하나씩 연결됨으로
     try {
       done = (await window.room.connectLocalAgents('all')).connected;
       if (!done.length) onToast?.(t('settings.agents.noLogins'), null, 'note');
-    } finally { reload(done); }
+    } finally { off?.(); reload(done); }
   };
   return (
     <>

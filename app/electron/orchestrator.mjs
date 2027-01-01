@@ -645,9 +645,11 @@ export class Orchestrator extends EventEmitter {
       this.sending.delete(row);
       try { row.stop(); } catch (e) { appLog.warn('ai', '보내기 동의를 거둔 일을 멈추지 못했어요', e); } // hangul-ok: 이 Mac 의 기록(appLog)
     }
-    for (const scope of [...(this.live?.extras?.keys() || [])]) if (this.offFor(off, scope, 'claude')) this.live.setExtra(scope, { suggestion: '' }); // 다음 요청 제안은 Claude 만 해요
+    // 하나가 실패해도 나머지는 그대로 거둬요
+    const each = (fn) => { try { fn(); } catch (e) { appLog.warn('ai', '보내기 동의를 거둔 일을 멈추지 못했어요', e); } }; // hangul-ok: 이 Mac 의 기록(appLog)
+    for (const scope of [...(this.live?.extras?.keys() || [])]) each(() => { if (this.offFor(off, scope, 'claude')) this.live.setExtra(scope, { suggestion: '' }); }); // 다음 요청 제안은 Claude 만 해요
     // 사람이 걸어 둔 [시작]은 하나씩 스스로 이어지므로, 그 플랫폼에 보내지 않기로 했으면 기다리는 것도 거둬요
-    for (const roomId of this.flow.pendingRooms()) if (this.offFor(off, roomId, this.workspaceAi(roomId))) this.flow.callOff(roomId);
+    for (const roomId of this.flow.pendingRooms()) each(() => { if (this.offFor(off, roomId, this.workspaceAi(roomId))) this.flow.callOff(roomId); });
     // 열려 있는 세션은 도는 차례가 멈춘 뒤에 닫아요
     for (const [scope, provider] of hit.open) {
       const gone = () => this.offFor(this.withdrawnNow, scope, provider);
@@ -663,7 +665,7 @@ export class Orchestrator extends EventEmitter {
         if (isSolo(scope)) this.solo.keepRow?.(scope, row);
       };
       const run = this.running.get(scope);
-      if (run) this.queues.get(scope).then(() => close(run.told)); else close();
+      if (run) this.queues.get(scope).then(() => each(() => close(run.told))); else each(() => close());
     }
   }
   /** 그 범위에서 쓰는 AI. */

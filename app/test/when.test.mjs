@@ -40,7 +40,8 @@ test('읽는 글: 다른 화면과 같은 오늘·내일·날짜, 요일 여럿�
   const now = at(23, 12).getTime();
   assert.equal(dayOf(at(23, 15), now), '오늘');
   assert.equal(dayOf(at(24, 9), now), '내일');
-  assert.equal(dayOf(at(28, 9), now), '12월 28일');
+  const the28 = at(28, 9).getFullYear() === new Date().getFullYear() ? '12월 28일' : `${at(28, 9).getFullYear()}년 12월 28일`; // 올해가 아니면 연도를 붙여요
+  assert.equal(dayOf(at(28, 9), now), the28);
   assert.equal(whenText(at(24, 9), now), `내일 ${clockOf('09:00')}`);
   assert.equal(whenText(at(28, 9), now), `12월 28일 ${clockOf('09:00')}`);
   assert.equal(whenText(null, now), '');

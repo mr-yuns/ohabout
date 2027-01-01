@@ -87,11 +87,11 @@ test('RI-15 색을 모르는 자리(받은 질문·투표한 사람·게임)도 
   assert.match(read('ui/RoomScreen.jsx'), /rememberProfiles\(members\)/);
 });
 
-test('RI-17 작업 시트: 흐린 까닭은 Mac 메뉴처럼 항목 위에(맨 아래면 [삭제]의 까닭으로 읽혀요). 작업 화면의 ⋯ 도', () => {
-  const list = html(actions.SheetItems, { items: [{ id: 'fork', text: '복사해서 이어 하기', disabled: true, icon: 'Branch' }, { id: 'delete', text: '삭제', danger: true, icon: 'Trash' }], notes: ['에이전트가 일하는 중이에요.'], onPick() {} });
-  assert.ok(list.indexOf('일하는 중') < list.indexOf('복사해서'), list);
+test('RI-17 작업 시트: 흐린 까닭은 그 항목 바로 아래에(따로 두면 무엇의 까닭인지 몰라요). 작업 화면의 ⋯ 도', () => {
+  const list = html(actions.SheetItems, { items: [{ id: 'fork', text: '복사해서 이어 하기', disabled: true, why: '에이전트가 일하는 중이에요.', icon: 'Branch' }, { id: 'delete', text: '삭제', danger: true, icon: 'Trash' }], onPick() {} });
+  assert.match(list, /<span>복사해서 이어 하기<\/span><small>에이전트가 일하는 중이에요\.<\/small><\/span><\/button><button[^>]*danger/);
   assert.doesNotMatch(html(actions.SheetItems, { items: [{ id: 'pin', text: '고정', icon: 'Pin' }], onPick() {} }), /sheet-note/);
-  assert.match(read('ui/HomeAi.jsx'), /<SheetItems items=\{taskScreenItems\(row\)\} notes=\{taskSheetItems\(row\)\.notes\}/);
+  assert.match(read('ui/HomeAi.jsx'), /<SheetItems items=\{taskScreenItems\(row\)\} busy=/);
 });
 
 test("RI-18 새 작업 › 모델 시트: 시트 제목이 '모델'이라 같은 묶음 이름을 또 두지 않아요", () => {

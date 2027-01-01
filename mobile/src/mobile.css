@@ -1630,6 +1630,7 @@ ul.picked { margin: 0; list-style: none; }
 .emoji-top { flex: none; display: flex; align-items: center; gap: 8px; min-height: var(--h-find); margin-bottom: 4px; padding: 0 4px 0 12px; border: 1px solid var(--field-line); border-radius: var(--r-ctl); background: var(--surface); color: var(--sub); }
 .emoji-top > svg { flex: none; width: 18px; height: 18px; }
 .emoji-top > .emoji-search { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.emoji-top > .search-clear { flex: none; margin-right: 6px; }
 .emoji-top > .emoji-search::placeholder { color: var(--sub); }
 /* 종류 줄: 누르면 그 자리로. 이어진 목록이라 굴리면 지금 보는 종류가 표시돼요(iOS 이모지 자판과 같음). 폭이 좁으면 열 칸이 32 까지 줄어요 */
 .emoji-tabs { flex: none; display: flex; padding-block: 4px; border-bottom: 1px solid var(--line); }
@@ -1787,6 +1788,11 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .nav-icon.danger { --tb: var(--danger-bg, #fae7e3); --tc: var(--danger-ink); }
 .nav-title { font-size: var(--fs-lg); letter-spacing: -.01em; text-wrap: balance; } /* 두 줄이 되면 고르게: '…메시지 / 선택' 처럼 한 낱말만 내려가지 않게(점검 R5) */
 .nav-sub { text-wrap: pretty; }
+.nav-sub time { white-space: nowrap; } /* 날짜가 "11월"과 "30일" 사이에서 끊기지 않게 */
+/* DotLine: 항목마다 앞에 점 자리를 두고 왼쪽 끝의 점 자리는 잘라 내요. 줄이 바뀌면 그 줄 첫 점도 함께 가려져요 */
+.dot-line { display: flex; flex-wrap: wrap; margin-inline-start: -.9em; clip-path: inset(0 0 0 .9em); }
+.dot-line > span { position: relative; min-width: 0; padding-inline-start: .9em; }
+.dot-line i { position: absolute; inset-inline-start: 0; width: .9em; font-style: normal; text-align: center; white-space: nowrap; }
 /* 320 폭: 긴 값("시스템 설정 따르기 · 파랑")이 자리를 다 가져가 제목 "화면"이 "화/면"으로 한 글자씩 꺾였어요.
    제목은 낱말 가운데서 꺾지 않고(넘칠 때만) 두 글자 폭은 남기며, 값이 줄어 두 줄로 내려가요 */
 .nav-text { min-width: 2.5em; }

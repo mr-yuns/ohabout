@@ -597,6 +597,6 @@ test('Mac 화면의 보내기마다 확인을 거침', () => {
   // 연결을 끊으면 채널·작업·서비스 봇·묻기를 모두 멈춤
   const cut = main.slice(main.indexOf("handle('ai:disconnectLocal'"), main.indexOf("handle('ai:disconnectLocal'") + 1500);
   for (const part of ["disconnectPlatform(id, { wasDefault: personal.defaultAi === id })", 'svcRunner.disconnect(id)', "run.ac.abort('disconnect')"]) assert.ok(cut.includes(part), part);
-  assert.match(main, /orchestrator\.withdraw\(now\);\n\s*svcRunner\.withdraw\(now\.grants, now\.off\);/);
+  assert.match(main, /try \{ orchestrator\.withdraw\(now\); \} catch [^\n]*\n\s*try \{ svcRunner\.withdraw\(now\.grants, now\.off\); \} catch/);
   assert.match(main, /svcRunner\.consentOff = consentOff;/);
 });

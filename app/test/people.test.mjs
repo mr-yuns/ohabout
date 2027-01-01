@@ -252,3 +252,8 @@ test('다른 기기에서 지운 그룹을 고치던 창은 닫음', () => {
   assert.match(app, /o\?\.type === 'chatGroup' && o\.fields !== 'both' && gone\(o\.groupId\)\) \|\| \(o\?\.type === 'chatGroupDelete' && gone\(o\.groupId\)\) \? null : o/);
   assert.match(app, /\}, \[prefs\.chatGroups\]\);/);
 });
+
+test('새 다이렉트 메시지: 줄을 눌러도 찾기 칸의 초점을 옮기지 않아 바로 Enter 로 열리고, 고르기만 한 창은 묻지 않고 닫힘', () => {
+  assert.match(read('src/components/PeoplePicker.jsx'), /onMouseDown=\{mode === 'single' \? \(e\) => \{ if \(!e\.target\.closest\('button'\)\) e\.preventDefault\(\); \} : undefined/);
+  assert.match(read('src/dialogs/RoomDialogs.jsx'), /'room\.dlg\.dmTitle'\)\} dirty=\{false\}/);
+});
