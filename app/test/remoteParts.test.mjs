@@ -12,12 +12,12 @@ const tool = (i, extra = {}) => ({ id: `t${i}`, kind: 'tool', tool: 'Bash', grou
 // 입력·출력을 뺀 조각(크기 셈용)
 const noIO = (list) => list.map(({ input, output, ...rest }) => rest);
 
-test('조각 줄이기: 이름·대상·상태·+/− 만 남기고 diff 본문·생각 글·그림 참조는 뺌(그림은 개수만). 입력·출력은 명령 단계만 앞뒤를 남겨 실음', () => {
+test('조각 줄이기: 이름·대상·상태·+/− 만 남기고 diff 본문·생각 글은 뺌(그림은 참조만, 폰도 낸 일 아래 제자리에). 입력·출력은 명령 단계만 앞뒤를 남겨 실음', () => {
   const ref = `${'a'.repeat(64)}.png`;
   const input = [
     { id: 'th', kind: 'thinking', text: '**파일 먼저 보기**\n비밀스러운 긴 생각 글', done: true, ms: 4200 },
     { id: 'x1', kind: 'text', text: '먼저 볼게요.' },
-    tool(1, { images: [{ ref }, { ref }] }),
+    tool(1, { images: [{ ref }, { ref }, { ref: '../x.png' }] }),
     { id: 'rd', kind: 'tool', tool: 'Read', group: 'read', label: '읽기', target: 'a.js', status: 'done', input: '/abs/a.js', output: 'SECRET-READ' },
     { id: 'df', kind: 'diff', file: 'a.js', path: '/abs/a.js', added: 3, removed: 1, diff: '+SECRET-DIFF', status: 'done', created: true },
     { id: 'td', kind: 'todo', items: [{ text: '고치기', status: 'running' }] },
@@ -30,7 +30,7 @@ test('조각 줄이기: 이름·대상·상태·+/− 만 남기고 diff 본문�
   assert.deepEqual(parts.map((p) => p.kind), ['thinking', 'text', 'tool', 'tool', 'diff', 'todo', 'question', 'notice', 'approval']);
   assert.deepEqual(parts[0], { id: 'p1', kind: 'thinking', done: true, title: '파일 먼저 보기', ms: 4200 });
   // 명령 단계: 명령(2KB 까지)과 출력(앞뒤만)
-  assert.deepEqual(parts[2], { id: 'p3', kind: 'tool', tool: 'Bash', label: '명령 실행', target: 'npm test -- case-1', status: 'done', group: 'command', ref: 't1', images: 2, exit: 0, ms: 1201, // ref: 작업판의 명령 줄과 이음
+  assert.deepEqual(parts[2], { id: 'p3', kind: 'tool', tool: 'Bash', label: '명령 실행', target: 'npm test -- case-1', status: 'done', group: 'command', ref: 't1', images: [ref, ref], exit: 0, ms: 1201, // ref: 작업판의 명령 줄과 이음
     input: clipStepText('x'.repeat(5000), { lines: 20, bytes: STEP_IN_BYTES }), output: 'SECRET-OUT'.repeat(500) });
   assert.ok(Buffer.byteLength(parts[2].input) <= STEP_IN_BYTES && parts[2].input.includes('…'), '긴 명령은 앞뒤만');
   // 다른 단계(파일 읽기)는 입력·출력을 싣지 않음
@@ -38,7 +38,7 @@ test('조각 줄이기: 이름·대상·상태·+/− 만 남기고 diff 본문�
   assert.deepEqual(parts[4], { id: 'p5', kind: 'diff', file: 'a.js', added: 3, removed: 1, status: 'done', created: true });
   assert.deepEqual(parts[6], { id: 'p7', kind: 'question', ref: 'q', state: 'answered', title: '어느 쪽?' });
   const json = JSON.stringify(parts);
-  for (const secret of ['SECRET-READ', 'SECRET-DIFF', 'SECRET-DETAIL', '비밀스러운', ref, '/abs/a.js']) assert.ok(!json.includes(secret), `${secret} 은 보내지 않음`);
+  for (const secret of ['SECRET-READ', 'SECRET-DIFF', 'SECRET-DETAIL', '비밀스러운', '/abs/a.js', '../x.png']) assert.ok(!json.includes(secret), `${secret} 은 보내지 않음`);
   assert.equal(parts.filter((p) => 'input' in p || 'output' in p).length, 1, '입력·출력은 명령 단계 하나에만');
 });
 

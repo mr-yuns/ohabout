@@ -61,6 +61,8 @@ const useFound = (p) => useFoundAny([p]);
 export const FileOpener = LocalFiles;
 // 바뀐 파일 카드의 [검토]: 그 차례의 파일로 변경 사항 창을 엽니다(내 AI 창이 줍니다: (files) => void). 없으면 단추를 두지 않습니다.
 export const ReviewOpen = createContext(null);
+// 도구 결과 그림을 흐름이 이미 제자리에 보이는 곳(간단히 보기의 접은 줄 안): 도구 줄은 그림을 다시 그리지 않고 "그림 N장"만 적어요
+export const PicsInFlow = createContext(false);
 // 열어 볼 수 있는 고침 조각: 이 방에 고른 폴더 안이고, 끝났고, 내용을 가린 파일(비밀값)이 아닌 것
 const openable = (p, folder) => !!folder && String(p.path || '').startsWith(`${folder.replace(/\/$/, '')}/`) && !p.hidden && !p.sub && p.status === 'done';
 /** 펼친 목록의 파일 줄(고친 파일·본 그림)이 여는 파일(열 수 없으면 null) */
@@ -192,7 +194,8 @@ const ThinkingPart = memo(function ThinkingPart({ p, k }) {
   );
 });
 
-/** 도구 결과의 이미지 작은 그림 줄: 누르면 크게 봅니다(내 에이전트 대화에서만). 받지 못하면 "이미지를 찾지 못했어요". */
+/** 도구 결과의 이미지 작은 그림 줄: 누르면 크게 봅니다(내 에이전트 대화에서만). 받지 못하면 "이미지를 찾지 못했어요". 접지 않고 그 일 바로 아래 제자리에 둬요(TurnFlow·ToolPart) */
+export const picsLabel = (p, t) => t(p?.group === 'imageGen' ? 'ai.parts.madeImage' : 'ai.parts.resultImage');
 export function ToolImages({ images, label }) {
   const { t } = useT();
   const opener = useContext(FileOpener);
@@ -201,7 +204,7 @@ export function ToolImages({ images, label }) {
   if (!images?.length) return null;
   return (
     <div className="part-images">
-      {images.map((im, i) => <ToolImage key={im.ref} im={im} name={`${label} ${i + 1}`} onOpen={opener?.image ? () => opener.image(im.ref, `${label} ${i + 1}`, row) : null} />)}
+      {images.map((im, i) => <ToolImage key={`${im.ref}:${i}`} im={im} name={`${label} ${i + 1}`} onOpen={opener?.image ? () => opener.image(im.ref, `${label} ${i + 1}`, row) : null} />)}
     </div>
   );
 }
@@ -252,19 +255,18 @@ export function ToolOutput({ text, paths }) {
   return <pre className="code-block part-pre part-out selectable">{text.split('\n').map((l, i) => <React.Fragment key={i}>{i > 0 && '\n'}<OutputLine line={l} opener={opener} paths={paths} /></React.Fragment>)}</pre>;
 }
 
-// 도구 칸을 펼친 안: 명령은 "$ 명령" 머리, 결과는 주소·경로를 눌러 여는 글, 잘린 결과는 [전체 보기], 결과 이미지는 작은 그림 줄
+// 도구 칸을 펼친 안: 명령은 "$ 명령" 머리, 결과는 주소·경로를 눌러 여는 글, 잘린 결과는 [전체 보기]. 결과 그림은 펼치지 않아도 보이는 자리에(ToolPart·TurnFlow)
 // meta: 결과 머리에 둘 "종료 1 · 3.2초"(그것을 말해 주는 머리 줄이 없을 때만, LoneWork)
 export function ToolBody({ p, meta = '' }) {
   const { t } = useT();
   const opener = useContext(FileOpener);
   const output = shownOutput(p); // AI 에게 하는 고정 글("담당자가 허용하지 …")은 뺀 것
-  if (!p.input && !output && !p.images?.length && !meta) return null;
+  if (!p.input && !output && !meta) return null;
   const command = p.group === 'command' || p.tool === 'command' || p.tool === 'Bash';
   const paths = ['read', 'search', 'command', 'other', 'mcp', 'browser', 'control'].includes(p.group);
   return (
     <>
       {p.input && (command ? <pre className="code-block part-pre part-cmd selectable"><span className="part-prompt" aria-hidden="true">$ </span>{p.input}</pre> : <pre className="code-block part-pre selectable">{p.input}</pre>)}
-      <ToolImages images={p.images} label={p.group === 'imageGen' ? t('ai.parts.madeImage') : t('ai.parts.resultImage')} />
       {(output || meta) && <>
         <div className="part-out-head"><span className="mini-label">{t('ai.parts.result')}</span>{meta && <span className={`part-state${badExit(p) ? ' error' : ''}`}>{meta}</span>}{output && p.full && opener?.output && <button type="button" className="link-btn" onClick={() => opener.output(p.full, t('ai.parts.fullResult', { name: p.label || t('ai.parts.tool') }))}>{t('ai.parts.viewAll')}</button>}</div>
         {output && <ToolOutput text={output} paths={paths} />}
@@ -321,23 +323,26 @@ const ToolPart = memo(function ToolPart({ p, k }) {
       {!asksOut && asks}
       <ToolBody p={p} />
     </>
-  ) : p.input || shownOutput(p) || p.images?.length || (asks && !asksOut) ? <>{!asksOut && asks}<ToolBody p={p} /></> : null;
+  ) : p.input || shownOutput(p) || (asks && !asksOut) ? <>{!asksOut && asks}<ToolBody p={p} /></> : null;
   const extra = useOpenLink(p);
   const label = stepLabel(p); // 기록에 남은 글은 그때의 언어라 지금 화면 언어로
   const target = partTarget(p);
   const meta = toolMeta(p), state = shownStatus(p);
-  return (
+  const inFlow = useContext(PicsInFlow);
+  const pics = !inFlow && p.images?.length > 0 ? <ToolImages images={p.images} label={picsLabel(p, t)} /> : null; // 그림은 접지 않고 그 줄 바로 아래에
+  const fold = (
     <Fold k={k} initial={asksOut === 'open'} match={useFound(p)} extra={extra} why={why} note={asksOut ? asks : null} className={`part-tool${p.sub ? ' sub' : ''}${kids?.length ? ' has-sub' : ''}`} head={<>
       <span className="part-mark">{<StatusMark status={state} kind={p.group} />}{taskLive && p.status !== 'running' && <i className="part-live-dot" aria-hidden="true" />}</span>
       <span className="part-label" title={label}>{p.sub ? '↳ ' : ''}{label}</span>
       {target && <span className="part-target" title={target}>{target}</span>}
-      {p.images?.length > 0 && <span className="part-state">{t('ai.parts.imageCount', { n: p.images.length })}</span>}
+      {inFlow && p.images?.length > 0 && <span className="part-state">{t('ai.parts.imageCount', { n: p.images.length })}</span>}
       {meta && <span className={`part-state${badExit(p) ? ' error' : ''}`}>{meta}</span>}
       {tail && <span className="part-state">{tail}</span>}
       {p.task?.id ? <TaskTail p={p} /> : null}
       {STATUS_LABEL[state] && state !== 'running' && !(p.task?.id && state === 'stopped') && <span className={`part-state ${state}`}>{STATUS_LABEL[state]}</span>}
     </>}>{body}</Fold>
   );
+  return pics ? <>{fold}{pics}</> : fold;
 });
 
 const GroupPart = memo(function GroupPart({ g, k }) {
@@ -446,7 +451,7 @@ export function LoneWork({ p, name = '', failed = false }) {
   const count = diff && (p.added > 0 || p.removed > 0);
   const said = words.length > 0 || count || going || !!link;
   const asks = askLines(p);
-  const full = asks || why || note || (diff ? p.diff || diffWhy(p) : p.input || shownOutput(p) || p.images?.length || toolMeta(p));
+  const full = asks || why || note || (diff ? p.diff || diffWhy(p) : p.input || shownOutput(p) || toolMeta(p));
   return (
     <div className="part-lone">
       {asks}

@@ -1809,7 +1809,7 @@ test('여러 파일(solo.file): 조각을 차례로 받아 합치고 SHA-256 을
   const staged = [];
   t.deps.soloFile = async (key, file) => { staged.push([key, file.name, file.bytes.length]); return { id: `00000000-0000-4000-8000-00000000000${(seq += 1)}`, name: file.name, size: file.bytes.length, image: file.bytes[0] === 0x89 }; };
   t.deps.soloFileDrop = (id) => t.calls.push(['drop', id]);
-  t.deps.soloSend = async (key, text, image, files) => { t.calls.push(['soloSend', key, text, image ? 1 : 0, files]); };
+  t.deps.soloSend = async (key, text, image, files, _askId, _agree, now) => { t.calls.push(['soloSend', key, text, image ? 1 : 0, files, ...(now === true ? ['now'] : [])]); };
   const grants = (extra) => async () => ({ grants: ['private', ...extra].map((scope) => ({ provider: 'claude', version: 1, scope, roomId: null })) });
   const info = t.resultOf(await t.ask('info', {})).value;
   const { PHONE_FILES_TOTAL } = await import('../electron/remoteAi.mjs');
@@ -1842,7 +1842,7 @@ test('여러 파일(solo.file): 조각을 차례로 받아 합치고 SHA-256 을
   // 글 없이 사진·파일만 보내도 받음(Mac 입력칸과 같음). 붙인 것이 없으면 빈 글은 그대로 거절
   const only = (await send(png, 'only.png', 'x'.repeat(20))).value;
   assert.deepEqual(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '', files: [only.id], now: true })).value, { queued: true });
-  assert.deepEqual(t.calls.filter((c) => c[0] === 'soloSend').at(-1), ['soloSend', 'claude:k1', '', 0, [only.id]]);
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'soloSend').at(-1), ['soloSend', 'claude:k1', '', 0, [only.id], 'now'], '붙인 말의 now 는 Mac 이 줄에 세운 뒤 곧바로 이어 넣게 넘김');
   assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '' })).error.code, 'bad_request');
   assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', files: [only.id] })).error.code, 'bad_request');
   // 한 번 넣은 번호·다른 작업·모르는 번호는 받지 않음(Mac 화면에서 첨부한 파일을 폰이 가리킬 수 없음)
@@ -1899,7 +1899,7 @@ test('여러 파일: Mac 은 다 받은 파일을 새 작업 화면의 첨부 �
   // 이 Mac 에 있는 작업에만(감사 P2-5): 첫 조각에서 미리, 다 받은 뒤 보관소에 둘 때 다시
   assert.match(main, /soloFile: \(key, file\) => \{\n\s+needUser\(\);\n\s+const k = soloNo\(key\);\n\s+if \(!soloStore\.get\(k\)\) throw Object\.assign\(localError\(t\('main\.remoteAi\.taskNotFound'\)\), \{ code: 'bad_request', remote: true \}\);\n\s+return soloFiles\.receive\(soloSlot\(k\), \{ name: file\.name, bytes: file\.bytes, placeOk: file\.placeOk, phone: true \}\);/); // 폰 파일은 Mac 화면 붙여 두기 상한에서 빼요(2026-12-20)
   assert.match(main, /soloKnown: \(key\) => \{ try \{ return !!soloStore\.get\(soloNo\(key\)\); \} catch \{ return false; \} \},/);
-  assert.match(main, /async function remoteSoloSend\(rawKey, text, image, files = \[\], askId = '', agree = ''\) \{/);
+  assert.match(main, /async function remoteSoloSend\(rawKey, text, image, files = \[\], askId = '', agree = '', now = false\) \{/);
   assert.match(main, /const ids = \[\.\.\.remoteImage\(soloFiles, soloSlot\(key\), image\), \.\.\.files\];/);
 });
 
@@ -2257,7 +2257,7 @@ test('채널 내 AI 옛 길: 옛 폰의 그림 한 장(image)은 그대로, 1.0.
   assert.equal(info.attach.room, undefined, '채널 내 AI 는 그림 한 장');
   assert.equal(old.t.resultOf(await old.t.ask('room.file', { roomId: 3, upload: 'j'.repeat(20), part: 0, parts: 1, size: 1, data: 'AA' })).error.code, 'bad_op');
   const orch = readFileSync(new URL('../electron/orchestrator.mjs', import.meta.url), 'utf8');
-  assert.match(orch, /askFromPhone\(roomId, body, attach = \(\) => null, askId = '', stopRepeats = null, \{ command = null, op = '' \} = \{\}\) \{\n\s+this\.phoneAskReady\(roomId\);/);
+  assert.match(orch, /askFromPhone\(roomId, body, attach = \(\) => null, askId = '', stopRepeats = null, \{ command = null, op = '', now = false \} = \{\}\) \{\n\s+this\.phoneAskReady\(roomId\);/);
 });
 
 // 검토 6a: 실제 AiFiles(방별 보관소) 하나로 Mac 쪽 방 파일 길을 돌려 봐요(main.mjs 가 쓰는 remoteRoomFiles 그대로)

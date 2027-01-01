@@ -37,6 +37,13 @@ test('폰이 받는 기록: 조각의 images 는 개수라 세지 않고, 결과
   assert.deepEqual(entryPics(e).map((p) => p.kind), ['data', 'tool', 'tool']);
 });
 
+test('폰이 받는 기록: 흐름에 이미 그린 그림(나뉜 차례는 차례 전체 turnParts)은 답 끝 모음에서 빼서 두 번 넘겨 보지 않아요', () => {
+  const shot = (id, ref) => ({ id, kind: 'tool', group: 'browser', status: 'done', images: [ref] });
+  // 끼워 넣은 말로 나뉜 차례의 마지막 줄: 조각은 뒤 묶음만, 그림 r1 은 앞 묶음(aiSteps 줄)에 있음
+  const tail = { id: 't', type: 'ai', text: '끝', parts: [shot('2', 'r2')], turnParts: [shot('1', 'r1'), shot('2', 'r2')], images: ['r1', 'r2', 'r3'] };
+  assert.deepEqual(entryPics(tail).filter((p) => p.kind === 'tool').map((p) => p.ref), ['r2', 'r3'], '뒤 묶음의 r2 는 조각에서 한 번, 흐름에 없는 r3 만 모음에서');
+});
+
 test('넘겨 볼 차례는 대화 전체로 이어지고, 한 줄에 같은 그림이 거듭 있으면 처음 것만, 열 수 없는 것은 빠져요', () => {
   const rows = [{ id: 'm1', type: 'me', files: [{ file: 's.png', image: true }] }, { id: 'a1', type: 'ai', text: '![x](/w/x.png) ![x](/w/x.png)', parts: [{ id: '1', kind: 'tool', images: ['r1'], status: 'done' }] }, { id: 'a2', type: 'ai', text: '![x](/w/x.png)' }];
   const list = chatPics(rows, make);

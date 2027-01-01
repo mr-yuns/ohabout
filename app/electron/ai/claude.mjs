@@ -1175,6 +1175,14 @@ export function spawnedByApp(pid, stamp = '', { self = process.pid, parentOf = p
 export const CLAUDE_IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
 export const CLAUDE_IMAGE_MAX = 3.75 * 1024 * 1024; // 한 장의 크기 상한(base64 로 5MB 안쪽)
 export const CLAUDE_IMAGES_MAX = 10;
+/**
+ * 일하는 중에 보낸 말에 붙인 파일의 폴더를 이 차례의 읽기 허용(readDirs)에 더해요. 승인 판단(judgeTool)이 같은 목록을 보므로 그 파일은 묻지 않고 읽어요.
+ * 앱이 만든 절대 경로만 받아요(첨부 폴더 하나).
+ */
+export function openDirs(readDirs, dirs = []) {
+  for (const d of Array.isArray(dirs) ? dirs : []) if (typeof d === 'string' && d.startsWith('/') && !d.includes('..') && !readDirs.includes(d)) readDirs.push(d);
+}
+// 일하는 중에 보낸 말의 그림도 첫 말처럼 이미지 블록으로 실어요(soloRunner.steer). 읽지 못한 그림은 빼고 글과 파일 안내는 그대로 가요.
 /** 그림 경로들 → { blocks: image 블록 목록, skipped: 넘기지 못한 파일 이름 } (fs 함수는 시험에서 바꿔 끼움) */
 export function claudeImageBlocks(paths = [], { read = readFileSync, size = (p) => statSync(p).size } = {}) {
   const blocks = [];
@@ -1239,9 +1247,9 @@ export function steerInput(first, { signal = null, uuid = randomUUID, images = [
     get answered() { return tracker.answered; },
     /** 아직 처리됐다는 말을 듣지 못한 말인지(번호로) */
     waits: (id) => tracker.has(id),
-    push(text, uuid) {
+    push(text, uuid, blocks = []) {
       if (closed) return false;
-      queue.push(make(text, { priority: 'next' }, [], uuid));
+      queue.push(make(text, { priority: 'next' }, blocks, uuid));
       wake?.();
       return true;
     },
@@ -1663,7 +1671,7 @@ async function runClaudeOnceIn({ tools = null, mode, cwd, prompt, system, sessio
   // stopTask: 이 실행이 도는 동안 백그라운드 작업(명령·보조 AI)을 멈춥니다(SDK Query.stopTask, 멈추면 task_notification 이 stopped 로 옴).
   // background: 지금 앞에서 도는 명령·보조 AI 를 뒤로 보냅니다(Claude Code 의 Ctrl+B, SDK Query.backgroundTasks).
   // control: 세션 정보 칸이 도는 실행에 제어 요청(MCP 다시 연결·켜고 끄기, 컨텍스트 분류)을 보낼 때(query 가 없으면 null)
-  if (input && onSteer) onSteer({ tells: true, send: async (text, id = randomUUID(), { onFate = null } = {}) => { if (!input.push(text, id)) return false; reads.add(id, onFate); return true; }, stopTask: async (taskId) => { if (!q?.stopTask) return false; await q.stopTask(String(taskId)); return true; }, background: async (toolUseId) => (q?.backgroundTasks ? q.backgroundTasks(toolUseId || undefined) : false), control: async (fn) => (q && !input.closed ? fn(q) : null),
+  if (input && onSteer) onSteer({ tells: true, send: async (text, id = randomUUID(), { onFate = null, images: pics = [], dirs = [] } = {}) => { openDirs(readDirs, dirs); if (!input.push(text, id, claudeImageBlocks(pics).blocks)) return false; reads.add(id, onFate); return true; }, stopTask: async (taskId) => { if (!q?.stopTask) return false; await q.stopTask(String(taskId)); return true; }, background: async (toolUseId) => (q?.backgroundTasks ? q.backgroundTasks(toolUseId || undefined) : false), control: async (fn) => (q && !input.closed ? fn(q) : null),
     // 도는 중에 고른 승인 방식이 좁아지면 이 실행에도 바로 닿게 합니다. 좁히지 못하면 끊습니다(넓히는 것은 다음 실행부터).
     narrow: async (picked) => {
       const want = optionsOf(picked).permissionMode;
@@ -1965,10 +1973,11 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
     // stopTask·background·control 은 세션이 열려 있는 동안 늘 쓸 수 있지만, 일하는 중의 통로로도 알립니다(일하는 중에 보내기와 같은 자리).
     onSteer?.({
       tells: true,
-      send: async (text, id = randomUUID(), { onFate = null } = {}) => {
+      send: async (text, id = randomUUID(), { onFate = null, images: pics = [], dirs = [] } = {}) => {
         if (over || host.closed) return false;
+        openDirs(readDirs, dirs);
         tracker.add(id);
-        if (!host.push(userMessage(text, { uuid: id, priority: 'next' }), { steer: true, text, onFate })) return false;
+        if (!host.push(userMessage(text, { uuid: id, priority: 'next', blocks: claudeImageBlocks(pics).blocks }), { steer: true, text, onFate })) return false;
         steered.push(id);
         return true;
       },

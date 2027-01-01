@@ -1086,6 +1086,8 @@ button.ai-status-line:hover { background: var(--hover); }
 .ai-me-wrap .ai-me { max-width: 100%; }
 /* 일하는 중에 도는 작업에 이어 넣은 말: 말풍선 아래 작은 표시 */
 .ai-me-note { margin-top: 2px; font-size: var(--fs-caption); color: var(--sub); }
+/* 파일·고른 글까지 붙은 말의 보낸 곳 표시(AiChat.jsx notesLast): 첨부 아래 오른쪽 끝 */
+.ai-me-notes { align-self: flex-end; max-width: 86%; display: flex; flex-direction: column; align-items: flex-end; margin-top: -6px; }
 /* 요청 없이 이어 온 답(백그라운드 작업이 끝나 이어서 답함)과 다음 요청 제안 칩 */
 .ai-goal { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-bottom: 1px solid var(--line); font-size: var(--fs-meta); color: var(--ink-2); }
 .ai-goal-label { flex: none; color: var(--sub); font-size: var(--fs-caption); }
@@ -2856,7 +2858,7 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .md-exact.selectable .md-table :is(th, td) { min-width: 0; white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; }
 @container ai-transcript (max-width: 440px) {
   .ai-log-inner { --turn-gap: 18px; }
-  .ai-entry-box[data-kind="me"] > :is(.ai-me-wrap, .ai-me-files, .ai-me-quotes) { max-width: 94%; }
+  .ai-entry-box[data-kind="me"] > :is(.ai-me-wrap, .ai-me-files, .ai-me-quotes, .ai-me-notes) { max-width: 94%; }
   .ai-text.chat-prose :is(ul, ol) { padding-inline-start: 1.3em; }
 }
 

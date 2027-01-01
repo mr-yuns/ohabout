@@ -1865,6 +1865,8 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .md-image.sized { width: min(var(--iw) * 1px, 16rem * var(--iw) / var(--ih)); height: auto; aspect-ratio: var(--iw) / var(--ih); object-fit: cover; }
 .md-image-alt { color: var(--sub); font-style: italic; }
 .ai-images { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+/* 대화 흐름 제자리의 그림 줄: 아래 글과 붙지 않게 위아래를 띄워요(Mac .turn-flow 의 칸 사이와 비슷하게) */
+.ai-images.in-flow { margin: 8px 0 12px; }
 .ai-image { display: inline-flex; align-items: center; justify-content: center; width: 5.5rem; height: 4.2rem; padding: 0; border: 1px solid var(--line); border-radius: var(--r-xs); background: var(--surface); overflow: hidden; }
 .ai-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ai-image.wait { background: var(--line); opacity: .5; }
