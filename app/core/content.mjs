@@ -263,6 +263,8 @@ const isPurged = (m) => !!m && !m.deleted && m.kind !== 'system' && (m.purged ==
 
 /** 이름을 그리기 전의 값(찾기 색인이 저장할 것). 기호 열쇠라 화면으로 넘어가지 않아요 */
 export const STORED = Symbol('stored');
+const SEEN_NAMES_MAX = 5000; // 방마다 기억하는 이름 수
+const NOT_NAMES = new Set(['삭제된 계정', '알 수 없음']); // hangul-ok: 서버가 이름 대신 싣는 저장 값(displayNames.mjs)
 
 export function hideDeletedAuthor(message, authors) {
   if (!message || !authors.has(message.authorId)) return message;
@@ -307,6 +309,8 @@ export function findMentions(text, members, picked = null) {
   }
   return members.filter((m) => hit.has(m.name)).map((m) => m.userId);
 }
+
+const knownPeople = (names) => Object.entries(names || {}).map(([id, name]) => ({ userId: Number(id), name })).filter((p) => p.userId > 0 && typeof p.name === 'string');
 
 // 응답 안에 열쇠를 기다리느라 못 푼 것이 있는지(얕게 훑습니다: 응답 → 목록 → 항목 → 그 안의 한 겹).
 function waitsForKey(value, depth = 0) {
@@ -460,6 +464,28 @@ export class Content {
     // "주소|clientId" → 같은 글을 올린 시도들의 약속·salt 짝. 응답이 끊겨 같은 clientId 로 다시 올리면 서버가 처음 만든 글을 돌려주므로(repeated)
     // 그 글을 이번 약속이 아니라 앞 시도의 짝과 견줍니다. 메모리에만 둡니다(앱을 다시 켜면 모름 → 공개된 씨앗만 확인).
     this.gamePledges = new Map();
+    // 방마다 이 기기가 본 이름 → 사람 번호. 이름을 바꿨거나 방을 나간 사람의 옛 이름이 든 글(바뀌기 전에 쓴 글·인용)을 잠글 때 누구인지 알아봐요. 메모리에만 둡니다.
+    this.seenNames = new Map();
+  }
+
+  /** 이 방에서 본 이름을 기억해요. names: { 번호: 이름 } */
+  rememberNames(roomId, names) {
+    if (!Number.isSafeInteger(roomId)) return;
+    for (const [id, name] of Object.entries(names || {})) {
+      if (typeof name !== 'string' || !name.trim() || NOT_NAMES.has(name)) continue;
+      const seen = this.seenNames.get(roomId) || this.seenNames.set(roomId, new Map()).get(roomId);
+      seen.delete(name); // 마지막에 본 사람이 이기고, 오래된 것부터 버려요
+      seen.set(name, Number(id));
+      if (seen.size > SEEN_NAMES_MAX) seen.delete(seen.keys().next().value);
+    }
+  }
+  #rememberMembers(roomId, members) {
+    this.rememberNames(roomId, Object.fromEntries((Array.isArray(members) ? members : []).filter((m) => m?.userId).map((m) => [m.userId, m.name])));
+  }
+  // 지금 이 방의 누구의 이름도 아닌 것만(지금 구성원의 이름이 먼저예요)
+  #oldNames(roomId, members) {
+    const now = new Set(members.map((m) => m.name));
+    return [...(this.seenNames.get(roomId) || [])].filter(([name]) => !now.has(name)).map(([name, userId]) => ({ userId, name }));
   }
 
   /** 로그아웃·로그인 만료: 가지고 있던 파일 열쇠를 지웁니다. */
@@ -479,6 +505,7 @@ export class Content {
     this.reportedUnverifiedLookups.clear();
     this.deletedFiles.clear();
     this.gamePledges.clear();
+    this.seenNames.clear();
     this.uploadEpoch++;
     for (const draft of this.uploadDrafts.values()) draft.key.fill(0);
     this.uploadDrafts.clear();
@@ -785,24 +812,37 @@ export class Content {
   // 이 방 사람들의 번호와 이름. 한 번 잠그는 동안 한 번만, 필요할 때 받아요
   #roster(roomId) {
     let asked = null;
-    return () => (asked ??= this.api('GET', `/api/rooms/${roomId}/keys/members`).then((r) => (r?.members || []).filter((m) => typeof m.name === 'string')));
+    const roster = () => (asked ??= this.api('GET', `/api/rooms/${roomId}/keys/members`).then((r) => {
+      const members = (r?.members || []).filter((m) => typeof m.name === 'string');
+      this.#rememberMembers(roomId, members);
+      return members;
+    }));
+    roster.roomId = roomId;
+    return roster;
   }
 
   /**
-   * 잠글 내용의 사람 이름을 번호 표시로 바꿔요(people.mjs). known: 고치거나 옮기는 글에 이미 있던 사람의 이름({ 번호: 이름 }, 방을 나간 사람도 알아보게).
+   * 잠글 내용의 사람 이름을 번호 표시로 바꿔요(people.mjs). known: 그 글에서 누구인지 이미 아는 이름({ 번호: 이름 }): 고치거나 옮기는 글에 실린 것, 보내기 전에 적어 둔 것.
+   * 이름은 known → 지금 구성원 → 이 방에서 전에 본 이름 순서로 맞춰요(그사이 이름을 바꿨거나 나간 사람도 알아보게).
    * 서버에는 peopleIn 으로 모은 번호만 알려요(people). 서버는 그 번호의 지금 이름을 글을 내보낼 때마다 실어 줘요.
    */
   async #hide(roster, content, called = [], known = null) {
     if (!await this.liveNames?.()) return content;
-    const kept = Object.entries(known || {}).map(([id, name]) => ({ userId: Number(id), name }));
-    return hidePeople(content, needsPeople(content) ? [...await roster(), ...kept] : [], called);
+    if (!needsPeople(content)) return hidePeople(content, [], called);
+    const members = await roster();
+    return hidePeople(content, [...knownPeople(known), ...members, ...this.#oldNames(roster.roomId, members)], called);
   }
 
   // 부른 사람 목록을 만듭니다. before 는 글을 고칠 때 그 글에서 이미 부르고 있던 사람들입니다(동명이인 가운데 그 사람만 남기려고).
-  async #mentions(roster, text, picked, before = null) {
+  // known: 글을 쓸 때 적어 둔 이름. 그사이 이름을 바꾼 구성원도 옛 이름으로 알아봐요.
+  async #mentions(roster, text, picked, before = null, known = null) {
     if (!text.includes('@')) return [];
     const list = await roster();
-    if (Array.isArray(picked) || !before) return findMentions(text, list, picked);
+    if (Array.isArray(picked) || !before) {
+      const here = new Set(list.map((m) => m.userId));
+      const old = [...knownPeople(known), ...this.#oldNames(roster.roomId, list)].filter((m) => here.has(m.userId));
+      return [...new Set(findMentions(text, [...list, ...old], picked))];
+    }
     const kept = list.filter((m) => before.includes(m.userId) && text.includes('@' + m.name));
     let rest = text;
     for (const name of new Set(kept.map((m) => m.name))) rest = rest.split('@' + name).join(' ');
@@ -946,10 +986,11 @@ export class Content {
     const mid = newMid();
     const rawLease = kind === 'chat' && b.asAi && given?.svcBot?.run && typeof b.svcRawLease === 'string' ? b.svcRawLease : '';
     const roster = this.#roster(roomId);
-    const mentions = rawLease ? [] : await this.#mentions(roster, content.text, b.mentions);
+    const known = b.names && typeof b.names === 'object' ? b.names : null; // 글을 쓸 때의 이름(people.mjs saidNames). 서버로는 가지 않아요
+    const mentions = rawLease ? [] : await this.#mentions(roster, content.text, b.mentions, null, known);
     const typed = cleanTyped(content);
-    const hidden = rawLease ? typed : await this.#hide(roster, typed, mentions);
-    const relay = relayText ? await this.#hide(roster, cleanTyped({ text: relayText }), mentions) : null;
+    const hidden = rawLease ? typed : await this.#hide(roster, typed, mentions, known);
+    const relay = relayText ? await this.#hide(roster, cleanTyped({ text: relayText }), mentions, known) : null;
     if (relay) meta = { ...(meta || {}), relay: { original: this.#sealWith(current, roomId, KIND.message('relay'), { by, mid, ...relay }), keyVersion: current.keyVersion } };
     if (relay && meta.relay.original.length > SEALED_MAX) throw refuse('too_long', 'core.content.quotedTooLong');
     const out = {
@@ -967,7 +1008,7 @@ export class Content {
     if (kind === 'ai_draft' || directReply) {
       const title = kind === 'ai_draft' ? content.title : firstLine(content.text, 60);
       const basis = questionBasisPreview(b.questionBasis);
-      request = await this.#hide(roster, cleanTyped({ title, ...(basis ? { questionBasis: basis } : {}) }), mentions);
+      request = await this.#hide(roster, cleanTyped({ title, ...(basis ? { questionBasis: basis } : {}) }), mentions, known);
       out.requestBody = this.#sealWith(current, roomId, KIND.message('decision_request'), { by, mid: newMid(), rev: 0, ...request });
     }
     const people = peopleIn(hidden, relay, request);
@@ -1493,7 +1534,14 @@ export class Content {
     // 사람 번호 표시를 서버가 실어 준 지금 이름으로 그려요. 보관소에는 표시 그대로 있어 이름이 바뀌면 다음에 열 때 새 이름이에요
     const stored = content;
     content = drawPeople(stored, m.names);
-    if (content !== stored) out[STORED] = { text: stored.text, title: stored.title, note: stored.note, l10n: stored.l10n };
+    this.rememberNames(m.roomId, m.names);
+    if (!m.authorBot && m.authorId) this.rememberNames(m.roomId, { [m.authorId]: m.authorName });
+    if (content !== stored) {
+      // 질문에 붙은 고른 글의 꼬리(옛 앱용)는 본문이 아니에요
+      const text = typeof stored.text === 'string' && m.kind === 'question' && Array.isArray(stored.quotes) && stored.quotes.length ? withoutTail(stored.text, stored.quotes.length) : stored.text;
+      out[STORED] = { text, title: stored.title, note: stored.note, l10n: stored.l10n };
+      if (typeof text === 'string' && peopleIn(text).length && !['decision', 'decision_request'].includes(m.kind) && !stored.ladder && !stored.game) out.said = text; // 이름을 그리기 전의 본문(people.mjs renamePerson, 넘기기 지문)
+    }
     if (m.kind === 'question' && content.workspaceReview === true) out.meta.workspaceReview = true;
     const text = typeof content.text === 'string' ? content.text : '';
     // 봇 호출: 사람 글과 봇 글(봇끼리 부르기) 모두 잠긴 덩어리와 서버 경로 양쪽에 있는 대상만 봐요.
@@ -1932,6 +1980,7 @@ export class Content {
     if (o.request && typeof o.request === 'object') o.request = this.openMessage(o.request);
     if (Array.isArray(o.openRequests)) o.openRequests = o.openRequests.map((r) => this.#titled(r));
     // 방을 통째로 읽은 응답에는 이 방의 열쇠 상태를 붙입니다(화면이 "열쇠를 기다리는 중"을 보여 주는 데 씀).
+    if (o.room?.id && Array.isArray(o.members)) this.#rememberMembers(o.room.id, o.members);
     if (o.room?.id && Array.isArray(o.members)) o.keyState = this.vault.roomState(o.room.id);
     return o;
   }
@@ -1986,6 +2035,7 @@ export class Content {
   /** 방 서버가 보낸 실시간 메시지에 든 잠긴 내용을 풉니다(그 밖의 메시지는 그대로). */
   openEvent(msg) {
     if (msg?.type !== 'event' || !msg.data) return msg;
+    if (msg.event === 'member.changed' && msg.data.member) this.#rememberMembers(Number(msg.roomId), [msg.data.member]);
     if (msg.event === 'message.created' || msg.event === 'message.updated') {
       const data = this.openMessage(msg.data);
       this.#tell([data]);

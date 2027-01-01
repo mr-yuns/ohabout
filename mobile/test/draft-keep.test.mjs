@@ -6,7 +6,7 @@ import { MobileRoom } from '../src/bridge/session.js';
 import { keepDisk } from '../src/bridge/fileKeep.js';
 import { DRAFT_KEEP_MS, DRAFT_MAX, DraftStore } from '../src/bridge/draftStore.js';
 import { createRoomPlaces } from '../src/bridge/roomPlaces.js';
-import { roomDraft } from '../src/ui/roomDraft.js';
+import { messageRequest, roomDraft } from '../src/ui/roomDraft.js';
 import { leavingRoom } from '../src/ui/roomGone.js';
 import { outItem } from '../../app/src/lib/outbox.js';
 import { aiDraft, withFailed } from '../src/ui/aiDraft.js';
@@ -62,6 +62,31 @@ test('앱을 껐다 켜도 채널·스레드·에이전트 작업·작업 공간
   aiDraft(two, id, 'new').set('text', '');
   await two.drafts.writing;
   assert.deepEqual(p.rows().map((r) => r.k).sort(), ['draft:chat:5/7', 'draft:room:5', 'draft:solo:claude:a']);
+});
+
+test('쓰던 글의 @이름: 꺼져 있던 사이 그 사람이 이름을 바꿔도 지금 이름으로 고쳐지고, 보낼 글에 그때의 이름이 실려요', async () => {
+  const p = await phone();
+  const one = p.start();
+  const { id } = await one.login('a@example.com', PW);
+  const members = [{ userId: 2, name: '가온' }, { userId: 3, name: '가온유' }];
+  roomDraft(one, id, 5).edit({ text: '@가온 @가온유 봐요' });
+  roomDraft(one, id, 5).follow(members);
+  assert.deepEqual(roomDraft(one, id, 5).snapshot().names, { 2: '가온', 3: '가온유' });
+  await write(one);
+  const two = p.start();
+  await two.restore();
+  const draft = roomDraft(two, id, 5), now = [{ userId: 2, name: '졸린 수달' }, members[1]];
+  draft.follow(now);
+  const { text, names } = draft.snapshot();
+  assert.deepEqual([text, names], ['@졸린 수달 @가온유 봐요', { 2: '졸린 수달', 3: '가온유' }]);
+  const seen = draft.snapshot();
+  draft.follow(now);
+  assert.equal(draft.snapshot(), seen, '바뀐 것이 없으면 다시 그리지 않아요');
+  const body = messageRequest({ text }, { members: now, meId: 1 });
+  assert.deepEqual([body.mentions, body.names], [[2, 3], names]);
+  draft.edit({ text: '' });
+  draft.follow(now);
+  assert.equal(draft.snapshot().names, null);
 });
 
 test('로그아웃·원격 로그아웃에서 지우고(만료는 login-expiry-keep.test.mjs), 계정을 바꾸면 남겨 두었다가 돌아오면 다시 보임(다른 계정에는 안 보임)', async () => {

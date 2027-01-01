@@ -27,7 +27,7 @@ import { contentQuery, findQueryMatch, queryMatcher } from './choseong.mjs';
 import { SVC_NAME_MAX, svcNameOf } from '../core/botName.mjs';
 import { cleanL10n } from '../core/l10n.mjs';
 import { STORED } from '../core/content.mjs';
-import { drawPeople, drawText, peopleIn } from '../core/people.mjs';
+import { PEOPLE_MAX, drawPeople, drawText, peopleIn } from '../core/people.mjs';
 
 const MAGIC = Buffer.from('HDLSRCH1'); // 파일 머리(형식 1)
 const KIND = 'local.search'; // 묶음을 잠글 때 함께 묶는 이름
@@ -64,6 +64,7 @@ export function rootLine(text) {
   const first = String(text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
   return first.length > ROOT_LINE ? `${first.slice(0, ROOT_LINE - 1)}…` : first;
 }
+const DELETED_NAME = '삭제된 계정'; // hangul-ok: 계정을 지울 때 서버가 남기는 저장 이름(데이터)
 const emptyCursor = () => ({ head: 0, tail: 0, done: false, walkedAt: 0, retry: false });
 
 // 이름을 그리기 전의 글(core/people.mjs 의 사람 번호 표시가 든 것). 색인은 이것을 적고, 보이거나 찾을 때는 방마다 적어 둔 지금 이름(names)으로 그려요.
@@ -408,7 +409,7 @@ export class SearchIndex {
       let text = op[7];
       const names = this.names.get(roomId);
       const raw = text;
-      const lang = langOf(drawPeople(rawLang, names));
+      const lang = langOf(drawPeople(rawLang && { ...rawLang, text: raw }, names));
       text = drawText(raw, names);
       if (!Number.isSafeInteger(roomId) || !Number.isSafeInteger(id) || typeof text !== 'string') return;
       const authorName = names?.[authorId] ?? savedName;
@@ -459,13 +460,14 @@ export class SearchIndex {
     }
   }
 
-  /** 색인에 나오는 사람들(방마다 번호 목록). 연결될 때 지금 이름을 물을 것 */
+  /** 색인에 나오는 사람들(방마다 번호 목록). 연결될 때 지금 이름을 물을 것. 서버가 한 묶음에서 보는 만큼(PEOPLE_MAX)씩 나눠요 */
   people() {
-    return [...this.byRoom].map(([roomId, list]) => {
+    return [...this.byRoom].flatMap(([roomId, list]) => {
       const ids = new Set(Object.keys(this.names.get(roomId) || {}).map(Number));
       for (const m of list.values()) if (m.authorId) ids.add(m.authorId);
-      return { roomId, ids: [...ids] };
-    }).filter((r) => r.ids.length);
+      const all = [...ids];
+      return Array.from({ length: Math.ceil(all.length / PEOPLE_MAX) }, (_, i) => ({ roomId, ids: all.slice(i * PEOPLE_MAX, (i + 1) * PEOPLE_MAX) }));
+    });
   }
 
   /** 이 방 사람들의 지금 이름. 달라진 것만 적어요 */
@@ -569,6 +571,11 @@ export class SearchIndex {
     await this.ready;
     if (!this.scope || turn !== this.turn) return;
     const ids = new Set(authors);
+    // 남의 글에 나오는 그 사람의 이름도 지워요
+    for (const [roomId, names] of this.names) {
+      const gone = Object.keys(names).filter((id) => ids.has(Number(id)));
+      if (gone.length) this.setNames(roomId, Object.fromEntries(gone.map((id) => [id, DELETED_NAME])));
+    }
     for (const [roomId, messages] of this.byRoom) {
       for (const message of messages.values()) {
         if (ids.has(message.authorId)) this.#do(['d', roomId, message.id]);

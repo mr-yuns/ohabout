@@ -89,7 +89,7 @@ export function outItem({ roomId, threadId = null, body, text, files = [], me, c
     body: { ...body, ...(threadId ? { threadId } : {}), clientId: cid },
     text: bodyText(text, files), files: files.map(({ id, name, size, image, w, h, keep }) => ({ id, name, size, image: !!image, ...(w > 0 && h > 0 ? { w, h } : {}), ...(keep ? { keep } : {}) })), // w·h: 그림의 가로세로(보내는 중에도 진짜 글과 같은 자리)
     authorId: me?.id ?? null, authorName: me?.name || '',
-    ...(also ? { also: { ...also, ...(body.mentions ? { mentions: body.mentions } : {}) } } : {}), // 스레드 답글을 채널에도 올릴 사본(스레드 답글이 서버에 닿은 뒤에 보냄, App.jsx settleSent)
+    ...(also ? { also: { ...also, ...(body.mentions ? { mentions: body.mentions } : {}), ...(body.names ? { names: body.names } : {}) } } : {}), // 스레드 답글을 채널에도 올릴 사본(스레드 답글이 서버에 닿은 뒤에 보냄, App.jsx settleSent)
   };
 }
 
@@ -301,7 +301,7 @@ export function copyBody(also, cid, back = false, reply = null) {
   const files = back ? also.had ?? also.files : also.files; // had 가 없으면 이번 실행에서 보낸 답글(붙인 파일도 함께 감)
   // 글 없이 파일만 보낸 답글: 빈 글은 보낼 수 없어 "파일 N개"를 글로(보는 사람 언어로 그리게 번역 칸과 함께)
   const named = !String(also.body || '').trim() && files ? sharedText('notes.files.count', { n: files }) : null;
-  return { kind: 'chat', body: named ? named.text : also.body, ...(named ? { l10n: named.l10n } : {}), ...(also.mentions ? { mentions: also.mentions } : {}), clientId: `${cid}-ch`, ...(reply ? { threadReply: reply } : {}), meta: { fromThread: also.rootId, ...(files ? { fromThreadFiles: files } : {}) } };
+  return { kind: 'chat', body: named ? named.text : also.body, ...(named ? { l10n: named.l10n } : {}), ...(also.mentions ? { mentions: also.mentions } : {}), ...(also.names ? { names: also.names } : {}), clientId: `${cid}-ch`, ...(reply ? { threadReply: reply } : {}), meta: { fromThread: also.rootId, ...(files ? { fromThreadFiles: files } : {}) } };
 }
 /** 사본이 끊겨서 가지 못했거나 한꺼번에 이어 보내다 빠르기 한도에 걸렸는지: 답글은 이미 갔으니 줄을 숨긴 채 남겨 두었다가 사본만 마저 보내요. 그 밖은 올리지 못했다고 알려요 */
 export const copyWaits = (e, connected) => failState(e, connected) === 'queued' || e?.code === 'too_fast';
@@ -434,6 +434,7 @@ export function unsentTexts(items, roomId, threadId = null) {
 }
 
 export const replyDraftKey = key => `${key}:unsent:reply`;
+export const draftNamesKey = key => `${key}:unsent:names`; // 쓰던 글의 @이름이 누구인지(core/people.mjs saidNames)
 export const draftFilesKey = key => `${key}:unsent:files`; // 붙여 두고 보내지 않은 파일의 번호(내용은 메인이 잠가 둠, lib/keptFiles.js)
 export const questionDraftKey = key => `${key}:unsent:question`; // 답을 받지 못한 질문의 번호와 그 글(lib/useAskedQuestion.js)
 export const recoveredQueueKey = key => `${key}:unsent:drafts`;

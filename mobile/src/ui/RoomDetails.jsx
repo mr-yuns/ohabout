@@ -191,7 +191,7 @@ export function updateCollection(current, msg, { roomId, userId, dm = false, lat
   if (msg.type === 'room.cleared') return { list: current.list.filter((m) => m.id > msg.fromId), more: false }; // 다른 기기에서 나간 다이렉트 메시지
   if (msg.type !== 'event') return current;
   if (msg.event === 'message.updated') return swap((m) => (m.id === msg.data?.id ? mergeMessageRevision(m, msg.data) : m));
-  if (msg.event === 'member.changed') return swap((m) => renamePerson(m, msg.data?.member));
+  if (msg.event === 'member.changed') return swap((m) => renamePerson(m, msg.data?.member ?? msg.data?.renamed));
   const root = msg.event === 'message.created' && msg.data?.threadRoot;
   return root ? swap((m) => (m.id === root.id ? { ...m, thread: root.thread } : m)) : current;
 }

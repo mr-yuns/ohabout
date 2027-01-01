@@ -68,7 +68,7 @@ export function hearRange(own, msg, { roomId, userId, threadId = null, dm = fals
   }
   if (msg?.type !== 'event' || Number(msg.roomId) !== roomId) return own;
   if (msg.event === 'message.updated') return swap((m) => (m.id === msg.data?.id ? newer(m, msg.data) : m));
-  if (msg.event === 'member.changed') return swap((m) => renamePerson(m, msg.data?.member));
+  if (msg.event === 'member.changed') return swap((m) => renamePerson(m, msg.data?.member ?? msg.data?.renamed));
   // 대화는 지난 글을 보고 있는데 나는 끝까지 받음: 새 글은 넘기다 끝에 가까워지면 받아요
   const mine = msg.event === 'message.created' && (threadId ? msg.data?.threadId === threadId : !msg.data?.threadId);
   return mine && !own.next && own.hi >= tail && msg.data.id > own.hi ? { ...own, next: true } : own;

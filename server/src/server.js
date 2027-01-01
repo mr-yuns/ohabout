@@ -2170,7 +2170,11 @@ export function createRoomServer({
         AND json_extract(rq.meta, '$.questionId') IN (SELECT value FROM json_each(?))
       ORDER BY json_extract(rq.meta, '$.questionId'), rq.id`),
     setDecisionPeople: db.prepare('UPDATE decisions SET people = ? WHERE request_id = ?'),
-    wroteInRoom: db.prepare('SELECT 1 AS x FROM messages WHERE room_id = ? AND author_id = ? LIMIT 1'),
+    // 이 방에 쓴 글이 시작점(floor) 뒤에 있는지. 댓글은 원글의 자리로 봐요(원글을 볼 수 없으면 댓글도 볼 수 없어요)
+    wroteInRoom: db.prepare('SELECT 1 AS x FROM messages WHERE room_id = ?1 AND author_id = ?2 AND id > ?3 AND COALESCE(thread_id, id) > ?3 LIMIT 1'),
+    lastWrote: db.prepare('SELECT MAX(COALESCE(thread_id, id)) AS id FROM messages WHERE room_id = ? AND author_id = ?'),
+    leftRoomsOf: db.prepare(`SELECT r.id FROM rooms r WHERE NOT EXISTS (SELECT 1 FROM members m WHERE m.room_id = r.id AND m.user_id = ?1)
+      AND EXISTS (SELECT 1 FROM messages x WHERE x.room_id = r.id AND x.author_id = ?1)`),
     insertDecision: db.prepare('INSERT INTO decisions (room_id, request_id, body, key_version, outcome, decided_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'),
     openRequestsForQuestion: db.prepare(`SELECT m.* FROM messages m WHERE m.room_id = ? AND m.kind = 'decision_request'
       AND json_extract(m.meta, '$.questionId') = ? AND m.target_user_id = ? AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = m.id)`),
@@ -4095,6 +4099,8 @@ export function createRoomServer({
     }
     const peers = new Set([...associated].flatMap((roomId) => [...audience(roomId)]));
     for (const uid of peers) sendTo(uid, { type: 'account.deletion.changed' });
+    // 남의 글에 나오는 이름도 열린 화면에서 바로
+    for (const roomId of associated) broadcastRoom(roomId, 'member.changed', { renamed: { userId, name: DELETED_ACCOUNT_NAME } });
     return true;
   }
   function disconnectAccount(userId, reason) {
@@ -4876,6 +4882,14 @@ export function createRoomServer({
     // memberCount: 열어 두지 않은 방의 목록 줄도 구성원 수를 맞추게 함께 싣습니다(혼자 남았는지에 따라 "방 삭제하기"·"방 나가기"가 갈림).
     const memberCount = q.memberCount.get(roomId).n;
     for (const id of audience(roomId)) sendTo(id, { type: 'event', roomId, event: 'member.changed', data: { member: memberOut(m, id, roomId), memberCount } });
+  }
+  // 나간 방에 남은 글의 이름도 바로 바뀌게, 그 글을 볼 수 있는 사람에게 번호와 새 이름만 알려요(구성원이 아니라 member 는 싣지 않음).
+  function renamedWhereLeft(userId, name) {
+    for (const { id: roomId } of q.leftRoomsOf.all(userId)) {
+      const last = q.lastWrote.get(roomId, userId).id;
+      const data = { renamed: { userId, name: nameAt(companyRoom(roomId), userId, name) } };
+      for (const id of audience(roomId)) if (floorOf(roomId, id) < last) sendTo(id, { type: 'event', roomId, event: 'member.changed', data });
+    }
   }
   // 방에 들어오거나 나간 사실을 방에 한 줄 남깁니다(서버가 만드는 안내 글: 평문, 내용 없는 사실만).
   // 들어온 줄은 구성원으로 넣기 전에, 나간 줄은 구성원에서 뺀 뒤에 남깁니다: 남아 있는 사람만 받고,
@@ -5696,13 +5710,14 @@ export function createRoomServer({
   }
 
   // 글 속에 이름이 나오는 사람들(meta.people, app/core/people.mjs). 본문에는 번호만 잠겨 있고, 이름은 내보낼 때마다 그 자리에서 지금 보이는 것을 실어요(namesIn).
-  // 이 방의 구성원이거나 이 방에 글을 쓴 사람만 받아요(번호를 적어 넣어 모르는 사람의 이름을 알아내지 못하게). before: 고치는 글에 이미 있던 사람
-  function peopleOf(roomId, raw, before = []) {
+  // 이 방의 구성원이거나, 묻는 사람(userId)이 볼 수 있는 글을 이 방에 쓴 사람만 받아요(번호를 적어 넣어 모르는 사람의 이름을 알아내지 못하게). before: 고치는 글에 이미 있던 사람
+  function peopleOf(roomId, userId, raw, before = []) {
     if (!Array.isArray(raw)) return [];
-    const kept = new Set(before);
+    const kept = new Set(before), floor = floorOf(roomId, userId);
     return [...new Set(raw)].filter((id) => Number.isSafeInteger(id) && id > 0).slice(0, PEOPLE_MAX)
-      .filter((id) => kept.has(id) || !!q.member.get(roomId, id) || !!q.wroteInRoom.get(roomId, id));
+      .filter((id) => kept.has(id) || !!q.member.get(roomId, id) || !!q.wroteInRoom.get(roomId, id, floor));
   }
+  const deletedOf = (raw) => (Array.isArray(raw) ? raw.slice(0, PEOPLE_MAX).filter((id) => Number.isSafeInteger(id) && q.shownName.get(id)?.status === 'deleted') : []);
   /** 글 하나에 싣는 이름들 { 번호: 이름 }. 없으면 아무것도 싣지 않아요 */
   function namesIn(company, people) {
     if (!Array.isArray(people) || !people.length) return {};
@@ -6270,7 +6285,7 @@ export function createRoomServer({
     // 부른 사람은 앱이 고른 목록만 받습니다(서버는 본문을 읽지 않음). 이 방의 구성원인지만 확인합니다.
     const mentions = pickedMentions(input.mentions, members, user.id);
     if (mentions.length) meta.mentions = mentions;
-    const people = peopleOf(roomId, input.people);
+    const people = peopleOf(roomId, user.id, input.people);
     if (people.length) meta.people = people;
     // 전체 언급(@ALL): 본문은 잠겨 있어 서버가 읽을 수 없으니 앱이 meta.mentionAll 로 알립니다. 사람 목록으로 풀어 넣지 않고 표시만 남깁니다(방이 커도 글이 커지지 않음).
     if (input.meta?.mentionAll !== undefined && typeof input.meta.mentionAll !== 'boolean') throw new HttpError(400, 'bad_mention_all', 'errors.bad_mention_all');
@@ -6510,7 +6525,7 @@ export function createRoomServer({
       // 본문이 통째로 바뀌므로 나오는 사람도 통째로 바꿔요(보내지 않는 옛 앱은 이름을 글자 그대로 잠가 나오는 사람이 없어요)
       // 판정한 답글이면 판정 때의 글도 내보내기에 보이므로(approvedAnswer) 거기 나온 사람을 남겨요
       const judged = meta.people && q.snapshotRequestsOf.all(messageId).length ? meta.people : [];
-      const people = [...new Set([...peopleOf(roomId, rawPeople, meta.people), ...judged])];
+      const people = [...new Set([...peopleOf(roomId, user.id, rawPeople, meta.people), ...judged])];
       if (people.length) meta.people = people; else delete meta.people;
       // 전체 언급(@ALL)도 고친 글을 따릅니다: 넣으면 표시하고 처음 켜질 때 모두에게 알리며, 빼면 표시를 지웁니다(보내지 않으면 그대로 둠).
       if (allPicked !== undefined && typeof allPicked !== 'boolean') throw new HttpError(400, 'bad_mention_all', 'errors.bad_mention_all');
@@ -6573,7 +6588,7 @@ export function createRoomServer({
     const sealed = sealedValue(body, files.length ? SEALED_MAX : SEALED_SMALL_MAX);
     const version = currentKey(roomId, keyVersion);
     q.insertDecision.run(roomId, request.id, sealed, version, outcome, user.id, now());
-    const people = peopleOf(roomId, rawPeople, meta.people);
+    const people = peopleOf(roomId, user.id, rawPeople, meta.people);
     if (people.length) q.setDecisionPeople.run(JSON.stringify(people), request.id);
     if (meta.direct) {
       const answer = q.message.get(meta.draftId);
@@ -6654,7 +6669,7 @@ export function createRoomServer({
   // 질문을 닫고(meta.closed) 받은 사람 앞의 요청과 'closed' 판정을 남깁니다. 부르는 쪽이 트랜잭션 안에서 부릅니다.
   function closeConsult(roomId, question, meta, { actor, role, requestBody, keyVersion, people: rawPeople }) {
     q.setMeta.run(JSON.stringify({ ...meta, closed: true }), question.id);
-    const people = peopleOf(roomId, rawPeople, meta.people);
+    const people = peopleOf(roomId, actor.id, rawPeople, meta.people);
     const reqMeta = { questionId: question.id, questionRev: question.body_rev || 0, consult: true, askerId: question.author_id, askerIsAi: !!question.author_is_ai,
       askerRole: question.author_role, decisionKind: meta.decisionKind || 'tech', ...(meta.dueAt ? { dueAt: meta.dueAt } : {}), ...(people.length ? { people } : {}) };
     const r = q.insertMessage.run(roomId, 'decision_request', actor.id, 0, role, question.target_user_id, question.id, requestBody, keyVersion, JSON.stringify(reqMeta), now(), null);
@@ -6687,7 +6702,7 @@ export function createRoomServer({
       const requestId = closeConsult(roomId, question, meta, { actor: user, role: me.role, requestBody: sealedRequest, keyVersion: version, people: rawPeople });
       return { failed: new HttpError(409, 'decided', 'errors.decided_3', { decision: decisionOut(q.decisionByRequest.get(requestId), user.id) }) };
     }
-    const people = peopleOf(roomId, rawPeople, meta.people);
+    const people = peopleOf(roomId, user.id, rawPeople, meta.people);
     const reqMeta = { questionId: question.id, questionRev: question.body_rev || 0, consult: true, askerId: question.author_id, askerIsAi: !!question.author_is_ai,
       askerRole: question.author_role, decisionKind: meta.decisionKind || 'tech', ...(meta.dueAt ? { dueAt: meta.dueAt } : {}), ...(people.length ? { people } : {}) };
     const rq = q.insertMessage.run(roomId, 'decision_request', user.id, 0, me.role, user.id, question.id, sealedRequest, version, JSON.stringify(reqMeta), now(), null);
@@ -9475,6 +9490,7 @@ export function createRoomServer({
       // 이름·직무·프로필이 바뀌면 함께 있는 방의 참여자 목록에도 바로 반영합니다.
       const shownChanged = name !== u.name || title !== (u.title || '') || ownName !== wasName || ownTitle !== wasTitle || profileChanged;
       if (shownChanged) {
+        renamedWhereLeft(u.id, name);
         for (const { room_id } of q.memberRooms.all(u.id)) {
           memberChanged(room_id, u.id);
           // 1:1 대화는 상대 이름이 방 이름이라, 상대의 목록도 다시 읽게 합니다.
@@ -11615,13 +11631,14 @@ export function createRoomServer({
     R('PATCH', '/api/rooms/(\\d+)/messages/(\\d+)', T((req, b, [id, mid]) => editMessage(Number(id), auth(req), Number(mid), b))),
     R('DELETE', '/api/rooms/(\\d+)/messages/(\\d+)', T((req, b, [id, mid]) => editMessage(Number(id), auth(req), Number(mid), { remove: true }))),
     R('POST', '/api/rooms/(\\d+)/questions/(\\d+)/decision-reply', T((req, b, [id, qid]) => recordDecisionReply(Number(id), Number(qid), auth(req), b))),
-    // 기기에 받아 둔 글(Mac 의 찾기)의 이름 맞추기: 꺼져 있던 사이 바뀐 이름을 방마다 물어요. 내가 들어 있는 방에서, 그 방에 있거나 글을 쓴 사람만 알려 줘요.
+    // 기기에 받아 둔 글(Mac 의 찾기)의 이름 맞추기: 꺼져 있던 사이 바뀐 이름을 방마다 물어요. 내가 들어 있는 방에서, 그 방에 있거나 내가 볼 수 있는 글을 쓴 사람만 알려 줘요.
+    // 지운 계정은 글도 함께 지워져 어느 방에 있었는지 알 수 없어요. 이름이 남지 않았으니 그대로 "삭제된 계정"으로 답해요.
     R('POST', '/api/names', (req, b) => {
       const user = auth(req);
       hit(`names:${user.id}`, 60, 'errors.too_fast_6');
       const rooms = Array.isArray(b?.rooms) ? b.rooms.slice(0, NAME_ROOMS_MAX) : [];
       return { rooms: rooms.filter((x) => Number.isSafeInteger(x?.roomId) && canSeeRoom(x.roomId, user.id))
-        .map((x) => ({ roomId: x.roomId, names: {}, ...namesIn(companyRoom(x.roomId), peopleOf(x.roomId, x.ids)) })) };
+        .map((x) => ({ roomId: x.roomId, names: {}, ...namesIn(companyRoom(x.roomId), [...peopleOf(x.roomId, user.id, x.ids), ...deletedOf(x.ids)]) })) };
     }),
     R('POST', '/api/rooms/(\\d+)/decisions', T((req, b, [id]) => decide(Number(id), auth(req), b))),
     R('POST', '/api/rooms/(\\d+)/consults/(\\d+)/answer', (req, b, [id, qid]) => {

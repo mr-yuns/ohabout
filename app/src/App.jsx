@@ -3011,7 +3011,7 @@ export default function App() {
       if (event === 'member.changed') {
         // 참여자 한 명이 들어오거나, 나가거나, 역할·AI·이름을 바꿈
         if (data.member) rememberProfiles([data.member], true); // 열어 두지 않은 방의 사람도 사진·색이 바로 바뀌게
-        const who = data.left ?? data.member?.userId;
+        const who = data.left ?? (data.member ?? data.renamed)?.userId; // renamed: 이 방을 나간 사람이 이름을 바꿈
         if (data.left) setProgress((p) => (p[roomId]?.[who] ? { ...p, [roomId]: Object.fromEntries(Object.entries(p[roomId]).filter(([id]) => Number(id) !== who)) } : p));
         // 보이는 글·스레드의 그 사람 이름도 바로(보이지 않는 방의 캐시와 같은 규칙, lib/roomCache.js)
         const redraw = () => {
@@ -3045,7 +3045,7 @@ export default function App() {
         }
         // 목록 줄의 구성원 수: 열어 두지 않은 방도 맞춥니다(혼자 남았는지에 따라 방 메뉴의 "방 삭제하기"·"방 나가기"가 갈림. lib/roomExit.js).
         const known = roomId === currentRef.current && snapRef.current?.room.id === roomId ? snapRef.current.members.some((m) => m.userId === who) : null;
-        const recount = (list) => list && list.map((r) => (r.id === roomId ? { ...r, memberCount: memberCountAfter(r.memberCount, data, { known }), last: renamePerson(r.last, data.member) } : r));
+        const recount = (list) => list && list.map((r) => (r.id === roomId ? { ...r, memberCount: memberCountAfter(r.memberCount, data, { known }), last: renamePerson(r.last, data.member ?? data.renamed) } : r));
         setRooms(recount);
         setArchived(recount);
         // 핵심 구성원만 받은 방(members=lite)의 멘션 명단·구성원 칸도 같은 사람을 고쳐요(lib/useRoomMembers.js)
@@ -4091,7 +4091,7 @@ export default function App() {
       const t = threadRef.current;
       const { messages } = await api('POST', `/api/rooms/${roomId}/messages`, { ...body, threadId: t.rootId });
       const reply = messages[0];
-      if (also) sendThreadCopy(roomId, copyBody({ ...also, mentions: body.mentions }, newCid(), false, replyRef(reply.id, reply.meta?.files)));
+      if (also) sendThreadCopy(roomId, copyBody({ ...also, mentions: body.mentions, names: body.names }, newCid(), false, replyRef(reply.id, reply.meta?.files)));
       if (t.hasNewer && t.viewId === threadRef.current?.viewId) readThreadPage(t, 'latest');
       setThread((cur) => (cur && !cur.hasNewer && cur.roomId === roomId && cur.rootId === t.rootId && cur.replies && !cur.replies.some((x) => x.id === reply.id) ? { ...cur, replies: [...cur.replies, reply] } : cur));
       setSnap((s) => applyThreadPost(s, roomId, reply, messages));

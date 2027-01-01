@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PEOPLE_MAX, cleanTyped, drawPeople, drawText, hidePeople, peopleIn, renamePerson } from '../core/people.mjs';
+import { PEOPLE_MAX, cleanTyped, drawPeople, drawText, followNames, hidePeople, peopleIn, renamePerson, saidNames } from '../core/people.mjs';
 import { applyRoomEvent, applyThreadEvent } from '../src/lib/roomCache.js';
 import { l10nMatches, sharedText } from '../core/l10n.mjs';
 import { ladderText } from '../core/ladder.mjs';
@@ -95,6 +95,47 @@ test('열린 화면: 구성원의 이름이 바뀌면 이미 그린 글·인용�
   const thread = applyThreadEvent({ rootId: 10, root: message, replies: [{ ...message, id: 12 }] }, 'member.changed', { member: { userId: 1, name: '잠자는 수달' } });
   assert.deepEqual([thread.root.authorName, thread.replies[0].body], ['잠자는 수달', '@잠자는 수달 @가온유 봐요']);
   assert.equal(renamePerson(snap, { userId: 1, name: '가온' }), snap, '이름이 그대로면 같은 값');
+});
+
+test('열린 화면: 같은 이름의 두 사람이 한 글에 있어도 바꾼 사람의 자리만 바뀌고, 사다리의 참가자 이름도 바뀌어요', () => {
+  const said = `@${P(5)} 님, @${P(6)} 님`;
+  const both = { id: 1, body: '@민수 님, @민수 님', said, names: { 5: '민수', 6: '민수' } };
+  const next = renamePerson(both, { userId: 6, name: '졸린 수달' });
+  assert.equal(next.body, '@민수 님, @졸린 수달 님');
+  assert.equal(renamePerson(next, { userId: 5, name: '하품하는 여우' }).body, '@하품하는 여우 님, @졸린 수달 님');
+  assert.equal(next.said, said);
+  // 본문이 그 글에서 나온 것이 아니면(화면이 따로 고쳐 둔 글) 글자로 찾아 바꿔요
+  assert.equal(renamePerson({ ...both, body: '고친 글 @민수' }, { userId: 6, name: '졸린 수달' }).body, '고친 글 @졸린 수달');
+  const ladder = { title: '청소', players: ['가온', '나래'], results: ['당첨', '꽝'] };
+  const game = renamePerson({ id: 2, body: ladderText(ladder), names: { 1: '가온' }, meta: { ladder } }, { userId: 1, name: '졸린 수달' });
+  assert.deepEqual(game.meta.ladder.players, ['졸린 수달', '나래']);
+  assert.equal(game.body, ladderText(game.meta.ladder));
+  assert.deepEqual(ladder.players, ['가온', '나래'], '받은 값은 그대로');
+  // 이 채널을 나간 사람이 이름을 바꾸면(renamed) 구성원 목록은 두고 남은 글만
+  const snap = { room: { id: 3 }, members: [{ userId: 2, name: '가온유' }], messages: [{ id: 1, authorId: 1, authorName: '가온', body: '네' }] };
+  const after = applyRoomEvent(snap, 'member.changed', { renamed: { userId: 1, name: '졸린 수달' } });
+  assert.deepEqual([after.messages[0].authorName, after.members], ['졸린 수달', snap.members]);
+  assert.equal(applyThreadEvent({ rootId: 1, root: snap.messages[0], replies: [] }, 'member.changed', { renamed: { userId: 1, name: '졸린 수달' } }).root.authorName, '졸린 수달');
+});
+
+test('표시를 감싸는 글자는 겹쳐 넣어도 모두 떼요', () => {
+  assert.equal(cleanTyped('\uE000\uE0005\uE001\uE001'), '5');
+  assert.deepEqual(peopleIn(cleanTyped({ text: '\uE000\uE0005\uE001\uE001', note: '\uE0017\uE000' })), []);
+});
+
+test('쓰던 글: @이름이 누구인지 함께 남기고, 그사이 바뀐 이름을 따라가요', () => {
+  const members = [...room, { userId: 5, name: '민수' }, { userId: 6, name: '민수' }];
+  assert.deepEqual(saidNames('@가온유 @가온님의 봇 정리해 줘', members), { 1: '가온', 2: '가온유' });
+  assert.deepEqual(saidNames('@민수 봐요', members), {}, '같은 이름이 여럿이면 누구인지 몰라요');
+  assert.deepEqual(saidNames('@민수 봐요', members, [{ userId: 6 }]), { 6: '민수' });
+  assert.deepEqual(saidNames('이름 없음', members), {});
+  const text = '@가온 @가온유 봐요 @나간이';
+  const now = members.map((m) => (m.userId === 1 ? { ...m, name: '졸린 수달' } : m));
+  const next = followNames(text, { 1: '가온', 2: '가온유', 9: '나간이' }, now);
+  assert.equal(next.text, '@졸린 수달 @가온유 봐요 @나간이');
+  assert.deepEqual(next.names, { 1: '졸린 수달', 2: '가온유', 9: '나간이' }, '나간 사람은 그대로 들고 있어요');
+  assert.deepEqual(followNames(next.text, next.names, now), next, '한 번 따라간 뒤에는 그대로');
+  assert.deepEqual(followNames('지운 글', next.names, now), { text: '지운 글', names: {} });
 });
 
 test('방 서버 시험이 쓰는 사본도 같은 코드', () => {

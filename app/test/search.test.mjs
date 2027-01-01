@@ -13,6 +13,8 @@ import { KeyVault } from '../electron/keys.mjs';
 import { Content } from '../electron/content.mjs';
 import { ROOM_PROTO } from '../electron/connection.mjs';
 import { STORED } from '../core/content.mjs';
+import { sharedText } from '../core/l10n.mjs';
+import { hidePeople } from '../core/people.mjs';
 import { SearchIndex, rootLine, searchText } from '../electron/searchIndex.mjs';
 import { SearchFill } from '../electron/searchFill.mjs';
 import { findQueryMatch, matchesQuery, queryMatcher } from '../electron/choseong.mjs';
@@ -120,6 +122,26 @@ test('색인은 글 속의 사람을 번호로 적고, 이름이 바뀌면 지�
   index.put([said(1, { 2: '가온', 3: '나래' })]);
   assert.equal(see('@가온').length, 2, '공개로 돌리면 함께 돌아와요');
   assert.equal(before - index.chars, '소풍 가는 고라니'.length - '가온'.length, '글자 수도 맞아요');
+});
+
+test('색인의 이름: 안내 글의 번역 재료도 남고, 이름을 물을 사람은 200명씩 나누고, 계정을 지운 사람의 이름은 남의 글에서도 지워요', async (t) => {
+  const dir = tmp();
+  const index = new SearchIndex({ dir, safeStorage: fakeSafeStorage() });
+  t.after(() => { index.close(); rmSync(dir, { recursive: true, force: true }); });
+  await index.open('http://a', 7);
+  index.setRooms([{ id: 1, spaceId: 10, title: '기획 방' }]);
+  const note = sharedText('notes.question.stopped', { name: '가온' });
+  const sealed = hidePeople(note, [{ userId: 2, name: '가온' }]);
+  index.put([msg(1, note.text, { authorId: 3, l10n: note.l10n, names: { 2: '가온' }, [STORED]: sealed })]);
+  assert.deepEqual(index.entries(1)[0].l10n, note.l10n, '처음 넣을 때부터');
+  await index.removeAuthors([2]);
+  assert.ok(index.entries(1)[0].text.includes('삭제된 계정') && !index.entries(1)[0].text.includes('가온'));
+  await index.open('http://a', 7);
+  assert.ok(index.entries(1)[0].text.includes('삭제된 계정'), '다시 열어도');
+  index.setNames(1, Object.fromEntries(Array.from({ length: 450 }, (_, i) => [i + 1, `사람${i + 1}`])));
+  const asked = index.people();
+  assert.deepEqual(asked.map((r) => [r.roomId, r.ids.length]), [[1, 200], [1, 200], [1, 50]]);
+  assert.equal(new Set(asked.flatMap((r) => r.ids)).size, 450);
 });
 
 test('차단한 작성자는 이전 검색·첨부와 다른 사람이 쓴 답글의 원문 미리보기에서 빠진다', async (t) => {

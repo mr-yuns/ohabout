@@ -116,6 +116,8 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
   const svcBots = thread ? NONE : placed; // 스레드에서는 서비스 봇을 부르지 않아요(Mac 과 같음)
   const mentionRe = useMemo(() => mentionSource([...mentionNamesOf(members, placed), ...svcBots.map((b) => b.name)], !dm && others.length > 0), [members, placed, svcBots, dm, others.length]);
   const mirror = useRef(null);
+  const composing = useRef(false); // 한글처럼 글자를 조합하는 중에는 글을 고치지 않아요
+  useEffect(() => { if (!composing.current) draft.follow(members); }, [draft, text, members]);
   // 질문 받을 사람(Mac 과 같은 core/botName.mjs askableMembers)
   const askable = askableMembers(others);
   const tools = composerTools({ thread, others: askable.length });
@@ -531,8 +533,10 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
           onPaste={onPaste}
           onFocus={() => { setPasteTarget(true); onMentionNeed?.(); }}
           onBlur={() => setPasteTarget(false)}
+          onCompositionEnd={() => { composing.current = false; draft.follow(members); }}
           onChange={(e) => {
             const next = e.target.value;
+            composing.current = !!e.nativeEvent.isComposing;
             if (onMentionNeed && next.includes('@')) onMentionNeed(); // 구성원이 많은 방: @ 를 치면 멘션 명단을 받아요(이미 받았으면 그대로)
             setText(next);
             setCaret(e.target.selectionStart ?? next.length);

@@ -5,6 +5,7 @@
 // 잠그는 쪽: hidePeople(content, 방 사람들) → 이름 자리를 표시(PERSON)로 바꿈, peopleIn(content) → 서버에 알릴 사람 번호(글자·자리는 알리지 않음)
 // 여는 쪽:   drawPeople(content, names) → 표시를 지금 이름으로. names 는 서버가 글마다 싣는 { 번호: 그 자리에서 보이는 이름 }
 // 열린 화면: renamePerson(값, { userId, name }) → 이미 그린 글·줄의 이름을 새 이름으로
+// 보내지 않은 글: saidNames(글, 방 사람들) → 글에 적은 @이름이 누구인지 함께 남김, followNames(글, 남긴 것, 방 사람들) → 그사이 바뀐 이름을 따라감
 import { i18nFor } from './i18n/index.mjs';
 import { l10nLang, l10nMatches } from './l10n.mjs';
 import { LADDER_LABEL_MAX, LADDER_TITLE_MAX, ladderText } from './ladder.mjs';
@@ -14,7 +15,7 @@ import { POLL_OPTION_MAX, POLL_QUESTION_MAX } from './poll.mjs';
 export const PEOPLE_MAX = 200;
 // 사람이 칠 수 없는 글자(유니코드 사용자 영역)로 감싸요. 본문에 이 모양을 직접 넣은 글은 잠글 때 감싼 글자를 떼요.
 const OPEN = '\uE000', CLOSE = '\uE001';
-const PERSON = /\uE000(\d{1,15})\uE001/g;
+const PERSON = /\uE000(\d{1,15})\uE001/g, MARKS = /[\uE000\uE001]/g;
 const personMark = (id) => `${OPEN}${id}${CLOSE}`;
 const UNKNOWN = '알 수 없음'; // hangul-ok: 서버가 이름을 주지 않은 사람(본문은 AI 로 가고 색인에 저장되어 언어를 고정해요)
 const NOT_TEXT = new Set(['files', 'threadFiles', 'mid', 'game', 'l10n', 'prints']); // 파일 이름·열쇠·글 식별자·지문은 사람 이름을 찾지 않아요
@@ -131,8 +132,42 @@ const drawnBy = (l10n) => {
   try { const text = tr?.has(l10n.key) ? tr.t(l10n.key, l10n.params) : null; return typeof text === 'string' ? text : null; } catch { return null; }
 };
 
-/** 사람이 친 글에 표시 모양이 들어 있으면 감싼 글자를 떼요(남의 이름을 불러오지 못하게) */
-export const cleanTyped = (v) => mapText(v, (s) => (s.includes(OPEN) ? s.replace(PERSON, '$1') : s));
+/** 사람이 친 글에 표시를 감싸는 글자가 있으면 모두 떼요(남의 이름을 불러오지 못하게. 겹쳐 넣어 떼고 나면 표시가 되는 것도 막아요) */
+export const cleanTyped = (v) => mapText(v, (s) => s.replace(MARKS, ''));
+
+// "@이름"을 긴 이름부터 맞추는 식. "@가온"을 찾으면서 "@가온유"까지 건드리지 않게 함께 나올 수 있는 이름을 모두 넣어요
+const atNames = (names) => {
+  const list = [...new Set(names)].filter((n) => nameOf(n).trim()).sort((a, b) => b.length - a.length);
+  return list.length ? new RegExp(`@(${list.map(escaped).join('|')})`, 'gu') : null;
+};
+
+/**
+ * 글에 적은 @이름이 누구인지 { 번호: 이름 }. 보내기 전에 그 사람이 이름을 바꾸거나 비공개로 돌려도 알아보게 글과 함께 남겨요.
+ * 같은 이름이 여럿이면 고른 사람(picked: [{ userId }])만, 고르지 않았으면 남기지 않아요.
+ */
+export function saidNames(text, members, picked = []) {
+  const out = {};
+  if (!nameOf(text).includes('@')) return out;
+  const at = atNames(members.map((m) => m?.name));
+  const said = new Set(at ? [...text.matchAll(at)].map((m) => m[1]) : []);
+  for (const name of said) {
+    const same = members.filter((m) => m.name === name && isId(m.userId));
+    const one = same.length > 1 ? same.filter((m) => picked.some((p) => p.userId === m.userId)) : same;
+    if (one.length === 1) out[one[0].userId] = name;
+  }
+  return out;
+}
+
+/** 쓰던 글의 @옛 이름을 지금 이름으로. saved: 글과 함께 남긴 saidNames → { text, names } */
+export function followNames(text, saved, members, picked = []) {
+  const kept = Object.entries(saved || {}).filter(([, name]) => nameOf(name) && text.includes(`@${name}`));
+  const now = new Map(members.map((m) => [m?.userId, m?.name]));
+  const moved = new Map(kept.filter(([id, name]) => nameOf(now.get(Number(id))).trim() && now.get(Number(id)) !== name).map(([id, name]) => [name, now.get(Number(id))]));
+  const at = moved.size ? atNames([...moved.keys(), ...now.values()]) : null;
+  const next = at ? text.replace(at, (all, name) => (moved.has(name) ? `@${moved.get(name)}` : all)) : text;
+  // 나간 사람의 이름은 그대로 들고 있어요(보낼 때 누구인지 알게)
+  return { text: next, names: { ...Object.fromEntries(kept.filter(([id]) => !now.has(Number(id)))), ...saidNames(next, members, picked) } };
+}
 
 /** 내용에 든 사람 번호들(서버에는 이 번호만 알려요) */
 export function peopleIn(...values) {
@@ -188,7 +223,7 @@ const PERSON_KEYS = new Set(['by', 'owner', 'previous', 'people']); // { id, nam
 
 /**
  * 열려 있는 화면의 값(방·스레드·목록 줄)에서 한 사람의 이름을 새 이름으로 바꿔요. 바뀐 것이 없으면 같은 값을 돌려줘요.
- * 글 속의 @이름은 그 글에 실린 names 로 누구인지 아는 것만 바꿔요.
+ * 글 속의 @이름은 그 글에 실린 names 로 누구인지 아는 것만 바꿔요. said: 이름을 그리기 전의 본문(core/content.mjs openMessage)
  */
 export function renamePerson(value, { userId, name } = {}) {
   if (!isId(userId) || !nameOf(name).trim()) return value;
@@ -203,17 +238,25 @@ export function renamePerson(value, { userId, name } = {}) {
     const old = nameOf(v.names?.[userId]);
     if (old && old !== name) {
       // "@가온"을 바꾸면서 "@가온유"까지 건드리지 않게, 이 글에 나오는 이름을 긴 것부터 맞춰 봐요
-      const all = [...new Set(Object.values(v.names))].filter((n) => nameOf(n)).sort((a, b) => b.length - a.length);
-      const at = new RegExp(`@(${all.map(escaped).join('|')})`, 'gu');
+      const at = atNames(Object.values(v.names)), names = { ...v.names, [userId]: name };
       const said = (s) => (s.includes('@') ? s.replace(at, (hit, n) => (n === old ? `@${name}` : hit)) : s);
-      for (const [k, x] of Object.entries(v)) if (!['names', 'l10n', 'thread', 'threadRoot', 'decision'].includes(k)) put(k, mapText(x, said, NOT_TEXT));
+      for (const [k, x] of Object.entries(v)) if (!['names', 'said', 'l10n', 'thread', 'threadRoot', 'decision'].includes(k)) put(k, mapText(x, said, NOT_TEXT));
+      // 이름이 같은 사람이 한 글에 함께 나와도 그 사람 자리만 바뀌게, 이름을 그리기 전의 글이 있으면 그것으로 다시 그려요
+      if (nameOf(v.said) && drawText(v.said, v.names) === v.body) put('body', drawText(v.said, names));
+      // 사다리: 참가자 칸에는 @ 없이 이름이 들어요
+      const players = v.meta?.ladder?.players;
+      if (Array.isArray(players) && players.includes(old)) {
+        const ladder = { ...out.meta.ladder, players: apart(players.map((p) => (p === old ? name : p)), LADDER_LABEL_MAX) };
+        put('meta', { ...out.meta, ladder });
+        try { put('body', ladderText(ladder)); } catch { /* 모양이 맞지 않는 사다리는 본문을 그대로 둬요 */ }
+      }
       if (v.l10n) {
         const params = { ...mapText(v.l10n.params || {}, said) };
         for (const k of NAME_PARAMS) if (params[k] === old) params[k] = name;
         put('l10n', { ...v.l10n, params });
         put('body', drawnBy(out.l10n) ?? out.body);
       }
-      put('names', { ...v.names, [userId]: name });
+      put('names', names);
     }
     for (const [id, field] of PAIRS) if (out[id] === userId && typeof out[field] === 'string') put(field, name);
     if (PERSON_KEYS.has(key) && out.id === userId && typeof out.name === 'string') put('name', name);

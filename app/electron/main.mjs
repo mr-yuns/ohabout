@@ -877,6 +877,8 @@ async function refreshIndexNames() {
   if (conn.health?.liveNames !== true) return;
   const generation = vault.generation;
   await search.ready;
+  // 새 이름으로 바꾸기 전에 지금까지의 이름을 기억해 둬요(그 이름으로 쓰던 글을 보낼 때 누구인지 알아보게)
+  for (const [roomId, names] of search.names) content.rememberNames(roomId, names);
   const wanted = search.people();
   for (let i = 0; i < wanted.length && generation === vault.generation; i += 50) {
     const { rooms } = await conn.api('POST', '/api/names', { rooms: wanted.slice(i, i + 50) });
@@ -2851,7 +2853,7 @@ conn.on('message', (raw) => {
   // 방 서버가 내가 방에서 빠졌다고 알림(다른 기기에서 나감, 공간에서 빠짐 등): 사본을 바로 지우지 않고 표시만 해 둡니다(7일 뒤에 지움).
   // 이 앱에서 직접 나간 경우는 그 요청이 성공했을 때 바로 지웁니다(api 통로). 이 Mac 에만 있는 옛 글이 방 서버의 말만으로 사라지지 않게.
   if (raw.type === 'event' && raw.event === 'member.changed' && orchestrator.me && raw.data?.left === orchestrator.me.id) noteLeftRoom(Number(raw.roomId));
-  const renamed = raw.type === 'event' && raw.event === 'member.changed' ? raw.data?.member : null;
+  const renamed = raw.type === 'event' && raw.event === 'member.changed' ? raw.data?.member ?? raw.data?.renamed : null;
   if (renamed) search.setNames(Number(raw.roomId), { [renamed.userId]: renamed.name });
   const msg = content.openEvent(raw);
   if (msg.type === 'event' && msg.event === 'message.created' && msg.data?.threadId) noteThreads([msg.data], true);

@@ -209,7 +209,7 @@ export function applyRoomEvent(s, event, data, ctx = {}) {
       // 구성원 수(members=lite 로 받은 방만 membersTotal 이 있어요)
       const total = Number.isSafeInteger(s.membersTotal) && Number.isSafeInteger(data.memberCount) ? { membersTotal: data.memberCount } : {};
       if (data.left) return { ...s, ...total, members: s.members.filter((m) => m.userId !== who) };
-      if (!data.member) return s;
+      if (!data.member) return renamePerson(s, data.renamed);
       const has = s.members.some((m) => m.userId === who);
       // 이름이 바뀌었으면(이름 고침·프로필 비공개) 이미 그린 글·공지·판정의 그 사람 이름도 함께
       return { ...renamePerson(s, data.member), ...total, members: has ? s.members.map((m) => (m.userId === who ? data.member : m)) : [...s.members, data.member] };
@@ -235,7 +235,7 @@ export function applyRoomEvent(s, event, data, ctx = {}) {
 /** 기억해 둔 스레드 창에 이벤트를 반영합니다(새 댓글·고침·반응). */
 export function applyThreadEvent(t, event, data) {
   if (!t || !data) return t;
-  if (event === 'member.changed') return renamePerson(t, data.member);
+  if (event === 'member.changed') return renamePerson(t, data.member ?? data.renamed);
   const id = event === 'message.reactions' ? data.messageId : data.id;
   if (data.threadId !== t.rootId && id !== t.rootId && !t.replies?.some(m => m.id === id)) return t;
   if (t.requestId && ['message.created','message.updated','message.reactions'].includes(event)) {

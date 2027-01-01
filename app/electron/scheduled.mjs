@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import * as e2ee from './e2ee.mjs';
 import { safeBox } from './keyStore.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { PEOPLE_MAX } from '../core/people.mjs';
 import { localError } from './localError.mjs';
 import { kept } from './keptSave.mjs';
 
@@ -47,8 +48,11 @@ export function cleanPayload(raw, textMax) {
   if (body.length > textMax) throw localError(t('main.scheduled.messageTooLong'));
   const ids = (v, max) => (Array.isArray(v) ? [...new Set(v.filter((id) => Number.isSafeInteger(id) && id > 0))].slice(0, max) : []);
   const ai = ids(meta.aiMentions, 50);
+  // 글을 쓸 때의 이름(core/people.mjs saidNames): 보내기 전에 그 사람이 이름을 바꿔도 누구인지 알아봐요
+  const names = Object.fromEntries(Object.entries(raw.names && typeof raw.names === 'object' ? raw.names : {})
+    .filter(([id, name]) => /^[1-9]\d{0,14}$/.test(id) && typeof name === 'string' && name.length <= 200 && body.includes(`@${name}`)).slice(0, PEOPLE_MAX));
   return {
-    kind: 'chat', body, mentions: ids(raw.mentions, 500), files: [],
+    kind: 'chat', body, mentions: ids(raw.mentions, 500), files: [], ...(Object.keys(names).length ? { names } : {}),
     meta: { ...(meta.mentionAll === true ? { mentionAll: true } : {}), ...(ai.length ? { aiMentions: ai } : {}) },
   };
 }

@@ -689,6 +689,12 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
             ? s.members.map(m => m.userId === d.member.userId ? d.member : m) : [...s.members, d.member];
           return { ...rename(s), ...(Number.isSafeInteger(s.membersTotal) && Number.isSafeInteger(d.memberCount) ? { membersTotal: d.memberCount } : {}), members };
         });
+      } else if (msg.event === 'member.changed' && d?.renamed) {
+        // 이 방을 나간 사람이 이름을 바꿈: 남은 글의 이름만
+        const rename = (x) => renamePerson(x, d.renamed);
+        late.current = rename(late.current);
+        setMessages(rename);
+        setSnap(rename);
       } else if (msg.event === 'member.status' && d?.userId) {
         // 에이전트가 켜지고 꺼진 것(Mac roomCache 와 같음): 질문 아래 줄과 봇 상태 줄이 바로 맞게
         setSnap((s) => withMemberStatus(s, d));
