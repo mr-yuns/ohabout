@@ -30,6 +30,35 @@
   - en Notifications no longer arrive late after the connection drops. (#15)
 -->
 
+## 1.0.3 · 2027-01-01
+
+iPhone에서 고른 사진을 바로 보내지 않고 입력창에 담으며, 다른 에이전트에서 가져온 도구의 로그인과 여러 화면을 다듬었어요.
+  - en Photos picked on iPhone go into the message input instead of sending right away, tools brought in from other agents sign in properly, and many screens are polished.
+
+### 주요 변경
+- **사진은 입력창에 담기.** (phone) ＋ 판에서 고른 사진을 바로 보내지 않고 입력창에 담아, 글을 쓰거나 빼고 더한 뒤 보낼 수 있어요. (#37)
+  - en **Photos go into the input.** (phone) Photos picked from the + sheet are added to the message input, so you can write a message or change the photos before sending. (#37)
+
+### 개선
+- 다른 에이전트에서 가져온 도구 가운데 로그인 명령으로 접속하는 원격 도구도 연결할 때 로그인해서 모든 에이전트에서 사용할 수 있어요. (#38)
+  - en Remote tools that sign in with a helper command now sign in when they connect, so they work with every agent. (#38)
+- (mac) 채널의 에이전트가 되묻는 선택지는 작업 공간 칸이 보이면 그 안에서 답해요. (#38)
+  - en Questions from an agent in a channel are answered in the workspace panel when it is visible. (#38)
+- (mac) 에이전트 모두 연결하기는 준비된 것부터 바로 연결됨으로 보여요. (#36)
+  - en Connect all agents marks each one as connected as soon as it is ready. (#36)
+- (mac) 새로운 기능에서 변경 내역을 줄이지 않고 모두 보여 줘요. (#36)
+  - en What's new shows the full notes. (#36)
+- 봇의 확인할 것에 적힌 때가 짧아지고, 서비스 봇 목록의 일하는 중 표시가 에이전트 목록과 같아졌어요. (#39)
+  - en Times in a bot's check list are shorter, and the busy mark in the service bot list matches the agent list. (#39)
+
+### 수정
+- (mac) 앱을 끄느라 멈춘 답은 다시 열었을 때 멈췄다고 한 번만 알려 줘요. (#36)
+  - en An answer stopped by quitting the app says so once after relaunch. (#36)
+- (mac) 마우스로 사람을 고른 뒤 Enter로 새 다이렉트 메시지가 열리고, 읽지 않은 알림이 먼저 보여요. (#36)
+  - en A new direct message opens with Enter after picking a person with the mouse, and unread alerts come first. (#36)
+- (phone) 날짜가 한 줄에 보이고, 시트 안의 입력칸 모양이 같아졌어요. (#36)
+  - en Dates stay on one line, and fields in sheets look alike. (#36)
+
 ## 1.0.2 · 2026-12-31
 
 도구에서 플러그인·MCP·스킬을 찾아 연결한 에이전트에 한 번에 추가하고, 달력에서 원하는 달로 바로 이동하며, 눌리지 않던 설정 단추를 고쳤어요.
