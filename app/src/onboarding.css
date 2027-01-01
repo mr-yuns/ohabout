@@ -214,3 +214,4 @@ button.ob-agh:hover { color: var(--ink); } .ob-agg.fold:not(.open) > .ob-agh { b
 .ob .ob-openrow .link-btn { height: auto; margin-left: auto; padding-inline: 0; color: var(--accent-ink); }
 .ob .ob-private { padding-top: 0; }
 .ob .ob-openrow > label { flex: 1 0 auto; max-width: 100%; font-size: var(--fs-ui); font-weight: 500; }
+.ob .two:has(.ob-openrow) { align-items: end; } /* [다시 뽑기]가 있어도 두 입력칸은 같은 줄에 */
