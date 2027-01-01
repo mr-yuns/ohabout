@@ -29,7 +29,7 @@ import { createHash } from 'node:crypto';
 import { AI_FILE_MAX, AI_FILES_PER_MESSAGE } from './aiFiles.mjs';
 import { FOLDER_SERVERS_MAX } from './ai/ompMcp.mjs';
 import { AI_FULL_PARTS_MAX, fullPart } from './remoteImage.mjs';
-import { sentPicture } from './sentImages.mjs';
+import { SENT_VIDEO_PARTS_MAX, sentFilm, sentPicture } from './sentImages.mjs';
 import { namedSession } from './soloScope.mjs';
 import * as appLog from './appLog.mjs';
 import { saidError } from './localError.mjs';
@@ -49,7 +49,7 @@ import { answerText, pickedLabels } from './ai/acpAsk.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
 const ENTRY_ID = /^[A-Za-z0-9._:/-]{1,200}$/;
-export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.file', 'solo.send', 'solo.stop', 'queue.steer', 'queue.send', 'queue.cancel', 'file.drop', 'solo.watch', 'room.file', 'room.ask', 'room.rewrite', 'room.summarize', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.flowUnqueue', 'ws.flowAuto', 'ws.flowLeave', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.taskChange', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'ai.commands', 'ai.mentions', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'ai.sent', 'svcBots.list', 'svcBots.open', 'svcBots.todo', 'svcBots.ask', 'svcBots.runNow', 'svcBots.cancel', 'svcBots.noSend', 'svcBots.extAct', 'svcBots.retry', 'svcBots.memoryOk', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'turn.undo', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.notice', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff', ...REMOTE_TOOL_OPS];
+export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.file', 'solo.send', 'solo.stop', 'queue.steer', 'queue.send', 'queue.cancel', 'file.drop', 'solo.watch', 'room.file', 'room.ask', 'room.rewrite', 'room.summarize', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.continueChannelWork', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.flowUnqueue', 'ws.flowAuto', 'ws.flowLeave', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.taskChange', 'ws.platform', 'ws.options', 'room.botOptions', 'solo.options', 'ai.commands', 'ai.mentions', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'ai.sent', 'ai.sentLook', 'ai.sentVideo', 'svcBots.list', 'svcBots.open', 'svcBots.todo', 'svcBots.ask', 'svcBots.runNow', 'svcBots.cancel', 'svcBots.noSend', 'svcBots.extAct', 'svcBots.retry', 'svcBots.memoryOk', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'turn.undo', 'task.log', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.notice', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff', ...REMOTE_TOOL_OPS];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -764,7 +764,8 @@ export function slimEntry(entry, cap = 20000, { took = 0, io = ENTRY_IO_BUDGET, 
     ...(e.type === 'ai' && Number.isSafeInteger(e.decisionReview?.questionId) && e.decisionReview.questionId > 0 && Number.isSafeInteger(e.decisionReview.questionRev) && e.decisionReview.questionRev >= 0
       ? { decisionReview: { questionId: e.decisionReview.questionId, questionRev: e.decisionReview.questionRev } } : {}),
     ...(e.type === 'ai' && e.taskChange ? { taskChange: slimTaskChange(e.taskChange) } : {}), // 말로 바꾼 할 일(답 아래 한 줄), 옛 폰은 모르는 칸
-    ...(Array.isArray(e.files) && e.files.length ? { files: e.files.slice(0, 20).map((f) => ({ name: str(f?.name, 200), image: !!f?.image, ...(e.type === 'me' && sentPicture(e, f) ? { pic: true } : {}) })) } : {}),
+    ...(Array.isArray(e.files) && e.files.length ? { files: e.files.slice(0, 20).map((f) => ({ name: str(f?.name, 200), image: !!f?.image, ...(e.type === 'me' && sentPicture(e, f) ? { pic: true } : {}),
+      ...(e.type === 'me' && sentFilm(e, f) ? { film: true, ...(Number.isSafeInteger(f.size) && f.size >= 0 ? { size: f.size } : {}) } : {}) })) } : {}),
     ...(e.type === 'me' && Array.isArray(e.quotes) && e.quotes.length ? { quotes: e.quotes.length } : {}), // 채널에서 고른 글의 수(내용은 Mac 에만). 옛 폰은 모르는 칸
     // Codex 앱의 예약 실행이 보낸 요청(내 말 줄): 폰도 Mac 처럼 "예약 실행이 보냄"을 붙여요.
     ...(e.type === 'me' && e.scheduled === true ? { scheduled: true } : {}),
@@ -1928,6 +1929,23 @@ export class RemoteAi {
         if (typeof a.entryId !== 'string' || !ENTRY_ID.test(a.entryId) || !Number.isSafeInteger(a.i) || a.i < 0 || a.i >= 20) throw refuse('bad_request', t('main.remoteAi.imageReferenceIsntValid'));
         if (!d.sentThumb) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
         return imageAnswer(a, () => d.sentThumb(scope, a.entryId, a.i), () => d.sentFull(scope, a.entryId, a.i));
+      }
+      // 내가 그 말에 붙여 보낸 동영상(sentImages.mjs): 첫 장면과 길이(ai.sentLook → { look: { p, s } | null }), 트는 내용(ai.sentVideo, REMOTE_FILE_PART 바이트씩 part 번째 조각).
+      // 옛 폰은 film 표시를 몰라 청하지 않아요.
+      case 'ai.sentLook':
+      case 'ai.sentVideo': {
+        if ((a.key === undefined) === (a.roomId === undefined)) throw refuse('bad_request', t('main.remoteAi.couldntProcessRequest'));
+        const scope = a.key !== undefined ? soloKeyArg(a.key) : roomArg(a.roomId);
+        if (typeof a.entryId !== 'string' || !ENTRY_ID.test(a.entryId) || !Number.isSafeInteger(a.i) || a.i < 0 || a.i >= 20) throw refuse('bad_request', t('main.remoteAi.imageReferenceIsntValid'));
+        if (!d.sentLook || !d.sentVideo) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        if (op === 'ai.sentLook') {
+          const look = await d.sentLook(scope, a.entryId, a.i);
+          return { look: look?.p ? { p: look.p, ...(Number.isFinite(look.s) ? { s: look.s } : {}) } : null };
+        }
+        if (!Number.isSafeInteger(a.part) || a.part < 0 || a.part >= SENT_VIDEO_PARTS_MAX) throw refuse('bad_request', t('main.remoteAi.imagePieceNumberIsnt'));
+        const piece = await d.sentVideo(scope, a.entryId, a.i, a.part);
+        if (!piece) throw refuse('bad_request', t('main.remoteAi.imagePieceNumberIsnt'));
+        return piece;
       }
       // 서비스 봇 화면(remoteSvc.mjs): 보기·글 보내기·[지금 하기]·멈추기·자동 실행의 자료를 보내지 않기·"확인할 것"에 답하기만. 만들기·연결·설정·승인 방식·기억을 바꾸는 요청은 없어요.
       // 화면을 연 폰에만 바뀜 이벤트(svcBots)를 보내요.

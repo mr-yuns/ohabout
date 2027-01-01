@@ -2156,8 +2156,10 @@ html[data-input] .modal :is(.modal-head, .pm, .da)[tabindex="-1"]:focus-visible 
 .limit-notice { flex-basis: 100%; margin: 0; padding: 0 6px 2px; font-size: var(--fs-meta); line-height: var(--lh-ui); color: var(--danger-ink); text-align: right; }
 .ai-me-files { align-self: flex-end; max-width: 86%; margin-top: -8px; }
 .ai-me-files .attachments { justify-content: flex-end; margin: 0; }
-.ai-me-files .att-image img { max-height: 160px; }
-.ai-me-files .att-loading { width: 220px; height: 140px; }
+.ai-me-files .att-image:not(.tile) img { max-height: 160px; }
+.ai-me-files .att-loading:not(.tile) { width: 220px; height: 140px; }
+.ai-me-files .attachments:has(> .shots) { align-items: flex-end; } /* 묶음 아래의 다른 파일도 오른쪽에(폰과 같게) */
+.ai-me-files .video-card:not(.tile) { width: 214px; } /* 동영상 한 개: 사진 한 장과 같은 높이(160px) */
 .resume-note { padding: 2px 10px 8px 34px; margin-bottom: 4px; border-bottom: 1px solid var(--line-soft); white-space: normal; }
 
 /* 보안 안내: 암호화되지 않은 연결, 질문 조사 한도 입력, 방별 확인 설정 */

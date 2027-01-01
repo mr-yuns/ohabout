@@ -58,6 +58,9 @@ export function aiFiles(roomId) {
   const ref = (f) => (f.batch ? { batch: f.batch, file: f.file } : { id: f.id });
   return {
     key: `ai:${roomId}`,
+    shots: true, // 채널 글처럼 사진·동영상을 묶고, 동영상은 첫 장면으로
+    look: (f) => window.room.aiFileLook(roomId, ref(f)),
+    video: (f) => window.room.aiFileVideo(roomId, ref(f)),
     upload: (file) => window.room.aiFileAdd(roomId, { name: file.name, bytes: file.bytes }),
     askPlaces,
     resend: (e) => attachAgain(e.files, async (f) => (e.batch ? (await window.room.aiFileAgain(roomId, e.batch, [f]))[0] : null), (f) => window.room.aiFileDiscard(f.id)), // 보냈던 말(기록 줄)의 파일을 새로 붙임
@@ -121,6 +124,9 @@ export function soloFiles(key) {
   const ref = (f) => (f.batch ? { batch: f.batch, file: f.file } : { id: f.id });
   return {
     key: `solo:${key}`,
+    shots: true, // 채널 글처럼 사진·동영상을 묶고, 동영상은 첫 장면으로
+    look: (f) => window.room.soloFileLook(key, ref(f)),
+    video: (f) => window.room.soloFileVideo(key, ref(f)),
     upload: (file) => window.room.soloFileAdd(key, { name: file.name, bytes: file.bytes }),
     askPlaces,
     resend: (e) => attachAgain(e.files, e.batch ? async (f) => (await window.room.soloFileAgain(key, e.batch, [f]))[0] : historyFile(key), (f) => window.room.soloFileDiscard(f.id)),

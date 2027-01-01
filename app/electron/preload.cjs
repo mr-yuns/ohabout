@@ -164,6 +164,8 @@ contextBridge.exposeInMainWorld('roomBridge', {
   aiFileAgain: (roomId, batch, files) => call('aiFile:again', roomId, batch, files), // 보냈던 말의 파일을 새로 붙임
   aiFileDiscard: (id) => call('aiFile:discard', id),
   aiFilePreview: (roomId, ref) => call('aiFile:preview', roomId, ref),
+  aiFileLook: (roomId, ref) => call('aiFile:look', roomId, ref), // 동영상의 첫 장면과 길이
+  aiFileVideo: (roomId, ref) => call('aiFile:video', roomId, ref), // 보기 창에서 틀 동영상의 내용
   aiFileSave: (roomId, ref, name) => call('aiFile:save', roomId, ref, name),
   filePreview: (roomId, fileId, name) => call('file:preview', roomId, fileId, name),
   folderPreview: (roomId, path) => call('folder:preview', roomId, path),
@@ -576,6 +578,8 @@ contextBridge.exposeInMainWorld('roomBridge', {
   soloFileMove: (from, to, ids) => call('soloFile:move', from, to, ids),
   soloFileDiscard: (id) => call('soloFile:discard', id),
   soloFilePreview: (key, ref) => call('soloFile:preview', key, ref),
+  soloFileLook: (key, ref) => call('soloFile:look', key, ref),
+  soloFileVideo: (key, ref) => call('soloFile:video', key, ref),
   soloFileSave: (key, ref, name) => call('soloFile:save', key, ref, name),
   soloFolderPreview: (key, path) => call('solo:folderPreview', key, path),
   soloFolderSaveAs: (key, path) => call('solo:folderSaveAs', key, path),

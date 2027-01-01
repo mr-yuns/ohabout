@@ -1875,6 +1875,10 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .ai-sent { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 86%; margin-top: 4px; }
 .ai-sent .ai-image { width: 5.5rem; height: 5.5rem; border: 0; border-radius: var(--r-sm); }
 .ai-sent.one .ai-image { width: 11rem; height: 8.25rem; }
+/* 보낸 동영상(AiParts.jsx SentFilm): 사진 칸과 같은 크기·모서리, 첫 장면·재생 표시·길이는 채널과 같은 .video-card(@app/ui/shots.css) */
+.ai-sent.one .video-card { width: 11rem; height: 8.25rem; aspect-ratio: auto; border-radius: var(--r-sm); }
+/* 사진·동영상이 둘 이상이면 묶음(@app/ui/shots.css)의 칸을 꽉 채워요 */
+.ai-sent .shots .ai-image { position: absolute; inset: 0; width: auto; height: auto; border: 0; border-radius: 0; }
 /* 알림 줄의 단추(북마크한 뒤 [보기]) */
 .toast-action { margin: 0 -4px 0 4px; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; min-height: 32px; flex: none; white-space: nowrap; } /* 글이 두 줄이어도 단추 글자는 갈라지지 않게 */
 
