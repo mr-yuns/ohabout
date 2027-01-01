@@ -14,7 +14,7 @@ import { Workspaces } from '../electron/workspace.mjs';
 import { ACP_PLATFORM_IDS, CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
 import { WIDE_MODE } from '../electron/aiOptions.mjs';
 import { ASK_MODE, hasFlowInput } from '../electron/flowGate.mjs';
-import { handoffEntry, handoffPrompt, handoffLogFields, handoffPrints } from '../electron/workspaceHandoff.mjs';
+import { handoffEntry, handoffPrompt, handoffLogFields, handoffPrints, printsMatch } from '../electron/workspaceHandoff.mjs';
 import { slimEntry } from '../electron/remoteAi.mjs';
 import { HANDOFF_ROOM_TEXT, HANDOFF_TEXT, handoffRowView } from '../core/botHandoff.mjs';
 
@@ -540,4 +540,11 @@ test('a stale handoff card cannot reopen a closed work area through a regular ac
     assert.equal(cardOf(server, card.id).meta.botHandoff.state, 'ask');
     assert.equal(m.runs().length, 0);
   } finally { m.done(); }
+});
+
+test('지문: 글 속의 사람이 이름을 바꿔도 같은 글이고, 글을 고치면 달라요', () => {
+  const src = (name, said = '@\uE0002\uE001님의 봇 정리해 줘') => ({ id: 1, authorId: 9, said, body: said.replace('\uE0002\uE001', name), meta: {} });
+  const card = handoffPrints(src('가온'));
+  assert.ok(printsMatch(card, src('졸린 수달')));
+  assert.ok(!printsMatch(card, src('가온', '@\uE0002\uE001님의 봇 지워 줘')));
 });

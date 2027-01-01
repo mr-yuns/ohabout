@@ -17,11 +17,12 @@ const clip = (t, max) => { const s = String(t ?? '').trim(); return s.length > m
 /**
  * 요청 글 지문(3b 검토 F1, 순수): 풀린 글의 글쓴이·본문·인용한 글 번호·첨부 목록(번호·이름·크기)의 SHA-256.
  * 서버의 editedAt·bodyRev 가 아니라 내용으로 만들어요(고친 표시 없이 바뀐 내용도 잡음).
+ * 글 속의 사람 이름은 그리기 전의 것(said)으로 봐요: 누가 이름을 바꿔도 같은 글이에요.
  */
 export function handoffPrint(m) {
   const files = (Array.isArray(m?.meta?.files) ? m.meta.files : []).map((f) => [String(f?.id ?? ''), String(f?.name ?? ''), Number(f?.size) || 0]);
   const replyTo = Number.isSafeInteger(m?.meta?.replyTo) ? m.meta.replyTo : null;
-  return createHash('sha256').update(JSON.stringify([m?.id ?? null, m?.authorId ?? null, String(m?.body ?? ''), replyTo, files])).digest('hex');
+  return createHash('sha256').update(JSON.stringify([m?.id ?? null, m?.authorId ?? null, String(m?.said ?? m?.body ?? ''), replyTo, files])).digest('hex');
 }
 
 /** 읽을 수 있는 글인지(지문을 만들고 맞춰 보는 두 곳이 같은 기준). */

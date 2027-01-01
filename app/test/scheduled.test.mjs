@@ -47,6 +47,8 @@ test('질문·첨부·답장을 쓰는 중이면 예약하지 않고 까닭을 �
 test('보낼 내용: 일반 메시지의 칸(멘션·전체 멘션·AI 멘션)만 남기고, 질문·첨부·스레드 답글·답장은 받지 않음', () => {
   const out = cleanPayload({ ...chat(' @민지 확인 부탁해요 '), mentions: [7, 7, -1, 'x'], meta: { mentionAll: true, aiMentions: [9], secret: 'x' }, targetUserId: 3, clientId: 'cabcdefgh' }, 20000);
   assert.deepEqual(out, { kind: 'chat', body: '@민지 확인 부탁해요', mentions: [7], files: [], meta: { mentionAll: true, aiMentions: [9] } });
+  // 글을 쓸 때의 이름: 본문에 나오는 것만(보내기 전에 그 사람이 이름을 바꿔도 누구인지 알아봐요)
+  assert.deepEqual(cleanPayload(chat('@민지 봐요', { names: { 7: '민지', 8: '안나와요', x: '민지', 9: 3 } }), 20000).names, { 7: '민지' });
   assert.throws(() => cleanPayload(chat('질문', { kind: 'question' }), 20000), /일반 메시지/);
   assert.throws(() => cleanPayload(chat('첨부', { files: ['f1'] }), 20000), /첨부/);
   assert.throws(() => cleanPayload(chat('스레드', { threadId: 4 }), 20000), /스레드/);

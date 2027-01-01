@@ -457,6 +457,7 @@ test('예전 DB 를 열어도 새 열이 채워지고 기존 글은 그대로', 
   db.exec("INSERT INTO messages (room_id, kind, author_id, body, created_at) VALUES (1, 'chat', 1, '옛 글', 't')");
   // 새 열을 지워 예전 모양으로 되돌린 뒤 다시 엽니다.
   db.exec("DROP TRIGGER thread_people_on_reply; DROP TRIGGER thread_people_on_edit; DROP TABLE thread_people; DELETE FROM meta WHERE key = 'thread_people_1'");
+  db.exec('DROP TRIGGER message_people_on_add; DROP TRIGGER message_people_on_edit; DROP TABLE message_people');
   db.exec('DROP TRIGGER rooms_latest_on_message; DROP INDEX messages_question_activity; DROP INDEX messages_thread; DROP INDEX messages_replies; DROP INDEX messages_thread_authors; DROP INDEX rooms_dm; ALTER TABLE messages DROP COLUMN thread_id; ALTER TABLE rooms DROP COLUMN dm_key; ALTER TABLE users DROP COLUMN must_change; ALTER TABLE members DROP COLUMN thread_floor; DROP TABLE reactions; DROP TABLE pins; DROP TABLE room_prefs; DROP TABLE thread_reads;');
   db.close();
   const again = openDb(path);
@@ -464,7 +465,7 @@ test('예전 DB 를 열어도 새 열이 채워지고 기존 글은 그대로', 
   assert.deepEqual({ ...row }, { body: '옛 글', thread_id: null });
   assert.equal(again.prepare('SELECT must_change FROM users WHERE id = 1').get().must_change, 0);
   assert.equal(again.prepare('SELECT dm_key FROM rooms WHERE id = 1').get().dm_key, null);
-  assert.equal(new DatabaseSync(path).prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN ('reactions', 'pins', 'room_prefs', 'thread_reads', 'thread_people')").get().n, 5);
+  assert.equal(new DatabaseSync(path).prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN ('reactions', 'pins', 'room_prefs', 'thread_reads', 'thread_people', 'message_people')").get().n, 6);
   again.close();
 });
 

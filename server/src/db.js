@@ -937,6 +937,7 @@ export function openDb(path, { privateProfiles = privateProfilesByDefault() } = 
       AND CASE WHEN json_valid(json_extract(meta, '$.aiMentionStates'))
                THEN json_type(json_extract(meta, '$.aiMentionStates')) END = 'object'`);
   db.exec('CREATE INDEX IF NOT EXISTS messages_thread ON messages(thread_id, id)');
+  db.exec('CREATE INDEX IF NOT EXISTS messages_room_author ON messages(room_id, author_id)'); // 나간 사람이 이 방에 글을 썼는지(server.js peopleOf)
   db.exec(`CREATE INDEX IF NOT EXISTS messages_question_activity ON messages(room_id, (${QUESTION_LINK_SQL}), author_id, id)
     WHERE deleted = 0 AND (${QUESTION_LINK_SQL}) IS NOT NULL`);
   // 방 목록의 스레드 안 읽은 수(#18): 방의 댓글만 번호 순으로 훑고(원글은 건너뜀), 어떤 사람이 그 스레드에 지우지 않은 댓글을 달았는지 바로 찾습니다.
@@ -995,6 +996,7 @@ export function openDb(path, { privateProfiles = privateProfilesByDefault() } = 
   }
   migrateRoomLatest(db, rcols);
   migrateThreadPeople(db);
+  migrateMessagePeople(db);
   // 판정 요청과 질문만 훑는 조회("내 차례", 기한 알림)가 메시지 전체를 읽지 않게 합니다.
   db.exec("CREATE INDEX IF NOT EXISTS messages_requests ON messages(room_id, id) WHERE kind = 'decision_request'");
   db.exec(`CREATE INDEX IF NOT EXISTS messages_requests_by_question ON messages(room_id, json_extract(meta, '$.questionId'), id)
@@ -1253,6 +1255,8 @@ export function openDb(path, { privateProfiles = privateProfilesByDefault() } = 
   settleStrayTasks(db);
   hashSessionTokens(db);
   // 기기별 세션(docs/mobile-design.md 3.4): 예전 세션은 Mac 앱의 것으로 봅니다. 기기 목록에서 가리킬 번호(sid)를 채웁니다.
+  // 판정의 제목·메모에 나오는 사람 번호(JSON, 이름은 내보낼 때 실음. server.js namesIn)
+  if (!db.prepare('PRAGMA table_info(decisions)').all().some((c) => c.name === 'people')) db.exec("ALTER TABLE decisions ADD COLUMN people TEXT NOT NULL DEFAULT ''");
   const sessCols = db.prepare('PRAGMA table_info(sessions)').all().map((c) => c.name);
   if (!sessCols.includes('sid')) db.exec('ALTER TABLE sessions ADD COLUMN sid TEXT');
   if (!sessCols.includes('client')) db.exec("ALTER TABLE sessions ADD COLUMN client TEXT NOT NULL DEFAULT 'mac'");
@@ -2354,6 +2358,33 @@ function migrateThreadPeople(db) {
     db.exec('ROLLBACK');
     throw e;
   }
+}
+
+// 방마다 글에 이름이 나온 사람(meta.people, app/core/people.mjs)과 그 사람이 나온 가장 새 원글 번호. 그 글을 볼 수 있는 사람에게만 지금 이름을 알려 주려고 적어요(server.js peopleOf·renamedWhereLeft).
+// 위 thread_people 처럼 트리거로 적고 빼지는 않아요(방을 지우면 그 방의 줄을 지움). meta.people 은 이 표와 같은 판부터 생겨서, 이미 있는 글로 채울 것이 없어요.
+// 두 문장으로 나눈 까닭: 트리거 안의 OR REPLACE 는 바깥 문장의 규칙이 이겨요(위 notePeople)
+const namedNow = `SELECT j.value FROM json_each(${metaOf('NEW')}, '$.people') j WHERE j.type = 'integer'`;
+// 판정 요청·판정 글은 가리키는 질문도 볼 수 있어야 보여요(server.js canRead). 그래서 둘 가운데 더 오래된 번호로 적어요
+const namedRoot = `MIN(COALESCE(NEW.thread_id, NEW.id), CASE WHEN NEW.kind IN ('decision_request', 'decision')
+          THEN COALESCE((SELECT COALESCE(x.thread_id, x.id) FROM messages x WHERE x.id = json_extract(${metaOf('NEW')}, '$.questionId')), NEW.id) ELSE NEW.id END)`;
+const noteNamed = `UPDATE message_people SET root_id = ${namedRoot}
+        WHERE room_id = NEW.room_id AND root_id < ${namedRoot} AND user_id IN (${namedNow});
+      INSERT INTO message_people (room_id, user_id, root_id) SELECT DISTINCT NEW.room_id, n.value, ${namedRoot} FROM (${namedNow}) n
+        WHERE NOT EXISTS (SELECT 1 FROM message_people p WHERE p.room_id = NEW.room_id AND p.user_id = n.value)`;
+function migrateMessagePeople(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS message_people (
+      room_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      root_id INTEGER NOT NULL,
+      PRIMARY KEY (room_id, user_id)
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS message_people_user ON message_people(user_id);
+    CREATE TRIGGER IF NOT EXISTS message_people_on_add AFTER INSERT ON messages WHEN json_type(${metaOf('NEW')}, '$.people') = 'array'
+    BEGIN ${noteNamed}; END;
+    CREATE TRIGGER IF NOT EXISTS message_people_on_edit AFTER UPDATE OF meta ON messages WHEN json_type(${metaOf('NEW')}, '$.people') = 'array'
+    BEGIN ${noteNamed}; END`);
+  // 이 표를 모르는 옛 서버로 되돌린 동안 지운 방의 줄
+  db.exec('DELETE FROM message_people WHERE room_id NOT IN (SELECT id FROM rooms)');
 }
 
 function migrateSpaces(db, roomCols) {

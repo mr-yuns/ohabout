@@ -64,5 +64,6 @@ export function memberCountAfter(current, data, { known = null } = {}) {
   if (Number.isSafeInteger(data?.memberCount) && data.memberCount >= 0) return data.memberCount;
   const now = Number(current) || 0;
   if (data?.left) return Math.max(0, now - 1);
+  if (data?.renamed) return now; // 이미 나간 사람의 이름만 바뀜(구성원 수는 그대로)
   return known === false ? now + 1 : now;
 }

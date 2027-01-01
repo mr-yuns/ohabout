@@ -102,7 +102,7 @@ export function appClient(raw, { at = 0, auto = true, files = null, approve = nu
       const local = mac ? { load: async () => macs.get(macKey) || null, save: (data) => { macs.set(macKey, JSON.parse(JSON.stringify(data))); } } : null;
       vault.open({ userId: keys.userId, publicKey: keys.publicKey, privateKey: Buffer.from(keys.privateKey), signPublicKey: keys.signPublicKey, signKey: Buffer.from(keys.signKey), local });
       const content = new Content({
-        vault, api, resyncGapMs: 0, store: store ? new TestStore() : null,
+        vault, api, resyncGapMs: 0, store: store ? new TestStore() : null, liveNames: () => true,
         upload: files?.upload ? (path, bytes, headers) => files.upload(token, path, bytes, headers) : null,
         download: files?.download ? (path) => files.download(token, path) : null,
       });

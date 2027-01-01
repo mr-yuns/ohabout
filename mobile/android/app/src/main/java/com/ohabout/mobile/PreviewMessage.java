@@ -74,6 +74,17 @@ final class PreviewMessage {
             .replaceAll("[\\x00-\\x1f\\x7f-\\x9f\\u202a-\\u202e\\u2066-\\u2069]", " ").replaceAll("\\s+", " ").trim();
         return text.codePointCount(0, text.length()) > 120 ? text.substring(0, text.offsetByCodePoints(0, 119)) + "…" : text;
     }
+    // 글 속의 사람 번호 표시(U+E000 번호 U+E001)를 서버가 글에 실은 지금 이름(names)으로 그립니다. app/core/people.mjs 의 drawText 와 같은 규칙.
+    private static final Pattern PERSON = Pattern.compile("\uE000([0-9]{1,15})\uE001");
+    static String drawPeople(String text, JSONObject names) {
+        Matcher m = PERSON.matcher(text);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) {
+            String name = names == null ? "" : names.optString(m.group(1)).trim();
+            m.appendReplacement(out, Matcher.quoteReplacement(name.isEmpty() ? "…" : name));
+        }
+        return m.appendTail(out).toString();
+    }
     static String[] open(JSONObject message, JSONObject keys, long room, long id, Text strings) throws Exception {
         if (message.optBoolean("deleted") || message.optLong("id") != id || message.optLong("roomId") != room) return null;
         int version = message.getInt("keyVersion");
@@ -94,7 +105,7 @@ final class PreviewMessage {
         JSONObject content = new JSONObject(new String(cipher.doFinal(sealed), StandardCharsets.UTF_8));
         if (content.getLong("by") != author || content.optString("mid").isEmpty()) return null;
         String title = Arrays.asList("ai_draft", "decision_request").contains(kind) ? content.optString("title") : "";
-        String body = line(title.isEmpty() ? content.optString("text") : title, strings);
+        String body = line(drawPeople(title.isEmpty() ? content.optString("text") : title, message.optJSONObject("names")), strings);
         JSONArray files = content.optJSONArray("files");
         if (body.isEmpty() && files != null && files.length() > 0) {
             boolean images = true;

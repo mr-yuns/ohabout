@@ -23,7 +23,7 @@ async function open(t, { authors, heldAsk = 0, heldNote = '', consents = { grant
   const asked = [];
   let now = { text: '', files: [], replyTo: null, askTo: null, aiPicks: [], busy: false, error: '', ...state };
   const subs = new Set();
-  const draft = { subscribe: (fn) => { subs.add(fn); return () => subs.delete(fn); }, snapshot: () => now, edit: (x) => { now = { ...now, ...x }; for (const fn of subs) fn(); }, takeCarry: () => null, carry() {} };
+  const draft = { subscribe: (fn) => { subs.add(fn); return () => subs.delete(fn); }, snapshot: () => now, edit: (x) => { now = { ...now, ...x }; for (const fn of subs) fn(); }, takeCarry: () => null, carry() {}, follow() {} };
   const room = { on() {}, off() {}, api: async (method, path) => { asked.push(path); return path === '/api/me/ai-consents' ? consents : { authors: authors || [], callers: [] }; } };
   await act(async () => root.render(React.createElement(Composer, { room, roomId: 7, draft, members, me: { id: 1 }, heldAsk, heldNote, onSend() {}, onOpenFile() {}, toast() {} })));
   const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 10)); });

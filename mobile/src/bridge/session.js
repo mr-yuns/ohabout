@@ -978,6 +978,7 @@ export class MobileRoom extends Emitter {
     this.drafts = drafts;
     this.content = new Content({
       vault: this.vault, store: this.store, keepFiles: 'open', askPlace: (files) => this.mayKeepPlace(files), cleanPlace,
+      liveNames: async () => (this.conn.health || await this.health().catch(() => null))?.liveNames === true,
       api: (m, p, b) => this.conn.api(m, p, b),
       upload: (p, bytes, headers) => this.conn.upload(p, bytes, headers),
       download: (p) => this.conn.download(p),

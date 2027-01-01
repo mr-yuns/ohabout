@@ -3,7 +3,7 @@ import { isChatDeskStorageKey } from './chatDeskStorage.js';
 import { isLastAiStorageKey } from './homeAi.js';
 import { isWorkspaceStorageKey } from './workspaceStorage.js';
 import { isRecentStorageKey } from './navLists.js';
-import { draftFilesKey, failedRecords, joinRows, questionDraftKey, readRecovered, recoveredQueueKey, replyDraftKey, restoreUnsentDrafts, unsentKey, unsentRows } from './outbox.js';
+import { draftFilesKey, draftNamesKey, failedRecords, joinRows, questionDraftKey, readRecovered, recoveredQueueKey, replyDraftKey, restoreUnsentDrafts, unsentKey, unsentRows } from './outbox.js';
 import { LAST_SPACE_NAME } from './lastSpace.js';
 
 // 주 창의 기존 초안은 유지하고 별도 창의 입력·전송을 분리합니다.
@@ -47,7 +47,7 @@ export function strayDrafts(keys, accounts, held = null) {
 export function hasDraftsOf(storage, account) {
   const prefix = accountPrefix(account);
   if (!ownsDrafts(storage, account)) return false;
-  try { return Object.keys(storage).some((k) => k.startsWith('draft:') && ownedBy(k, account) && k !== `${prefix}owner` && !/:unsent:(maybe|reply)$/.test(k) && !['', '[]'].includes(String(storage.getItem(k) || '').trim())); } catch { return false; }
+  try { return Object.keys(storage).some((k) => k.startsWith('draft:') && ownedBy(k, account) && k !== `${prefix}owner` && !/:unsent:(maybe|reply|names)$/.test(k) && !['', '[]'].includes(String(storage.getItem(k) || '').trim())); } catch { return false; }
 }
 const samePerson = (a, b) => a.toLowerCase() === b.toLowerCase(); // 이메일은 대소문자를 가리지 않아요
 /** 이 자리의 글이 이 계정의 것인지: 번호가 같은 다른 사람의 것으로 적혀 있으면 아니에요 */
@@ -75,7 +75,8 @@ export function claimDrafts(storage, { serverUrl, userId, email }) {
 // 별도 창 입력칸의 키와 보조 키: <방>:popout[:t<스레드>|:ai][:unsent[:maybe|:reply|:drafts|:files|:question]]
 // 내 AI 입력칸(:ai)은 옮기지 않습니다: 주 창의 내 AI 입력칸은 저장소 변화를 다시 읽지 않고, 셸 모드(!)와 일반 글이 한 덩어리로 섞일 수 있어요(별도 창을 다시 열면 그대로 보임).
 const parseIds = (text) => { try { const ids = JSON.parse(text || '[]'); return Array.isArray(ids) ? ids : []; } catch { return []; } };
-const POPOUT_DRAFT = /^(\d+):popout((?::t\d+)?)(?::unsent(?::maybe|:reply|:drafts|:files|:question)?)?$/;
+export const parseNames = (text) => { try { const names = JSON.parse(text || '{}'); return names && typeof names === 'object' && !Array.isArray(names) ? names : {}; } catch { return {}; } };
+const POPOUT_DRAFT = /^(\d+):popout((?::t\d+)?)(?::unsent(?::maybe|:reply|:drafts|:files|:question|:names)?)?$/;
 
 /**
  * 별도 창의 쓰던 글을 주 창의 같은 입력칸으로, 보내지 못한 글(:unsent)을 주 창의 보내지 못한 줄로 옮길 내용(별도 창을 닫을 때, 남아 있던 것은 주 창을 켤 때).
@@ -104,13 +105,14 @@ export function popoutDraftMoves(keys, read, serverUrl, userId, { keep = [], roo
       ...readRecovered(read(unsentKey(from))),
       ...readRecovered(read(recoveredQueueKey(from))),
     ];
-    remove.push(from, unsentKey(from), replyDraftKey(from), recoveredQueueKey(from), draftFilesKey(from), questionDraftKey(from));
+    remove.push(from, unsentKey(from), replyDraftKey(from), recoveredQueueKey(from), draftFilesKey(from), questionDraftKey(from), draftNamesKey(from));
     const att = parseIds(read(draftFilesKey(from)));
     if (att.length) { files.push([to, att]); set.push([draftFilesKey(to), JSON.stringify([...new Set([...parseIds(read(draftFilesKey(to))), ...att])])]); }
     const joined = joinRows(read(unsentKey(to)), read(unsentKey(from)));
     if (joined) { rows.push(...unsentRows(read(unsentKey(from)))); set.push([unsentKey(to), joined]); }
     const joinedText = draftJoin(to, recs, read);
     set.push(...joinedText);
+    if (joinedText.some(([k]) => k === to) && read(draftNamesKey(from))) set.push([draftNamesKey(to), JSON.stringify({ ...parseNames(read(draftNamesKey(to))), ...parseNames(read(draftNamesKey(from))) })]);
     if (joinedText.some(([k, v]) => k === to && v === read(from)) && read(questionDraftKey(from))) set.push([questionDraftKey(to), read(questionDraftKey(from))]); // 답을 받지 못한 질문도 이어서 물음
   }
   return { set, remove, rows, files };

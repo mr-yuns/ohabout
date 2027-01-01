@@ -45,11 +45,12 @@ import { messagePreview } from './notificationPreview.mjs';
 import { PICTURE_MIME, cleanDims, imageDims } from './imageBytes.mjs';
 import { clearPlace, placeLeft } from './placeless.mjs';
 import { cleanLinks } from './roomLink.mjs';
-import { cleanQuotes, quoteIssue, quoteTail, withoutTail, questionBasisPreview } from './quotes.mjs';
+import { QUOTE_CHARS, cleanQuotes, quoteIssue, quoteTail, withoutTail, questionBasisPreview } from './quotes.mjs';
 import { cleanPoll, pollIssue, pollProblem, pollText } from './poll.mjs';
 import { cleanLadder, ladderIssue, ladderProblem, ladderText } from './ladder.mjs';
 import { activityForPost } from './activityRequest.mjs';
 import { cleanL10n, l10nMatches, previewFields, sharedText, LAST_PREVIEW_MAX } from './l10n.mjs';
+import { cleanTyped, drawPeople, drawText, hidePeople, needsPeople, peopleIn } from './people.mjs';
 import { COMMIT_RE, SEED_RE, gameLine, gameProblem, gameContent, gamePlainMeta, gameText, matchGame, seedHashOf, startsAtCreate } from './games/index.mjs';
 export { POLL_OPTIONS_MAX, POLL_QUESTION_MAX, POLL_OPTION_MAX, pollProblem, cleanPoll, pollText } from './poll.mjs';
 
@@ -260,6 +261,11 @@ const lockOf = (e) => (e?.code === 'gone' ? 'gone' : ['key_waiting', 'locked'].i
 // 서버에 본문이 없는 글인지(서버가 대화를 보관하기 전에 내용이 지워진 옛 글, 1:1 대화를 둘 다 나간 글). 줄은 남아 있고 body 가 비어 있습니다.
 const isPurged = (m) => !!m && !m.deleted && m.kind !== 'system' && (m.purged === true || m.body === '');
 
+/** 이름을 그리기 전의 값(찾기 색인이 저장할 것). 기호 열쇠라 화면으로 넘어가지 않아요 */
+export const STORED = Symbol('stored');
+const SEEN_NAMES_MAX = 5000; // 방마다 기억하는 이름 수
+const NOT_NAMES = new Set(['삭제된 계정', '알 수 없음']); // hangul-ok: 서버가 이름 대신 싣는 저장 값(displayNames.mjs)
+
 export function hideDeletedAuthor(message, authors) {
   if (!message || !authors.has(message.authorId)) return message;
   const { keyVersion, deleteSig, decision, ...rest } = message;
@@ -303,6 +309,8 @@ export function findMentions(text, members, picked = null) {
   }
   return members.filter((m) => hit.has(m.name)).map((m) => m.userId);
 }
+
+const knownPeople = (names) => Object.entries(names || {}).map(([id, name]) => ({ userId: Number(id), name })).filter((p) => p.userId > 0 && typeof p.name === 'string');
 
 // 응답 안에 열쇠를 기다리느라 못 푼 것이 있는지(얕게 훑습니다: 응답 → 목록 → 항목 → 그 안의 한 겹).
 function waitsForKey(value, depth = 0) {
@@ -415,8 +423,9 @@ export class Content {
    * @param {(files: { names: string[], attaching: boolean }) => Promise<boolean>} [o.askPlace] 찍은 위치를 빼지 못한 사진·동영상들을 그대로 붙일지(attaching)·보낼지 한 번에 묻는 함수. 없으면 묻지 않고 보냄
    * @param {(bytes: Uint8Array) => Promise<{ bytes: Uint8Array, left: boolean }>} [o.cleanPlace] 찍은 위치를 빼고 남았는지 보는 일(20MB 면 1초쯤). 앱은 화면을 막지 않는 자리에서 하는 것을 넘김
    */
-  constructor({ vault, api, upload = null, download = null, resyncGapMs = 3000, onMessages = null, store = null, keepFiles = 'always', videoLook = null, askPlace = null, cleanPlace = cleanHere }) {
+  constructor({ vault, api, upload = null, download = null, resyncGapMs = 3000, onMessages = null, store = null, keepFiles = 'always', videoLook = null, askPlace = null, cleanPlace = cleanHere, liveNames = null }) {
     this.vault = vault;
+    this.liveNames = liveNames; // 방 서버가 글마다 지금 이름을 실어 주는지(/api/health 의 liveNames). 옛 서버면 이름을 글자 그대로 둬요
     this.videoLook = videoLook;
     this.askPlace = askPlace;
     this.cleanPlace = cleanPlace;
@@ -455,6 +464,28 @@ export class Content {
     // "주소|clientId" → 같은 글을 올린 시도들의 약속·salt 짝. 응답이 끊겨 같은 clientId 로 다시 올리면 서버가 처음 만든 글을 돌려주므로(repeated)
     // 그 글을 이번 약속이 아니라 앞 시도의 짝과 견줍니다. 메모리에만 둡니다(앱을 다시 켜면 모름 → 공개된 씨앗만 확인).
     this.gamePledges = new Map();
+    // 방마다 이 기기가 본 이름 → 사람 번호. 이름을 바꿨거나 방을 나간 사람의 옛 이름이 든 글(바뀌기 전에 쓴 글·인용)을 잠글 때 누구인지 알아봐요. 메모리에만 둡니다.
+    this.seenNames = new Map();
+  }
+
+  /** 이 방에서 본 이름을 기억해요. names: { 번호: 이름 } */
+  rememberNames(roomId, names) {
+    if (!Number.isSafeInteger(roomId)) return;
+    for (const [id, name] of Object.entries(names || {})) {
+      if (typeof name !== 'string' || !name.trim() || NOT_NAMES.has(name)) continue;
+      const seen = this.seenNames.get(roomId) || this.seenNames.set(roomId, new Map()).get(roomId);
+      seen.delete(name); // 마지막에 본 사람이 이기고, 오래된 것부터 버려요
+      seen.set(name, Number(id));
+      if (seen.size > SEEN_NAMES_MAX) seen.delete(seen.keys().next().value);
+    }
+  }
+  #rememberMembers(roomId, members) {
+    this.rememberNames(roomId, Object.fromEntries((Array.isArray(members) ? members : []).filter((m) => m?.userId).map((m) => [m.userId, m.name])));
+  }
+  // 지금 이 방의 누구의 이름도 아닌 것만(지금 구성원의 이름이 먼저예요)
+  #oldNames(roomId, members) {
+    const now = new Set(members.map((m) => m.name));
+    return [...(this.seenNames.get(roomId) || [])].filter(([name]) => !now.has(name)).map(([name, userId]) => ({ userId, name }));
   }
 
   /** 로그아웃·로그인 만료: 가지고 있던 파일 열쇠를 지웁니다. */
@@ -474,6 +505,7 @@ export class Content {
     this.reportedUnverifiedLookups.clear();
     this.deletedFiles.clear();
     this.gamePledges.clear();
+    this.seenNames.clear();
     this.uploadEpoch++;
     for (const draft of this.uploadDrafts.values()) draft.key.fill(0);
     this.uploadDrafts.clear();
@@ -649,11 +681,13 @@ export class Content {
       const reply = await this.#sealMessage(roomId, { kind: 'chat', threadId: questionId, body: body.body, files: body.files,
         clientId: body.clientId, expectedQuestionRev: body.expectedQuestionRev, questionBasis: body.questionBasis }, TEXT_MAX, current);
       const title = firstLine(body.questionBasis || body.body, 60);
+      const said = await this.#hide(this.#roster(roomId), cleanTyped({ title, note: clean(body.body, 500).replace(/[\uD800-\uDBFF]$/, '') }), reply.mentions);
       const decisionBody = this.#sealWith(current, roomId, KIND.message('decision'), {
-        by: this.#me(), mid: newMid(), rev: 0, title, ...(body.outcome ? {} : { byReply: true }), note: clean(body.body, 500).replace(/[\uD800-\uDBFF]$/, ''),
+        by: this.#me(), mid: newMid(), rev: 0, ...said, ...(body.outcome ? {} : { byReply: true }),
         ...(String(body.body).trim().length > 500 ? { replyTruncated: true } : {}),
       });
-      return { ...reply, decisionBody, ...(body.outcome ? { outcome: body.outcome } : {}) };
+      const decisionPeople = peopleIn(said);
+      return { ...reply, decisionBody, ...(decisionPeople.length ? { decisionPeople } : {}), ...(body.outcome ? { outcome: body.outcome } : {}) };
     }
     if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/decisions$/.exec(p))) return this.#sealDecision(Number(m[1]), body);
     if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/artifacts$/.exec(p))) return this.#sealArtifact(Number(m[1]), body);
@@ -775,12 +809,40 @@ export class Content {
     return text;
   }
 
+  // 이 방 사람들의 번호와 이름. 한 번 잠그는 동안 한 번만, 필요할 때 받아요
+  #roster(roomId) {
+    let asked = null;
+    const roster = () => (asked ??= this.api('GET', `/api/rooms/${roomId}/keys/members`).then((r) => {
+      const members = (r?.members || []).filter((m) => typeof m.name === 'string');
+      this.#rememberMembers(roomId, members);
+      return members;
+    }));
+    roster.roomId = roomId;
+    return roster;
+  }
+
+  /**
+   * 잠글 내용의 사람 이름을 번호 표시로 바꿔요(people.mjs). known: 그 글에서 누구인지 이미 아는 이름({ 번호: 이름 }): 고치거나 옮기는 글에 실린 것, 보내기 전에 적어 둔 것.
+   * 이름은 known → 지금 구성원 → 이 방에서 전에 본 이름 순서로 맞춰요(그사이 이름을 바꿨거나 나간 사람도 알아보게).
+   * 서버에는 peopleIn 으로 모은 번호만 알려요(people). 서버는 그 번호의 지금 이름을 글을 내보낼 때마다 실어 줘요.
+   */
+  async #hide(roster, content, called = [], known = null) {
+    if (!await this.liveNames?.()) return content;
+    if (!needsPeople(content)) return hidePeople(content, [], called);
+    const members = await roster();
+    return hidePeople(content, [...knownPeople(known), ...members, ...this.#oldNames(roster.roomId, members)], called);
+  }
+
   // 부른 사람 목록을 만듭니다. before 는 글을 고칠 때 그 글에서 이미 부르고 있던 사람들입니다(동명이인 가운데 그 사람만 남기려고).
-  async #mentions(roomId, text, picked, before = null) {
+  // known: 글을 쓸 때 적어 둔 이름. 그사이 이름을 바꾼 구성원도 옛 이름으로 알아봐요.
+  async #mentions(roster, text, picked, before = null, known = null) {
     if (!text.includes('@')) return [];
-    const { members } = await this.api('GET', `/api/rooms/${roomId}/keys/members`);
-    const list = (members || []).filter((m) => typeof m.name === 'string');
-    if (Array.isArray(picked) || !before) return findMentions(text, list, picked);
+    const list = await roster();
+    if (Array.isArray(picked) || !before) {
+      const here = new Set(list.map((m) => m.userId));
+      const old = [...knownPeople(known), ...this.#oldNames(roster.roomId, list)].filter((m) => here.has(m.userId));
+      return [...new Set(findMentions(text, [...list, ...old], picked))];
+    }
     const kept = list.filter((m) => before.includes(m.userId) && text.includes('@' + m.name));
     let rest = text;
     for (const name of new Set(kept.map((m) => m.name))) rest = rest.split('@' + name).join(' ');
@@ -922,26 +984,35 @@ export class Content {
     const by = this.#me();
     const current = roomKey ?? await this.vault.currentRoomKey(roomId);
     const mid = newMid();
-    if (relayText) meta = { ...(meta || {}), relay: { original: this.#sealWith(current, roomId, KIND.message('relay'), { by, mid, text: relayText }), keyVersion: current.keyVersion } };
-    if (relayText && meta.relay.original.length > SEALED_MAX) throw refuse('too_long', 'core.content.quotedTooLong');
     const rawLease = kind === 'chat' && b.asAi && given?.svcBot?.run && typeof b.svcRawLease === 'string' ? b.svcRawLease : '';
-    const mentions = rawLease ? [] : await this.#mentions(roomId, content.text, b.mentions);
+    const roster = this.#roster(roomId);
+    const known = b.names && typeof b.names === 'object' ? b.names : null; // 글을 쓸 때의 이름(people.mjs saidNames). 서버로는 가지 않아요
+    const mentions = rawLease ? [] : await this.#mentions(roster, content.text, b.mentions, null, known);
+    const typed = cleanTyped(content);
+    const hidden = rawLease ? typed : await this.#hide(roster, typed, mentions, known);
+    const relay = relayText ? await this.#hide(roster, cleanTyped({ text: relayText }), mentions, known) : null;
+    if (relay) meta = { ...(meta || {}), relay: { original: this.#sealWith(current, roomId, KIND.message('relay'), { by, mid, ...relay }), keyVersion: current.keyVersion } };
+    if (relay && meta.relay.original.length > SEALED_MAX) throw refuse('too_long', 'core.content.quotedTooLong');
     const out = {
       ...(rawLease ? { svcRawLease: rawLease } : {}),
       ...Object.fromEntries(MESSAGE_FIELDS.filter((k) => b[k] !== undefined).map((k) => [k, b[k]])),
       ...(hasBasisRev ? { expectedQuestionRev: b.expectedQuestionRev } : {}),
       ...(content.aiMentionReplyTo ? { aiMentionDevice: b.aiMentionDevice, aiMentionRevision: b.aiMentionRevision } : {}),
       ...(kind === 'ai_draft' && b.onlyIfUnanswered === true ? { onlyIfUnanswered: true } : {}),
-      body: this.#sealFitting(current, roomId, KIND.message(kind), { by, mid, rev: 0, ...content }), keyVersion: current.keyVersion, mentions, ...(meta ? { meta } : {}),
+      body: this.#sealFitting(current, roomId, KIND.message(kind), { by, mid, rev: 0, ...hidden }), keyVersion: current.keyVersion, mentions, ...(meta ? { meta } : {}),
     };
     if ((quoted || consult) && out.body.length > SEALED_MAX) throw refuse('too_long', 'core.content.quotedTooLong');
     if (pledge) this.seedPledges.set(out, { seedHash: pledge.seedHash, salt: game.salt });
+    let request = null;
     // 판정이 필요한 질문이면 서버가 이 암호문으로 요청 카드를 만듭니다. 원문 미리보기는 답글 본문에 넣지 않습니다.
     if (kind === 'ai_draft' || directReply) {
       const title = kind === 'ai_draft' ? content.title : firstLine(content.text, 60);
       const basis = questionBasisPreview(b.questionBasis);
-      out.requestBody = this.#sealWith(current, roomId, KIND.message('decision_request'), { by, mid: newMid(), rev: 0, title, ...(basis ? { questionBasis: basis } : {}) });
+      request = await this.#hide(roster, cleanTyped({ title, ...(basis ? { questionBasis: basis } : {}) }), mentions, known);
+      out.requestBody = this.#sealWith(current, roomId, KIND.message('decision_request'), { by, mid: newMid(), rev: 0, ...request });
     }
+    const people = peopleIn(hidden, relay, request);
+    if (people.length) out.people = people;
     return out;
   }
 
@@ -966,11 +1037,12 @@ export class Content {
     // 글 식별자는 그대로 두고 고친 횟수를 올립니다(내가 쓴 글만 고칠 수 있다는 것은 서버가 확인합니다).
     const by = this.#me();
     const current = await this.vault.currentRoomKey(roomId);
-    const mentions = await this.#mentions(roomId, text, b.mentions, message.meta?.mentions || []);
+    const roster = this.#roster(roomId);
+    const mentions = await this.#mentions(roster, text, b.mentions, message.meta?.mentions || []);
     // 고른 글이 붙은 질문이면 고른 글은 그대로 두고, 옛 앱을 위한 꼬리를 다시 붙입니다.
     const tail = kind === 'question' && Array.isArray(content.quotes) && content.quotes.length ? quoteTail(content.quotes.length) : '';
     if (tail && text.length + tail.length > TEXT_MAX) throw refuse('too_long', 'core.content.tooLongQuotedEdit', { limit: TEXT_MAX - tail.length, size: text.length });
-    const next = { ...content, by, mid: typeof content.mid === 'string' ? content.mid : newMid(), rev: (Number.isSafeInteger(content.rev) ? content.rev : 0) + 1, text: text + tail };
+    const next = { ...content, by, mid: typeof content.mid === 'string' ? content.mid : newMid(), rev: (Number.isSafeInteger(content.rev) ? content.rev : 0) + 1, text: cleanTyped(text) + tail };
     // AI 호출: 고친 글이 부를 AI(aiMentions)를 보내면 새 판의 잠긴 덩어리와 서버 경로 양쪽에 적습니다(받는 앱은 둘이 겹치는 대상만 봄).
     // 보내지 않으면(옛 앱·폰 앱) 지금처럼 호출을 지웁니다. 사람이 쓴 일반 글만 AI 를 부를 수 있습니다(새 글과 같음).
     let aiMentions;
@@ -985,12 +1057,14 @@ export class Content {
     // 화면(렌더러)이 보낸 고치기에는 l10n 이 오지 않아요(main.mjs 의 api 통로가 ipcGuard withoutEditL10n 으로 뗌).
     delete next.l10n;
     const editL10n = cleanL10n(b.l10n);
-    if (editL10n) next.l10n = editL10n;
-    const body = this.#sealFitting(current, roomId, KIND.message(kind), next);
+    if (editL10n) next.l10n = cleanTyped(editL10n);
+    const hidden = await this.#hide(roster, next, mentions, message.names);
+    const people = peopleIn(hidden);
+    const body = this.#sealFitting(current, roomId, KIND.message(kind), hidden);
     if (tail && body.length > SEALED_MAX) throw refuse('too_long', 'core.content.quotedTooLongEdit');
     // 전체 언급(@ALL)을 넣거나 뺐으면 앱이 판단한 값을 그대로 넘겨 서버가 표시와 알림을 맞춥니다.
     return {
-      body, keyVersion: current.keyVersion, mentions,
+      body, keyVersion: current.keyVersion, mentions, ...(people.length ? { people } : {}),
       ...(typeof b.mentionAll === 'boolean' ? { mentionAll: b.mentionAll } : {}),
       ...(aiMentions ? { aiMentions } : {}),
       ...(b.expectedBodyRev !== undefined ? { expectedBodyRev: b.expectedBodyRev } : {}),
@@ -1005,6 +1079,7 @@ export class Content {
     const { message } = await this.api('GET', `/api/rooms/${roomId}/messages/${Number(b.requestId)}`);
     const request = this.openMessage(message);
     let title = request?.meta?.title || '';
+    let names = message?.names;
     let expectedAnswerRev;
     if (request?.meta?.direct) {
       const result = await this.api('GET', `/api/rooms/${roomId}/messages/${request.meta.draftId}`);
@@ -1014,6 +1089,7 @@ export class Content {
         throw refuse('answer_changed', 'core.content.answerEdited', {}, 409);
       }
       title = firstLine(answer.body, 60);
+      names = result.message?.names;
       expectedAnswerRev = answer.bodyRev;
     }
     // 판정에 붙인 첨부: 글의 첨부처럼 이름·종류·파일 열쇠를 판정 내용과 한 덩어리로 잠그고, 서버에는 파일 번호만 보냅니다.
@@ -1026,7 +1102,9 @@ export class Content {
     });
     const by = this.#me();
     const current = await this.vault.currentRoomKey(roomId);
-    return { requestId: b.requestId, outcome: b.outcome, ...(expectedAnswerRev !== undefined ? { expectedAnswerRev } : {}), ...(ids.length ? { files: ids } : {}), body: this.#sealWith(current, roomId, KIND.message('decision'), { by, mid: newMid(), rev: 0, title, note: clean(b.note, 500), ...(files.length ? { files } : {}) }), keyVersion: current.keyVersion };
+    const said = await this.#hide(this.#roster(roomId), cleanTyped({ title, note: clean(b.note, 500) }), [], names);
+    const people = peopleIn(said);
+    return { requestId: b.requestId, outcome: b.outcome, ...(expectedAnswerRev !== undefined ? { expectedAnswerRev } : {}), ...(ids.length ? { files: ids } : {}), ...(people.length ? { people } : {}), body: this.#sealWith(current, roomId, KIND.message('decision'), { by, mid: newMid(), rev: 0, ...said, ...(files.length ? { files } : {}) }), keyVersion: current.keyVersion };
   }
 
   // 협의 요청에 답하기: 질문을 다시 읽어 그 질문의 안 가운데에서만 고르게 합니다. 어느 안인지·안의 글·메모는 잠근 판정 안에만 있고,
@@ -1057,9 +1135,14 @@ export class Content {
     const title = oneLine(consult.issue, 60);
     const by = this.#me();
     const current = await this.vault.currentRoomKey(roomId);
+    const roster = this.#roster(roomId);
+    const asked = await this.#hide(roster, cleanTyped({ title }), [], message.names);
+    const said = await this.#hide(roster, cleanTyped({ title, note, optionText: option?.text ?? '' }), [], message.names);
+    const people = peopleIn(asked, said);
     return {
-      requestBody: this.#sealWith(current, roomId, KIND.message('decision_request'), { by, mid: newMid(), rev: 0, title }),
-      body: this.#sealWith(current, roomId, KIND.message('decision'), { by, mid: newMid(), rev: 0, title, note, choice, optionText: option?.text ?? '', ...(files.length ? { files } : {}) }),
+      ...(people.length ? { people } : {}),
+      requestBody: this.#sealWith(current, roomId, KIND.message('decision_request'), { by, mid: newMid(), rev: 0, ...asked }),
+      body: this.#sealWith(current, roomId, KIND.message('decision'), { by, mid: newMid(), rev: 0, ...said, choice, ...(files.length ? { files } : {}) }),
       keyVersion: current.keyVersion,
       expectedRev: rev,
       ...(ids.length ? { files: ids } : {}),
@@ -1070,7 +1153,9 @@ export class Content {
   async #sealConsultClose(roomId, questionId) {
     const { message, consult } = await this.#consultQuestion(roomId, questionId);
     const current = await this.vault.currentRoomKey(roomId);
-    return { requestBody: this.#sealWith(current, roomId, KIND.message('decision_request'), { by: this.#me(), mid: newMid(), rev: 0, title: oneLine(consult.issue, 60) }), keyVersion: current.keyVersion, expectedRev: Number.isSafeInteger(message.bodyRev) ? message.bodyRev : 0 };
+    const asked = await this.#hide(this.#roster(roomId), cleanTyped({ title: oneLine(consult.issue, 60) }), [], message.names);
+    const people = peopleIn(asked);
+    return { ...(people.length ? { people } : {}), requestBody: this.#sealWith(current, roomId, KIND.message('decision_request'), { by: this.#me(), mid: newMid(), rev: 0, ...asked }), keyVersion: current.keyVersion, expectedRev: Number.isSafeInteger(message.bodyRev) ? message.bodyRev : 0 };
   }
 
   async #sealArtifact(roomId, b) {
@@ -1122,7 +1207,7 @@ export class Content {
       const message = await this.#sealMessage(roomId, {
         kind: 'question', asAi: byAi, targetUserId, body: q.text, ...(byAi && q.relay !== undefined ? { relay: q.relay } : {}),
       });
-      sealedQuestions.push({ targetUserId, body: message.body, keyVersion: message.keyVersion, ...(message.mentions?.length ? { mentions: message.mentions } : {}), ...(message.meta?.relay ? { relay: message.meta.relay } : {}), ...(byAi ? {} : { asAi: false }) });
+      sealedQuestions.push({ targetUserId, body: message.body, keyVersion: message.keyVersion, ...(message.mentions?.length ? { mentions: message.mentions } : {}), ...(message.people ? { people: message.people } : {}), ...(message.meta?.relay ? { relay: message.meta.relay } : {}), ...(byAi ? {} : { asAi: false }) });
     }
     return {
       clientId: b.clientId,
@@ -1208,7 +1293,7 @@ export class Content {
     const message = await this.#sealMessage(roomId, { kind: byAi ? 'ai_note' : 'chat', asAi: byAi, body: b.message.body, l10n: b.message.l10n, meta: { shared: true }, ...(byAi && b.message.relay !== undefined ? { relay: b.message.relay } : {}) }, COMPLETION_BODY_MAX);
     return {
       clientId: b.clientId, task, ...(b.answerGuard ? {answerGuard:b.answerGuard} : {}),
-      message: { body: message.body, keyVersion: message.keyVersion, ...(message.mentions?.length ? { mentions: message.mentions } : {}), ...(message.meta?.relay ? { relay: message.meta.relay } : {}), ...(byAi ? {} : { asAi: false }) },
+      message: { body: message.body, keyVersion: message.keyVersion, ...(message.mentions?.length ? { mentions: message.mentions } : {}), ...(message.people ? { people: message.people } : {}), ...(message.meta?.relay ? { relay: message.meta.relay } : {}), ...(byAi ? {} : { asAi: false }) },
     };
   }
 
@@ -1219,7 +1304,7 @@ export class Content {
     if (Number.isSafeInteger(b.question.existingId)) return { clientId: b.clientId, task, question: { targetUserId: b.question.to, existingId: b.question.existingId } };
     const byAi = b.question.asAi !== false;
     const question = await this.#sealMessage(roomId, { kind: 'question', asAi: byAi, targetUserId: b.question.to, body: b.question.text, mentions: b.question.mentions, ...(byAi && b.question.relay !== undefined ? { relay: b.question.relay } : {}) });
-    return { clientId: b.clientId, task, question: { targetUserId: b.question.to, body: question.body, keyVersion: question.keyVersion, ...(question.mentions?.length ? { mentions: question.mentions } : {}), ...(question.meta?.relay ? { relay: question.meta.relay } : {}), ...(byAi ? {} : { asAi: false }) } };
+    return { clientId: b.clientId, task, question: { targetUserId: b.question.to, body: question.body, keyVersion: question.keyVersion, ...(question.mentions?.length ? { mentions: question.mentions } : {}), ...(question.people ? { people: question.people } : {}), ...(question.meta?.relay ? { relay: question.meta.relay } : {}), ...(byAi ? {} : { asAi: false }) } };
   }
 
   async #sealGuide(roomId, b) {
@@ -1446,6 +1531,18 @@ export class Content {
       delete out.meta.botHandoff;
       return { ...out, body: '', locked: lockOf(e) };
     }
+    // 사람 번호 표시를 서버가 실어 준 지금 이름으로 그려요. 보관소에는 표시 그대로 있어 이름이 바뀌면 다음에 열 때 새 이름이에요
+    const stored = content;
+    content = drawPeople(stored, m.names);
+    this.rememberNames(m.roomId, m.names);
+    if (!m.authorBot && m.authorId) this.rememberNames(m.roomId, { [m.authorId]: m.authorName });
+    if (content !== stored) {
+      // 질문에 붙은 고른 글의 꼬리(옛 앱용)는 본문이 아니에요
+      const text = typeof stored.text === 'string' && m.kind === 'question' && Array.isArray(stored.quotes) && stored.quotes.length ? withoutTail(stored.text, stored.quotes.length) : stored.text;
+      out[STORED] = { text, title: stored.title, note: stored.note, l10n: stored.l10n };
+      if (typeof text === 'string' && peopleIn(text).length && !['decision', 'decision_request'].includes(m.kind) && !stored.ladder && !stored.game) out.said = text; // 이름을 그리기 전의 본문(people.mjs renamePerson, 넘기기 지문)
+      if (peopleIn(stored.ladder?.players).length) out.saidPlayers = stored.ladder.players;
+    }
     if (m.kind === 'question' && content.workspaceReview === true) out.meta.workspaceReview = true;
     const text = typeof content.text === 'string' ? content.text : '';
     // 봇 호출: 사람 글과 봇 글(봇끼리 부르기) 모두 잠긴 덩어리와 서버 경로 양쪽에 있는 대상만 봐요.
@@ -1508,9 +1605,10 @@ export class Content {
       // 카드로 그릴 수 있으면 본문은 한 줄로(대화 목록 미리보기·알림·찾기)
       if (game) { out.meta.game = game; out.body = gameLine(game, koT); } // 본문은 AI 로 가고 기기에 저장·검색되므로 늘 한국어(화면 언어를 따르지 않음)
     }
+    // 길이는 잠글 때 확인했어요. 글 속의 이름이 길어졌다고 인용이 빠지지 않게 넉넉히 받아요.
     // 질문에 붙은 고른 글: 알려진 칸만 남겨 meta.quotes 로 넘기고, 본문 끝의 옛 앱용 꼬리를 뗍니다.
     if (m.kind === 'question' && Array.isArray(content.quotes) && content.quotes.length) {
-      const quotes = cleanQuotes(content.quotes).filter((q) => !this.blockedAuthors.has(q.authorId));
+      const quotes = cleanQuotes(content.quotes, QUOTE_CHARS * 2).filter((q) => !this.blockedAuthors.has(q.authorId));
       if (quotes.length) out.meta.quotes = quotes;
       out.body = withoutTail(text, content.quotes.length);
     }
@@ -1525,7 +1623,7 @@ export class Content {
     if (m.authorIsAi && serverRelay && typeof serverRelay === 'object' && typeof serverRelay.original === 'string') {
       try {
         const r = JSON.parse(this.vault.decryptForRoom(m.roomId, KIND.message('relay'), serverRelay.keyVersion, serverRelay.original));
-        out.meta.relay = r && r.by === m.authorId && r.mid === content.mid && typeof r.text === 'string' ? { original: r.text } : { locked: 'failed' };
+        out.meta.relay = r && r.by === m.authorId && r.mid === content.mid && typeof r.text === 'string' ? { original: drawText(r.text, m.names) } : { locked: 'failed' };
       } catch (e) {
         out.meta.relay = { locked: lockOf(e) };
       }
@@ -1593,7 +1691,7 @@ export class Content {
     if (!body || this.blockedAuthors.has(d.decidedBy)) return { ...out, title: '', note: '' };
     try {
       // 판정 기록에는 방에 남는 판정 글과 같은 값이 들어 있습니다(식별자가 같으므로 여기서는 견주지 않음). 판정한 사람이 올린 것이어야 합니다.
-      const content = this.#parse({ roomId: d.roomId, kind: 'decision', keyVersion, body }, d.decidedBy);
+      const content = drawPeople(this.#parse({ roomId: d.roomId, kind: 'decision', keyVersion, body }, d.decidedBy), d.names);
       if (d.outcome === 'chosen') {
         if (badConsultChoice(content, labels)) return { ...out, title: '', note: '', locked: 'failed' };
         return { ...out, title: String(content.title || ''), note: String(content.note || ''), choice: content.choice, optionText: typeof content.optionText === 'string' ? content.optionText : '' };
@@ -1805,7 +1903,7 @@ export class Content {
 
   // 고정된 글의 미리보기(제목과 본문 앞부분)
   #openPin(p) {
-    const m = this.openMessage({ id: p.messageId, roomId: p.roomId, kind: p.kind, authorId: p.authorId, keyVersion: p.keyVersion, body: p.body, meta: {} });
+    const m = this.openMessage({ id: p.messageId, roomId: p.roomId, kind: p.kind, authorId: p.authorId, keyVersion: p.keyVersion, body: p.body, meta: {}, names: p.names });
     const { body, keyVersion, ...out } = p;
     // body 는 공지 줄의 한 줄 미리보기, full 은 펼쳤을 때 보여 줄 원문(줄바꿈·코드 블록 그대로)입니다.
     // svcName: 서비스 봇 글이면 서버가 실은 봇 이름(서버 pinsOut). 받은 값만 한 줄로 다듬어요.
@@ -1820,14 +1918,15 @@ export class Content {
     // 서비스 봇 글(meta.svcBot)은 봇 이름(svcName)을 실어요. 줄인 사본에는 meta 가 없어 목록이 "○○님의 봇"으로 보이지 않게(서비스 봇 v2 설계안 2.3 가).
     // l10n·meta.game: 화면이 보는 사람 언어로 다시 그리는 데 써요(l10n.mjs messageText, body 는 저장된 글 그대로).
     // bodyRev: 글 내용의 판 번호. 방 목록이 "그 글이 고쳐졌나"를 내용 없이 알아보는 데 써요(roomListEvents updateNeedsList).
-    return { id: m.id, ...(Number.isSafeInteger(m.bodyRev) ? { bodyRev: m.bodyRev } : {}), authorName: m.authorName, authorIsAi: m.authorIsAi, ...botNameField(m), kind: m.kind, body: oneLine(m.body, LAST_PREVIEW_MAX), createdAt: m.createdAt, ...(m.locked ? { locked: m.locked } : {}),
+    // authorId·names: 그 사람이 이름을 바꾸면 이 줄도 바로 새 이름으로(people.mjs renamePerson)
+    return { id: m.id, ...(Number.isSafeInteger(m.bodyRev) ? { bodyRev: m.bodyRev } : {}), ...(Number.isSafeInteger(m.authorId) ? { authorId: m.authorId } : {}), ...(m.names ? { names: m.names } : {}), authorName: m.authorName, authorIsAi: m.authorIsAi, ...botNameField(m), kind: m.kind, body: oneLine(m.body, LAST_PREVIEW_MAX), createdAt: m.createdAt, ...(m.locked ? { locked: m.locked } : {}),
       ...previewFields(m) };
   }
 
   // 제목만 필요한 줄(내 차례, 열린 판정 요청): 판정 요청은 그 제목, 질문은 첫 줄
   #titled(item) {
     const { body, keyVersion, ...out } = item;
-    const m = this.openMessage({ id: item.messageId ?? item.id, roomId: item.roomId, kind: item.kind, authorId: item.authorId, keyVersion, body, meta: {} });
+    const m = this.openMessage({ id: item.messageId ?? item.id, roomId: item.roomId, kind: item.kind, authorId: item.authorId, keyVersion, body, meta: {}, names: item.names });
     // 번역 칸이 있는 글(앱이 올린 메모)은 화면이 보는 사람 언어로 첫 줄을 다시 그리게 칸을 함께 넘겨요(MyTurnDialog).
     return { ...out, title: item.kind === 'decision_request' ? m.meta.title || '' : firstLine(m.body, 80), ...(m.l10n && item.kind !== 'decision_request' ? { l10n: m.l10n } : {}), ...(m.locked ? { locked: m.locked } : {}) };
   }
@@ -1882,6 +1981,7 @@ export class Content {
     if (o.request && typeof o.request === 'object') o.request = this.openMessage(o.request);
     if (Array.isArray(o.openRequests)) o.openRequests = o.openRequests.map((r) => this.#titled(r));
     // 방을 통째로 읽은 응답에는 이 방의 열쇠 상태를 붙입니다(화면이 "열쇠를 기다리는 중"을 보여 주는 데 씀).
+    if (o.room?.id && Array.isArray(o.members)) this.#rememberMembers(o.room.id, o.members);
     if (o.room?.id && Array.isArray(o.members)) o.keyState = this.vault.roomState(o.room.id);
     return o;
   }
@@ -1901,7 +2001,7 @@ export class Content {
     try {
       const current = this.#parse(raw, raw.authorId, raw.id);
       const earlier = this.#parse(snapshot, raw.authorId, raw.id);
-      return current.mid === earlier.mid && typeof earlier.text === 'string' ? earlier.text : null;
+      return current.mid === earlier.mid && typeof earlier.text === 'string' ? drawText(earlier.text, raw.names) : null;
     } catch { return null; }
   }
 
@@ -1936,6 +2036,7 @@ export class Content {
   /** 방 서버가 보낸 실시간 메시지에 든 잠긴 내용을 풉니다(그 밖의 메시지는 그대로). */
   openEvent(msg) {
     if (msg?.type !== 'event' || !msg.data) return msg;
+    if (msg.event === 'member.changed' && msg.data.member) this.#rememberMembers(Number(msg.roomId), [msg.data.member]);
     if (msg.event === 'message.created' || msg.event === 'message.updated') {
       const data = this.openMessage(msg.data);
       this.#tell([data]);
