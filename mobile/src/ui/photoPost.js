@@ -1,4 +1,4 @@
-// 사진 판의 [보내기](D-13): 입력칸을 거치지 않고 사진·동영상을 바로 보내요(카톡처럼). 쓰던 글과 붙여 둔 파일은 입력칸에 그대로 남아요.
+// 파일이 붙은 글의 보낼 줄.
 // 누르자마자 목록 끝에 '보내는 중'으로 그림이 보이고(기기에 있는 그림), 올리기는 그 뒤에서 해요. 실패하면 지금의 '보내지 못했어요' 줄이라 같은 자리에서 다시 보내요.
 import { newSeal } from '@core/content.mjs';
 import { outItem } from '@app/lib/outbox.js';
@@ -16,7 +16,7 @@ import { readLook, renameLook, videoAttachment } from './videoLook.js';
 export const uploadsOf = (files) => files.map(({ id, pending, ...f }) => ({ ...f, up: id ? { id } : null, shown: { id: shownId({ ...f, up: id && { id } }), name: f.name, size: f.size, image: !!f.image, w: f.w, h: f.h } }));
 export const shownId = (f) => (f.kept && !f.blob ? `kept-${f.key}` : f.up?.id || `new-${f.key}`);
 
-/** 고른 사진·동영상으로 보낼 줄 한 칸. 큰 것은 보내면서 줄여요(canFit 이 적어 둠). request(fields) → 서버로 보낼 본문(RoomScreen 의 requestBody). 읽을 수 없는 파일은 빼고 onProblem(오류)으로 알려요. 남는 것이 없으면 null */
+/** 파일만 있는 보낼 줄 한 칸(지금은 시험이 줄을 만들 때만 써요. 화면은 입력칸에 담아 보내요). 큰 것은 보내면서 줄여요(canFit 이 적어 둠). request(fields) → 서버로 보낼 본문(RoomScreen 의 requestBody). 읽을 수 없는 파일은 빼고 onProblem(오류)으로 알려요. 남는 것이 없으면 null */
 export async function photoItem({ files, request, replyTo = null, also = null, onProblem = null, ...where }) {
   const cid = crypto.randomUUID();
   const looked = await Promise.all(files.map((blob) => canFit(blob).then(() => lookAt(blob)).then((look) => ({ key: crypto.randomUUID(), blob, ...look }), (e) => { if (!onProblem) throw e; onProblem(e); return null; })));

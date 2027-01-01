@@ -137,7 +137,7 @@ test('채널 입력칸: 고르기 창에서는 남은 자리만큼만 고르고,
   s.doc.addEventListener ||= () => {}; s.doc.removeEventListener ||= () => {};
   const room = { epoch: 1, on() {}, off() {}, remote: { on() {}, off() {}, macs: [] }, uploadFile: async (_r, _b, { name }) => ({ id: name }), content: {} };
   const draft = roomDraft(room, 1, 3, null);
-  await s.open(Composer, { room, roomId: 3, draft, members: [], me: { id: 1 }, toast: (text) => said.push(text), onOpenFile() {}, onSend() {}, onPost() {}, onPhotos() {} });
+  await s.open(Composer, { room, roomId: 3, draft, members: [], me: { id: 1 }, toast: (text) => said.push(text), onOpenFile() {}, onSend() {}, onPost() {} });
   for (const kind of ['파일', '사진', '파일', '사진', '파일', '사진']) { await s.press('넣기'); await s.press(kind); await s.run(() => rest(20)); }
   assert.deepEqual(asked, [['files', 5], ['photos', 4], ['files', 3], ['photos', 2], ['files', 1]]);
   assert.deepEqual([draft.snapshot().files.length, said], [5, ['한 메시지에 파일은 5개까지 붙일 수 있어요.']]);

@@ -128,7 +128,7 @@ const photoOf = new WeakMap(); // 판에서 가져온 파일 → 그 사진의 �
 export const samePhoto = (from, to) => { if (photoOf.has(from)) photoOf.set(to, photoOf.get(from)); };
 
 /**
- * 고른 사진. 고르면 바로 가져오기 시작해서(iCloud 에만 있는 것은 이때 받음) [보내기]를 누르면 기다리지 않아요.
+ * 고른 사진. 고르면 바로 가져오기 시작해서(iCloud 에만 있는 것은 이때 받음) [추가]를 누르면 기다리지 않아요.
  * limit(): 지금 더 고를 수 있는 수
  * fit: max 를 넘는 것도 고를 수 있음(보낼 때 줄임)
  * added: 이미 입력칸에 담긴 것 [{ key, blob }]. 판에서 담은 사진이면 골라진 것으로 보이고, 다시 누르면 remove(key) 로 바로 빠져요. 새로 고른 수와 가져갈 것에는 세지 않아요.

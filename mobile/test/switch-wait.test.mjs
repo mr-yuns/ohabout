@@ -12,7 +12,7 @@ import { N, fakeServer, fakeSockets, memoryBackends, memoryPrefs, memorySecure }
 
 const src = readFileSync(new URL('../src/ui/RoomScreen.jsx', import.meta.url), 'utf8');
 const cut = (a, b) => { const i = src.indexOf(a); const j = src.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return src.slice(i, j); };
-const Code = new Function('env', 'out', `with (env) { ${cut('  const mentionWait = async (text) =>', '  // 둘 다 글 목록에')}\n${cut('  const botsOf = (fields)', '  // ＋ 판의 [보내기]')}\n Object.assign(out, { post, send }); }`);
+const Code = new Function('env', 'out', `with (env) { ${cut('  const mentionWait = async (text) =>', '  // 둘 다 글 목록에')}\n${cut('  const botsOf = (fields)', '  const deliverRef = useRef(deliver);')}\n Object.assign(out, { post, send }); }`);
 const quiet = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : quiet), apply: () => undefined, set: () => true });
 const scope = (own) => new Proxy(own, { has: (o, k) => typeof k === 'string' && k !== 'out' && k !== 'env' && (k in o || !(k in globalThis)), get: (o, k) => (k === Symbol.unscopables ? undefined : k in o ? o[k] : quiet), set: (o, k, v) => { o[k] = v; return true; } });
 const PW = 'correct-horse-1';
