@@ -1,7 +1,7 @@
 // QA PA7-05·PA7-07: 계정 바꾸기는 새 계정이 정말 이어질 때만 지금 계정을 세워 둬요.
 import test from 'node:test';
 import { cantReturn } from '../src/lib/notices.js';
-import { ownName } from '../src/lib/profileEdit.js';
+import { cardName, ownName } from '../src/lib/profileEdit.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runAccountSwitch } from '../electron/accountSwitch.mjs';
@@ -86,7 +86,7 @@ async function switching(answer, { user = { id: 1 }, id = 'a', go = true } = {})
   const code = app.slice(app.indexOf('  async function switchAccount(id'), app.indexOf('  switchAccountRef.current = switchAccount;'));
   const log = []; const say = (name) => () => { log.push(name); };
   const env = {
-    user, switchingAccount: false, switchAsking: { current: false }, switchingRef: { current: false }, connectedRef: { current: true }, switchAccountRef: {}, sealedLogin: false, config: {}, tNow: (k) => k, cantReturn, goneNotice: (k) => k, ownName,
+    user, switchingAccount: false, switchAsking: { current: false }, switchingRef: { current: false }, connectedRef: { current: true }, switchAccountRef: {}, sealedLogin: false, config: {}, tNow: (k) => k, cantReturn, goneNotice: (k) => k, cardName, ownName,
     window: { room: { switchAccountAsk: async () => { log.push('묻기'); return go; }, accounts: async () => [], switchAccount: async () => { log.push('메인'); if (answer instanceof Error) throw answer; return answer; } } },
     shared: { hold: say('멈춤'), release: say('이음') }, sendLine: { hold: say('글멈춤'), release: say('글이음') }, resetSession: say('비움'), resumeLogin: say('지난 로그인'), setUser: say('새 계정'),
     ...Object.fromEntries(['notify', 'setSwitchingAccount', 'setSealedLogin', 'setAuthNotice', 'settleHeldDrafts', 'setAddFrom', 'setConfig'].map((k) => [k, () => {}])),

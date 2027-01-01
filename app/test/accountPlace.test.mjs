@@ -22,6 +22,7 @@ import { seatOwners } from '../electron/seatOwners.mjs';
 import { removeAll, wipeNotes } from '../electron/wipeNotes.mjs';
 import ko from '../core/i18n/ko/index.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { cardName, cardTitle } from '../core/myName.mjs';
 
 const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
 const cut = (from, to) => { const i = main.indexOf(from); const j = main.indexOf(to, i); assert.ok(i > 0 && j > i, from); return main.slice(i, j); };
@@ -70,7 +71,7 @@ async function mac({ rows = [], held = [], token = '', base = HOME, me = null, a
   const handlers = {};
   const record = (key) => join(dir, 'agent-chats', key.replace(':', '-'));
   const env = {
-    ...scope, ...saved, ...heldMod, ...plog, runLogout, restoreSaved, store, accountKeys, keyStore, conn, orchestrator, leftLogins, accounts, held: heldList, handlers, t, seats: seatOwners(store, dir), wipes: wipeNotes(store, dir), removeAll, basename, agentChats: chats || { path: record, has: (key) => existsSync(record(key)), remove: (key) => rmSync(record(key), { force: true }) }, chatKey: (ai, id) => `${ai}:${id}`, cleared: heldMod.clearedEnds(store, { post: async () => {}, unsent: () => false }),
+    cardName, cardTitle, ...scope, ...saved, ...heldMod, ...plog, runLogout, restoreSaved, store, accountKeys, keyStore, conn, orchestrator, leftLogins, accounts, held: heldList, handlers, t, seats: seatOwners(store, dir), wipes: wipeNotes(store, dir), removeAll, basename, agentChats: chats || { path: record, has: (key) => existsSync(record(key)), remove: (key) => rmSync(record(key), { force: true }) }, chatKey: (ai, id) => `${ai}:${id}`, cleared: heldMod.clearedEnds(store, { post: async () => {}, unsent: () => false }),
     accountList: accounts.list, putAccount: accounts.put, accountIdOf: (b, id) => `${b}\n${id}`, activeAccountId: () => (orchestrator.me ? `${m.base}\n${orchestrator.me.id}` : null),
     handle: (k, f) => { handlers[k] = f; }, send: (k) => m.events.push(k), app: { getPath: () => dir }, localError: (x) => new Error(x), openServerScope: async () => { await m.opening?.(); return m.base; }, scopeBaseFor: () => m.base,
     confirmBox: async (q) => { m.asked.push(q); await m.answer?.(); return { ok: m.ok }; }, lateSignIn: { idle: async () => {} }, logoutParked: (a) => leftLogins.end(a),

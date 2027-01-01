@@ -12,7 +12,7 @@ import { KeyStore, restoreSaved } from '../electron/keyStore.mjs';
 import { plainStorage } from '../electron/plainStorage.mjs';
 import { SEALED_HEAD, isSealed } from '../electron/configSecrets.mjs';
 import * as saved from '../electron/savedAccounts.mjs';
-import { ownName } from '../src/lib/profileEdit.js';
+import { cardName, ownName } from '../src/lib/profileEdit.js';
 
 const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
 const cut = (from, to) => { const i = main.indexOf(from); const j = main.indexOf(to, i); assert.ok(i > 0 && j > i, from); return main.slice(i, j); };
@@ -155,7 +155,7 @@ async function screenAfter(m, id, user) {
   let answer = null;
   const quiet = { hold() {}, release() {} };
   const env = {
-    user, config, switchingAccount: false, sealedLogin: false, switchAsking: {}, switchingRef: {}, connectedRef: {}, switchAccountRef: {}, shared: quiet, sendLine: quiet, tNow: (k) => k, cantReturn: () => false, goneNotice: (k) => k, ownName,
+    user, config, switchingAccount: false, sealedLogin: false, switchAsking: {}, switchingRef: {}, connectedRef: {}, switchAccountRef: {}, shared: quiet, sendLine: quiet, tNow: (k) => k, cantReturn: () => false, goneNotice: (k) => k, cardName, ownName,
     window: { room: { switchAccountAsk: async () => true, accounts: async () => [], switchAccount: async (...a) => (answer = await m.pick(...a)) } },
     setConfig: (f) => { config = f(config); }, ...Object.fromEntries(['notify', 'setSwitchingAccount', 'setSealedLogin', 'setAuthNotice', 'settleHeldDrafts', 'setAddFrom', 'resetSession', 'resumeLogin', 'setUser'].map((k) => [k, () => {}])),
   };
