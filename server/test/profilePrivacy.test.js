@@ -806,10 +806,11 @@ test('이름을 바꾸기 전에 쓴 글을 나중에 보내거나, 나간 사�
 test('이름 맞추기: 나중에 들어와 볼 수 없는 글을 쓴 사람은 알려 주지 않고, 지운 계정은 삭제된 계정으로 답해요', async (t) => {
   const f = await places(t);
   const { P } = f;
-  const room = await f.channel(f.project, ['ext'], 'kim'), at = `/api/rooms/${room}`;
+  const room = await f.channel(f.project, ['ext', 'pub'], 'kim'), at = `/api/rooms/${room}`;
   f.ok(await f.app('PATCH', at, { historyVisible: false }, P.kim.token));
   await f.app.syncAll();
   await f.do('POST', `${at}/messages`, { kind: 'chat', body: '안녕' }, P.ext.token);
+  const hidden = (await f.do('POST', `${at}/messages`, { kind: 'question', body: `@${P.ext.name}에게 맡길까요?`, targetUserId: P.pub.id, meta: { needsDecision: true } }, P.kim.token)).messages[0];
   f.ok(await f.raw('POST', `${at}/leave`, {}, P.ext.token));
   const names = async (who, ids) => (await f.raw('POST', '/api/names', { rooms: [{ roomId: room, ids }] }, P[who].token)).rooms[0].names;
   f.ok(await f.app('POST', `${at}/members`, { userId: P.vin.id }, P.kim.token));
@@ -820,6 +821,11 @@ test('이름 맞추기: 나중에 들어와 볼 수 없는 글을 쓴 사람은 
   const wire = (await f.raw('GET', `${at}/messages/${mine.id}`, undefined, P.vin.token)).message;
   const sent = f.ok(await f.raw('POST', `${at}/messages`, { kind: 'chat', body: wire.body, keyVersion: wire.keyVersion, mentions: [], people: ids }, P.vin.token)).messages[0];
   assert.deepEqual(sent.names, { [P.kim.id]: P.kim.name }, '번호를 적어 넣어도');
+  // 볼 수 없는 질문에 나중에 달린 판정도 볼 수 없으니, 거기 나온 사람도 알려 주지 않아요
+  await f.do('GET', at, undefined, P.pub.token);
+  await f.do('POST', `${at}/questions/${hidden.id}/decision-reply`, { body: '네', questionBasis: hidden.body, expectedQuestionRev: 0, clientId: randomUUID(), outcome: 'approve' }, P.pub.token);
+  assert.ok(f.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE room_id = ? AND kind IN ('decision_request', 'decision') AND meta LIKE '%\"people\"%'").get(room).n > 0);
+  assert.deepEqual(await names('vin', ids), { [P.kim.id]: P.kim.name }, '가려진 질문의 판정');
   const sockets = { kim: await f.watch('kim'), vin: await f.watch('vin') };
   f.ok(await f.patch('ext', { open: false }));
   await until(() => sockets.kim.events.some((e) => e.data?.renamed), '볼 수 있는 사람에게는 알림');

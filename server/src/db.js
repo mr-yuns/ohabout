@@ -2364,9 +2364,12 @@ function migrateThreadPeople(db) {
 // 위 thread_people 처럼 트리거로 적고 빼지는 않아요(방을 지우면 그 방의 줄을 지움). meta.people 은 이 표와 같은 판부터 생겨서, 이미 있는 글로 채울 것이 없어요.
 // 두 문장으로 나눈 까닭: 트리거 안의 OR REPLACE 는 바깥 문장의 규칙이 이겨요(위 notePeople)
 const namedNow = `SELECT j.value FROM json_each(${metaOf('NEW')}, '$.people') j WHERE j.type = 'integer'`;
-const noteNamed = `UPDATE message_people SET root_id = COALESCE(NEW.thread_id, NEW.id)
-        WHERE room_id = NEW.room_id AND root_id < COALESCE(NEW.thread_id, NEW.id) AND user_id IN (${namedNow});
-      INSERT INTO message_people (room_id, user_id, root_id) SELECT DISTINCT NEW.room_id, n.value, COALESCE(NEW.thread_id, NEW.id) FROM (${namedNow}) n
+// 판정 요청·판정 글은 가리키는 질문도 볼 수 있어야 보여요(server.js canRead). 그래서 둘 가운데 더 오래된 번호로 적어요
+const namedRoot = `MIN(COALESCE(NEW.thread_id, NEW.id), CASE WHEN NEW.kind IN ('decision_request', 'decision')
+          THEN COALESCE((SELECT COALESCE(x.thread_id, x.id) FROM messages x WHERE x.id = json_extract(${metaOf('NEW')}, '$.questionId')), NEW.id) ELSE NEW.id END)`;
+const noteNamed = `UPDATE message_people SET root_id = ${namedRoot}
+        WHERE room_id = NEW.room_id AND root_id < ${namedRoot} AND user_id IN (${namedNow});
+      INSERT INTO message_people (room_id, user_id, root_id) SELECT DISTINCT NEW.room_id, n.value, ${namedRoot} FROM (${namedNow}) n
         WHERE NOT EXISTS (SELECT 1 FROM message_people p WHERE p.room_id = NEW.room_id AND p.user_id = n.value)`;
 function migrateMessagePeople(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS message_people (
