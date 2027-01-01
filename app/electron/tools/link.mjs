@@ -4,6 +4,7 @@
 //     (작업 폴더를 가르는 까닭: 자기 폴더를 보고 일하는 stdio 서버가 있어, 그 작업의 폴더에서 띄워야 해요).
 //   · stdio MCP: 연결마다 그 명령을 새로 띄워 바이트를 그대로 이어요. 연결이 끊기면 그 프로세스 무리를 끝내요.
 //   · http MCP: 연결마다 StreamableHTTPClientTransport 하나(안 되면 SSE). 메시지를 그대로 옮기고, 세션이 만료되면(404) 다시 열어 이어 가요.
+//   · headersHelper 가 있는 http MCP: 이어질 때 그 명령이 만든 머리글을 붙이고, 401·403 이면 한 번 더 실행해 다시 보내요(helper.mjs).
 //   · 에이전트가 처음 묻는 것(initialize)에 도구가 정한 시간 안에 답하지 않으면 이음이 대신 오류로 답하고 그 도구를 '연결 실패'로 적어요.
 //     세션을 여는 동안 MCP 를 기다리는 에이전트가 있어, 멈춘 도구 하나가 대화까지 멈추지 않게요(추가할 때의 확인은 받느라 오래 걸릴 수 있어 넉넉히).
 //   · 다른 출처로 리디렉션되면 앱이 붙인 머리글(넣은 값·토큰)을 모두 떼고 따라가요(sameOriginHeaders).
@@ -22,6 +23,7 @@ import { t } from '../../core/i18n/index.mjs';
 import { track } from '../procs.mjs';
 import { ToolAuth } from './auth.mjs';
 import { cleanRel, fill, rootVars } from './format.mjs';
+import { HELPER_MS, runHelper } from './helper.mjs';
 import { reachable, serviceOf } from './services.mjs';
 import { TOKEN } from './store.mjs';
 
@@ -179,7 +181,8 @@ export class ToolLinks {
     const env = this.env() || {};
     const root = this.rootOf(tool);
     const vars = { ...Object.fromEntries(['HOME', 'USER', 'LOGNAME', 'PATH', 'TMPDIR', 'SHELL', 'LANG'].map((k) => [k, env[k] || (k === 'HOME' ? homedir() : '')])), PWD: cwd || homedir(), CLAUDE_PROJECT_DIR: cwd || homedir(), PROJECT_DIR: cwd || homedir(), workspaceFolder: cwd || homedir(), ...(root ? rootVars(root, this.dataOf(tool)) : {}), ...fields };
-    const full = fill(mcp.def, vars);
+    const { helper, ...plain } = mcp.def;
+    const full = { ...fill(plain, vars), ...(helper ? { helper } : {}) };
     const drop = (map) => Object.fromEntries(Object.entries(map || {}).filter(([k, v]) => v !== '' && !/^\$\{[^}]+\}$/.test(v) && !(/^(Bearer|Token|Basic)\s*$/i.test(v)) && k));
     return reachable({ ...full, env: drop(full.env), headers: drop(full.headers), token: fields[`${TOKEN}${mcp.name}`] || '', root }, this.services);
   }
@@ -192,12 +195,18 @@ export class ToolLinks {
     this.#resolve(tool, mcp, o.cwd).then((def) => { if (sock.destroyed) return; if (def.type === 'stdio') return this.#serveStdio(sock, tool, def, o); this.#serveHttp(sock, tool, mcp, def, o); }).catch((e) => { this.warn(`link ${tool.key}`, e); o.onProblem({ state: 'failed', error: { key: 'cantConnect' } }); sock.destroy(); });
   }
 
-  async #serveStdio(sock, tool, def, { cwd, onProblem, initMs = 0 }) {
+  /** 띄우는 명령에 넘길 환경 변수: 로그인 셸의 PATH 를 더하고, 비밀로 보이는 것은 빼요 */
+  async #spawnEnv() {
     const base = this.env() || {};
     const shell = await this.path().catch(() => '');
-    if (sock.destroyed) return;
     const PATH = [...new Set([...shell.split(':'), ...String(base.PATH || '').split(':')].filter((p) => p.startsWith('/')))].join(':') || '/usr/bin:/bin';
-    const env = { ...Object.fromEntries(Object.entries(base).filter(([k, v]) => typeof v === 'string' && !HIDE.test(k))), PATH, ...(def.root ? { CLAUDE_PLUGIN_ROOT: def.root, PLUGIN_ROOT: def.root, CLAUDE_PLUGIN_DATA: this.dataOf(tool), PLUGIN_DATA: this.dataOf(tool) } : {}), ...def.env };
+    return { ...Object.fromEntries(Object.entries(base).filter(([k, v]) => typeof v === 'string' && !HIDE.test(k))), PATH };
+  }
+
+  async #serveStdio(sock, tool, def, { cwd, onProblem, initMs = 0 }) {
+    const common = await this.#spawnEnv();
+    if (sock.destroyed) return;
+    const env = { ...common, ...(def.root ? { CLAUDE_PLUGIN_ROOT: def.root, PLUGIN_ROOT: def.root, CLAUDE_PLUGIN_DATA: this.dataOf(tool), PLUGIN_DATA: this.dataOf(tool) } : {}), ...def.env };
     const inPack = def.root && def.cwd && !isAbsolute(def.cwd) ? join(def.root, cleanRel(def.cwd) ?? '') : '';
     const at = [inPack || (isAbsolute(def.cwd || '') ? def.cwd : ''), cwd, def.root, homedir()].find((d) => { try { return !!d && statSync(d).isDirectory(); } catch { return false; } });
     const command = /^\.{1,2}\//.test(def.command) ? resolve(def.root || at, def.command) : def.command;
@@ -227,12 +236,39 @@ export class ToolLinks {
     sock.resume();
   }
 
+  /**
+   * headersHelper 의 머리글을 붙이는 fetch(연결 하나의 것). 함께 나간 요청들은 한 번의 실행을 나눠 써요.
+   * pick(만든 머리글에 로그인이 있는지) → 그때 쓸 fetch: 로그인을 만들지 않는 명령이면 앱의 로그인을 그대로 써요
+   */
+  #helped(tool, mcp, def, pick) {
+    const { origin } = new URL(def.url);
+    let made = null; // Promise<머리글>
+    const run = () => this.#spawnEnv().then((env) => runHelper(def.helper, { root: def.root, env, name: mcp.name, url: def.url })).then((h) => { if (!h) this.warn(`mcp ${tool.key} headersHelper failed`); return h || {}; });
+    return async (input, init = {}) => {
+      const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
+      if (url.origin !== origin) return this.fetch(url, init);
+      const send = (extra) => { const headers = new Headers(init.headers); for (const [k, v] of Object.entries(extra)) headers.set(k, v); return pick(Object.keys(extra).some((k) => k.toLowerCase() === 'authorization'))(url, { ...init, headers }); };
+      made ??= run();
+      const used = made;
+      const before = await used;
+      const res = await send(before);
+      if (res.status !== 401 && res.status !== 403) return res;
+      if (made === used) made = run(); // 다른 요청이 이미 새로 만들었으면 그것을
+      const fresh = await made;
+      if (!Object.keys(fresh).length || JSON.stringify(fresh) === JSON.stringify(before)) return res;
+      await res.body?.cancel().catch(() => {});
+      return send(fresh);
+    };
+  }
+
   #serveHttp(sock, tool, mcp, def, { onProblem, initMs = 0 }) {
     const url = new URL(def.url);
+    if (initMs && def.helper) initMs += HELPER_MS; // 머리글을 만드는 명령이 걸리는 만큼 더
     const given = Object.keys(def.headers).some((h) => h.toLowerCase() === 'authorization');
     const headers = { ...def.headers, ...(def.token && !given ? { Authorization: `Bearer ${def.token}` } : {}) };
-    const ownAuth = given || !!def.token;
-    const base = ownAuth ? this.fetch : this.auth.fetcher(tool.id, mcp.name, def.url);
+    let ownAuth = given || !!def.token;
+    const signIn = this.auth.fetcher(tool.id, mcp.name, def.url);
+    const base = def.helper ? this.#helped(tool, mcp, def, (made) => { ownAuth = given || !!def.token || made; return ownAuth ? this.fetch : signIn; }) : ownAuth ? this.fetch : signIn;
     let waiting = null; // 답을 지켜보는 요청 { msg, timer }: initialize 와 첫 tools/list
     let listed = false;
     let late = null; // 제때 답이 오지 않은 요청
@@ -294,6 +330,7 @@ export class ToolLinks {
     };
     const problem = (e) => {
       const code = codeOf(e);
+      if (def.helper && ownAuth && (code === 401 || code === 403)) return { state: 'failed', error: { key: 'helperLogin', params: { name: tool.title } }, quiet: true }; // 넣을 값이 없는 로그인. 다음 요청 때 명령을 다시 실행해요
       if (code === 401 || e?.name === 'UnauthorizedError') return ownAuth ? { state: 'fields', error: { key: 'badToken' } } : serviceOf(mcp.def, this.services)?.hint ? { state: 'fields', token: true, error: undefined } : { state: 'login', error: undefined }; // 로그인할 수 없는 곳은 바로 토큰 칸으로
       if (code === 403) return { state: ownAuth ? 'fields' : 'login', error: ownAuth ? { key: 'badToken' } : undefined };
       return { state: 'failed', error: { key: def.refused || (code >= 500 ? 'serviceDown' : 'cantConnect') }, quiet: true };
@@ -324,7 +361,7 @@ export class ToolLinks {
         const p = problem(e);
         this.warn(`mcp ${tool.key} ${codeOf(e) || e?.name || ''}`);
         onProblem(p);
-        if (msg.id !== undefined && msg.method) out({ jsonrpc: '2.0', id: msg.id, error: { code: -32000, message: p.state === 'login' ? t('main.tools.linkLogin', { name: tool.title }) : t(`main.tools.${p.error?.key || 'cantConnect'}`) } });
+        if (msg.id !== undefined && msg.method) out({ jsonrpc: '2.0', id: msg.id, error: { code: -32000, message: p.state === 'login' ? t('main.tools.linkLogin', { name: tool.title }) : t(`main.tools.${p.error?.key || 'cantConnect'}`, p.error?.params) } });
       }
     };
     const dec = new StringDecoder('utf8');

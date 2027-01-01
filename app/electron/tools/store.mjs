@@ -227,4 +227,4 @@ const forget = (s, names) => ({ auth: Object.fromEntries(Object.entries(s.auth |
 
 export const kindOf = (p) => (!p.skills.length && !p.commands.length && p.mcps.length ? 'mcp' : p.skills.length === 1 && !p.commands.length && !p.mcps.length ? 'skill' : 'plugin');
 /** MCP 가 꾸러미 안의 파일로 도는지(그러면 스킬이 없어도 파일을 놓아야 해요) */
-export const usesFiles = (p) => p.mcps.some((m) => m.def.type === 'stdio' && (/PLUGIN_ROOT\}|extensionPath\}/.test(JSON.stringify(m.def)) || m.def.cwd || [m.def.command, ...m.def.args].some((a) => /^\.{1,2}\//.test(a))));
+export const usesFiles = (p) => p.mcps.some((m) => !!m.def.helper || (m.def.type === 'stdio' && (/PLUGIN_ROOT\}|extensionPath\}/.test(JSON.stringify(m.def)) || m.def.cwd || [m.def.command, ...m.def.args].some((a) => /^\.{1,2}\//.test(a)))));

@@ -83,6 +83,7 @@ function hasSecret(def) {
 /** 이음 없이 그 앱이 직접 여는 MCP 정의. 비밀값을 쓰거나 그 앱이 열 수 없으면 null. needs: 그 도구가 묻는 값들(store.secretNeeds), fields: 넣은 값 모두 */
 export function sharedMcp(app, mcp, { root = '', data = '', needs = [], fields = {}, env = {} } = {}) {
   if (mcp.token) return null; // 앱에 넣은 토큰으로만 연결되는 서비스
+  if (mcp.def.helper) return null; // 머리글을 만드는 명령은 플러그인 폴더에서 도는 것이라 그 앱이 직접 열 수 없어요
   const base = Object.fromEntries(['HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR'].map((k) => [k, env[k] || (k === 'HOME' ? homedir() : '')]).filter(([, v]) => v));
   const asks = needsOf(mcp.def).map((n) => { const x = needs.find((y) => y.key === n.key); return { ...n, value: x?.value || n.value, required: x ? x.required : n.required, secret: x ? x.secret : n.secret }; });
   if (asks.some((n) => n.secret && (n.required || fields[n.key]))) return null;
