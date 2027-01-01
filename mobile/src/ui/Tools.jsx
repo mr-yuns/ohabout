@@ -406,7 +406,7 @@ export function ToolDetail({ c, itemKey, active = true }) {
               {!detail && !error ? <Waiting rows={3} /> : null}
               {!detail && error ? <FailRow text={errorText(error)} onRetry={read} /> : null}
               {detail?.parts?.map((p, i) => { const Glyph = Icon[PART_ICON[p.kind] || 'Doc']; return (
-                <div className="pt-row part" key={`${p.kind}:${p.name}:${i}`}><span className="tool-lg tile" style={{ '--lg': '44px' }} aria-hidden="true"><Glyph size={20} sw={1.5} /></span><span className="pt-tx"><b>{p.name}</b><span>{[t(`tools.part.${p.kind}`), p.kind === 'mcp' ? p.host || p.command : p.desc].filter(Boolean).join(' · ')}</span></span></div>
+                <div className="pt-row part" key={`${p.kind}:${p.name}:${i}`}><span className="tool-lg tile" style={{ '--lg': '44px' }} aria-hidden="true"><Glyph size={20} sw={1.5} /></span><span className="pt-tx"><b>{p.name}</b><span>{[t(`tools.part.${p.kind}`), p.kind === 'mcp' ? [p.host, p.command].filter(Boolean).join(' · ') : p.desc].filter(Boolean).join(' · ')}</span></span></div>
               ); })}
             </section>
           ) : null}

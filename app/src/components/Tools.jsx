@@ -372,7 +372,7 @@ function Detail({ store, itemKey, back, state, doer, onBack, onTry }) {
     detail?.author && ['author', detail.author],
     detail?.website && ['links', <button type="button" onClick={() => window.room.openExternal(detail.website)}>{t('tools.detail.website')}</button>],
   ].filter(Boolean);
-  const partLine = (p) => [t(`tools.part.${p.kind}`), p.kind === 'mcp' ? p.host || p.command : p.desc].filter(Boolean).join(' · ');
+  const partLine = (p) => [t(`tools.part.${p.kind}`), p.kind === 'mcp' ? [p.host, p.command].filter(Boolean).join(' · ') : p.desc].filter(Boolean).join(' · ');
   return (
     <>
       <button type="button" className="tools-back" onClick={onBack}><Icon.Left size={14} />{back}</button>

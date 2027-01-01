@@ -267,8 +267,11 @@ export class ToolLinks {
     const given = Object.keys(def.headers).some((h) => h.toLowerCase() === 'authorization');
     const headers = { ...def.headers, ...(def.token && !given ? { Authorization: `Bearer ${def.token}` } : {}) };
     let ownAuth = given || !!def.token;
+    let helperAuth = false; // 머리글 명령이 로그인(Authorization)을 만들었는지
+    // 사람이 넣은 로그인 값(토큰 칸·${…} 자리)이 있는지: 명령이 로그인을 만들지 않았는데 그 값으로 막히면 값 넣기로 안내해요
+    const typed = !!def.token || Object.entries(mcp.def.headers || {}).some(([k, v]) => k.toLowerCase() === 'authorization' && /\$\{/.test(String(v)));
     const signIn = this.auth.fetcher(tool.id, mcp.name, def.url);
-    const base = def.helper ? this.#helped(tool, mcp, def, (made) => { ownAuth = given || !!def.token || made; return ownAuth ? this.fetch : signIn; }) : ownAuth ? this.fetch : signIn;
+    const base = def.helper ? this.#helped(tool, mcp, def, (made) => { helperAuth = made; ownAuth = given || !!def.token || made; return ownAuth ? this.fetch : signIn; }) : ownAuth ? this.fetch : signIn;
     let waiting = null; // 답을 지켜보는 요청 { msg, timer }: initialize 와 첫 tools/list
     let listed = false;
     let late = null; // 제때 답이 오지 않은 요청
@@ -330,7 +333,7 @@ export class ToolLinks {
     };
     const problem = (e) => {
       const code = codeOf(e);
-      if (def.helper && ownAuth && (code === 401 || code === 403)) return { state: 'failed', error: { key: 'helperLogin', params: { name: tool.title } }, quiet: true }; // 넣을 값이 없는 로그인. 다음 요청 때 명령을 다시 실행해요
+      if (def.helper && (helperAuth || (given && !typed)) && (code === 401 || code === 403)) return { state: 'failed', error: { key: 'helperLogin', params: { name: tool.title } }, quiet: true }; // 넣을 값이 없는 로그인. 다음 요청 때 명령을 다시 실행해요
       if (code === 401 || e?.name === 'UnauthorizedError') return ownAuth ? { state: 'fields', error: { key: 'badToken' } } : serviceOf(mcp.def, this.services)?.hint ? { state: 'fields', token: true, error: undefined } : { state: 'login', error: undefined }; // 로그인할 수 없는 곳은 바로 토큰 칸으로
       if (code === 403) return { state: ownAuth ? 'fields' : 'login', error: ownAuth ? { key: 'badToken' } : undefined };
       return { state: 'failed', error: { key: def.refused || (code >= 500 ? 'serviceDown' : 'cantConnect') }, quiet: true };
