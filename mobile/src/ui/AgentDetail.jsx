@@ -176,11 +176,11 @@ export default function AgentPage({ id, remote, scope, agentRef = {}, active = t
     if (b.kind === 'text') return <div key={b.id} className="work-text selectable"><Markdown html text={b.part.text} names={[]} me={me?.name} /></div>;
     if (b.kind === 'compact') return <Rule key={b.id} label={t('ai.agentLog.compacted')} body={b.body} open={opened.has(b.id)} onToggle={() => toggle(b.id)} />;
     if (b.kind === 'message') return <QuoteFold key={b.id} icon="Mail" label={t('ai.agentLog.messageLabel')} text={b.text} open={opened.has(b.id)} onToggle={() => toggle(b.id)} />;
-    if (b.kind === 'pics') return Pics ? <Pics key={b.id} refs={b.images} /> : null; // 낸 일 바로 아래 제자리에(대화 흐름과 같음)
+    if (b.kind === 'pics') return Pics ? <Pics key={b.id} refs={b.images} /> : null; // 만든 일 바로 아래 제자리에(대화 흐름과 같음)
     const parts = b.parts || [b.part];
     if (b.kind === 'part' && !['tool', 'diff', 'thinking'].includes(b.part.kind)) return <AgentSteps key={b.id} parts={parts} me={me} />;
     const line = stepsLine(parts, { live: view.live });
-    return line ? <PicStrip.Provider key={b.id} value={null}><StepsLine line={line} k={`${id}:${b.id}`} parts={parts} withTodo={!view.live} /></PicStrip.Provider> : null; // 그림은 흐름의 그림 줄에만
+    return line ? <StepsLine key={b.id} line={line} k={`${id}:${b.id}`} parts={parts} withTodo={!view.live} /> : null;
   };
 
   return (

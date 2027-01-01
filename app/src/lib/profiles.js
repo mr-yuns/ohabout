@@ -3,7 +3,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { t as tNow } from '../../core/i18n/index.mjs';
 
-// 사용자 번호 -> { tone, photoV, statusText(받은 적이 없으면 undefined), faceV: 얼굴 번호(모르면 null), top: 지금까지 본 가장 큰 사진 번호, removed: 지웠다는 소식을 직접 들었는지 }
+// 사용자 번호 -> { tone, photoV, statusText(받은 적이 없으면 undefined), faceV: 얼굴 번호(모르면 null), top: 지금까지 본 가장 큰 사진 번호, removed: 지웠다는 소식을 직접 들었는지,
+// alias: 회사 밖이나 비공개일 때 보이는 임시 이름(없으면 '') }. 얼굴은 사람마다 하나만 기억해서, 이 이름이 적힌 자리에서는 사진을 그리지 않아요(faceHidden).
 const profiles = new Map();
 const photos = new Map(); // `${번호}:${판}` -> data URL, 또는 받는 중인 Promise
 const gone = new Set(); // 계정을 지운 사람: 방 목록·게임에 남은 옛 정보가 다시 와도 얼굴이 되살아나지 않게
@@ -39,12 +40,14 @@ export function rememberProfiles(list, live = false) {
     const cur = profiles.get(id);
     const numbered = Number.isSafeInteger(u.faceV);
     if (numbered ? u.faceV < cur?.faceV : passed(u, cur, live)) continue;
-    const photoV = u.photoV || 0;
+    // masked: 임시 이름으로 보이는 자리의 줄이라 사진이 가려졌어요. 같은 얼굴의 사진을 회사 자리에서 이미 알면 지우지 않아요.
+    const photoV = u.masked && numbered && cur?.faceV === u.faceV ? cur.photoV : u.photoV || 0;
+    const alias = (u.masked ? u.name : u.outName) || '';
     const next = {
       tone: Number.isInteger(u.tone) ? u.tone : null, photoV, statusText: u.statusText ?? cur?.statusText, // 상태 메시지를 싣지 않는 목록(멘션 명단)은 알던 값을 지우지 않아요
-      faceV: numbered ? u.faceV : cur?.faceV ?? null, top: Math.max(cur?.top || 0, photoV), removed: !photoV && (live || !!(cur?.removed && !cur.photoV)),
+      faceV: numbered ? u.faceV : cur?.faceV ?? null, top: Math.max(cur?.top || 0, photoV), removed: !photoV && (live || !!(cur?.removed && !cur.photoV)), alias,
     };
-    if (cur && cur.tone === next.tone && cur.photoV === photoV && cur.statusText === next.statusText) { Object.assign(cur, next); continue; } // 보이는 것이 그대로면 다시 그리지 않아요
+    if (cur && cur.tone === next.tone && cur.photoV === photoV && cur.alias === alias && cur.statusText === next.statusText) { Object.assign(cur, next); continue; } // 보이는 것이 그대로면 다시 그리지 않아요
     profiles.set(id, next);
     changed = true;
   }
@@ -71,6 +74,9 @@ export function forgetProfiles(ids) {
  * 옛 서버의 소식은 색만 바꿔도 사진 0 이 실려 지운 것과 같아 보여요. 풀지 않으면 끊긴 사이에 놓친 첫 사진이 계속 글자예요.
  */
 export function profilesReconnected() { for (const p of profiles.values()) p.removed = false; }
+
+/** 그 사람의 기억한 값(없으면 null, 화면 밖에서 한 번 읽을 때) */
+export const profileNow = (id) => profiles.get(Number(id)) || null;
 
 /** 그 사람의 기억한 값(없으면 null). 그 사람이 바뀔 때만 다시 그려요. */
 export function useProfile(id) {
@@ -119,8 +125,11 @@ export function usePhoto(id, v) {
   return loaded?.scope === scope && loaded.key === key ? loaded.src : '';
 }
 
-/** 그 사람의 받아 둔 사진(없거나 아직 받는 중이면 ''). */
-export const photoNow = (id) => { const src = photos.get(`${id}:${profiles.get(Number(id))?.photoV}`); return typeof src === 'string' ? src : ''; };
+/** 이 이름이 적힌 자리에서 사진을 숨겨야 하는지: 그 사람의 임시 이름이면 회사 밖이거나 비공개예요. profile 은 useProfile 의 값 */
+export const faceHidden = (profile, name) => !!profile?.alias && name === profile.alias;
+
+/** 그 사람의 받아 둔 사진(없거나 아직 받는 중이거나, 그 이름의 자리에서 숨기는 얼굴이면 ''). */
+export const photoNow = (id, name) => { if (faceHidden(profiles.get(Number(id)), name)) return ''; const src = photos.get(`${id}:${profiles.get(Number(id))?.photoV}`); return typeof src === 'string' ? src : ''; };
 
 /** 방금 올린 내 사진은 서버에서 다시 받지 않습니다. */
 export const putPhoto = (id, v, src) => photos.set(`${id}:${v}`, src);

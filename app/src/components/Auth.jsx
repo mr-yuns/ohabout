@@ -210,7 +210,7 @@ const ServerLine = ({ url }) => (url ? <small className="au-srv"><Ico n="server"
 // locked: 로그인하는 중(토큰과 열쇠가 바뀌는 중이라 고르지도 빼지도 못함)
 // 저장된 계정의 얼굴: 켜 둔 동안 받아 둔 사진이 있으면 사진, 없으면 이름 첫 글자
 function AccountFace({ a, size, font }) {
-  const src = a.current ? photoNow(a.userId) : faceOf(a);
+  const src = a.current ? photoNow(a.userId, a.name) : faceOf(a);
   return <span className={`avatar ${src ? 'photo' : `tone${accountTone(a)}`}`} style={{ width: size, height: size, fontSize: font }}>{src ? <img src={src} alt="" /> : String(a.name || a.email)[0]}</span>;
 }
 

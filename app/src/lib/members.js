@@ -1,3 +1,4 @@
+import { cardMail } from '../../core/myName.mjs';
 import { aiMentionStatus, aiMentionStatusLabel } from '../../electron/aiMentionText.mjs';
 // 구성원 목록과 프로필 창에 보일 것을 정합니다(순수 함수, 시험: test/members.test.mjs). 화면(components/Members.jsx, dialogs/ProfileDialog.jsx)은 그리기만 합니다.
 // 구성원 자료는 방 서버가 주는 줄(userId, name, email, title, statusText, role, ai, aiStatus, disabled)이고, 방 구성원이 아닌 사람은 가진 필드만 씁니다.
@@ -68,7 +69,7 @@ export const onlineCount = (members, online) => (online?.has ? (members || []).f
 export function profilePerson({ userId, person = null, members = [], profile = null, me = null }) {
   const id = Number(userId);
   const member = (members || []).find((m) => m.userId === id) || null;
-  const mine = me && me.id === id ? me : null;
+  const mine = me && me.id === id ? { ...me, email: cardMail(me) } : null;
   const pick = (k) => String(member?.[k] ?? person?.[k] ?? mine?.[k] ?? '').trim();
   return {
     userId: id,

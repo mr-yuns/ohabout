@@ -1,6 +1,8 @@
-/* 공개 스위치는 바로 위 칸과 한 묶음으로 보이게 카드 여백 안에, 칸에 붙여서 */
-.profile-open { margin-top: -8px; }
+/* [비공개 프로필] 스위치(카드 맨 위)와, 공개한 회사 계정의 회사 밖 이름 */
 .profile-open > .switch-row { min-height: var(--tap); padding: 0; }
 .profile-open .nav-text { overflow-wrap: anywhere; }
 .profile-alias { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); margin: -4px 0 0; color: var(--sub); font-size: var(--fs-sm); overflow-wrap: anywhere; }
-.profile-alias .link-btn { flex: none; min-height: var(--tap); padding-inline: 0; color: var(--accent-ink); }
+/* 비공개인 동안의 이름 칸: 임시 이름과, 칸 이름 줄 오른쪽의 [다시 뽑기] */
+.profile-shut { position: relative; }
+.profile-shut > .link-btn { position: absolute; top: 0; right: 0; transform: translateY(-25%); }
+:is(.profile-alias, .profile-shut) .link-btn { flex: none; min-height: var(--tap); padding-inline: 0; color: var(--accent-ink); font-size: var(--fs-sm); }

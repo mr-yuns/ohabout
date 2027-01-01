@@ -196,14 +196,14 @@ test('상태 줄의 보조 에이전트 수는 "지금 하는 일" 판이 세는
   });
 });
 
-test('답(폰): 도구 결과 그림은 낸 일 바로 아래 제자리에(Mac 과 같음). 대화가 준 그림 줄(PicStrip)로 그려요', async () => {
+test('답(폰): 찍은 화면은 낸 일의 줄 오른쪽 끝에, 만든 그림은 그 줄 아래에(Mac 과 같음). 대화가 준 그림 줄(PicStrip)로 그려요', async () => {
   await withVite(async (load, draw) => {
     const { TurnFlow } = await load('/src/ui/TurnProgress.jsx');
     const { PicStrip } = await load('/src/ui/agentOpen.js');
-    const Strip = ({ refs }) => h('div', { className: 'strip' }, refs.join(','));
-    const parts = [{ id: 'a', kind: 'text', text: '찍어 볼게요' }, tool('s1', 'browser', 'shot', { images: ['r1.png', 'r2.png'] }), { id: 'b', kind: 'text', text: '버튼이 보여요' }];
+    const Strip = ({ refs, line }) => h('div', { className: line ? 'small' : 'strip' }, refs.join(','));
+    const parts = [{ id: 'a', kind: 'text', text: '찍어 볼게요' }, tool('s1', 'browser', 'shot', { images: ['r1.png', 'r2.png'] }), { id: 'b', kind: 'text', text: '버튼이 보여요' }, tool('s2', 'imageGen', 'cat', { images: ['r3.png'] })];
     const html = draw('ko', h(PicStrip.Provider, { value: Strip }, h(TurnFlow, { parts, foldKey: 's' })));
-    assert.match(html, /찍어 볼게요[\s\S]*turn-fold[\s\S]*<div class="strip">r1.png,r2.png<\/div>[\s\S]*버튼이 보여요/);
-    assert.doesNotMatch(draw('ko', h(TurnFlow, { parts, foldKey: 's' })), /strip/, '그림 줄을 주지 않은 곳(대화 밖)은 그리지 않음');
+    assert.match(html, /찍어 볼게요[\s\S]*turn-fold-row"><button[^>]*turn-fold-line[\s\S]*<\/button><div class="small">r1.png,r2.png<\/div>[\s\S]*버튼이 보여요[\s\S]*<div class="strip">r3.png<\/div>/);
+    assert.doesNotMatch(draw('ko', h(TurnFlow, { parts, foldKey: 's' })), /strip|small|turn-fold-row/, '그림 줄을 주지 않은 곳(대화 밖)은 그리지 않음');
   });
 });

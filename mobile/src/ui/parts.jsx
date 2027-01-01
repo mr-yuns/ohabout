@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { Icon as AppIcon } from '@app/lib/icons.jsx';
 import { initial } from '@app/lib/format.js';
-import { clearProfiles, useProfile } from '@app/lib/profiles.js';
+import { clearProfiles, faceHidden, profileNow, useProfile } from '@app/lib/profiles.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { t as tCore } from '@core/i18n/index.mjs';
 import { haptic } from './haptics.js';
@@ -266,7 +266,7 @@ const photos = new Map();
 const PHOTO = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 export const clearPhotos = () => { photos.clear(); clearProfiles(); clearPictures(); }; // 대화에 붙은 사진도 함께(pictureCache.js)
 /** 그 사람의 받아 둔 사진(없거나 아직 받는 중이면 ''). */
-export const photoNow = (id, v) => { const src = photos.get(`${id}:${v}`); return typeof src === 'string' ? src : ''; };
+export const photoNow = (id, v, name) => { if (faceHidden(profileNow(id), name)) return ''; const src = photos.get(`${id}:${v}`); return typeof src === 'string' ? src : ''; };
 /** 방금 올린 내 사진은 서버에서 다시 받지 않아요(Mac profiles.js putPhoto 와 같음). */
 export const putPhoto = (id, v, src) => { if (PHOTO.test(src || '')) photos.set(`${id}:${v}`, src); };
 
@@ -300,7 +300,7 @@ function usePhoto(id, v) {
 export function Avatar({ id, name, tone, photoV, size = 'md', ai = false, channel = false, label, letter, photo, preview = false }) {
   const { t } = useT();
   const known = useProfile(ai || channel ? 0 : id);
-  const stored = usePhoto(ai || channel ? 0 : id, known?.photoV ?? photoV ?? 0);
+  const stored = usePhoto(ai || channel || faceHidden(known, name) ? 0 : id, known?.photoV ?? photoV ?? 0);
   const src = photo === undefined ? stored : PHOTO.test(photo) ? photo : '';
   // AI 는 Mac(ui.jsx Avatar)처럼 프로필 색을 쓰지 않고 글쓴이 번호로 정한 색 + 'AI' 글자(로봇 그림 대신, 최종 검토 취향 5).
   const picked = known && !preview ? known.tone : tone;

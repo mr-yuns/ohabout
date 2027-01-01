@@ -7,7 +7,7 @@ import { updateLine } from '../lib/updateProgress.js';
 import { createClickGate } from '../lib/people.js';
 import { useOnlineFind } from '../lib/onlineCount.js';
 import { openProfile } from '../lib/profileCard.js';
-import { ownName, ownTitle } from '../lib/profileEdit.js';
+import { cardMail, cardName, cardTitle } from '../lib/profileEdit.js';
 import { approvalCount } from '../lib/org.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { useT } from '../lib/i18n.jsx';
@@ -57,7 +57,7 @@ function AccountButton({ user, offline = false, deviceAsks = 0, onSettings, onFe
   // 메인이 멈추는 일을 세고 묻는 동안(최대 1.5초) 메뉴는 닫혔으니 이 단추가 기다리는 중으로 보여요
   const [leaving, setLeaving] = useState(false);
   const logout = async () => { if (leaving) return; close(); setLeaving(true); try { await onLogout(); } finally { setLeaving(false); } };
-  const me = { ...user, name: ownName(user), title: ownTitle(user) }; // 내 계정 자리에는 남에게 보이는 임시 이름이 아니라 내가 적은 이름
+  const me = { ...user, name: cardName(user), title: cardTitle(user), email: cardMail(user) }; // 내가 적은 이름, 프로필을 비공개로 두었으면 임시 이름
   return (
     <>
       <RailButton label={t('nav.rail.account', { name: me.name })} className="rail-me" active={!!anchor} badge={deviceAsks} countName={t('settings.newDevice.title')} dot={!!(whatsNewDot && onWhatsNew)} aria-haspopup="menu" aria-expanded={!!anchor} aria-busy={leaving || undefined} onClick={toggle}>
@@ -67,7 +67,7 @@ function AccountButton({ user, offline = false, deviceAsks = 0, onSettings, onFe
       {anchor && (
         <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} label={t('nav.rail.accountMenu')} className="rpop">
           <button type="button" role="menuitem" className="prow prow-btn" title={t('nav.rail.myProfile')} aria-label={`${me.name} · ${t('nav.rail.myProfile')}`} onClick={go(() => openProfile({ userId: user.id, person: me }))}>
-            <span className="avatar-wrap"><Avatar id={user.id} name={me.name} />{/* 내 계정은 접속 중(끊긴 동안만 꺼짐) */}<i className={`presence${offline ? ' off' : ''}`} /></span><span className="prow-text"><b>{me.name}</b><small>{user.statusText || me.title || user.email}</small></span><Icon.Right size={14} className="prow-go" />
+            <span className="avatar-wrap"><Avatar id={user.id} name={me.name} />{/* 내 계정은 접속 중(끊긴 동안만 꺼짐) */}<i className={`presence${offline ? ' off' : ''}`} /></span><span className="prow-text"><b>{me.name}</b><small>{user.statusText || me.title || me.email}</small></span><Icon.Right size={14} className="prow-go" />
           </button>
           <hr />
           <MenuItem icon={<Icon.Gear size={16} />} hint="⌘," onClick={go(onSettings)}>{t('nav.rail.settings')}{deviceAsks > 0 || (whatsNewDot && onWhatsNew) ? <Dot tone="accent" /> : null}</MenuItem>
@@ -99,7 +99,7 @@ function AccountButton({ user, offline = false, deviceAsks = 0, onSettings, onFe
 // 업데이트: 설정 바로 위의 동그라미. 새 버전이 있으면 누를 수 있는 표시, 받는 동안에는 테두리가 진행만큼 차오르고
 // (확인·설치처럼 양을 모르는 단계는 고리 자리에 강조색 스피너 .spin.md.accent), 끝나면 앱이 알아서 다시 시작합니다. 실패하면 빨간 표시를 눌러 다시 시도합니다.
 // 화면 읽기 프로그램에는 단계 이름만 알립니다(받는 중 1%마다 다시 읽히지 않게).
-const RING = 2 * Math.PI * 8.5;
+const RING = 2 * Math.PI * 15;
 // 실패면 까닭(첫 문장)까지: 단추에 올린 말풍선에서도 왜 멈췄는지 읽을 수 있게.
 function updateStageText(stage, line, t) {
   if (stage === 'download') return t('nav.rail.updateDownloading');
@@ -122,18 +122,17 @@ function UpdateButton({ update, progress, onUpdate, onRetry }) {
         <Tip text={label} side="right" className="rail-tip dock-item">
           {(id) => (
             <RingButton label={label} aria-describedby={id} className={`rail-update rail-ring ${state}`} progress={state === 'busy' ? (pct || 0) : undefined} disabled={state === 'busy'} onClick={state === 'ready' ? onUpdate : undefined}>
-              {state === 'ready' ? <Icon.Download size={18} /> : <b className="rail-ring-pct">{pct || 0}</b>}
+              {state === 'ready' ? <Icon.ArrowDown size={16} /> : <b className="rail-ring-pct">{pct || 0}</b>}
             </RingButton>
           )}
         </Tip>
       ) : (
       <RailButton label={label} className={`rail-update ${state}`} disabled={state === 'busy'} onClick={state === 'ready' ? onUpdate : state === 'failed' ? onRetry : undefined}>
         {spinning ? <i className="spin md accent" aria-hidden="true" /> : (
-          <svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true">
-            <circle className="track" cx="11" cy="11" r="8.5" />
-            <circle className="arc" cx="11" cy="11" r="8.5" strokeDasharray={RING} strokeDashoffset={state === 'ready' ? RING : RING * (1 - (pct || 0) / 100)} transform="rotate(-90 11 11)" />
-            {state === 'ready' && <path className="glyph" d="M11 14.5V7.5M8 10.5l3-3 3 3" />}
-            {state === 'failed' && <path className="glyph" d="M11 7v5M11 14.6v.1" />}
+          <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+            <circle className="track" cx="16" cy="16" r="15" />
+            <circle className="arc" cx="16" cy="16" r="15" strokeDasharray={RING} strokeDashoffset={RING * (1 - (pct || 0) / 100)} transform="rotate(-90 16 16)" />
+            <path className="glyph" d="M16 10.5v6.5M16 21v.1" />
           </svg>
         )}
       </RailButton>

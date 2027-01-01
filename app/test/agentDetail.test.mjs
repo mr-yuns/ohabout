@@ -192,8 +192,10 @@ test('앞부분 생략: 조각 수로 뺀 것은 개수, 파일 끝만 읽어 �
   assert.deepEqual([agentView({ log: { source: 'claude', parts: [], partsDropped: 1 } }).cut, agentView({ log: { source: 'claude', parts: [], partsDropped: 1 } }).cutCount], [true, 0], '옛 Mac: 개수를 모름');
 });
 
-test('보조 에이전트 흐름: 도구 결과 그림은 그 일 바로 아래 제자리에(대화 흐름과 같음)', () => {
-  const shot = (id, ref) => ({ id, kind: 'tool', tool: 'screenshot', group: 'browser', status: 'done', images: [{ ref }] });
-  const items = [{ id: 'x1', kind: 'text', text: '봐요' }, shot('s1', 'a.png'), shot('s2', 'b.png'), { id: 'r1', kind: 'tool', tool: 'Read', group: 'read', status: 'done' }, { id: 'x2', kind: 'text', text: '끝' }];
-  assert.deepEqual(agentFlow(items).map((b) => (b.kind === 'pics' ? b.images.map((x) => x.ref) : b.kind)), ['text', 'steps', ['a.png', 'b.png'], 'part', 'text']);
+test('보조 에이전트 흐름: 만든 그림만 그 일 바로 아래 제자리에, 찍은 화면은 그 일의 줄에(대화 흐름과 같음)', () => {
+  const shot = (id, ref, group = 'browser') => ({ id, kind: 'tool', tool: 'screenshot', group, status: 'done', images: [{ ref }] });
+  const read = { id: 'r1', kind: 'tool', tool: 'Read', group: 'read', status: 'done' };
+  const kinds = (items) => agentFlow(items).map((b) => (b.kind === 'pics' ? b.images.map((x) => x.ref) : b.kind));
+  assert.deepEqual(kinds([{ id: 'x1', kind: 'text', text: '봐요' }, shot('s1', 'a.png'), shot('s2', 'b.png'), read, { id: 'x2', kind: 'text', text: '끝' }]), ['text', 'steps', 'text']);
+  assert.deepEqual(kinds([shot('m1', 'a.png', 'imageGen'), shot('m2', 'b.png', 'imageGen'), read]), ['steps', ['a.png', 'b.png'], 'part']);
 });

@@ -2994,12 +2994,12 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .pick-avatar { border-radius: 50%; cursor: pointer; }
 .pick-avatar:hover .avatar { box-shadow: 0 0 0 2px var(--accent-soft); }
 
-/* 막대의 업데이트 동그라미(components/Rail.jsx UpdateButton): 받은 만큼 테두리가 차오르고(결정형), 양을 모르는 단계는 그 자리에 .spin.md.accent 가 돌아요. */
+/* 막대의 업데이트 동그라미(components/Rail.jsx UpdateButton): 받은 만큼 테두리가 차오르고(결정형), 양을 모르는 단계는 같은 크기의 고리(.spin.md.accent)가 돌아요. */
 .rail-update svg { display: block; }
-.rail-update .track { fill: none; stroke: var(--line-strong); stroke-width: 2.2; }
-.rail-update .arc { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; transition: stroke-dashoffset var(--dur-slow) var(--ease-soft); }
-.rail-update .glyph { fill: none; stroke: var(--accent); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.rail-update.ready .track { stroke: var(--accent); }
+.rail-update .spin.md { --spin-s: 32px; --spin-w: 2px; }
+.rail-update .track { fill: none; stroke: var(--line-strong); stroke-width: 2; }
+.rail-update .arc { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; transition: stroke-dashoffset var(--dur-slow) var(--ease-soft); }
+.rail-update .glyph { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .rail-update.failed .track, .rail-update.failed .arc { stroke: var(--danger); }
 .rail-update.failed .glyph { stroke: var(--danger); }
 .rail-update:disabled { opacity: 1; cursor: default; }
@@ -3429,6 +3429,11 @@ button.task-origin:hover { background: var(--bg-hover); }
 .part-image:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .part-image.missing { width: auto; height: auto; padding: 4px 8px; cursor: default; font-size: var(--fs-caption); color: var(--sub); }
 .part-image-wait { width: 100%; height: 100%; background: var(--line); opacity: .5; }
+/* 접은 줄의 오른쪽 끝(TurnProgress.jsx FoldRow): 줄 높이 안의 작은 그림 */
+.part-images.on-line { flex: none; flex-wrap: nowrap; gap: 4px; margin-left: auto; }
+.on-line .part-image { width: 34px; height: 26px; color: var(--sub); font: inherit; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+.on-line .part-image img { object-position: top; } /* 세로로 긴 화면은 가운데보다 위쪽이 알아보기 쉬워요 */
+.on-line .part-image.more { border-color: transparent; background: var(--chip); }
 .part-out .file-ref.open.bare { font: inherit; }
 
 /* 생각 칸: 작은 Markdown(굵게·목록·코드가 별표 그대로 보이지 않게) */

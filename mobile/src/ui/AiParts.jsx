@@ -9,7 +9,7 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, us
 import { ImageOpener, Markdown, safeDataImage } from '@app/lib/markdown.jsx';
 import { activityLine, clock as clockOf, dayStarts, shortWhen } from '@app/lib/format.js';
 import { toWire } from '@app/lib/listInput.js';
-import { picRef, picsOf, steerFits, turnEndKey } from '@app/lib/aiParts.js';
+import { lineCells, picRef, picsOf, steerFits, turnEndKey } from '@app/lib/aiParts.js';
 import { waitsForMe } from '@app/lib/aiDoing.js';
 import { useAiView } from '@app/lib/aiView.js';
 import { copyText } from '@app/lib/copy.js';
@@ -560,9 +560,10 @@ function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = nu
  * 도구 결과 이미지(Mac 이 보관한 참조): Mac 에서 작은 그림을 받아 보이고, 누르면 이미지 보기(ImageViewer)로 크게.
  * 크게 볼 때는 작은 그림을 먼저 보이면서 Mac 에서 선명한 그림(remote.ai.full)을 받아 바꿔 끼워요. 받지 못하면 "Mac에서 볼 수 있어요".
  */
-export function ToolImages({ refs, row = '', flow = false }) {
-  const list = [...new Set(refs || [])].slice(0, 8).map((r) => picItem(row, toolPic(r)));
+export function ToolImages({ refs, row = '', flow = false, line = false }) {
+  const list = [...new Set(refs || [])].slice(0, line ? Infinity : 8).map((r) => picItem(row, toolPic(r)));
   if (!list.length) return null;
+  if (line) return <PicRow className="ai-images on-line" max={LINE_CELLS} list={list} draw={(x, onOpen) => <ToolImage key={x.key} r={x.r} onOpen={onOpen} small />} />;
   return <PicRow className={flow ? 'ai-images in-flow' : 'ai-images'} list={list} draw={(x, onOpen) => <ToolImage key={x.key} r={x.r} onOpen={onOpen} />} />;
 }
 /** 흐름에 없는 도구 결과 그림(기록 줄의 images 중 조각에 없는 것): 옛 Mac 은 조각에 그림 수만 줘요 */
@@ -570,12 +571,15 @@ const unplaced = (e) => {
   const placed = new Set((e.turnParts || e.parts || []).flatMap(picsOf).map(picRef)); // 끼워 넣은 말로 나뉜 차례는 앞 묶음에서 그린 그림까지
   return (e.images || []).filter((r) => !placed.has(r));
 };
-/** 흐름·단계 줄·보조 에이전트 판의 그림 줄(PicStrip): 이 대화의 그림과 함께 넘겨 봐요 */
-const FlowPics = ({ refs }) => <ToolImages refs={refs} flow />;
+/** 흐름·단계 줄·보조 에이전트 판의 그림 줄(PicStrip): 이 대화의 그림과 함께 넘겨 봐요. line: 접은 줄의 오른쪽 끝에 작게 몇 장만(넘치면 "+N") */
+const LINE_CELLS = 3;
+const FlowPics = ({ refs, line = false }) => <ToolImages refs={refs} flow line={line} />;
 // 대화의 그림을 크게 여는 함수(AiChat 이 줌): (줄, 그림 번호, 대화의 차례에 없을 때 넘겨 볼 것 { start, list, box })
 const ChatPics = React.createContext(null);
 /** 작은 그림들. 누르면 이 대화의 그림을 차례대로 넘겨 봐요(대화 밖이면 여기 것끼리) */
-function PicRow({ className, list, draw, cells = null, film = null }) {
+function PicRow({ className, list, draw, cells = null, film = null, max = Infinity }) {
+  const { t } = useT();
+  const { shown, rest } = lineCells(list, max);
   const box = useRef(null);
   const openIn = useContext(ChatPics);
   const [start, setStart] = useState(null);
@@ -586,7 +590,8 @@ function PicRow({ className, list, draw, cells = null, film = null }) {
       {cells?.length > 1 ? (
         // 사진·동영상이 둘 이상이면 채널·Mac 과 같은 묶음으로(@app/lib/shots.js, @app/ui/shots.css)
         <div className={`shots n${Math.min(cells.length, 6)}`}>{cells.map((c, i) => <div key={i}>{c.pic ? draw(c.pic, () => open(c.pic), true) : film(c.film, true)}</div>)}</div>
-      ) : (cells || list.map((pic) => ({ pic }))).map((c) => (c.pic ? draw(c.pic, () => open(c.pic)) : film(c.film, false)))}
+      ) : (cells || shown.map((pic) => ({ pic }))).map((c) => (c.pic ? draw(c.pic, () => open(c.pic)) : film(c.film, false)))}
+      {rest > 0 ? <button type="button" className="ai-image more" data-pic={list[shown.length].f.id} aria-label={t('ai.parts.moreImages', { n: rest })} onClick={() => { haptic('select'); open(list[shown.length]); }}>+{rest}</button> : null}
       {start ? <BigImage start={start} list={list} box={area()} onClose={() => setStart(null)} /> : null}
     </div>
   );
@@ -617,9 +622,10 @@ function useSmallImage(r, blob = null) {
   if (own) return { src: url, failed: false };
   return got.at === at ? got : { src: smallImageNow(remote, r), failed: false }; // 이미 받은 것은 기다리지 않고 바로
 }
-function ToolImage({ r, onOpen }) {
+function ToolImage({ r, onOpen, small = false }) {
   const { t } = useT();
   const { src, failed } = useSmallImage(r);
+  if (failed && small) return <span className="ai-image" role="img" aria-label={t('mobile.aiParts.imgOnMac')}><Icon.Image size={14} /></span>;
   if (failed) return <span className="ai-image missing">{t('mobile.aiParts.imgOnMac')}</span>;
   if (!src) return <span className="ai-image wait" aria-label={t('mobile.aiParts.imgLoading')} />;
   return <button type="button" className="ai-image" data-pic={r} onClick={() => { haptic('select'); onOpen(); }}><img src={src} alt={t('mobile.aiParts.imgAlt')} /></button>;

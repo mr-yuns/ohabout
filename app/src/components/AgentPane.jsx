@@ -14,7 +14,7 @@ import { stopTasks } from '../lib/stopTasks.js';
 import { openReviewPane } from '../lib/review.js';
 import { goAgentTurn } from '../lib/agentPane.js';
 import { useSharedOpener } from '../lib/filePane.js';
-import { ChangedFiles, FileOpener, MemoMarkdown, PartList, PicsInFlow, ReviewOpen, ToolImages } from './AiParts.jsx';
+import { ChangedFiles, FileOpener, MemoMarkdown, PartList, PicsInFlow, ReviewOpen, ToolImages, picsLabel } from './AiParts.jsx';
 import { useSecond } from '../lib/useSecond.js';
 import { StepsLine } from './TurnProgress.jsx';
 import { usePaneWidth } from './PaneHandle.jsx';
@@ -177,7 +177,7 @@ export default function AgentPane({ api, scopeKey, request, entries, liveParts =
     if (b.kind === 'text') return <MemoMarkdown conversation chunked key={b.id} text={b.part.text} className="ai-text chat-prose" />;
     if (b.kind === 'compact') return <Rule key={b.id} label={t('ai.agentLog.compacted')} body={b.body} open={opened.has(b.id)} onToggle={() => toggle(b.id)} />;
     if (b.kind === 'message') return <QuoteFold key={b.id} icon={Icon.Mail} label={t('ai.agentLog.messageLabel')} text={b.text} open={opened.has(b.id)} onToggle={() => toggle(b.id)} />;
-    if (b.kind === 'pics') return <ToolImages key={b.id} images={b.images} />; // 낸 일 바로 아래 제자리에(대화 흐름과 같음)
+    if (b.kind === 'pics') return <ToolImages key={b.id} images={b.images} label={picsLabel({ group: 'imageGen' }, t)} />; // 만든 일 바로 아래 제자리에(대화 흐름과 같음)
     const parts = b.parts || [b.part];
     if (b.kind === 'part' && !['tool', 'diff', 'thinking'].includes(b.part.kind)) return <PartList key={b.id} parts={parts} sid={sid} onToast={onToast} />;
     const line = stepsLine(parts, { boardById: board, live: view.live });

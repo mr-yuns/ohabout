@@ -1050,6 +1050,9 @@ export function openDb(path, { privateProfiles = privateProfilesByDefault() } = 
   if (!ucols.includes('real_title')) db.exec("ALTER TABLE users ADD COLUMN real_title TEXT NOT NULL DEFAULT ''");
   if (!ucols.includes('alias')) db.exec("ALTER TABLE users ADD COLUMN alias TEXT NOT NULL DEFAULT ''");
   for (const col of ['show_name', 'show_title', 'show_email']) if (!ucols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`);
+  // profile_open: 본인이 고르는 프로필 공개 스위치(이름·직함·이메일·사진을 함께). NULL 은 아직 정하지 않은 계정(이 칸이 생기기 전이나 옛 서버가 만든 계정)이라 서버가 켜질 때 정해요(settleProfiles).
+  // show_* 는 회사 밖에서 보이는지예요: 회사 계정은 스위치를 켜도 0 이고, show_email 은 늘 0 이에요. 그래서 옛 서버로 되돌려도 회사 밖에 새지 않아요.
+  if (!ucols.includes('profile_open')) db.exec('ALTER TABLE users ADD COLUMN profile_open INTEGER');
   db.exec('DROP TRIGGER IF EXISTS users_keys_at');
   db.exec('DROP INDEX IF EXISTS users_keys_at');
   db.exec('CREATE TRIGGER IF NOT EXISTS users_keys_seq AFTER INSERT ON users BEGIN UPDATE users SET keys_seq = (SELECT MAX(keys_seq) FROM users) + 1 WHERE id = NEW.id; END');
@@ -1310,7 +1313,7 @@ function migrateProfilePrivacy(db, privateProfiles) {
   if (!fresh.length && !drifted) return;
   db.exec('BEGIN IMMEDIATE');
   try {
-    db.exec("UPDATE users SET real_name = '', real_title = '', alias = '', show_name = 0, show_title = 0, show_email = 0 WHERE status = 'deleted' AND (alias != '' OR real_name != '' OR real_title != '' OR show_email != 0)");
+    db.exec("UPDATE users SET real_name = '', real_title = '', alias = '', show_name = 0, show_title = 0, show_email = 0, profile_open = NULL WHERE status = 'deleted' AND (alias != '' OR real_name != '' OR real_title != '' OR show_email != 0)");
     db.exec(`UPDATE users SET real_name = name, name = CASE WHEN show_name = 1 THEN name ELSE alias END WHERE alias != '' AND ${people} AND name != ${shown}`);
     db.exec(`UPDATE users SET real_title = title, title = CASE WHEN show_title = 1 THEN title ELSE '' END WHERE alias != '' AND ${people} AND title != ${shownTitle}`);
     if (fresh.length) {
@@ -1334,6 +1337,38 @@ function migrateProfilePrivacy(db, privateProfiles) {
         move.run(alias, show, u.id);
       }
     }
+    db.exec('COMMIT');
+  } catch (error) {
+    try { db.exec('ROLLBACK'); } catch {} // SQLite 가 먼저 되돌렸으면 원래 오류를 돌려줘요
+    throw error;
+  }
+}
+
+/**
+ * 프로필 공개 스위치(profile_open)를 정하지 않은 계정을 정하고, 회사 밖에서 보이는 값을 스위치에 맞춰요. 회사인지는 서버 설정(공개 메일 도메인)이 정해서 서버가 켜질 때마다 불러요.
+ * 공개로 정했는데 회사 밖에서 보이는 값이 가려져 있으면 비공개로 봐요: 서버를 옛 판으로 되돌린 사이 본인이 가렸거나(옛 판은 profile_open 을 몰라요),
+ * 회사 메일이던 도메인이 공개 메일이 된 계정이라, 묻지 않고 공개하지 않아요.
+ * 정하지 않은 계정: 회사 계정은 공개(회사 안에서는 이미 진짜 이름이 보이던 계정이에요), 그 밖의 계정은 이름과 직함을 모두 공개해 두었을 때만 공개.
+ */
+export function settleProfiles(db, { privateProfiles, companyOf }) {
+  const rows = db.prepare(`SELECT id, email, name, title, real_name, real_title, alias, profile_open, show_name, show_title, show_email
+    FROM users WHERE alias != '' AND status != 'deleted' AND bot_room IS NULL`).all();
+  const put = db.prepare('UPDATE users SET profile_open = ?, name = ?, title = ?, show_name = ?, show_title = ?, show_email = ?, profile_v = MAX(profile_v + 1, ?) WHERE id = ?');
+  const fixes = [];
+  for (const u of rows) {
+    const company = !!companyOf(u.email);
+    const shown = !!u.show_name && (!!u.show_title || !u.real_title);
+    const settled = privateProfiles && u.profile_open === 1 && !company && !shown ? 0 : u.profile_open;
+    const open = settled ?? (!privateProfiles ? u.show_name : Number(company || shown));
+    const out = privateProfiles ? Number(!!open && !company) : u.show_name;
+    const title = privateProfiles ? out : u.show_title, email = privateProfiles ? 0 : u.show_email;
+    const next = [open, out ? u.real_name : u.alias, title ? u.real_title : '', out, title, email];
+    if ([u.profile_open, u.name, u.title, u.show_name, u.show_title, u.show_email].some((v, i) => v !== next[i])) fixes.push([...next, Date.now(), u.id]);
+  }
+  if (!fixes.length) return;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const f of fixes) put.run(...f);
     db.exec('COMMIT');
   } catch (error) {
     try { db.exec('ROLLBACK'); } catch {} // SQLite 가 먼저 되돌렸으면 원래 오류를 돌려줘요
@@ -2132,7 +2167,7 @@ export function eraseAccountData(db, userId, at, grantProofKey) {
     db.prepare(`UPDATE audit SET target_name = '삭제된 계정', target_email = '',
       detail = replace(replace(detail, ?2, ''), ?3, '') WHERE target_id = ?1 OR target_email = ?2`).run(userId, user.email, emailKey);
     db.prepare("UPDATE audit SET detail = '' WHERE actor_id IS NULL AND target_id IS NULL AND detail IN (?, ?)").run(user.email, emailKey);
-    db.prepare(`UPDATE users SET email = '#deleted:' || id, name = '삭제된 계정', title = '', real_name = '', real_title = '', alias = '', show_name = 0, show_title = 0, show_email = 0, status_text = '', key_replacement_proof = NULL, key_previous = NULL, recovery_rejected_at = NULL, recovery_rejects = 0,
+    db.prepare(`UPDATE users SET email = '#deleted:' || id, name = '삭제된 계정', title = '', real_name = '', real_title = '', alias = '', show_name = 0, show_title = 0, show_email = 0, profile_open = NULL, status_text = '', key_replacement_proof = NULL, key_previous = NULL, recovery_rejected_at = NULL, recovery_rejects = 0,
       tone = NULL, photo = '', photo_v = 0, profile_v = profile_v + 1, login_hash = '', kdf_salt = '', kdf_n = 0, enc_private_key = '',
       enc_sign_key = '', status = 'deleted', is_admin = 0, must_change = 0, reset_at = NULL, reset_by = NULL,
       org_admin = 0, approval_by = '', org_admin_candidate = 0, directory_hidden = 0, org_only = 0 WHERE id = ?`).run(userId);

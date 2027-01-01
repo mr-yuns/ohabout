@@ -437,9 +437,9 @@ export const documentation = {
           '비밀번호를 잊어 이메일로 새로 정하면 참여하던 채널과 다이렉트 메시지를 다시 볼 수 있어요. 다른 사람이 내 이메일로 메시지를 보지 못하도록 이메일 계정에 2단계 인증을 켜 두세요.',
         ]],
         ['profile', '다른 사람에게 보이는 내 정보', [
-          '회사 워크스페이스의 채널과 구성원 목록에서는 모든 사람의 이름, 직함, 이메일이 보여요. 회사 동료끼리는 다이렉트 메시지와 사람 찾기, 접속 목록에서도 보여요. 공개를 끄고 켜도 달라지지 않아요.',
-          '그 밖의 곳에서는 이름, 직함, 이메일이 처음에 공개되지 않아요. Mac은 설정 › 계정, iPhone은 설정의 내 프로필에서 항목마다 공개를 켜고 꺼요.',
-          '이름을 공개하지 않으면 그곳에서는 졸린 수달 같은 임시 이름으로 보여요. 다시 뽑기를 누르면 다른 임시 이름으로 바뀌어요.',
+          '비공개 프로필을 켜면 어디서나 이름과 직함, 이메일, 사진 대신 졸린 수달 같은 임시 이름만 보여요. Mac은 설정 › 계정, iPhone은 설정의 내 프로필에서 켜고 꺼요. 끄면 전에 적어 둔 이름과 사진이 그대로 돌아와요.',
+          '회사 메일로 가입한 계정은 처음에 공개이고, 그 밖의 계정은 비공개예요. 회사 계정은 공개로 두어도 회사 밖의 워크스페이스에서는 늘 임시 이름으로 보여요.',
+          '이메일은 회사 워크스페이스 안에서만 보여요. 임시 이름이 마음에 들지 않으면 다시 뽑기를 눌러 바꿀 수 있어요.',
           '내 이메일 주소를 이미 아는 사람은 주소 전체를 입력해 나를 찾을 수 있어요. 앱 관리자와 내 회사의 관리자는 사용자 관리에서 내가 적은 이름, 직함, 이메일을 볼 수 있어요.',
         ]],
         ['agents', '에이전트나 봇에 보내는 정보', [
@@ -947,9 +947,9 @@ export const documentation = {
           'If you forget your password and set a new one by email, you can see the channels and direct messages you were in again. To keep someone else from reading them with your email, turn on two-step verification for your email account.',
         ]],
         ['profile', 'What others see about you', [
-          'In the channels and member lists of a company workspace, everyone\'s name, job title and email are visible. Coworkers also see them in direct messages, people search and the online list. The switches do not change that.',
-          'Everywhere else, your name, job title and email start out private. Turn each one on or off in Settings › Account on Mac, or in your profile in Settings on iPhone.',
-          'While your name is private, people there see a stand-in name such as Sleepy Otter. Select Pick another to get a different one.',
+          'Turn on Private profile to show a temporary name such as Sleepy Otter everywhere instead of your name, job title, email and photo. You can find it in Settings › Account on Mac, or in your profile in Settings on iPhone. Turn it off and the name and photo you entered come back.',
+          'Accounts created with a company email start out public, and all other accounts start out private. Even when a company account is public, workspaces outside the company always see the temporary name.',
+          'Your email is only visible inside a company workspace. Select Pick another to get a different temporary name.',
           'Someone who already knows your email address can find you by entering the full address. App administrators and your company administrators can see the name, job title and email you entered in user management.',
         ]],
         ['agents', 'Information shared with agents and bots', [
