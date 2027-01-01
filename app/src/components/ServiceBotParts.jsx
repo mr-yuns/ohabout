@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon, Menu, MenuItem, PickBox, RetryButton, RoomTile } from '../ui.jsx';
-import { aiChoices, initial, agoText, shortWhen } from '../lib/format.js';
+import { aiChoices, initial, askWhen } from '../lib/format.js';
 import { approveLabel } from '../lib/aiParts.js';
 import { showUnseen } from '../../core/askParts.mjs';
 import { askTitle, providerIcon, saidLabel, saidText, shownText, whyText } from '../lib/serviceBots.js';
@@ -12,9 +12,6 @@ import { Marked } from './AskBody.jsx';
 import { Markdown } from '../lib/markdown.jsx';
 import { plainPreview } from '../../core/notificationPreview.mjs';
 import { useT } from '../lib/i18n.jsx';
-
-// 줄 머리의 때: 한 시간 안은 "3분 전", 그 뒤는 좁은 줄 규칙("오후 3:20"·"어제"·"12월 5일"). 긴 날짜·시각이 보낸 사람을 세 줄로 꺾지 않게요.
-const askWhen = (iso, now) => (iso && now - new Date(iso).getTime() < 3600e3 ? agoText(iso, now) : shortWhen(iso, now));
 
 // 서비스 봇 화면 여러 곳이 함께 쓰는 작은 부품: 봇 얼굴(사진 또는 첫 글자 + 오른쪽 아래 번개), 아이콘, 방 칩.
 

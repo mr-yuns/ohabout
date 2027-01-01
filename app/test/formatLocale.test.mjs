@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setLocale } from '../core/i18n/index.mjs';
-import { agoText, clock, dayLabel, shortWhen, whenText, dateText, num, deletedLine, compareNames } from '../src/lib/format.js';
+import { agoText, askWhen, clock, dayLabel, shortWhen, whenText, dateText, num, deletedLine, compareNames } from '../src/lib/format.js';
 
 // 오늘을 2026-11-23(월) 오전 10시로 고정합니다.
 const NOW = new Date(2026, 10, 23, 10, 0).getTime();
@@ -78,6 +78,19 @@ test('en: 잘못된 날짜는 던지지 않고 빈 글자', () => {
   assert.equal(dayLabel('garbage'), '');
   assert.equal(shortWhen('garbage'), '');
   assert.equal(whenText('garbage'), '');
+});
+
+test('askWhen: 한 시간 안은 지난 시간, 그 뒤는 좁은 줄 규칙(ko·en)', () => {
+  const ago = (min) => new Date(NOW - min * 60e3).toISOString();
+  setLocale('ko');
+  assert.equal(askWhen(ago(5)), '5분 전');
+  assert.equal(askWhen(today), '오전 8:30');
+  assert.equal(askWhen(sat), '11월 21일');
+  assert.equal(askWhen(lastYear), '2025년 11월 9일');
+  assert.equal(askWhen(''), '');
+  setLocale('en');
+  assert.equal(askWhen(sat), 'Nov 21');
+  assert.equal(askWhen('garbage'), '');
 });
 
 test('로케일은 호출할 때마다 따라가요', () => {
