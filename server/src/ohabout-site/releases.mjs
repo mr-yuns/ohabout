@@ -4,7 +4,7 @@ export const releases = [
     "version": "1.0.4",
     "date": "2027-01-01",
     "ko": {
-      "intro": "비공개 프로필을 스위치 하나로 켜고 끄면 이미 보낸 메시지의 이름까지 함께 바뀌고, 에이전트 대화에서 사진과 동영상을 그 자리에서 볼 수 있어요.",
+      "intro": "비공개 프로필을 스위치 하나로 켜고 끄면 이미 보낸 메시지의 이름까지 함께 바뀌고, 에이전트 작업에서 사진과 동영상을 그 자리에서 볼 수 있어요.",
       "groups": [
         {
           "title": "주요 변경",
@@ -18,7 +18,7 @@ export const releases = [
               "text": "이름을 바꾸거나 비공개로 바꾸면 1.0.4부터 쓴 메시지의 멘션, 인용, 공지에도 지금 이름이 보여요. (#45)"
             },
             {
-              "name": "에이전트 대화의 사진과 동영상",
+              "name": "에이전트 작업의 사진과 동영상",
               "text": "에이전트가 본 그림은 작업 줄 옆에서 눌러 크게 넘겨 보고, 보낸 사진과 동영상은 채널처럼 미리 보기와 묶음으로 볼 수 있어요. (#42, #43, #44)"
             }
           ]
@@ -49,7 +49,7 @@ export const releases = [
       ]
     },
     "en": {
-      "intro": "One private profile switch also changes your name in messages you already sent, and photos and videos in agent conversations appear right where they belong.",
+      "intro": "One private profile switch also changes your name in messages you already sent, and photos and videos in agent tasks appear right where they belong.",
       "groups": [
         {
           "title": "Highlights",
@@ -63,7 +63,7 @@ export const releases = [
               "text": "When you change your name or go private, mentions, quotes and notices in messages written in 1.0.4 or later show your current name. (#45)"
             },
             {
-              "name": "Photos and videos in agent conversations",
+              "name": "Photos and videos in agent tasks",
               "text": "Pictures an agent looked at sit beside their step and open large with paging, and photos and videos you send appear as previews and groups, as in channels. (#42, #43, #44)"
             }
           ]
