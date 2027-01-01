@@ -169,7 +169,7 @@ export default function Setup({ room, rooms, spaces, spaceId, listError, reloadL
         <div className="flds">
           <ProfileOpen privacy={privacy} />
           {hidden ? <div className="profile-shut"><label className="m-fld"><span>{t('account.profile.name')}</span><input className="m-in" value={privacy.alias} readOnly /></label><Redraw privacy={privacy} /></div> : <label className="m-fld"><span>{t('account.profile.name')}</span><input className="m-in" value={state.name} maxLength={30} autoComplete="name" onChange={(e) => patch({ name: e.target.value })} /></label>}
-          <label className="m-fld"><span>{t('auth.login.jobTitle')} <small className="m-opt">{t('ui.optional')}</small></span><input className="m-in" value={hidden ? '' : state.title} disabled={hidden} maxLength={30} placeholder={hidden ? '' : t('mobile.setup.titlePh')} autoComplete="organization-title" onChange={(e) => patch({ title: e.target.value })} /></label>
+          <label className="m-fld"><span>{t('auth.login.jobTitle')} <small className="m-opt">{t('ui.optional')}</small></span><input className="m-in" value={hidden ? '' : state.title} readOnly={hidden} maxLength={30} placeholder={hidden ? '' : t('mobile.setup.titlePh')} autoComplete="organization-title" onChange={(e) => patch({ title: e.target.value })} /></label>
         </div>
         {state.error && <p className="m-err" role="alert"><Ico n="info" s={16} />{state.error}</p>}
       </>}

@@ -1872,7 +1872,7 @@ html.kb-fit .composer { padding-bottom: 8px; }
 /* 접은 줄의 오른쪽 끝(TurnProgress.jsx StepsLine): 작은 그림이지만 누르는 자리는 줄 높이만큼 */
 .ai-images.on-line { flex: none; flex-wrap: nowrap; gap: 6px; margin: 0 0 0 auto; }
 .on-line .ai-image { position: relative; overflow: visible; width: 38px; height: 30px; color: var(--sub); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
-.on-line .ai-image > img { border-radius: inherit; }
+.on-line .ai-image > img { border-radius: inherit; object-position: top; }
 .on-line button.ai-image::after { content: ''; position: absolute; inset: calc((30px - var(--tap)) / 2) -3px; }
 .on-line .ai-image.more { border-color: transparent; background: var(--chip); }
 .ai-image.wait { background: var(--line); opacity: .5; }

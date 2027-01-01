@@ -51,7 +51,7 @@ test('내 프로필: 스위치는 하나예요. 켜면 이름 칸이 임시 이�
   assert.equal(s.page.button('다시 뽑기'), null);
   await s.flip(SWITCH, true);
   assert.deepEqual(s.sent, [{ open: false, shows: {} }]);
-  assert.deepEqual([s.on(SWITCH), s.at('이름').value, s.at('직함').value, s.at('이름').readOnly, s.at('직함').disabled], [true, '졸린 수달', '', true, true]);
+  assert.deepEqual([s.on(SWITCH), s.at('이름').value, s.at('직함').value, s.at('이름').readOnly, s.at('직함').readOnly], [true, '졸린 수달', '', true, true]);
   await s.page.press('아바타 색');
   assert.equal(s.page.button('사진 선택') || s.page.button('사진 바꾸기'), null, '비공개인 동안에는 색만');
   assert.doesNotMatch(s.page.text(), /나주인/);

@@ -211,6 +211,6 @@ button.ob-agh:hover { color: var(--ink); } .ob-agg.fold:not(.open) > .ob-agh { b
 .ob-step.k-agents .agent { min-height: 44px; padding-block: 5px; }
 /* 프로필: 칸 이름 줄 오른쪽의 공개 스위치, 이름 칸 아래의 임시 이름과 [다시 뽑기](설정 › 계정과 같음) */
 .ob .ob-openrow { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 22px; } /* 임시 이름 칸의 [다시 뽑기] */
-.ob .ob-openrow .link-btn { margin-left: auto; }
+.ob .ob-openrow .link-btn { height: auto; margin-left: auto; padding-inline: 0; color: var(--accent-ink); }
 .ob .ob-private { padding-top: 0; }
 .ob .ob-openrow > label { flex: 1 0 auto; max-width: 100%; font-size: var(--fs-ui); font-weight: 500; }

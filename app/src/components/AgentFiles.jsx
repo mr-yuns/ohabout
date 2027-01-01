@@ -1,5 +1,5 @@
 // 에이전트 대화(내 AI 창) 안의 파일·이미지·긴 출력을 여는 곳: 지난 기록과 지금 쓰는 중인 답이 함께 씁니다(AiChat 의 대화 칸 전체를 감쌈).
-// - 여는 곳은 대화 오른쪽의 파일 칸 하나(paneKey, lib/filePane.js·FilePane.jsx). 칸을 둘 수 없는 곳(paneKey 없음)에서는 미리보기 창
+// - 파일을 여는 곳은 대화 오른쪽의 파일 칸 하나(paneKey, lib/filePane.js·FilePane.jsx). 칸을 둘 수 없는 곳(paneKey 없음)에서는 미리보기 창
 // - 파일(답 글의 링크·경로·코드 글자, 도구 칸의 대상, 고친 파일): 줄 번호가 있으면 그 줄을, 이 차례에 고친 파일이면 바뀐 곳을 표시
 // - 폴더 밖 파일: 이 작업의 도구가 다룬 파일만(allowed: 진행·기록 조각에서 모은 경로, core/touchedPaths.mjs). 메인이 다시 판정합니다.
 // - 도구 결과 이미지(ai/aiStore.mjs 에 보관한 참조)·Markdown 의 data 이미지: 크게 보기(복사·다른 이름으로 저장)
@@ -48,7 +48,7 @@ export function ChatPictures({ pics, shown, onClose, onToast }) {
 /** rows(): 그림을 찾을 줄들(보이는 차례) · whole: 지난 대화를 다 불러왔는지 · sent: 내가 보낸 파일을 읽는 곳 · home: 홈의 작업인지 */
 export function AgentFiles({ files, folder, entries, live, rows, whole = true, sent, home = false, paneKey = null, onToast, children }) {
   const { t } = useT();
-  const [viewing, setViewing] = useState(null); // { file, source, row }
+  const [viewing, setViewing] = useState(null); // { file, source, row, pics? }
   // 다룬 파일: 기록·진행이 바뀔 때마다 더하기만 합니다(링크 판정이 이 값을 바로 읽게 ref 로 둠, 화면 전체를 다시 그리지 않게).
   const touched = useRef(new Set());
   // 아래 글이 그려지기 전에 채워야 링크 판정이 맞습니다(효과에서 채우면 처음 그릴 때 폴더 밖 파일이 글자로만 보였음).
@@ -99,7 +99,8 @@ export function AgentFiles({ files, folder, entries, live, rows, whole = true, s
       if (e.files[0].imported || e.files[0].codex) return p.f.src ? { f: p.f, source: imported } : null;
       return { f: logFiles({ files: [p.f], batch: e.batch })[0], source: sent };
     };
-    const build = (show) => ({
+    // show: 파일과 긴 출력을 여는 곳 · big: 그림을 여는 곳(늘 큰 창, 앞뒤로 넘김)
+    const build = (show, big = setViewing) => ({
       folder,
       // part: 누른 고침 조각(그 차례의 바뀐 내용 diff, 어떻게 승인했는지 asked)
       open: (abs, line = 0, end = 0, part = null) => show({ file: { id: fileId(abs, line, end), name: name(abs), path: abs }, source: files, line, diff: part?.kind === 'diff' ? part.diff : '', asked: part?.asked, row: part?.row }),
@@ -111,8 +112,9 @@ export function AgentFiles({ files, folder, entries, live, rows, whole = true, s
       localSize: async (abs) => { if (files.exists && !imageSizeOf(pics, { id: abs })) { const d = await ask(abs, true); if (d?.w) noteImageSize(pics, { id: abs }, d.w, d.h); } },
       localNow: (abs) => ({ src: thumbReady(pics, { id: abs }), dims: imageSizeOf(pics, { id: abs }) }),
       // row: 그림이 든 줄(같은 그림이 여러 줄에 있을 때 누른 자리에서 넘기게)
-      image: (ref, title, row) => show({ file: { id: ref, name: title || t('agent.files.image'), image: true }, source: aiImageSource, row }),
-      dataImage: (src, title, row) => show({ file: { id: dataPicId(src), name: title || t('agent.files.image'), image: true, src }, source: inlineSource, row }),
+      image: (ref, title, row) => big({ file: { id: ref, name: title || t('agent.files.image'), image: true }, source: aiImageSource, row }),
+      picture: (abs, row) => big({ file: { id: abs, name: name(abs), path: abs }, source: local, row }), // 답 글 속에 그려진 그림(파일 이름을 누르면 open)
+      dataImage: (src, title, row) => big({ file: { id: dataPicId(src), name: title || t('agent.files.image'), image: true, src }, source: inlineSource, row }),
       sent: (file, source, row) => setViewing({ file, source, row }), // 내가 보낸 사진은 늘 창으로
       output: (ref, title) => show({ file: { id: ref, name: title || t('agent.files.fullOutput') }, source: outputSource }),
     });
@@ -120,7 +122,10 @@ export function AgentFiles({ files, folder, entries, live, rows, whole = true, s
     // 오른쪽 칸은 누른 것 하나만: 대화에서 열면 보던 보조 에이전트·바뀐 파일 칸을 닫고, 보조 에이전트 칸에서 열면 그 위에 열어 [뒤로]로 돌아가요
     const pane = (keep) => build((req) => { closeReviewPane(paneKey); if (!keep) closeAgentPane(paneKey); openFilePane(paneKey, req); });
     // of(줄들): 보조 에이전트 칸에서 연 그림은 대화가 아니라 그 칸의 그림들끼리 넘겨요(누른 때의 것. 파일 칸이 그 칸을 덮어요)
-    const of = (read) => build((req) => { closeReviewPane(paneKey); openFilePane(paneKey, { ...req, pics: { rows: read, make, whole: true, check } }); });
+    const of = (read) => {
+      const here = (req) => ({ ...req, pics: { rows: read, make, whole: true, check } });
+      return build((req) => { closeReviewPane(paneKey); openFilePane(paneKey, here(req)); }, (req) => setViewing(here(req)));
+    };
     return [pane(false), Object.assign(pane(true), { of }), make];
   }, [files, folder, paneKey, sent, home, t]);
   const pics = useMemo(() => (rows ? { rows, make, whole, check: opener?.check } : null), [rows, make, whole, opener]);
@@ -130,7 +135,7 @@ export function AgentFiles({ files, folder, entries, live, rows, whole = true, s
   return (
     <FileOpener.Provider value={opener}>
       {children}
-      {viewing && (isPicture(viewing.file) ? <ChatPictures pics={pics} shown={viewing} onClose={() => setViewing(null)} onToast={onToast} />
+      {viewing && (isPicture(viewing.file) ? <ChatPictures pics={viewing.pics || pics} shown={viewing} onClose={() => setViewing(null)} onToast={onToast} />
         : <FilePreview file={viewing.file} source={viewing.source} onClose={() => setViewing(null)} onToast={onToast} />)}
     </FileOpener.Provider>
   );

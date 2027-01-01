@@ -11,6 +11,7 @@ import { FormCard } from '../dialogs/FormDialog.jsx';
 import { CodeRow, LocalFiles, Markdown, fileLink, localFileRef, looksLikeFile, namesAt } from '../lib/markdown.jsx';
 import { externalLinkProps, splitUrlTail } from '../lib/externalLink.js';
 import { aiImageSource, thumbOf } from '../lib/fileSource.js';
+import { tinyPic } from '../lib/tinyPic.js';
 import { sentenceLines } from '../lib/lines.js';
 import { usePacedText } from '../lib/pacedReveal.js';
 import { approvalContext } from '../lib/flow.js';
@@ -214,6 +215,7 @@ export function ToolImages({ images, label, line = false }) {
     </div>
   );
 }
+const CELL = { w: 112, h: 84 }, SMALL_CELL = { w: 34, h: 26 }; // styles.css .part-image · .on-line .part-image
 function ToolImage({ im, name, onOpen, small = false }) {
   const { t } = useT();
   const [src, setSrc] = useState(null);
@@ -221,9 +223,9 @@ function ToolImage({ im, name, onOpen, small = false }) {
   useEffect(() => {
     let alive = true;
     if (!window.room?.aiImage) { setFailed(true); return undefined; }
-    thumbOf(aiImageSource, { id: im.ref }).then((s) => alive && setSrc(s), () => alive && setFailed(true));
+    thumbOf(aiImageSource, { id: im.ref }).then((s) => tinyPic(s, small ? SMALL_CELL : CELL)).then((s) => alive && setSrc(s), () => alive && setFailed(true));
     return () => { alive = false; };
-  }, [im.ref]);
+  }, [im.ref, small]);
   if (failed && small) return <span className="part-image" title={t('ai.parts.imageMissing')}><Icon.Image size={14} /></span>;
   if (failed) return <span className="part-image missing">{sentenceLines(t('ai.parts.imageMissing'))}</span>;
   const img = src ? <img src={src} alt={name} draggable={false} /> : <i className="part-image-wait" aria-label={t('ai.parts.imageLoading', { name })} />;

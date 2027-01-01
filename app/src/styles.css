@@ -3432,6 +3432,7 @@ button.task-origin:hover { background: var(--bg-hover); }
 /* 접은 줄의 오른쪽 끝(TurnProgress.jsx FoldRow): 줄 높이 안의 작은 그림 */
 .part-images.on-line { flex: none; flex-wrap: nowrap; gap: 4px; margin-left: auto; }
 .on-line .part-image { width: 34px; height: 26px; color: var(--sub); font: inherit; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+.on-line .part-image img { object-position: top; } /* 세로로 긴 화면은 가운데보다 위쪽이 알아보기 쉬워요 */
 .on-line .part-image.more { border-color: transparent; background: var(--chip); }
 .part-out .file-ref.open.bare { font: inherit; }
 

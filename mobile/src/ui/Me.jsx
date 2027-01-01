@@ -754,7 +754,7 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
           <ProfileOpen privacy={privacy} disabled={noName} />
           {hidden ? <div className="profile-shut"><Field label={t('account.profile.name')}><input value={privacy.alias} readOnly /></Field><Redraw privacy={privacy} /></div> : <Field label={t('account.profile.name')} hint={`${name.length}/30`}><input value={name} maxLength={30} aria-invalid={noName} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>}
           {noName ? <p className="field-error" role="alert">{t('account.profile.nameRequired')}</p> : null}
-          {hidden ? <Field label={t('account.profile.title')}><input value="" disabled /></Field> : <Field label={t('account.profile.title')} hint={`${title.length}/30`}><input value={title} maxLength={30} placeholder={t('account.profile.titlePh')} onChange={(e) => setTitle(e.target.value)} autoComplete="organization-title" /></Field>}
+          {hidden ? <Field label={t('account.profile.title')}><input value="" readOnly /></Field> : <Field label={t('account.profile.title')} hint={`${title.length}/30`}><input value={title} maxLength={30} placeholder={t('account.profile.titlePh')} onChange={(e) => setTitle(e.target.value)} autoComplete="organization-title" /></Field>}
           <dl className="account-email"><dt className="field-label">{t('account.profile.email')}</dt><dd>{user.email}</dd></dl>
           <Field label={t('account.profile.status')} hint={`${statusText.length}/60`}><input value={statusText} maxLength={60} placeholder={t('account.profile.statusPh')} onChange={(e) => setStatusText(e.target.value)} /></Field>
         </div>
