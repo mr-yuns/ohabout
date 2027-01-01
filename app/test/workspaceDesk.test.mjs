@@ -216,7 +216,7 @@ test('대기 줄 공개 모양(aiLive.queue)에 via 가 실림', () => {
 
 test('IPC·화면 연결: ai:chat 의 via, 목록 줄 누르기·끌어 놓기, 탭 그리기, 대화 줄 표시', () => {
   const main = read('electron/main.mjs');
-  assert.match(main, /orchestrator\.chat\(roomId, body, attach, command, quotes, op, target, opts\?\.via === 'desk' \? 'desk' : '', null, '', stopRepeats\)/);
+  assert.match(main, /orchestrator\.chat\(roomId, body, attach, command, quotes, op, target, opts\?\.via === 'desk' \? 'desk' : '', null, '', stopRepeats, '', null, null, opts\?\.now === true\)/);
   const home = read('src/components/Home.jsx');
   assert.match(home, /const pick = \(r, how = null\) => r\.channel && !r\.channel\.workspace \? onOpenAi\(r\.channel\.roomId\) : openListed\(r, \(\) => open\(r, how\)\);/);
   assert.match(home, /if \(!r \|\| \(r\.channel && !r\.channel\.workspace\)\) return false;/);
