@@ -1,4 +1,4 @@
-// 글의 첨부 줄. 사진·동영상이 둘 이상이면 한 묶음으로(D-13 확정 시안의 '채널·DM: 바로 보내기'), 하나이거나 파일이면 지금처럼 하나씩.
+// 글의 첨부 줄. 사진·동영상이 둘 이상이면 한 묶음으로(D-13 확정 시안), 하나이거나 파일이면 지금처럼 하나씩.
 // 묶는 규칙과 배치는 Mac 과 한곳에 있어요(@app/lib/shots.js, @app/ui/shots.css). 보내는 중 줄과 진짜 글이 같은 칸이라(번호가 아니라 차례로 이어 줌) 바뀔 때 깜빡이지 않아요.
 import React, { useEffect } from 'react';
 import { fileSize } from '@app/lib/format.js';

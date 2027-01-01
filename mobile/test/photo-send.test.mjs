@@ -165,9 +165,8 @@ test('위치를 묻는 창: Mac·폰 모두 붙이는 때와 보내는 때의 �
   assert.deepEqual(['ko', 'en'].map((locale) => ['placeSend', 'placeAttach'].map((k) => createI18n(locale).t(`core.content.${k}`))), [['보내기', '붙이기'], ['Send', 'Attach']]);
 });
 
-test('채널 화면도 같은 차례: 올린 만큼 줄에 적고, 다 올린 뒤에야 보내는 표시. 붙여 둔 파일이 있으면 답장은 입력칸의 것', () => {
+test('채널 화면도 같은 차례: 올린 만큼 줄에 적고, 다 올린 뒤에야 보내는 표시', () => {
   const src = readFileSync(new URL('src/ui/RoomScreen.jsx', root), 'utf8');
   assert.match(readFileSync(new URL('src/ui/roomDraft.js', root), 'utf8'), /const post = \(body\) => \{ if \(item\.uploads\) draft\.posting\(item\.cid\); return room\.api\('POST'[^\n]*\n\s*const out = await sendWithFiles\(item, \{ room, still, post, onUp: \(files\) => draft\.shown\(item\.cid, files\) \}\)/);
   assert.match(src, /const deliver = \(item, still, auto = false\) => sendRow\(/, '화면도 줄에서 저절로 가는 것과 같은 손');
-  assert.match(src, /const replyTo = now\.replyTo && !now\.files\.length && !\(cleared\.text \?\? now\.text\)\.trim\(\) \? now\.replyTo : null;/);
 });

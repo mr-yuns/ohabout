@@ -1,6 +1,6 @@
 // 입력칸: 글자를 쓰고, @ 로 구성원과 구성원의 봇을 부르고, 폰의 사진·파일을 잠가 올려 붙입니다. 복사한 이미지는 입력칸에 바로 붙여 넣습니다.
 // 모양(2026-12 폰 개편 B5, Claude 모바일 앱의 입력칸처럼): 위에 글 칸, 아래 줄 [+] · [내 봇 칩] ……… [보내기]. 다른 도구는 모두 [+] 시트 안에.
-// + 시트: 맨 위에 카메라와 최근 사진 줄(고르고 [보내기]면 바로 감, PhotoSheet.jsx) · 사진 · 파일 · 투표 만들기 · 게임 · 사람에게 질문 · 문장 다듬기 · 이모지. @ 는 글자로 쳐요.
+// + 시트: 맨 위에 카메라와 최근 사진 줄(고르고 [추가]면 입력칸에 담김, PhotoSheet.jsx) · 사진 · 파일 · 투표 만들기 · 게임 · 사람에게 질문 · 문장 다듬기 · 이모지. @ 는 글자로 쳐요.
 // 사람에게 질문을 고르면 글 칸 위에 "○○ 님에게 질문" 줄이 붙고,
 // 보내면 일반 글 대신 그 사람에게 질문으로 올라갑니다(Mac 의 질문 모드와 같은 질문 카드).
 // 화면 키보드가 올라오면 입력칸이 키보드와 같은 움직임으로 따라 올라가 키보드 바로 위에 붙습니다(keyboard.js).
@@ -85,14 +85,13 @@ const Fitting = ({ id }) => <span className="up-busy" aria-hidden="true"><PartRi
 
 // onOpenFile({ name, mime, size, blob }): 붙여 둔 파일 타일을 누르면 받은 첨부와 같은 보기 화면(FileViewer)으로 엽니다. 사진은 여기서 크게 열고 같이 붙인 사진끼리 넘겨요(AiParts.jsx BigImage).
 // onPost(): 일반 글 보내기(낙관적: 입력칸을 바로 비우고 글은 목록 끝에 '보내는 중'으로, RoomScreen 의 post). 없으면 onSend 로 보내요.
-// onPhotos(files): ＋ 판에서 고른 사진을 [보내기]로 바로 보냄(RoomScreen postPhotos). 없으면 입력칸에 담아요.
 // onSend(fields): 질문하기. 서버가 받을 때까지 보내기 원 안에 처리 중(스피너)을 두고, 실패하면 입력칸 위에 오류 줄 + [다시 보내기].
 // autoFocus: 참이면(숫자면 바뀔 때마다) 화면이 들어온 뒤 입력칸에 초점을 줘요.
 // bot: 아래 줄 오른쪽 보내기 바로 앞의 내 봇 칩(BotSetup.jsx BotChip) · also: 스레드의 '채널에도 보내기' 토글(아래 줄 왼쪽)
 const NONE = Object.freeze([]);
 
 // placed: 이 채널에 둔 서비스 봇(@ 후보. "@전체 알림" 의 앞부분만 모두 부르기처럼 칠하지 않게도, placedBots.js)
-export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onPhotos = null, onOpenFile, toast, autoFocus = 0, roomBot = null, bot = null, also = null, placed = NONE, offline = false, askReq = 0, onMentionNeed = null, waiting = false, heldAsk = 0, heldNote = '' }) {
+export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = 0, roomBot = null, bot = null, also = null, placed = NONE, offline = false, askReq = 0, onMentionNeed = null, waiting = false, heldAsk = 0, heldNote = '' }) {
   const { t } = useT();
   const { text, files, replyTo, askTo, aiPicks, macroPick, busy, error: sendError } = useSyncExternalStore(draft.subscribe, draft.snapshot, draft.snapshot);
   const [pic, setPic] = useState(null); // 크게 보는 붙인 사진
@@ -556,8 +555,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
           </button>
         </div>
       </div>
-      {/* 질문을 쓰는 중이면 사진은 그 질문에 붙어야 하니 [추가](입력칸에 담기) */}
-      <PhotoSheet open={toolMenu} onClose={closeTools} fit send={!asking && !!onPhotos} limit={asking || !onPhotos ? left : 5} left={left} added={asking || !onPhotos ? files : undefined} onRemove={removeFile} onPhotos={asking || !onPhotos ? attach : onPhotos} onFiles={attach} toast={toast}>
+      <PhotoSheet open={toolMenu} onClose={closeTools} fit limit={left} added={files} onRemove={removeFile} onPhotos={attach} onFiles={attach} toast={toast}>
         {tools.length ? (
           <div className="sheet-group">
             <SheetAction icon="Poll" onClick={() => { closeTools(); setPollMenu(true); }}>{t('composer.menuPoll')}</SheetAction>

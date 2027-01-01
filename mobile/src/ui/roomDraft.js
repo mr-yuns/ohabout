@@ -649,7 +649,7 @@ class Draft {
     return this.deliver(item.cid, deliver);
   }
 
-  /** 입력칸을 거치지 않고 바로 보내는 글(사진 판의 [보내기], photoPost.js). 쓰던 글과 붙여 둔 파일은 그대로예요. */
+  /** 입력칸을 거치지 않고 바로 보내는 글(photoItem, photoPost.js). 쓰던 글과 붙여 둔 파일은 그대로예요. */
   push(item, deliver) {
     this.setOutbox([...this.state.outbox, item]);
     return this.deliver(item.cid, deliver);
