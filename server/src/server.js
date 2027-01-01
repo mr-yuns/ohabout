@@ -6706,7 +6706,7 @@ export function createRoomServer({
     if (question.author_id !== user.id) notifyUser(question.author_id, 'decision', { roomId, roomTitle: notifyTitle(q.room.get(roomId)), messageId: message.id, from: nameInRoom(roomId, user), outcome: 'chosen' });
     return { request, decision: decisionOut(q.decisionByRequest.get(requestId)), message };
   }
-  function closeConsultRoute(roomId, user, questionId, { requestBody, keyVersion, expectedRev }) {
+  function closeConsultRoute(roomId, user, questionId, { requestBody, keyVersion, expectedRev, people: rawPeople }) {
     const me = requireMember(roomId, user.id);
     hit(`consult:${user.id}`, 30, 'errors.too_fast_17');
     const { question, meta } = consultOf(roomId, user, questionId);

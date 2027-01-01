@@ -19,7 +19,7 @@ const personMark = (id) => `${OPEN}${id}${CLOSE}`;
 const UNKNOWN = '알 수 없음'; // hangul-ok: 서버가 이름을 주지 않은 사람(본문은 AI 로 가고 색인에 저장되어 언어를 고정해요)
 const NOT_TEXT = new Set(['files', 'threadFiles', 'mid', 'game', 'l10n', 'prints']); // 파일 이름·열쇠·글 식별자·지문은 사람 이름을 찾지 않아요
 const NAME_PARAMS = ['name', 'asker']; // 앱이 올리는 안내 글(notes.question.*)에서 사람 이름이 드는 칸
-const CODE = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)/; // 코드 안의 @는 이름이 아니에요(말풍선도 색을 칠하지 않아요)
+const CODE = /(\x60{3}[\s\S]*?(?:\x60{3}|$)|\x60[^\x60\n]*\x60)/; // 백틱(\x60)으로 감싼 코드 안의 @는 이름이 아니에요(말풍선도 색을 칠하지 않아요)
 const ALL_WORDS = '(?:all|everyone|전체|모두)'; // hangul-ok: 모두를 부르는 말(app/src/lib/mentions.js ALIASES)
 
 const isId = (v) => Number.isSafeInteger(v) && v > 0;
@@ -76,7 +76,7 @@ function hider(people, called, seen) {
   const source = names.map((n) => {
     const body = escaped(n);
     const over = new RegExp(`^${ALL_WORDS}`, 'i').test(n) ? '' : `(?!${ALL_WORDS}(?![\\p{Script=Latin}\\p{N}_]))`;
-    return `${over}${body}${/[\p{Script=Latin}\p{N}]$/u.test(n) ? '(?![\\p{Script=Latin}\\p{N}_])' : ''}`;
+    return `${over}${body}${/(?:\p{Script=Latin}|\p{N})$/u.test(n) ? '(?![\\p{Script=Latin}\\p{N}_])' : ''}`;
   }).join('|');
   const at = names.length ? new RegExp(`(?<![\\p{L}\\p{N}_@])@(${source})`, 'giu') : null;
   return {

@@ -45,7 +45,7 @@ import { messagePreview } from './notificationPreview.mjs';
 import { PICTURE_MIME, cleanDims, imageDims } from './imageBytes.mjs';
 import { clearPlace, placeLeft } from './placeless.mjs';
 import { cleanLinks } from './roomLink.mjs';
-import { cleanQuotes, quoteIssue, quoteTail, withoutTail, questionBasisPreview } from './quotes.mjs';
+import { QUOTE_CHARS, cleanQuotes, quoteIssue, quoteTail, withoutTail, questionBasisPreview } from './quotes.mjs';
 import { cleanPoll, pollIssue, pollProblem, pollText } from './poll.mjs';
 import { cleanLadder, ladderIssue, ladderProblem, ladderText } from './ladder.mjs';
 import { activityForPost } from './activityRequest.mjs';
@@ -1556,9 +1556,10 @@ export class Content {
       // 카드로 그릴 수 있으면 본문은 한 줄로(대화 목록 미리보기·알림·찾기)
       if (game) { out.meta.game = game; out.body = gameLine(game, koT); } // 본문은 AI 로 가고 기기에 저장·검색되므로 늘 한국어(화면 언어를 따르지 않음)
     }
+    // 길이는 잠글 때 확인했어요. 글 속의 이름이 길어졌다고 인용이 빠지지 않게 넉넉히 받아요.
     // 질문에 붙은 고른 글: 알려진 칸만 남겨 meta.quotes 로 넘기고, 본문 끝의 옛 앱용 꼬리를 뗍니다.
     if (m.kind === 'question' && Array.isArray(content.quotes) && content.quotes.length) {
-      const quotes = cleanQuotes(content.quotes).filter((q) => !this.blockedAuthors.has(q.authorId));
+      const quotes = cleanQuotes(content.quotes, QUOTE_CHARS * 2).filter((q) => !this.blockedAuthors.has(q.authorId));
       if (quotes.length) out.meta.quotes = quotes;
       out.body = withoutTail(text, content.quotes.length);
     }

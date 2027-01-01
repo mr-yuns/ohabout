@@ -13,6 +13,7 @@ import { aliasTaken, openDb } from '../src/db.js';
 import { newSalt } from '../src/games/index.mjs';
 import { createRoomServer } from '../src/server.js';
 import { appClient, openSocket, PROTO_HEADER } from './support/client.js';
+import { quoteOf } from './support/quotes.mjs';
 import { sleep, until } from './support/until.mjs';
 
 const PW = 'fixture-password';
@@ -697,6 +698,73 @@ test('자리를 모르는 길: 회사 워크스페이스를 함께 쓰거나 같
   const told = (s) => s.events.flatMap((e) => (e.type === 'presence' ? [e] : e.type === 'presence.batch' ? e.items : [])).find((e) => e.userId === P.kim.id && e.online);
   await until(() => told(vin) && told(far), '접속 알림');
   assert.deepEqual([told(vin), told(far)].map((e) => [e.name, e.outName]), [[P.kim.name, hidden[0]], [hidden[0], undefined]], '진짜 이름을 받는 사람에게는 회사 밖 이름도 함께');
+});
+
+test('이미 보낸 글: 비공개로 바꾸면 @이름·인용·질문·판정·공지·목록까지 모두 임시 이름이 되고, 공개하면 돌아와요(글에는 사람 번호만 잠겨 있음)', async (t) => {
+  const f = await places(t);
+  const { P } = f, kim = P.kim, { alias } = await f.me('kim');
+  const room = await f.channel(f.project, ['vin', 'ext'], 'kim');
+  await f.app.syncAll();
+  const at = `/api/rooms/${room}`;
+  const say = async (body, who = 'vin') => (await f.do('POST', `${at}/messages`, { kind: 'chat', ...body }, P[who].token)).messages[0];
+  const mine = await say({ body: '제가 할게요' }, 'kim');
+  const said = await say({ body: `@${kim.name}님 확인했어요`, mentions: [kim.id] });
+  const calledBot = await say({ body: `@${kim.name}님의 봇 정리해 줘` });
+  const question = (await f.do('POST', `${at}/messages`, { kind: 'question', body: `@${kim.name} 일정은요?`, targetUserId: P.ext.id, quotes: [quoteOf(mine)], meta: { needsDecision: true } }, P.vin.token)).messages[0];
+  const reply = await f.do('POST', `${at}/questions/${question.id}/decision-reply`, { body: `@${kim.name}에게 맡겨요`, questionBasis: question.body, expectedQuestionRev: 0, clientId: randomUUID(), outcome: 'approve' }, P.ext.token);
+  await f.do('POST', `${at}/messages/${said.id}/pin`, { on: true }, P.vin.token);
+  const view = async (viewer = 'vin') => {
+    const snap = await f.do('GET', at, undefined, P[viewer].token);
+    const by = (id) => snap.messages.find((m) => m.id === id);
+    const thread = await f.do('GET', `${at}/threads/${question.id}`, undefined, P[viewer].token);
+    const mineToo = await f.do('GET', '/api/my-threads', undefined, P[viewer].token);
+    return { said: by(said.id).body, quoted: by(question.id).meta.quotes[0].author, bot: by(calledBot.id).body, question: by(question.id).body, decision: snap.decisions[0]?.title, note: snap.decisions[0]?.note, pin: snap.pins[0]?.body,
+      all: JSON.stringify([snap, thread, mineToo, (await f.do('GET', '/api/rooms?limit=100', undefined, P[viewer].token)).rooms]) };
+  };
+  const shown = (name) => ({ said: `@${name}님 확인했어요`, quoted: name, bot: `@${name}님의 봇 정리해 줘`, question: `@${name} 일정은요?`, decision: `@${name} 일정은요?`, note: `@${name}에게 맡겨요`, pin: `@${name}님 확인했어요` });
+  const check = async (name, other, why) => {
+    for (const viewer of ['vin', 'ext', 'kim']) {
+      const { all, ...got } = await view(viewer);
+      assert.deepEqual(got, shown(name), `${why} ${viewer}`);
+      if (other) assert.ok(!all.includes(other), `${why} ${viewer}: 다른 이름이 남지 않아요`);
+    }
+  };
+  assert.equal(reply.decision.outcome, 'approve');
+  await check(kim.name, null, '공개');
+  f.ok(await f.patch('kim', { open: false }));
+  await check(alias, kim.name, '비공개');
+  // 비공개인 동안 고친 글도 번호로 잠겨, 다시 공개하면 함께 돌아와요
+  f.ok(await f.app('PATCH', `${at}/messages/${calledBot.id}`, { body: `@${alias}님의 봇 정리해 줘` }, P.vin.token));
+  await check(alias, kim.name, '비공개에서 고침');
+  f.ok(await f.patch('kim', { open: true }));
+  await check(kim.name, null, '다시 공개');
+  // 이름을 고친 때도 같아요
+  f.ok(await f.patch('kim', { name: '새이름' }));
+  await check('새이름', kim.name, '이름 고침');
+  // 서버는 글 속의 사람을 이름으로만 내보내고 번호 목록(meta.people)은 싣지 않아요
+  const wire = (await f.raw('GET', at, undefined, P.vin.token)).messages.find((m) => m.id === said.id);
+  assert.deepEqual([wire.names, wire.meta.people], [{ [kim.id]: '새이름' }, undefined]);
+  // 채널에서 나간 사람, 삭제한 계정
+  f.ok(await f.raw('POST', `${at}/leave`, {}, kim.token));
+  assert.equal((await view()).said, '@새이름님 확인했어요');
+  f.srv.eraseAccount(kim.id, new Date().toISOString());
+  assert.equal((await view()).said, '@삭제된 계정님 확인했어요');
+});
+
+test('글 속의 사람 번호: 그 채널의 사람이 아니면 받지 않고, 이름 맞추기도 내가 있는 채널의 사람만 알려 줘요', async (t) => {
+  const f = await places(t);
+  const { P } = f;
+  const room = await f.channel(f.project, ['vin'], 'kim'), other = await f.channel(f.project, ['ext'], 'kim');
+  await f.app.syncAll();
+  // 앱을 거치지 않고 번호를 적어 넣어도 모르는 사람의 이름을 알아낼 수 없어요
+  const sealed = (await f.raw('GET', `/api/rooms/${room}`, undefined, P.vin.token)).messages.at(-1) || (await f.do('POST', `/api/rooms/${room}/messages`, { kind: 'chat', body: '안녕' }, P.vin.token)) && (await f.raw('GET', `/api/rooms/${room}`, undefined, P.vin.token)).messages.at(-1);
+  const sent = f.ok(await f.raw('POST', `/api/rooms/${room}/messages`, { kind: 'chat', body: sealed.body, keyVersion: sealed.keyVersion, mentions: [], people: [P.ext.id, P.pub.id, P.kim.id, 99999, -1, 'x', 1.5] }, P.vin.token)).messages[0];
+  assert.deepEqual(sent.names, { [P.kim.id]: P.kim.name });
+  const ask = (rooms, who) => f.raw('POST', '/api/names', { rooms }, P[who].token);
+  assert.deepEqual(f.ok(await ask([{ roomId: room, ids: [P.kim.id, P.ext.id] }, { roomId: other, ids: [P.kim.id] }], 'vin')).rooms, [{ roomId: room, names: { [P.kim.id]: P.kim.name } }]);
+  for (const bad of [undefined, 'x', [null, 1, { roomId: 'x' }]]) assert.deepEqual(f.ok(await ask(bad, 'vin')).rooms, []);
+  f.ok(await f.patch('kim', { open: false }));
+  assert.deepEqual((await ask([{ roomId: room, ids: [P.kim.id] }], 'vin')).rooms[0].names, { [P.kim.id]: (await f.me('kim')).alias });
 });
 
 test('알림: 회사 채널에서는 진짜 이름으로, 회사 밖에서는 정한 이름으로 가요(멘션·답장·초대·푸시·입력 중)', async (t) => {

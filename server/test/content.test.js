@@ -162,7 +162,7 @@ test('글·댓글·질문·AI 답·판정 메모·AI 지침·산출물·첨부�
   assert.equal(JSON.parse(row.meta).needsDecision, true);
   assert.equal(row.key_version, 1);
   assert.match(row.body, /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+$/);
-  assert.deepEqual(JSON.parse(srv.db.prepare('SELECT meta FROM messages WHERE id = ?').get(T.chat.id).meta), { files: [{ id: file.id, size: Buffer.byteLength(SECRET.fileBody) + 28 }], mentions: [P.b.id] });
+  assert.deepEqual(JSON.parse(srv.db.prepare('SELECT meta FROM messages WHERE id = ?').get(T.chat.id).meta), { files: [{ id: file.id, size: Buffer.byteLength(SECRET.fileBody) + 28 }], mentions: [P.b.id], people: [P.b.id] });
   assert.deepEqual(JSON.parse(srv.db.prepare('SELECT meta FROM messages WHERE id = ?').get(T.draft.id).meta), { questionRev:T.question.bodyRev, redraft:false, botPlatform: 'claude' }); // 본문·제목·원 질문 미리보기는 평문 메타데이터에 없음(봇 글이 쓴 플랫폼 id 만 평문, 2단계)
   assert.equal(srv.db.prepare('SELECT outcome FROM decisions WHERE request_id = ?').get(T.request.id).outcome, 'conditional');
   assert.deepEqual(srv.db.prepare('PRAGMA table_info(files)').all().map((c) => c.name).sort(), ['created_at', 'id', 'message_id', 'room_id', 'size', 'upload_id', 'uploaded_by']);
