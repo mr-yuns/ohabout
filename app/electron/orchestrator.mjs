@@ -1931,9 +1931,10 @@ export class Orchestrator extends EventEmitter {
    * attach(): 작업 공간을 확인한 뒤에 첨부를 붙임(없으면 null). askId: 폰이 이 지시에 붙인 번호(기록 줄에 남아 폰이 자기 줄과 짝을 맞춤, askLedger.mjs).
    * command·op: 그 글이 명령일 때(aiCommands.mjs typedCommand).
    */
-  askFromPhone(roomId, body, attach = () => null, askId = '', stopRepeats = null, { command = null, op = '' } = {}) {
+  // now: 폰이 일하는 중 [지금 보내기]로 파일을 붙여 보낸 말(chat 의 now)
+  askFromPhone(roomId, body, attach = () => null, askId = '', stopRepeats = null, { command = null, op = '', now = false } = {}) {
     this.phoneAskReady(roomId);
-    return this.chat(roomId, body, attach(), command, [], op, null, '', null, askId, stopRepeats);
+    return this.chat(roomId, body, attach(), command, [], op, null, '', null, askId, stopRepeats, '', null, null, now === true);
   }
 
   /** 폰이 이 방의 내 AI 에 묻거나 파일을 올리기 전(room.ask·room.file): 작업 공간이 없으면 열지 않고 거절해요 */
@@ -4279,13 +4280,15 @@ export class Orchestrator extends EventEmitter {
   // limitWait: 내 대화의 차례(요청·스스로 시작한 차례·한도 뒤 이어 가기)라 한도로 실패하면 이어 가기 기다림을 겁니다(limitWait.mjs).
   // mentionId: 답하는 봇 호출의 글 번호(웹을 찾는 동안 그 글의 상태에 보임, sayBotWeb).
   // ai: 돌 플랫폼을 이미 정한 일(봇 답). leave: 줄에 서 있는 동안 이 신호가 오면 차례를 기다리지 않고 바로 끝냅니다.
-  enqueue(roomId, label, job, { private: isPrivate = false, questionId = null, redraft = false, propagate = false, silent = false, queued = null, long = false, mentionReply = false, automatic = false, onHold = null, why = questionId ? 'question' : '', limitWait = false, ai = '', leave = null, mentionId = null } = {}) {
+  // onItem: 줄에 선 요청을 받아 볼 함수(곧바로 이어 넣을 때 그 번호로 queueAction)
+  enqueue(roomId, label, job, { private: isPrivate = false, questionId = null, redraft = false, propagate = false, silent = false, queued = null, long = false, mentionReply = false, automatic = false, onHold = null, why = questionId ? 'question' : '', limitWait = false, ai = '', leave = null, mentionId = null, onItem = null } = {}) {
     const epoch = this.epoch;
     const current = this.roomGuard(roomId);
     const soloGen = this.solo?.gen; // 홈 세션: 이 Mac 에서 내 자료 삭제 뒤에는 멈춘 작업의 기록 줄을 남기지 않음
-    const item = { id: crypto.randomUUID(), n: this.itemNo = (this.itemNo || 0) + 1, kind: queued?.kind || (questionId ? 'question' : 'job'), ...(questionId ? { questionId } : {}), label, text: queued?.text || '', ...(queued?.real ? { real: queued.real } : {}), ...(queued?.ask ? { ask: queued.ask } : {}), files: queued?.files || [], batch: queued?.batch, ...(queued?.kept?.length ? { kept: queued.kept } : {}), ...(queued?.askId ? { askId: queued.askId } : {}), steerAi: queued?.steerAi, ...(queued?.quotes ? { quotes: queued.quotes, quoteList: queued.quoteList } : {}), ...(queued?.via ? { via: queued.via } : {}), ...(queued?.auto ? { auto: true } : {}), ...(ai ? { ai } : {}), held: false, cancelled: false, open: null };
+    const item = { id: crypto.randomUUID(), n: this.itemNo = (this.itemNo || 0) + 1, kind: queued?.kind || (questionId ? 'question' : 'job'), ...(questionId ? { questionId } : {}), label, text: queued?.text || '', ...(queued?.real ? { real: queued.real } : {}), ...(queued?.ask ? { ask: queued.ask } : {}), files: queued?.files || [], batch: queued?.batch, ...(queued?.kept?.length ? { kept: queued.kept } : {}), ...(queued?.askId ? { askId: queued.askId } : {}), steerAi: queued?.steerAi, ...(queued?.steer ? { steer: queued.steer } : {}), ...(queued?.quotes ? { quotes: queued.quotes, quoteList: queued.quoteList } : {}), ...(queued?.via ? { via: queued.via } : {}), ...(queued?.auto ? { auto: true } : {}), ...(ai ? { ai } : {}), held: false, cancelled: false, open: null };
     rememberRemoteConsent(item);
     if (queued?.word) this.wordWait(queued.word, item); else this.waitAdd(roomId, item); // word: 이미 끼워 넣은 말. 읽지 않은 채 돌아올 때만 줄에 보여요
+    onItem?.(item);
     this.queueKeep?.add(roomId, item);
     let settle;
     const result = new Promise((resolve, reject) => { settle = { resolve, reject }; }).finally(() => this.queueKeep?.remove(item.id));
@@ -4462,7 +4465,7 @@ export class Orchestrator extends EventEmitter {
   /**
    * 줄 서 있는 내 요청을 다룹니다.
    * cancel은 요청을 버리고, send는 기존 순서대로 보냅니다.
-   * steer는 텍스트 요청만 현재 실행에 즉시 이어 넣습니다. 실행부가 받지 못하면
+   * steer는 현재 실행에 즉시 이어 넣습니다(붙인 파일도 함께: 그림은 그림으로, 파일은 폴더 안내로, item.steer). 실행부가 받지 못하면
    * 요청을 큐에서 제거하지 않아 사용자가 기존 [보내기] 동작으로 계속할 수 있습니다.
    */
   queueAction(roomId, id, action) {
@@ -5779,7 +5782,8 @@ export class Orchestrator extends EventEmitter {
   /** 내가 쓴 글 속의 스킬(aiCommands.mjs typedSkills). 목록은 메인이 넣어 준 agentItems(범위, 플랫폼)에서. 찾을 것이 없는 글이면 null */
   skillsFor(scope, ai, text) { return this.agentItems ? typedSkills(ai, text, () => this.agentItems(scope, ai)) : null; }
 
-  chat(roomId, text, attach = null, command = null, quotes = [], op = '', reviewTarget = null, via = '', decisionInput = null, askId = '', stopRepeats = null, shown = '', ask = null, word = null) {
+  // now: 일하는 중 [지금 보내기]·⌘Enter 로 파일·고른 글을 붙여 보낸 말(줄에 세운 뒤 곧바로 이어 넣음, soloRunner.chat 과 같음)
+  chat(roomId, text, attach = null, command = null, quotes = [], op = '', reviewTarget = null, via = '', decisionInput = null, askId = '', stopRepeats = null, shown = '', ask = null, word = null, now = false) {
     if (this.rewinding?.has(roomId)) throw friendly(t('notes.local.orch.rewindingNow'));
     const ai = this.workspaceAi(roomId); // 작업 공간 플랫폼(4단계)
     const why = this.notReadyWhy(roomId, ai, { requireFolder: ai !== undefined });
@@ -5803,6 +5807,7 @@ export class Orchestrator extends EventEmitter {
     // 사람이 말을 보내면 한도 기다림을 끝내고 그 말을 보냅니다(설계 4.1). word: 이미 끼워 넣은 말(wordTaken)이라 새로 보내는 것이 아니에요
     if (!word) this.limitWait?.supersede(roomId);
     // 진행 줄 옆 짧은 글은 '~하는 중'(원칙 8절)
+    let item = null; // 줄에 선 이 요청(now 로 바로 이어 넣을 때)
     const turn = this.enqueue(roomId, jobLabel('processing'), async (signal, userEntryId) => {
       // Re-read only after this turn reaches the front; a pending decision may have changed.
       if (attach?.revalidatePosted) {
@@ -5847,8 +5852,13 @@ export class Orchestrator extends EventEmitter {
       background?.bind(row);
       if (!signal.aborted) this.limitWait?.succeeded(roomId);
       if (workspaceOpening) return !signal.aborted && !answer.partial && !!answerText?.trim();
-    }, { private: true, long: true, limitWait: true, propagate: workspaceOpening, queued: { kind: 'chat', text: told, word, ...(told !== body ? { real: body } : {}), ...(ask ? { ask } : {}), ...(workspaceOpening || decisionInput ? { auto: true } : {}), ...origin, steerAi: !workspaceOpening && !run && !op && !attach && !quotes.length ? ai : undefined, files: files.map(({ name, size, image, file }) => ({ name, size, image: !!image, file })), batch: attach?.batch, kept: attach?.ids, ...(askId ? { askId } : {}), ...(quotes.length ? { quotes: quotes.length, quoteList: quotes } : {}) } });
+    }, { private: true, long: true, limitWait: true, propagate: workspaceOpening, onItem: (x) => { item = x; }, queued: { kind: 'chat', text: told, word, ...(told !== body ? { real: body } : {}), ...(ask ? { ask } : {}), ...(workspaceOpening || decisionInput ? { auto: true } : {}), ...origin,
+      // 채널에 올린 파일을 붙인 말은 차례가 와서 다시 확인해야 해(revalidatePosted) 줄에서 가요. 그 밖의 파일·고른 글은 이어 넣을 때 함께 실어요(steer)
+      steerAi: !workspaceOpening && !run && !op && !attach?.revalidatePosted ? ai : undefined,
+      ...(saved.length || quotes.length ? { steer: { dir: attach?.dir || '', saved, files, batch: attach?.batch, quotes, quoted } } : {}),
+      files: files.map(({ name, size, image, file }) => ({ name, size, image: !!image, file })), batch: attach?.batch, kept: attach?.ids, ...(askId ? { askId } : {}), ...(quotes.length ? { quotes: quotes.length, quoteList: quotes } : {}) } });
     if (!run && !op && !workspaceOpening && !decisionInput && !word) this.planClose(roomId, this.waiting.get(roomId)?.at(-1));
+    if (now && item && !word) void Promise.resolve().then(() => this.queueAction(roomId, item.id, 'steer')).catch((e) => appLog.warn('ai', '붙인 파일과 보낸 말을 이어 넣지 못했어요', e)); // hangul-ok: 이 Mac 의 기록(appLog)
     return turn;
   }
 
@@ -7122,13 +7132,14 @@ export class Orchestrator extends EventEmitter {
     const why = this.notReadyWhy(roomId, this.workspaceAi(roomId)); // 도는 작업 공간 차례에 이어 넣기라 작업 공간 플랫폼(4단계 잔여 L2)
     if (why) throw localError(t('notes.local.orch.notReadyWsUse', why));
     const body = String(text || '').trim();
-    if (!body) throw localError(t('notes.local.orch.sendEmpty'));
+    const att = item?.steer && (item.steer.saved?.length || item.steer.quotes?.length) ? item.steer : null; // 붙인 파일·고른 글(chat 의 queued.steer)
+    if (!body && !att) throw localError(t('notes.local.orch.sendEmpty'));
     if (!this.running.has(roomId)) return { ok: false, reason: 'idle' };
     const handle = this.steers.get(roomId);
     if (!handle) return { ok: false, reason: 'busy' };
     this.codexLate?.dropAsks(roomId); // 카드 대신 말로 답함
     await this.checkConsent(handle.ai, { roomId });
-    const skills = (!(shown && shown !== body) && !ask && await this.skillsFor(roomId, handle.ai, body)) || [];
+    const skills = (!(shown && shown !== body) && !ask && body && await this.skillsFor(roomId, handle.ai, body)) || [];
     const uuid = handle.ai === 'claude' && handle.userEntryId ? crypto.randomUUID() : undefined;
     const masked = !!shown && shown !== body;
     const turn = this.live?.streamId(roomId); // 보내기 전의 차례: 보내는 사이 차례가 바뀌면 자리를 남기지 않아요(끝에 그림)
@@ -7136,13 +7147,17 @@ export class Orchestrator extends EventEmitter {
     let ok = false;
     try {
       const tail = handle.work ? `\n\n${LINES.workEnd.say()}` : ''; // 일하는 중에 더한 말의 꼬리
-      ok = (await handle.send(guardPrompt(keepWords(body) + tail), uuid, { masked, onFate: word.tell, answerTo: ask?.questions?.[0]?.id || '', ...(skills.length ? { skills } : {}) })) === true;
+      // 붙인 것: 첫 말과 같이 파일 폴더 안내·고른 글을 글 뒤에 붙이고(askPrompt), 그림은 그림으로 실어요. 그 폴더는 이 차례에서 묻지 않고 읽어요(dirs)
+      const prompt = att ? askPrompt(body, { files: att.saved.length ? myFilesNote(att.dir, att.saved) : '', quotes: att.quoted }) : keepWords(body);
+      const pics = att?.saved.length ? { images: att.saved.filter((f) => f.image).map((f) => f.path), dirs: [att.dir] } : {};
+      ok = (await handle.send(guardPrompt(prompt + tail), uuid, { masked, onFate: word.tell, answerTo: ask?.questions?.[0]?.id || '', ...(skills.length ? { skills } : {}), ...pics })) === true;
     } catch (e) {
       appLog.warn('ai', '일하는 중에 보낸 말을 이어 넣지 못했어요', e); // hangul-ok: 이 Mac 의 기록(appLog)
     }
     if (!ok) return this.wordRefused(word, item);
     if (!handle.plan) this.planClose(roomId);
-    return this.wordTaken(word, { item, text: body, shown, ask, back: () => this.chat(roomId, body, null, null, [], '', null, '', null, askId, null, shown, ask, word) }, () => this.noteSteer(roomId, this.logs.appendLog(roomId, { type: 'me', text: shown || body, ...(masked ? { masked } : {}), ...(ask?.card ? { askRef: ask.card } : {}), steered: true, ...(askId ? { askId } : {}), ...this.steerSpot(roomId, turn), ...(handle.work ? { flowWork: true } : {}), ...(uuid ? { id: uuid, turnRef: uuid } : {}), ...(handle.userEntryId ? { userEntryId: handle.userEntryId } : {}) })));
+    const again = att?.saved.length ? { dir: att.dir, saved: att.saved, batch: att.batch, ids: item.kept } : null; // 읽지 않은 채 끝나 다시 보낼 때도 같은 것으로
+    return this.wordTaken(word, { item, text: body, shown, ask, back: () => this.chat(roomId, body, again, null, att?.quotes || [], '', null, '', null, askId, null, shown, ask, word) }, () => this.noteSteer(roomId, this.logs.appendLog(roomId, { type: 'me', text: shown || body, ...(masked ? { masked } : {}), ...(att?.saved.length ? { files: att.files, batch: att.batch } : {}), ...(att?.quotes?.length ? { quotes: att.quotes } : {}), ...(ask?.card ? { askRef: ask.card } : {}), steered: true, ...(askId ? { askId } : {}), ...this.steerSpot(roomId, turn), ...(handle.work ? { flowWork: true } : {}), ...(uuid ? { id: uuid, turnRef: uuid } : {}), ...(handle.userEntryId ? { userEntryId: handle.userEntryId } : {}) })));
   }
 
   /**

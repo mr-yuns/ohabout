@@ -1398,7 +1398,7 @@ export class SoloRunner {
    * auto: 앱이 스스로 보낸 말(예약 작업). 시작하기 전에 앱이 꺼져도 입력칸에 돌려놓지 않습니다. askId: 폰이 이 지시에 붙인 번호(askLedger.mjs)
    * 내 말은 감싸지 않고 그대로 보냅니다(각 플랫폼을 직접 쓸 때와 같게). 붙인 파일이 있으면 그 폴더 안내만 뒤에 붙입니다.
    */
-  chat(c, text, attach = null, command = null, op = '', reviewTarget = null, { auto = false, askId = '', shown = '', ask = null, word = null } = {}) {
+  chat(c, text, attach = null, command = null, op = '', reviewTarget = null, { auto = false, askId = '', shown = '', ask = null, word = null, now = false } = {}) {
     const o = this.orch;
     const key = c.key;
     if (o.rewinding?.has(key)) throw friendly(t('notes.local.orch.rewindingNow'));
@@ -1425,6 +1425,7 @@ export class SoloRunner {
     // 사람이 말을 보내면 한도 기다림을 끝내고 그 말을 보냅니다(설계 agent-visibility 4.1). word: 이미 끼워 넣은 말(orchestrator wordTaken)이라 새로 보내는 것이 아니에요
     if (!word) o.limitWait?.supersede(key);
     // 진행 줄 옆 짧은 글은 '~하는 중'(원칙 8절)
+    let item = null; // 줄에 선 이 요청(now 로 바로 이어 넣을 때)
     const turn = o.enqueue(key, jobLabel('processing'), async (signal, userEntryId) => {
       const mine = this.emitLog(key, this.logs.appendLog(key, { id: userEntryId, type: 'me', text: told, ...(told !== body ? { masked: true } : {}), ...(ask?.card ? { askRef: ask.card } : {}), ...(files.length ? { files, batch: attach.batch } : {}), ...(askId ? { askId } : {}) }));
       return this.inSlot(key, signal, async () => {
@@ -1435,8 +1436,13 @@ export class SoloRunner {
         o.queueKeep?.remove(userEntryId); // 홈의 기록은 메모리에만 있어, 자리를 기다리는 동안까지는 꺼져도 남겨요
         return this.chatJob(key, { body: told, prompt, files, attach, saved, run, skills, signal, gen, op, reviewTarget, mine, answerTo: ask?.questions?.[0]?.id || '' });
       });
-    }, { private: true, long: true, limitWait: true, queued: { kind: 'chat', text: told, word, ...(told !== body ? { real: body } : {}), ...(ask ? { ask } : {}), ...(auto ? { auto: true } : {}), steerAi: !run && !op && !attach ? c.ai : undefined, files: files.map(({ name, size, image, file }) => ({ name, size, image: !!image, file })), batch: attach?.batch, kept: attach?.ids, ...(askId ? { askId } : {}) } });
+    }, { private: true, long: true, limitWait: true, onItem: (x) => { item = x; }, queued: { kind: 'chat', text: told, word, ...(told !== body ? { real: body } : {}), ...(ask ? { ask } : {}), ...(auto ? { auto: true } : {}), steerAi: !run && !op ? c.ai : undefined,
+      // steer: 지금 하는 일에 이어 넣을 때 실을 붙인 파일(그림은 그림으로, 파일은 폴더 안내로, steer). 화면·폰에는 보내지 않아요(aiLive queue)
+      ...(saved.length ? { steer: { dir: attach.dir, saved, files, batch: attach.batch } } : {}),
+      files: files.map(({ name, size, image, file }) => ({ name, size, image: !!image, file })), batch: attach?.batch, kept: attach?.ids, ...(askId ? { askId } : {}) } });
     if (!auto && !run && !op && !word) o.planClose?.(key, o.waiting?.get(key)?.at(-1));
+    // now: 일하는 중 [지금 보내기]·⌘Enter 로 파일을 붙여 보낸 말. 줄에 세운 뒤 곧바로 지금 하는 일에 이어 넣고, 받지 못하면 줄에서 차례를 기다려요(글만 보낸 말의 solo:steer 와 같은 결과)
+    if (now && item && !word) void Promise.resolve().then(() => o.queueAction(key, item.id, 'steer')).catch((e) => appLog.warn('ai', '붙인 파일과 보낸 말을 이어 넣지 못했어요', e)); // hangul-ok: 이 Mac 의 기록(appLog)
     return turn;
   }
 
@@ -1793,26 +1799,31 @@ export class SoloRunner {
   async steer(key, text, item = null, askId = '', shown = '', ask = null) {
     const o = this.orch;
     const body = String(text || '').trim();
-    if (!body) throw localError(t('notes.local.orch.sendEmpty'));
+    const att = item?.steer?.saved?.length ? item.steer : null; // 붙인 파일(chat 의 queued.steer)
+    if (!body && !att) throw localError(t('notes.local.orch.sendEmpty'));
     const masked = !!shown && shown !== body;
     if (!o.running.has(key)) return { ok: false, reason: 'idle' };
     const handle = o.steers.get(key);
     if (!handle) return { ok: false, reason: 'busy' };
     o.codexLate?.dropAsks(key); // 카드 대신 말로 답함
     await o.checkConsent(handle.ai, { scope: key });
-    const skills = (!masked && !ask && await o.skillsFor?.(key, handle.ai, body)) || [];
+    const skills = (!masked && !ask && body && await o.skillsFor?.(key, handle.ai, body)) || [];
     const uuid = handle.ai === 'claude' && handle.userEntryId ? crypto.randomUUID() : undefined;
     const turn = o.live?.streamId(key); // 보내기 전의 차례(보내는 사이 바뀌면 자리를 남기지 않음)
     const word = o.wordNew(key, handle);
     let ok = false;
     try {
-      ok = (await handle.send(guardPrompt(keepWords(body)), uuid, { masked, onFate: word.tell, answerTo: ask?.questions?.[0]?.id || '', ...(skills.length ? { skills } : {}) })) === true;
+      // 붙인 파일: 첫 말과 같이 폴더 안내를 글 뒤에 붙이고(askPrompt), 그림은 그림으로 실어요. 그 폴더는 이 차례에서 묻지 않고 읽어요(dirs)
+      const prompt = att ? askPrompt(body, { files: myFilesNote(att.dir, att.saved) }) : keepWords(body);
+      const pics = att ? { images: att.saved.filter((f) => f.image).map((f) => f.path), dirs: [att.dir] } : {};
+      ok = (await handle.send(guardPrompt(prompt), uuid, { masked, onFate: word.tell, answerTo: ask?.questions?.[0]?.id || '', ...(skills.length ? { skills } : {}), ...pics })) === true;
     } catch (e) {
       appLog.warn('ai', '일하는 중에 보낸 말을 이어 넣지 못했어요', e); // hangul-ok: 이 Mac 의 기록(appLog)
     }
     if (!ok) return o.wordRefused(word, item);
     if (!handle.plan) o.planClose?.(key);
-    return o.wordTaken(word, { item, text: body, shown, ask, back: () => this.chat({ key, ai: handle.ai }, body, null, null, '', null, { askId, shown, ask, word }) }, () => o.noteSteer(key, this.logs.appendLog(key, { type: 'me', text: shown || body, ...(masked ? { masked } : {}), ...(ask?.card ? { askRef: ask.card } : {}), steered: true, ...(askId ? { askId } : {}), ...o.steerSpot(key, turn), ...(uuid ? { id: uuid, turnRef: uuid } : {}), ...(handle.userEntryId ? { userEntryId: handle.userEntryId } : {}) })));
+    const again = att ? { dir: att.dir, saved: att.saved, batch: att.batch, ids: item.kept } : null; // 읽지 않은 채 끝나 다시 보낼 때도 같은 파일로
+    return o.wordTaken(word, { item, text: body, shown, ask, back: () => this.chat({ key, ai: handle.ai }, body, again, null, '', null, { askId, shown, ask, word }) }, () => o.noteSteer(key, this.logs.appendLog(key, { type: 'me', text: shown || body, ...(masked ? { masked } : {}), ...(att ? { files: att.files, batch: att.batch } : {}), ...(ask?.card ? { askRef: ask.card } : {}), steered: true, ...(askId ? { askId } : {}), ...o.steerSpot(key, turn), ...(uuid ? { id: uuid, turnRef: uuid } : {}), ...(handle.userEntryId ? { userEntryId: handle.userEntryId } : {}) })));
   }
 
   /** 이번 실행의 한 번의 작업에서 고친 파일을 고치기 전으로 되돌립니다(편집 도구로 고친 파일만). */

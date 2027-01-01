@@ -1159,12 +1159,13 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
   // 승인·질문 카드에 답을 기다리는 동안 끼워 넣었으면 그때 떠 있던 카드 번호들: 그 카드 밑에 "답한 뒤 에이전트가 봐요" 한 줄(Mac 과 같음)
   const [steerNote, setSteerNote] = useState(null);
   const noteSteered = () => { if (steerMode === 'now' && dock.list.length) setSteerNote(new Set(dock.list.map((d) => d.id))); };
-  // 입력칸의 보내기: 일하는 중이고 끼워 넣을 수 있으면 첨부 없는 글은 지금 하는 일에 넣어요(Mac 입력칸의 보내기 단추·⌘Enter 와 같음). 못 넣으면 대기열로 가고, 대기 줄에 바로 보여서 따로 알리지 않아요.
+  // 입력칸의 보내기: 일하는 중이고 끼워 넣을 수 있으면 지금 하는 일에 넣어요(Mac 입력칸의 보내기 단추·⌘Enter 와 같음). 사진·파일을 붙인 말도 함께 넣어요(Mac 이 줄에 세운 뒤 곧바로).
+  // 못 넣으면 대기열로 가고, 대기 줄에 바로 보여서 따로 알리지 않아요. 계획 카드의 고칠 점은 글만이라 붙인 말은 줄에서 가요.
   const composerSend = async (text, att, tag) => {
-    const now = !!steerMode && !att;
-    const r = await send(text, now ? { now: true } : att, tag);
+    const now = !!steerMode && (!att || steerMode === 'now');
+    const r = await send(text, now ? { ...(att?.bytes ? { image: att } : att || {}), now: true } : att, tag); // 옛 그림 한 장(bytes)도 같은 모양으로
     if (!now) return;
-    if (r?.steered) noteSteered();
+    if (r?.steered || (att && r?.queued && !r.idle)) noteSteered();
   };
   // [지금 보내기]는 보내는 동안 막아요(빨리 두 번 눌러 대기 요청 두 개가 끼워 넣어지지 않게, Mac 도 본 번호로 한 번 더 확인)
   const [promoting, setPromoting] = useState(false);

@@ -122,11 +122,12 @@ test('다리: now 는 줄 때만 실어 보내고(옛 화면·첨부 보내기�
   assert.equal(remoteAiScope('queue.steer', { roomId: 3 }), 'workspace');
 });
 
-test('화면: Mac 의 info.steer 이고 일하는 중일 때만 지금 끼워 넣고(첨부 없는 글), 끼워 넣을 수 없으면 안내 글이 "끝난 뒤 보내요"', () => {
+test('화면: Mac 의 info.steer 이고 일하는 중일 때만 지금 끼워 넣고(사진·파일을 붙인 말도, 계획 카드의 고칠 점은 글만), 끼워 넣을 수 없으면 안내 글이 "끝난 뒤 보내요"', () => {
   const ui = read('src/ui/AiParts.jsx');
   assert.match(ui, /return \{ limits, sid: shown\.sid, known: !!shown\.info, steer: shown\.info\?\.steer === true \};/);
   assert.match(ui, /const steerMode = attach\.steer && s\.busy \? s\.extra\.steer \|\| '' : '';/);
-  assert.match(ui, /const now = !!steerMode && !att;/);
+  assert.match(ui, /const now = !!steerMode && \(!att \|\| steerMode === 'now'\);/);
+  assert.match(ui, /send\(text, now \? \{ \.\.\.\(att\?\.bytes \? \{ image: att \} : att \|\| \{\}\), now: true \} : att, tag\)/);
   assert.doesNotMatch(ui, /ai\.steerFallback|ai\.chat\.queuedBusy/); // 못 끼워 넣었으면 대기 줄에 바로 보여서 알리지 않음
   assert.match(ui, /if \(promotingRef\.current\) return;/); // [지금 보내기]는 보내는 동안 한 번만
   assert.match(ui, /const shownPlaceholder = !s\.busy \? placeholder : steerMode === 'plan' \? t\('mobile\.aiParts\.planFeedback'\) : steerMode \? placeholder : t\('ai\.chat\.busyAfter'\);/);

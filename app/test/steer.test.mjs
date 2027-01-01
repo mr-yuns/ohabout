@@ -96,7 +96,7 @@ test('Codex turn/steer 인자: 스레드·지금 도는 turn·글 입력 항목'
 
 test('Codex 사람이 보낸 말에만 매번 새 clientUserMessageId(turn/start·turn/steer), 내부 도우미 요청에는 없음', () => {
   const src = readRaw(new URL('../electron/ai/codex.mjs', import.meta.url), 'utf8');
-  assert.match(src, /const no = messageNo\(hide, to\);\n    said\.set\(no, [^\n]+\n    try \{\n      await s\.request\('turn\/steer', codexSteerParams\(tid, target, text, no, used\)/); // 그 번호로 읽었는지를 알아요
+  assert.match(src, /const no = messageNo\(hide, to\);\n    said\.set\(no, [^\n]+\n    try \{\n      await s\.request\('turn\/steer', codexSteerParams\(tid, target, text, no, used, pics\)/); // 그 번호로 읽었는지를 알아요(pics: 붙인 그림)
   assert.match(src, /const userTurn = mode === 'chat' && !work && !botRun;/);
   assert.match(src, /s\.request\('turn\/start', \{ threadId: tid, input: turnInput, \.\.\.pin, \.\.\.extra, \.\.\.\(userTurn \|\| hide \? \{ clientUserMessageId: no \|\| messageNo\(hide\) \} : \{\}\) \}/); // hide: 사람이 카드에 쓴 가린 답(남의 글이 든 차례에도 표시), no: 부르는 쪽이 만든 말 번호(질문 카드의 답·계획에 고칠 점)
   assert.match(messageNo(), /^[0-9a-f-]{36}$/); // 가린 답의 표시는 codexAsyncAsk.test.mjs
@@ -287,17 +287,17 @@ for (const accepted of [true, false]) {
   });
 }
 
-test('첨부·인용과 실행 명령은 현재 턴에 텍스트로 이어 보내지 않는다', async () => {
+test('첨부·인용을 붙인 말도 현재 턴에 이어 넣는다(파일은 폴더 안내, 그림은 그림으로, 2027-01-01 소유자). 실행 명령은 끝난 뒤 보낸다', async () => {
   const end = Promise.withResolvers();
   const delivered = [];
   const {orch} = startOrch(async args => {
-    args.onSteer({send: async text => { delivered.push(text); return true; }});
+    args.onSteer({send: async (text, _id, opts = {}) => { delivered.push({ text, images: opts.images || [], dirs: opts.dirs || [] }); return true; }});
     await end.promise;
     return {text:'완료',sessionId:'S1',blocked:[]};
   });
   const first = orch.chat(1, '진행 중인 요청');
   await until(() => orch.steers.has(1));
-  const attachment = {dir:'/tmp', batch:'test', saved:[{name:'참고.md', file:'01.md', size:1, mime:'text/markdown'}]};
+  const attachment = {dir:'/tmp/att', batch:'test', saved:[{name:'참고.md', file:'01.md', size:1, mime:'text/markdown'}, {name:'화면.png', file:'02.png', size:1, mime:'image/png', image:true, path:'/tmp/att/02.png'}]};
   const jobs = [
     orch.chat(1, '첨부를 읽어 주세요', attachment),
     orch.chat(1, '인용을 읽어 주세요', null, null, [{id:12,authorId:2,who:'동료',kind:'chat',text:'인용문'}]),
@@ -305,14 +305,23 @@ test('첨부·인용과 실행 명령은 현재 턴에 텍스트로 이어 보�
   ];
   const queue = orch.live.queue(1);
   assert.equal(queue.length, 3);
-  for (const item of queue) {
-    assert.ok(!item.canSteer);
-    assert.equal((await orch.queueAction(1, item.id, 'steer')).ok, false);
-    assert.equal(orch.queueAction(1, item.id, 'cancel').text, item.text);
-  }
+  assert.deepEqual(queue.map((x) => !!x.canSteer), [true, true, false]);
+  assert.ok(!JSON.stringify(queue).includes('/tmp/att'), '대기 줄(화면·폰)에는 파일 경로를 싣지 않음');
+  assert.equal((await orch.queueAction(1, queue[0].id, 'steer')).ok, true);
+  assert.equal((await orch.queueAction(1, queue[1].id, 'steer')).ok, true);
+  assert.equal((await orch.queueAction(1, queue[2].id, 'steer')).ok, false);
+  assert.equal(orch.queueAction(1, queue[2].id, 'cancel').text, '/compact');
+  assert.equal(delivered.length, 2);
+  assert.match(delivered[0].text, /^첨부를 읽어 주세요[\s\S]*\/tmp\/att[\s\S]*01\.md[\s\S]*02\.png/, '파일 폴더 안내가 글 뒤에');
+  assert.deepEqual(delivered[0].images, ['/tmp/att/02.png'], '그림은 그림으로');
+  assert.deepEqual(delivered[0].dirs, ['/tmp/att'], '그 폴더는 이 차례에서 읽기 허용');
+  assert.match(delivered[1].text, /^인용을 읽어 주세요[\s\S]*인용문/);
+  assert.deepEqual(delivered[1].images, []);
+  const mine = orch.logs.readLog(1).filter((e) => e.type === 'me' && e.steered);
+  assert.deepEqual(mine.map((e) => [e.text, (e.files || []).map((f) => f.name), (e.quotes || []).length]), [['첨부를 읽어 주세요', ['참고.md', '화면.png'], 0], ['인용을 읽어 주세요', [], 1]], '기록의 내 말에도 붙인 것이 남음');
+  assert.ok(!JSON.stringify(mine).includes('/tmp/att/02.png'), '기록에는 경로를 남기지 않음');
   end.resolve();
-  await Promise.all([first,...jobs]);
-  assert.deepEqual(delivered, []);
+  await Promise.allSettled([first,...jobs]);
 });
 
 test('원격 작업을 Mac에서 이어 넣어도 동의가 철회된 내용은 실행부에 전달하지 않는다', async () => {

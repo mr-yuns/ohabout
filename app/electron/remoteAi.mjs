@@ -1535,7 +1535,8 @@ export class RemoteAi {
         const text = askText(a.text, image || files.length);
         if (files.length + (image ? 1 : 0) > AI_FILES_PER_MESSAGE) throw refuse('too_big', t('main.remoteAi.tooManyFiles', { n: AI_FILES_PER_MESSAGE }));
         this.watch(from, key);
-        // now(새 폰, info.steer): 일하는 중이면 지금 하는 일에 끼워 넣어요(Mac 의 ⌘Enter 와 같은 실행부). 첨부가 있거나 받지 못하면 아래처럼 대기열로.
+        // now(새 폰, info.steer): 일하는 중이면 지금 하는 일에 끼워 넣어요(Mac 의 ⌘Enter 와 같은 실행부). 받지 못하면 아래처럼 대기열로.
+        // 사진·파일을 붙인 말은 줄에 세운 뒤 곧바로 이어 넣어요(soloSend 의 now, Mac 의 [지금 보내기]와 같음)
         let idle = false; // 끼워 넣으려는 사이 차례가 막 끝났으면(reason 'idle') 아래 보내기가 바로 새 실행을 시작해요. 폰은 "끝난 뒤 보낼게요"를 띄우지 않아요
         if (a.now === true && !image && !files.length && d.steer) {
           const r = await d.steer(key, text, ...(a.askId ? [a.askId] : []));
@@ -1547,7 +1548,8 @@ export class RemoteAi {
         // 다만 Mac 이 이미 그 요청의 폴더로 옮긴 번호(보내기 도중 실패, 감사 참고 C)는 더 쓸 수 없어 잊어요: 같은 번호로 다시 보내면
         // bad_request 라 폰이 파일을 다시 올려요(첨부 없이 메시지만 가지 않게). 옮긴 파일은 크기 합에도 더 세지 않아요
         try {
-          await d.soloSend(key, text, image, ...(files.length || a.askId || agreeArg(a) ? [files] : []), ...(a.askId || agreeArg(a) ? [a.askId || ''] : []), ...(agreeArg(a) ? [agreeArg(a)] : []));
+          const now = a.now === true && (!!image || files.length > 0);
+          await d.soloSend(key, text, image, ...(files.length || a.askId || agreeArg(a) || now ? [files] : []), ...(a.askId || agreeArg(a) || now ? [a.askId || ''] : []), ...(agreeArg(a) || now ? [agreeArg(a) || ''] : []), ...(now ? [true] : []));
         } catch (e) {
           for (const id of files) if (d.soloFileStaged && !d.soloFileStaged(id)) this.phoneFiles.delete(id);
           throw e;
@@ -1623,8 +1625,8 @@ export class RemoteAi {
           idle = r?.reason === 'idle';
         }
         try {
-          const stop = stopArg(a), agree = agreeArg(a);
-          await d.roomAsk(roomId, text, image, ...(files.length || a.askId || stop || agree ? [files] : []), ...(a.askId || stop || agree ? [a.askId || ''] : []), ...(stop || agree ? [stop] : []), ...(agree ? [agree] : []));
+          const stop = stopArg(a), agree = agreeArg(a), now = a.now === true && (!!image || files.length > 0); // now: 사진·파일을 붙인 말도 곧바로 이어 넣음(solo.send 와 같음)
+          await d.roomAsk(roomId, text, image, ...(files.length || a.askId || stop || agree || now ? [files] : []), ...(a.askId || stop || agree || now ? [a.askId || ''] : []), ...(stop || agree || now ? [stop] : []), ...(agree || now ? [agree || ''] : []), ...(now ? [true] : []));
         } catch (e) {
           for (const id of files) if (d.roomFileStaged && !d.roomFileStaged(id)) this.phoneFiles.delete(id);
           throw e;

@@ -216,6 +216,42 @@ test('다른 Claude Code 가 열어 둔 세션: 목록에 표시하고, 이어 �
   assert.equal(t.asked.length, n, '같은 세션은 한 번만 물음');
 });
 
+test('일하는 중 사진·파일을 붙인 말: [지금 보내기](now)면 줄에 세운 뒤 곧바로 이어 넣고 그림은 그림으로, Enter(끝난 뒤)면 줄에서 [지금 보내기]를 기다려요(2027-01-01 소유자)', async () => {
+  const calls = [];
+  const steered = [];
+  let release;
+  const runner = async (args) => {
+    calls.push(args);
+    args.onSteer?.({ send: async (text, _id, opts = {}) => { steered.push({ text, images: opts.images || [], dirs: opts.dirs || [] }); return true; } });
+    await new Promise((ok, fail) => { release = ok; args.signal.addEventListener('abort', () => fail(new Error('멈췄어요.'))); });
+    args.onSteer?.(null);
+    return { text: '끝', sessionId: 'S-1', parts: [], blocked: [] };
+  };
+  const t = start({ runner });
+  const key = await t.solo.create('claude', t.work);
+  const c = await t.solo.prepare(key);
+  t.solo.chat(c, '첫 요청');
+  await until(() => calls.length === 1);
+  const dir = join(t.work, '.att');
+  const pic = (name) => ({ batch: 'b1', dir, saved: [{ name, file: `1-${name}`, path: join(dir, `1-${name}`), size: 10, mime: 'image/png', image: true }] });
+  t.solo.chat(c, '이 화면도 봐 줘', pic('화면.png'), null, '', null, { now: true });
+  await until(() => steered.length === 1);
+  assert.match(steered[0].text, /^이 화면도 봐 줘[\s\S]*1-화면\.png/);
+  assert.deepEqual(steered[0].images, [join(dir, '1-화면.png')]);
+  assert.deepEqual(steered[0].dirs, [dir]);
+  assert.equal(t.orch.live.queue(key).length, 0, '이어 넣었으면 줄에 남지 않음');
+  const row = t.solo.log(key).find((e) => e.steered && e.text === '이 화면도 봐 줘');
+  assert.deepEqual(row?.files?.map((f) => f.name), ['화면.png'], '기록의 내 말에 사진이 남음');
+  // Enter(끝난 뒤 보내기): 줄을 서고, 대기 줄에 [지금 보내기](canSteer)가 있어요
+  t.solo.chat(c, '나중에', pic('둘째.png'));
+  const [q] = t.orch.live.queue(key);
+  assert.equal(q.canSteer, true);
+  assert.deepEqual(await t.orch.queueAction(key, q.id, 'steer'), { ok: true });
+  assert.deepEqual(steered.at(-1).images, [join(dir, '1-둘째.png')]);
+  release();
+  await until(() => !t.orch.running.has(key));
+});
+
 test('일하는 중: 이어 넣기는 내 말 그대로, 끝난 뒤 보내기는 줄을 서고 취소할 수 있고, 중지하면 멈춘 줄과 보류된 요청이 남습니다', async () => {
   const calls = [];
   const steered = [];

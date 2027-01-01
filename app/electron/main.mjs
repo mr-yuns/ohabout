@@ -2447,7 +2447,8 @@ function remoteImage(files, slot, image) {
   return [rec.id];
 }
 // 폰에서 홈 대화로 보내기: solo:chat 과 같은 경로(글과 작은 그림, 새 폰은 먼저 받아 둔 파일 files. 글이 그 작업의 명령이면 명령으로: typedCommand). 확인이 필요한 대화는 폰에서 묻게 돌려보내요(prepare 의 remote).
-async function remoteSoloSend(rawKey, text, image, files = [], askId = '', agree = '') {
+// now: 폰이 일하는 중 [지금 보내기]로 파일을 붙여 보낸 말(solo.chat 의 now: 줄에 세운 뒤 곧바로 이어 넣음)
+async function remoteSoloSend(rawKey, text, image, files = [], askId = '', agree = '', now = false) {
   needUser();
   const key = soloNo(rawKey);
   const body = cleanText(text, 100000, 'sendBody');
@@ -2461,7 +2462,7 @@ async function remoteSoloSend(rawKey, text, image, files = [], askId = '', agree
   if (!files.every((id) => soloFiles.staged.get(String(id))?.roomId === soloSlot(key))) throw Object.assign(localError(t('main.remoteAi.couldntProcessRequest')), { code: 'bad_request', remote: true });
   const ids = [...remoteImage(soloFiles, soloSlot(key), image), ...files];
   const attach = ids.length ? soloFiles.commit(soloSlot(key), ids) : null;
-  orchestrator.solo.chat(c, body, attach, as.command, as.op, null, { askId });
+  orchestrator.solo.chat(c, body, attach, as.command, as.op, null, { askId, now: now === true });
   return true;
 }
 // 글로만 온 "/이름 …"이 명령인지(aiCommands.mjs typedCommand). 목록은 Mac 입력칸의 "/" 목록과 같은 것
@@ -2523,7 +2524,7 @@ async function phoneCommand(scope, body) {
   return !!(as.command || as.op);
 }
 // 폰에서 채널의 내 AI 에게 묻기: ai:chat 과 같은 경로(고른 글 없이 글과 작은 그림, 새 폰은 먼저 받아 둔 파일 files. 글이 명령이면 명령으로: typedCommand). 채널에 올리는 일은 폰이 방 서버로 직접 합니다.
-async function remoteRoomAsk(rawRoom, text, image, files = [], askId = '', stopRepeats = false, agree = '') {
+async function remoteRoomAsk(rawRoom, text, image, files = [], askId = '', stopRepeats = false, agree = '', now = false) {
   needUser();
   const roomId = roomNo(rawRoom);
   const body = cleanText(text, 100000, 'sendBody');
@@ -2533,7 +2534,7 @@ async function remoteRoomAsk(rawRoom, text, image, files = [], askId = '', stopR
   still();
   roomFiles.roomAskReady(roomId, files); // 준비 확인(remoteRoomReady) → 받아 둔 파일 확인. 보낼 수 없으면 되풀이를 묻지 않아요
   await orchestrator.solo.roomElsewhere(roomId, { remote: true, agree });
-  return orchestrator.chatAsked(roomId, phoneRepeats(stopRepeats), (stop) => { still(); roomFiles.roomAsk(roomId, body, image, files, askId, stop, as); }, { command: !!(as.command || as.op) }); // askFromPhone(remoteRoomFiles.mjs)
+  return orchestrator.chatAsked(roomId, phoneRepeats(stopRepeats), (stop) => { still(); roomFiles.roomAsk(roomId, body, image, files, askId, stop, now === true ? { ...as, now: true } : as); }, { command: !!(as.command || as.op) }); // askFromPhone(remoteRoomFiles.mjs)
 }
 // 폰 채널의 내 AI 의 파일·묻기(remoteRoomFiles.mjs): Mac 채널 입력창과 같은 보관소(aiFiles)·같은 준비 확인
 const roomFiles = remoteRoomFiles({ files: aiFiles, ready: remoteRoomReady, ask: (...args) => orchestrator.askFromPhone(...args), image: (roomId, img) => remoteImage(aiFiles, roomId, img) });
@@ -4680,12 +4681,13 @@ handle('ai:chat', async (rawRoom, text, fileIds, opts) => {
       ? commitPostedFiles(posted, ids)
       : ids.length ? aiFiles.commit(roomId, ids) : null;
     // via: 에이전트 탭에서 이어 간 작업 공간(서비스 봇 v2 PR 7)이 보낸 요청이면 'desk'. 두 화면이 같은 기록에 "에이전트 탭에서 보냄"을 보여요.
-    try { orchestrator.chat(roomId, body, attach, command, quotes, op, target, opts?.via === 'desk' ? 'desk' : '', null, '', stopRepeats); } catch (e) { returnFiles(roomId, attach); throw e; }
+    // now: 일하는 중 [지금 보내기]로 파일·고른 글을 붙인 말(줄에 세운 뒤 곧바로 이어 넣음)
+    try { orchestrator.chat(roomId, body, attach, command, quotes, op, target, opts?.via === 'desk' ? 'desk' : '', null, '', stopRepeats, '', null, null, opts?.now === true); } catch (e) { returnFiles(roomId, attach); throw e; }
   }, { command: !!(command || op) });
   if (!sent) throw Object.assign(localError(t('main.app.couldntProcessRequestPlease')), { code: 'cancelled' }); // 화면은 쓴 글을 되돌려 놓기만 해요
   return true;
 });
-// 일하는 중에 보내기(Enter): 지금 도는 내 대화·흐름 작업에 글을 이어 넣습니다. 글만 받고(파일·고른 글·명령은 끝난 뒤 보내기로),
+// 일하는 중에 보내기(⌘Enter·보내기 단추): 지금 도는 내 대화·흐름 작업에 글을 이어 넣습니다. 글만 받고(파일·고른 글을 붙인 말은 ai:chat 의 now 로, 명령은 끝난 뒤 보내기로),
 // 글의 상한은 ai:chat 과 같습니다. 끼워 넣지 못하면 { ok: false } 를 돌려주고 화면이 ai:chat 으로 줄을 세웁니다.
 // ! 셸 모드: 내가 친 명령을 이 채널의 참고 폴더에서 실행합니다(승인 방식과 상관없이, Claude Code 의 ! 와 같음). 줄을 서고 [중지]로 멈춥니다.
 // 셸 명령은 화면이 아니라 사람이 직접 친 것만 받습니다(화면에 끼어든 스크립트가 몰래 명령을 실행하지 못하게. 승인 단추와 같은 기준).
@@ -6868,7 +6870,8 @@ handle('solo:chat', async (rawKey, text, fileIds, opts) => {
   await soloFiles.ready(ids);
   still();
   const attach = ids.length ? soloFiles.commit(soloSlot(key), ids) : null;
-  try { orchestrator.solo.chat(c, body, attach, command, op, target); } catch (e) { returnFiles(key, attach); throw e; }
+  // now: 일하는 중 [지금 보내기]로 파일을 붙인 말(줄에 세운 뒤 곧바로 이어 넣음)
+  try { orchestrator.solo.chat(c, body, attach, command, op, target, { now: opts?.now === true }); } catch (e) { returnFiles(key, attach); throw e; }
   return true;
 });
 handle('solo:shell', async (rawKey, text) => {

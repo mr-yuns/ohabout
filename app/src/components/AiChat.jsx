@@ -2243,14 +2243,16 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
     } finally { heldAsks.done(ask); place.done(); }
   }
   // asCommand: 명령인지(true·false·'check', 약속도 됨). 기다린 뒤에는 다른 대화가 열려 있을 수 있어, 기다리는 쪽은 누른 때 commandAsked 를 불러 넘겨요(지금 화면의 목록을 앞 대화 것으로 바꾸지 않게).
-  async function submit(body, fileIds = [], picked = [], ask = null, asCommand = commandAsked(body)) {
+  // now: 일하는 중 [지금 보내기]로 파일·고른 글을 붙인 말. 줄에 세운 뒤 곧바로 지금 하는 일에 이어 넣어요(받지 못하면 줄에서 기다림)
+  async function submit(body, fileIds = [], picked = [], ask = null, asCommand = commandAsked(body), now = false) {
     stick.current = true;
     const still = heldAsks.watch(ask); // 목록을 읽는 사이 계정을 바꾸면 보내지 않아요
     const kind = await asCommand;
     const command = kind ? { command: kind, ai } : undefined;
     if (!still()) throw Object.assign(new Error('cancelled'), { code: 'cancelled' });
     // 고른 글은 따로 넘깁니다(메인 프로세스가 모양·상한을 확인하고 데이터 블록으로 감쌈).
-    await chatWithSavedOptions(ask, body, fileIds, picked.length ? { ...(command || {}), quotes: picked } : command);
+    const opts = { ...(command || {}), ...(picked.length ? { quotes: picked } : {}), ...(now && !command ? { now: true } : {}) };
+    await chatWithSavedOptions(ask, body, fileIds, Object.keys(opts).length ? opts : undefined);
   }
   const canSend = (!!text.trim() || (!shellMode && (attach.files.length > 0 || quotes.length > 0))) && ready && !attach.uploading;
   // 일하는 중 빈 입력칸: 보내기 자리에 중지(글·첨부·인용이 하나라도 있으면 보내기)
@@ -2340,7 +2342,10 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
         ask = showWaiting({ text: body, own, said, files, quotes: picked }, true, sentKey);
         heldAsks.done(asked);
       }
-      request = submit(body, files.map((f) => f.id), picked, ask, command);
+      // 파일·고른 글을 붙인 말도 [지금 보내기]면 곧바로 이어 넣어요(글만이면 위에서 api.steer). 명령은 끝난 뒤 보내요
+      const now = how === 'now' && working && steerMode === 'now' && (files.length > 0 || picked.length > 0) && command !== true;
+      request = submit(body, files.map((f) => f.id), picked, ask, command, now);
+      if (now) { stick.current = true; noteSteered(); }
       if (working && how === 'later') enqueuePending.current = {scopeKey, request};
       await request;
       heldAsks.done(ask);
