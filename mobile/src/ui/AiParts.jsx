@@ -311,7 +311,7 @@ function SentPics({ e, where, toast = null }) {
   const cells = (e.files || []).flatMap((f, i) => (isSentPic(f) ? [{ pic: picItem(e.id, sentPic(where, e.id, i, f)) }] : isSentFilm(f) ? [{ film: { f, r: sentPic(where, e.id, i, f).r, key: `${e.id}|film|${i}` } }] : []));
   if (!cells.length) return null;
   const list = cells.flatMap((c) => (c.pic ? [c.pic] : []));
-  return <PicRow className={`ai-sent${cells.length === 1 ? ' one' : ''}`} list={list} cells={cells} draw={(x, onOpen) => <SentPic key={x.key} f={{ name: x.f.name, blob: x.blob }} r={x.r} onOpen={onOpen} />}
+  return <PicRow className={`ai-sent${cells.length === 1 ? ' one' : ''}`} list={list} cells={cells} draw={(x, onOpen, tile) => <SentPic key={x.key} f={{ name: x.f.name, blob: x.blob }} r={x.r} tile={tile} onOpen={onOpen} />}
     film={(x, tile) => <SentFilm key={x.key} f={x.f} r={x.r} tile={tile} toast={toast} />} />;
 }
 /** 보낸 동영상 한 칸: 첫 장면(이 폰에 있으면 여기서, 아니면 Mac 이 읽어 줌) · 재생 표시 · 길이. 누르면 틀어요(이 폰에 없으면 Mac 에서 받는 동안 기다림) */
@@ -363,10 +363,11 @@ function SentFilm({ f, r, tile = false, toast }) {
     </>
   );
 }
-function SentPic({ f, r, onOpen }) {
+function SentPic({ f, r, tile = false, onOpen }) {
   const { t } = useT();
   const { src, failed } = useSmallImage(r, f.blob);
   const [bad, setBad] = useState(false); // 이 폰이 풀지 못하는 그림
+  if ((failed || bad) && tile) return <span className="ai-image missing" role="img" aria-label={f.name}><Icon.Image size={20} /></span>; // 묶음의 한 칸: 칸을 채운 그림 표시(Mac 과 같음)
   if (failed || bad) return <FileChip name={f.name} />;
   if (!src) return <span className="ai-image wait" role="img" aria-label={t('mobile.aiParts.imgLoading')} />;
   return <button type="button" className="ai-image" data-pic={r} aria-label={f.name} onClick={() => { haptic('select'); onOpen(); }}><img src={src} alt="" onError={() => setBad(true)} /></button>;
@@ -584,7 +585,7 @@ function PicRow({ className, list, draw, cells = null, film = null }) {
     <div className={className} ref={box}>
       {cells?.length > 1 ? (
         // 사진·동영상이 둘 이상이면 채널·Mac 과 같은 묶음으로(@app/lib/shots.js, @app/ui/shots.css)
-        <div className={`shots n${Math.min(cells.length, 6)}`}>{cells.map((c, i) => <div key={i}>{c.pic ? draw(c.pic, () => open(c.pic)) : film(c.film, true)}</div>)}</div>
+        <div className={`shots n${Math.min(cells.length, 6)}`}>{cells.map((c, i) => <div key={i}>{c.pic ? draw(c.pic, () => open(c.pic), true) : film(c.film, true)}</div>)}</div>
       ) : (cells || list.map((pic) => ({ pic }))).map((c) => (c.pic ? draw(c.pic, () => open(c.pic)) : film(c.film, false)))}
       {start ? <BigImage start={start} list={list} box={area()} onClose={() => setStart(null)} /> : null}
     </div>
