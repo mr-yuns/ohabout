@@ -848,6 +848,7 @@ const content = new Content({
   videoLook: (file) => videoLook(file, { dir: previewTmp, ...videoShot }),
   store: chats,
   vault,
+  liveNames: () => conn.health?.liveNames === true,
   api: (method, path, body) => conn.api(method, path, body),
   upload: (path, bytes, headers) => conn.upload(path, bytes, headers),
   download: (path) => conn.download(path),
@@ -870,6 +871,18 @@ async function reconcileDeletedAuthors() {
   if (generation !== vault.generation) return;
   bookmarks.invalidate();
   send('server:event', { type: 'account.cache.removed', authors: result.authors });
+}
+// 찾기 색인의 이름 맞추기: 꺼져 있던 사이 바뀐 이름을 연결될 때마다 물어요(켜져 있는 동안은 member.changed 로).
+async function refreshIndexNames() {
+  if (conn.health?.liveNames !== true) return;
+  const generation = vault.generation;
+  await search.ready;
+  const wanted = search.people();
+  for (let i = 0; i < wanted.length && generation === vault.generation; i += 50) {
+    const { rooms } = await conn.api('POST', '/api/names', { rooms: wanted.slice(i, i + 50) });
+    if (generation !== vault.generation) return;
+    for (const r of rooms || []) search.setNames(r.roomId, r.names);
+  }
 }
 // 지난 글 채우기: 로그인한 뒤 뒤에서 천천히(요청 하나에 1초씩 쉬며) 내가 참여한 방의 지난 글을 받아 색인에 넣습니다(searchFill.mjs).
 // 받은 글은 위의 내용 계층을 거치며 풀려 색인에 들어갑니다. 열쇠가 아직 없는 방은 열쇠가 온 뒤에 받습니다.
@@ -2780,6 +2793,7 @@ conn.on('message', (raw) => {
   if (raw?.type === 'hello' || raw?.type === 'account.deletion.changed') {
     reconcileDeletedAuthors().catch((error) => appLog.warn('chats', '작성자의 삭제 확인 기록을 읽지 못했어요', error)); // hangul-ok: log
   }
+  if (raw?.type === 'hello') refreshIndexNames().catch((error) => appLog.warn('chats', '찾기에 둔 글의 이름을 맞추지 못했어요', error)); // hangul-ok: log
   if (raw?.type === 'settings.changed' && raw.key === 'botIsolation') isolationPush.seen(raw.value);
   // 방 기억이 다른 기기에서 바뀜(내용 없이 키·판만 옴): 다시 읽어 화면에 알려요.
   if (raw?.type === 'sealed.changed') { routeSealed(raw, { myStyle, botMemory }); return; } // style:* 는 내 방식, 나머지는 방 기억
@@ -2837,6 +2851,8 @@ conn.on('message', (raw) => {
   // 방 서버가 내가 방에서 빠졌다고 알림(다른 기기에서 나감, 공간에서 빠짐 등): 사본을 바로 지우지 않고 표시만 해 둡니다(7일 뒤에 지움).
   // 이 앱에서 직접 나간 경우는 그 요청이 성공했을 때 바로 지웁니다(api 통로). 이 Mac 에만 있는 옛 글이 방 서버의 말만으로 사라지지 않게.
   if (raw.type === 'event' && raw.event === 'member.changed' && orchestrator.me && raw.data?.left === orchestrator.me.id) noteLeftRoom(Number(raw.roomId));
+  const renamed = raw.type === 'event' && raw.event === 'member.changed' ? raw.data?.member : null;
+  if (renamed) search.setNames(Number(raw.roomId), { [renamed.userId]: renamed.name });
   const msg = content.openEvent(raw);
   if (msg.type === 'event' && msg.event === 'message.created' && msg.data?.threadId) noteThreads([msg.data], true);
   send('server:event', msg);

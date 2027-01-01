@@ -26,6 +26,8 @@ import { safeBox } from './keyStore.mjs';
 import { contentQuery, findQueryMatch, queryMatcher } from './choseong.mjs';
 import { SVC_NAME_MAX, svcNameOf } from '../core/botName.mjs';
 import { cleanL10n } from '../core/l10n.mjs';
+import { STORED } from '../core/content.mjs';
+import { drawPeople, drawText, peopleIn } from '../core/people.mjs';
 
 const MAGIC = Buffer.from('HDLSRCH1'); // 파일 머리(형식 1)
 const KIND = 'local.search'; // 묶음을 잠글 때 함께 묶는 이름
@@ -63,6 +65,14 @@ export function rootLine(text) {
   return first.length > ROOT_LINE ? `${first.slice(0, ROOT_LINE - 1)}…` : first;
 }
 const emptyCursor = () => ({ head: 0, tail: 0, done: false, walkedAt: 0, retry: false });
+
+// 이름을 그리기 전의 글(core/people.mjs 의 사람 번호 표시가 든 것). 색인은 이것을 적고, 보이거나 찾을 때는 방마다 적어 둔 지금 이름(names)으로 그려요.
+function storedOf(m) {
+  const s = m[STORED];
+  if (!s) return { text: searchText(m), l10n: m.l10n };
+  const text = searchText({ kind: m.kind, body: s.text, meta: { ...m.meta, title: typeof m.meta?.title === 'string' ? s.title : undefined, note: s.note } });
+  return { text: text.replace(/\uE000\d*$/, ''), l10n: m.l10n ? s.l10n : undefined }; // 상한에서 잘린 표시는 빼요
+}
 
 /** 풀린 글 하나에서 찾기 대상이 되는 글자: 본문(판정은 메모)에 제목과 첨부 파일 이름을 더합니다. */
 export function searchText(m) {
@@ -149,6 +159,8 @@ export class SearchIndex {
     this.rooms = new Map(); // 내가 참여한 방: 방 번호 → { spaceId, title }
     this.byRoom = new Map(); // 방 번호 → Map(글 번호 → { id, roomId, threadId, authorName, authorIsAi, createdAt, text })
     this.cursors = new Map(); // 방 번호 → 지난 글 채우기의 자리 { head, tail, done, walkedAt, retry }
+    this.names = new Map(); // 방 번호 → { 사람 번호: 지금 이름 }
+    this.renamed = new Set(); // 기록을 읽는 동안 이름이 든 방(읽은 뒤 한 번에 다시 그림)
     this.threads = new Map(); // 방 번호 → Map(원글 번호 → 댓글을 받아 둔 때의 마지막 댓글 번호)
     this.count = 0;
     this.chars = 0;
@@ -295,6 +307,8 @@ export class SearchIndex {
       }
       whole = at === raw.length;
     }
+    for (const roomId of this.renamed) this.#redraw(roomId);
+    this.renamed.clear();
     this.key = key;
     // 기록이 깨졌거나, 지금 남은 것보다 훨씬 길어졌으면(고침·지움이 쌓임) 지금 상태만 담아 새로 씁니다.
     const live = this.count + this.cursors.size + this.rooms.size + 1;
@@ -324,12 +338,13 @@ export class SearchIndex {
       };
       await push(['R', [...this.rooms].map(([id, r]) => [id, r.spaceId, r.title])]);
       await push(['f', this.floor]);
+      for (const [roomId, names] of this.names) await push(['n', roomId, names]);
       for (const [roomId, c] of this.cursors) await push(['c', roomId, c]);
       for (const [roomId, seen] of this.threads) for (const [rootId, lastId] of seen) await push(['t', roomId, rootId, lastId]);
       // 종류·글쓴이 번호(거르기 칩)는 첨부 번호 뒤에 붙으므로 첨부 번호도 함께 적습니다(옛 항목처럼 없으면 null).
       for (const list of this.byRoom.values()) for (const m of list.values()) {
-        const lang = langOf(m);
-        await push(['m', m.roomId, m.id, m.threadId, m.authorName, m.authorIsAi ? 1 : 0, m.createdAt, m.text, m.of || 0, m.files || null, m.kind || '', m.authorId || 0, ...(m.svcName || lang ? [m.svcName || ''] : []), ...(lang ? [lang] : [])]);
+        const lang = langOf({ l10n: m.raw?.l10n || m.l10n, game: m.game });
+        await push(['m', m.roomId, m.id, m.threadId, this.names.get(m.roomId)?.[m.authorId] ? '' : m.authorName, m.authorIsAi ? 1 : 0, m.createdAt, m.raw?.text ?? m.text, m.of || 0, m.files || null, m.kind || '', m.authorId || 0, ...(m.svcName || lang ? [m.svcName || ''] : []), ...(lang ? [lang] : [])]);
       }
       if (turn !== this.turn) throw new Error('closed');
       if (part.length) writeSync(fd, this.#frame(part, (frames += 1)));
@@ -379,6 +394,7 @@ export class SearchIndex {
   // 기록에 적는 변경의 종류
   //   m 글 넣기·바꾸기   d 글 지우기   x 방 통째로 지우기   R 내가 참여한 방 목록   f 버린 자리
   //   c 지난 글 채우기의 자리   t 스레드를 받아 둔 자리   T 방의 스레드 자리 지우기
+  //   n 방 사람들의 지금 이름 { 번호: 이름 }(글쓴이와 글 속의 사람. 글에는 번호만 적음)
   #apply(op) {
     if (!Array.isArray(op)) return;
     const [type, a, b, c] = op;
@@ -388,20 +404,32 @@ export class SearchIndex {
       // kind·authorId: 글의 종류와 글쓴이 번호(⌘K 거르기 칩이 씀). 예전 기록에는 없습니다(undefined, filterMatch 가 알 수 없음으로 다룸).
       // svcName: 서비스 봇 글이면 봇 이름(meta.svcBot.name, 찾기 결과·파일 선반이 "○○님의 봇" 대신 씀). 예전 기록에는 없습니다.
       // lang: 보는 사람 언어로 조각을 다시 그릴 재료 { l10n?, game? }(langOf). 예전 기록에는 없습니다. 읽을 때도 다시 확인해요.
-      const [, roomId, id, threadId, authorName, authorIsAi, createdAt, text, of, files, kind, authorId, svcName, rawLang] = op;
-      const lang = langOf(rawLang);
+      const [, roomId, id, threadId, savedName, authorIsAi, createdAt, , of, files, kind, authorId, svcName, rawLang] = op;
+      let text = op[7];
+      const names = this.names.get(roomId);
+      const raw = text;
+      const lang = langOf(drawPeople(rawLang, names));
+      text = drawText(raw, names);
       if (!Number.isSafeInteger(roomId) || !Number.isSafeInteger(id) || typeof text !== 'string') return;
+      const authorName = names?.[authorId] ?? savedName;
       const list = this.byRoom.get(roomId) || this.byRoom.set(roomId, new Map()).get(roomId);
       const had = list.get(id);
       if (had) this.chars -= had.text.length;
       else this.count += 1;
       this.chars += text.length;
       list.set(id, { id, roomId, threadId: Number(threadId) || 0, authorName: String(authorName || ''), authorIsAi: !!authorIsAi, createdAt: String(createdAt || ''), text, low: lowerCopy(text), of: Number.isSafeInteger(of) && of > 0 ? of : 0, ...(Array.isArray(files) ? { files: files.map(String) } : {}),
-        ...(typeof kind === 'string' && kind ? { kind } : {}), ...(Number.isSafeInteger(authorId) && authorId > 0 ? { authorId } : {}), ...(authorIsAi && typeof svcName === 'string' && svcName ? { svcName: svcName.slice(0, SVC_NAME_MAX) } : {}), ...(lang || {}) });
+        ...(typeof kind === 'string' && kind ? { kind } : {}), ...(Number.isSafeInteger(authorId) && authorId > 0 ? { authorId } : {}), ...(authorIsAi && typeof svcName === 'string' && svcName ? { svcName: svcName.slice(0, SVC_NAME_MAX) } : {}), ...(lang || {}),
+        ...(text !== raw || peopleIn(rawLang).length ? { raw: { text: raw, ...(rawLang?.l10n ? { l10n: rawLang.l10n } : {}) } } : {}) });
+    } else if (type === 'n') {
+      if (!Number.isSafeInteger(a) || !b || typeof b !== 'object') return;
+      this.names.set(a, { ...this.names.get(a), ...b });
+      if (this.loading) this.renamed.add(a); // 읽는 동안에는 모았다가 끝에서 한 번에
+      else this.#redraw(a);
     } else if (type === 'd') this.#drop(a, b);
     else if (type === 'x') {
       for (const id of [...(this.byRoom.get(a)?.keys() || [])]) this.#drop(a, id);
       this.byRoom.delete(a);
+      this.names.delete(a);
       this.cursors.delete(a);
       this.threads.delete(a);
     } else if (type === 'R') {
@@ -415,6 +443,39 @@ export class SearchIndex {
       if (!this.threads.has(a)) this.threads.set(a, new Map());
       this.threads.get(a).set(b, Number(c) || 0);
     } else if (type === 'T') this.threads.delete(a);
+  }
+
+  // 이름이 바뀐 방의 글을 새 이름으로 다시 그려요
+  #redraw(roomId) {
+    const names = this.names.get(roomId) || {};
+    for (const m of this.byRoom.get(roomId)?.values() || []) {
+      m.authorName = names[m.authorId] ?? m.authorName;
+      if (!m.raw) continue;
+      const text = drawText(m.raw.text, names);
+      this.chars += text.length - m.text.length;
+      m.text = text;
+      m.low = lowerCopy(text);
+      if (m.raw.l10n) m.l10n = cleanL10n(drawPeople({ l10n: m.raw.l10n, text: m.raw.text }, names).l10n) ?? m.l10n;
+    }
+  }
+
+  /** 색인에 나오는 사람들(방마다 번호 목록). 연결될 때 지금 이름을 물을 것 */
+  people() {
+    return [...this.byRoom].map(([roomId, list]) => {
+      const ids = new Set(Object.keys(this.names.get(roomId) || {}).map(Number));
+      for (const m of list.values()) if (m.authorId) ids.add(m.authorId);
+      return { roomId, ids: [...ids] };
+    }).filter((r) => r.ids.length);
+  }
+
+  /** 이 방 사람들의 지금 이름. 달라진 것만 적어요 */
+  setNames(roomId, names) {
+    this.#when(() => {
+      if (!this.rooms.has(roomId)) return;
+      const had = this.names.get(roomId) || {};
+      const next = Object.fromEntries(Object.entries(names || {}).filter(([id, name]) => Number(id) > 0 && typeof name === 'string' && name && had[id] !== name.slice(0, 200)).map(([id, name]) => [id, name.slice(0, 200)]));
+      if (Object.keys(next).length) this.#do(['n', roomId, next]);
+    });
   }
 
   #drop(roomId, id) {
@@ -451,7 +512,8 @@ export class SearchIndex {
     if (!m || typeof m !== 'object' || !Number.isSafeInteger(m.id) || m.id <= 0 || !this.rooms.has(m.roomId)) return;
     if (m.concealed) return;
     const had = this.byRoom.get(m.roomId)?.get(m.id);
-    const text = m.locked || m.deleted || m.kind === 'system' ? '' : searchText(m);
+    const stored = m.locked || m.deleted || m.kind === 'system' ? { text: '' } : storedOf(m);
+    const { text } = stored;
     if (m.locked === 'waiting' && !this.cursor(m.roomId).retry) this.#do(['c', m.roomId, { ...this.cursor(m.roomId), retry: true }]);
     if (!text || m.id < this.floor) {
       if (had) this.#do(['d', m.roomId, m.id]);
@@ -467,10 +529,11 @@ export class SearchIndex {
     const kind = String(m.kind || '').slice(0, 40);
     const authorId = Number.isSafeInteger(m.authorId) && m.authorId > 0 ? m.authorId : 0;
     const svcName = svcNameOf(m);
-    const lang = langOf({ l10n: m.l10n, game: m.kind === 'chat' ? m.meta?.game : null });
-    const sameMeta = (had?.kind || '') === kind && (had?.authorId || 0) === authorId && (had?.svcName || '') === svcName && JSON.stringify(langOf(had)) === JSON.stringify(lang);
-    if (had && had.text === text && had.authorName === authorName && had.threadId === threadId && (had.of || 0) === of && sameFiles && sameMeta) return; // 같은 글이면 다시 적지 않습니다.
-    this.#do(['m', m.roomId, m.id, threadId, authorName, m.authorIsAi ? 1 : 0, String(m.createdAt || ''), text, of, files, kind, authorId, ...(svcName || lang ? [svcName || ''] : []), ...(lang ? [lang] : [])]);
+    const lang = langOf({ l10n: stored.l10n, game: m.kind === 'chat' ? m.meta?.game : null });
+    const sameMeta = (had?.kind || '') === kind && (had?.authorId || 0) === authorId && (had?.svcName || '') === svcName && JSON.stringify(langOf({ ...had, l10n: had?.raw?.l10n || had?.l10n })) === JSON.stringify(lang);
+    this.setNames(m.roomId, { ...m.names, ...(authorId ? { [authorId]: authorName } : {}) });
+    if (had && (had.raw?.text ?? had.text) === text && (authorId || had.authorName === authorName) && had.threadId === threadId && (had.of || 0) === of && sameFiles && sameMeta) return; // 같은 글이면 다시 적지 않습니다.
+    this.#do(['m', m.roomId, m.id, threadId, authorId ? '' : authorName, m.authorIsAi ? 1 : 0, String(m.createdAt || ''), text, of, files, kind, authorId, ...(svcName || lang ? [svcName || ''] : []), ...(lang ? [lang] : [])]);
   }
 
   // 한도를 넘으면 오래된 글(번호가 작은 것)부터 버립니다. 버린 자리보다 오래된 글은 다시 받지 않습니다.

@@ -271,6 +271,8 @@ function issueErrorText(stored, locale) {
   } catch { return ''; }
 }
 const koIssueError = (stored) => issueErrorText(stored, 'ko');
+const NAME_ROOMS_MAX = 50; // POST /api/names 한 번에 물을 수 있는 방 수
+const PEOPLE_MAX = 200; // 한 글에 나오는 사람 수(앱 core/people.mjs 와 같은 값)
 const DELETED_ACCOUNT_NAME = '삭제된 계정'; // hangul-ok: 계정을 지울 때 db.js 가 남기는 저장 이름과 견주는 값(데이터)
 const RESET_HOURS = 24; // 임시 비밀번호를 쓸 수 있는 시간
 // 새로 정하는 비밀번호의 최소 길이. 서버는 비밀번호를 받지 않으므로(앱이 비밀번호로 계산한 로그인용 값만 옴) 서버가 길이를 확인할 수 없습니다.
@@ -721,12 +723,16 @@ function storedMessage(m) {
   delete meta.aiMentionClaims;
   delete meta.dueSent;
   delete meta.dueDone;
+  // 글에 나오는 사람 번호는 rowMessage 가 이름과 함께 싣고 meta 에는 남기지 않아요
+  const people = m.kind === 'system' ? null : meta.people;
+  if (people) delete meta.people;
   // 넘기기 카드의 시도 표(3b 검토 G2)는 글쓴이(봇 주인)의 기기에만 보내요. 여기서는 늘 빼고, decorate·broadcastMessage 가 글쓴이에게만 다시 붙여요.
   if (meta.botHandoff && typeof meta.botHandoff === 'object' && 'token' in meta.botHandoff) {
     const { token: _token, ...rest } = meta.botHandoff;
     meta.botHandoff = rest;
   }
   return {
+    ...(people && !m.deleted ? { people } : {}),
     id: m.id, roomId: m.room_id, kind: m.kind, authorId: m.author_id, authorName: m.author_name,
     ...(m.author_bot ? { authorBot: true } : {}), // 옛 서비스 봇(예전 토큰 봇)이 쓴 글: 화면이 글쓴이 옆에 "옛 서비스 봇"을 붙여요
     authorIsAi: !!m.author_is_ai, authorRole: m.author_role, targetUserId: m.target_user_id, targetName: m.target_name || null,
@@ -2163,6 +2169,8 @@ export function createRoomServer({
       WHERE rq.room_id = ? AND rq.kind = 'decision_request' AND rq.deleted = 0
         AND json_extract(rq.meta, '$.questionId') IN (SELECT value FROM json_each(?))
       ORDER BY json_extract(rq.meta, '$.questionId'), rq.id`),
+    setDecisionPeople: db.prepare('UPDATE decisions SET people = ? WHERE request_id = ?'),
+    wroteInRoom: db.prepare('SELECT 1 AS x FROM messages WHERE room_id = ? AND author_id = ? LIMIT 1'),
     insertDecision: db.prepare('INSERT INTO decisions (room_id, request_id, body, key_version, outcome, decided_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'),
     openRequestsForQuestion: db.prepare(`SELECT m.* FROM messages m WHERE m.room_id = ? AND m.kind = 'decision_request'
       AND json_extract(m.meta, '$.questionId') = ? AND m.target_user_id = ? AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = m.id)`),
@@ -5032,7 +5040,8 @@ export function createRoomServer({
       const name = nameAt(company, person[id], u.name);
       return name !== person.name ? { ...person, name } : person;
     };
-    const m = storedMessage(row);
+    const { people, ...rest } = storedMessage(row);
+    const m = people ? { ...rest, ...namesIn(company, people) } : rest;
     if (m.deleted) return m;
     if (m.kind === 'question') return Array.isArray(m.meta.targets) ? { ...m, meta: { ...m.meta, targets: m.meta.targets.map((t) => withShownName(t, 'userId')) } } : m;
     if (m.kind !== 'system') return m;
@@ -5058,6 +5067,7 @@ export function createRoomServer({
     const concealed = viewerId && q.hasBlock.get(viewerId, d.decided_by);
     return { id: d.id, roomId: d.room_id, requestId: d.request_id, body: concealed ? '' : d.body, keyVersion: concealed ? 0 : d.key_version,
       outcome: d.outcome, decidedBy: d.decided_by, decidedByName: nameAt(companyRoom(d.room_id), d.decided_by, d.decided_by_name), createdAt: d.created_at, ...(decisionKind ? { decisionKind } : {}),
+      ...(d.people && !concealed ? namesIn(companyRoom(d.room_id), JSON.parse(d.people)) : {}),
       ...(d.answer_edited ? { answerEdited: true } : {}) };
   }
   function outdatedBasis(meta, postedAt, question) {
@@ -5197,6 +5207,7 @@ export function createRoomServer({
   function messageOut(id, userId) {
     return decorate([withDecision(rowMessage(q.message.get(id)))], userId)[0];
   }
+  const peopleIn = (meta) => { try { return JSON.parse(meta || '{}').people; } catch { return null; } };
   function pinSvcName(p) {
     if (!p.author_is_ai) return {};
     let name = '';
@@ -5214,6 +5225,7 @@ export function createRoomServer({
     // 미리보기 글은 앱이 풀어서 만듭니다(서버는 잠긴 글을 그대로 줍니다). floor: 보는 사람이 받을 수 있는 글의 시작점.
     return q.pins.all(roomId, floor).filter((p) => !p.author_id || !q.hasBlock.get(userId, p.author_id)).map((p) => ({
       messageId: p.message_id, roomId, kind: p.kind, authorId: p.author_id, authorName: nameAt(company, p.author_id, p.author_name), authorIsAi: !!p.author_is_ai, body: p.body, keyVersion: p.key_version,
+      ...namesIn(company, peopleIn(p.message_meta)),
       ...pinSvcName(p), // 서비스 봇 글이면 봇 이름(고정 글 줄이 "○○님의 봇"으로 보이지 않게)
       ...pinMentionAll(p),
       createdAt: p.message_at, pinnedBy: p.pinned_by, pinnedByName: nameAt(company, p.pinned_by, p.pinned_by_name), pinnedAt: p.created_at,
@@ -5656,7 +5668,7 @@ export function createRoomServer({
       decisions: q.decisions.all(roomId).filter((d) => recordOk(q.message.get(d.request_id), userId)).map((d) => decisionOut(d, userId)),
       openRequests: q.openRequests.all(roomId).filter((m) => canRead(m, userId) && !q.hasBlock.get(userId, m.author_id)).map((m) => {
         const meta = JSON.parse(m.meta || '{}');
-        return { id: m.id, roomId, kind: m.kind, authorId: m.author_id, targetUserId: m.target_user_id, body: m.body, keyVersion: m.key_version, ...(meta.questionId ? { questionId: meta.questionId } : {}), ...(meta.direct ? { direct: true } : {}), ...(Number.isSafeInteger(meta.questionRev) ? { questionRev: meta.questionRev } : {createdAt:m.created_at}), ...(requestOutdated(m, meta) ? { outdatedQuestion: true } : {}) };
+        return { id: m.id, roomId, kind: m.kind, authorId: m.author_id, targetUserId: m.target_user_id, body: m.body, keyVersion: m.key_version, ...namesIn(companyRoom(roomId), meta.people), ...(meta.questionId ? { questionId: meta.questionId } : {}), ...(meta.direct ? { direct: true } : {}), ...(Number.isSafeInteger(meta.questionRev) ? { questionRev: meta.questionRev } : {createdAt:m.created_at}), ...(requestOutdated(m, meta) ? { outdatedQuestion: true } : {}) };
       }),
     };
     if (!lite) return snap;
@@ -5681,6 +5693,25 @@ export function createRoomServer({
     if (!Array.isArray(picked)) return [];
     const inRoom = new Set(members.map((m) => m.user_id));
     return [...new Set(picked.map(Number))].filter((id) => inRoom.has(id) && id !== selfId).slice(0, 50);
+  }
+
+  // 글 속에 이름이 나오는 사람들(meta.people, app/core/people.mjs). 본문에는 번호만 잠겨 있고, 이름은 내보낼 때마다 그 자리에서 지금 보이는 것을 실어요(namesIn).
+  // 이 방의 구성원이거나 이 방에 글을 쓴 사람만 받아요(번호를 적어 넣어 모르는 사람의 이름을 알아내지 못하게). before: 고치는 글에 이미 있던 사람
+  function peopleOf(roomId, raw, before = []) {
+    if (!Array.isArray(raw)) return [];
+    const kept = new Set(before);
+    return [...new Set(raw)].filter((id) => Number.isSafeInteger(id) && id > 0).slice(0, PEOPLE_MAX)
+      .filter((id) => kept.has(id) || !!q.member.get(roomId, id) || !!q.wroteInRoom.get(roomId, id));
+  }
+  /** 글 하나에 싣는 이름들 { 번호: 이름 }. 없으면 아무것도 싣지 않아요 */
+  function namesIn(company, people) {
+    if (!Array.isArray(people) || !people.length) return {};
+    const names = {};
+    for (const id of people) {
+      const u = q.shownName.get(id);
+      if (u) names[id] = u.status === 'deleted' ? u.name : nameAt(company, id, u.name);
+    }
+    return { names };
   }
 
   // 봇 호출(meta.aiMentions): 부를 수 있는 사람의 봇만 남깁니다. callerId 는 부른 사람이에요. 남이 부르기는 늘 켜져 있어요(2026-12-15 결정).
@@ -6239,6 +6270,8 @@ export function createRoomServer({
     // 부른 사람은 앱이 고른 목록만 받습니다(서버는 본문을 읽지 않음). 이 방의 구성원인지만 확인합니다.
     const mentions = pickedMentions(input.mentions, members, user.id);
     if (mentions.length) meta.mentions = mentions;
+    const people = peopleOf(roomId, input.people);
+    if (people.length) meta.people = people;
     // 전체 언급(@ALL): 본문은 잠겨 있어 서버가 읽을 수 없으니 앱이 meta.mentionAll 로 알립니다. 사람 목록으로 풀어 넣지 않고 표시만 남깁니다(방이 커도 글이 커지지 않음).
     if (input.meta?.mentionAll !== undefined && typeof input.meta.mentionAll !== 'boolean') throw new HttpError(400, 'bad_mention_all', 'errors.bad_mention_all');
     const mentionAll = input.meta?.mentionAll === true;
@@ -6335,7 +6368,7 @@ export function createRoomServer({
           q.insertDecision.run(roomId, old.id, '', 0, 'superseded', user.id, now());
           broadcastDecision(roomId, old.id);
         }
-        const reqMeta = { questionId: question.id, questionRev: question.body_rev || 0, draftId: created[0].id, decisionKind: qMeta.decisionKind, askerId: question.author_id, askerIsAi: !!question.author_is_ai, askerRole: question.author_role };
+        const reqMeta = { ...(meta.people ? { people: meta.people } : {}), questionId: question.id, questionRev: question.body_rev || 0, draftId: created[0].id, decisionKind: qMeta.decisionKind, askerId: question.author_id, askerIsAi: !!question.author_is_ai, askerRole: question.author_role };
         if (qMeta.dueAt) {
           reqMeta.dueAt = qMeta.dueAt;
           // 기한이 하루도 남지 않은 채 생긴 요청은 요청 알림에 기한이 함께 가므로 "하루 전" 알림을 따로 보내지 않습니다.
@@ -6355,7 +6388,7 @@ export function createRoomServer({
         broadcastDecision(roomId, old.id);
         replacedRequest = true;
       }
-      const reqMeta = { questionId: question.id, questionRev: meta.questionRev, draftId: created[0].id, decisionKind: qMeta.decisionKind,
+      const reqMeta = { ...(meta.people ? { people: meta.people } : {}), questionId: question.id, questionRev: meta.questionRev, draftId: created[0].id, decisionKind: qMeta.decisionKind,
         askerId: question.author_id, askerIsAi: !!question.author_is_ai, askerRole: question.author_role, direct: true };
       if (qMeta.dueAt) {
         reqMeta.dueAt = qMeta.dueAt;
@@ -6403,7 +6436,7 @@ export function createRoomServer({
     return { messages: created };
   }
 
-  function editMessage(roomId, user, messageId, { body, keyVersion, remove, mentions: rawPicked, mentionAll: rawAllPicked, aiMentions: aiPicked, deleteSig, expectedBodyRev, svcDevice, svcLease }) {
+  function editMessage(roomId, user, messageId, { body, keyVersion, remove, mentions: rawPicked, mentionAll: rawAllPicked, aiMentions: aiPicked, people: rawPeople, deleteSig, expectedBodyRev, svcDevice, svcLease }) {
     const m = q.message.get(messageId);
     if (!m || m.room_id !== roomId || !canRead(m, user.id)) throw new HttpError(404, 'no_message', 'errors.no_message');
     if (m.author_id !== user.id) throw new HttpError(403, 'not_author', 'errors.not_author');
@@ -6474,6 +6507,11 @@ export function createRoomServer({
       const before = meta.mentions || [];
       const next = Array.isArray(picked) ? pickedMentions(picked, q.members.all(roomId).filter((m) => stillIn(roomId, m.user_id) || before.includes(m.user_id)), user.id) : before;
       if (next.length) meta.mentions = next; else delete meta.mentions;
+      // 본문이 통째로 바뀌므로 나오는 사람도 통째로 바꿔요(보내지 않는 옛 앱은 이름을 글자 그대로 잠가 나오는 사람이 없어요)
+      // 판정한 답글이면 판정 때의 글도 내보내기에 보이므로(approvedAnswer) 거기 나온 사람을 남겨요
+      const judged = meta.people && q.snapshotRequestsOf.all(messageId).length ? meta.people : [];
+      const people = [...new Set([...peopleOf(roomId, rawPeople, meta.people), ...judged])];
+      if (people.length) meta.people = people; else delete meta.people;
       // 전체 언급(@ALL)도 고친 글을 따릅니다: 넣으면 표시하고 처음 켜질 때 모두에게 알리며, 빼면 표시를 지웁니다(보내지 않으면 그대로 둠).
       if (allPicked !== undefined && typeof allPicked !== 'boolean') throw new HttpError(400, 'bad_mention_all', 'errors.bad_mention_all');
       const room = q.room.get(roomId);
@@ -6511,7 +6549,7 @@ export function createRoomServer({
     q.deleteFile.run(f.id);
   }
 
-  function decide(roomId, user, { requestId, outcome, body, keyVersion, expectedAnswerRev, files: rawFiles }) {
+  function decide(roomId, user, { requestId, outcome, body, keyVersion, expectedAnswerRev, files: rawFiles, people: rawPeople }) {
     requireMember(roomId, user.id);
     requireWritable(roomId);
     const request = q.message.get(Number(requestId));
@@ -6535,6 +6573,8 @@ export function createRoomServer({
     const sealed = sealedValue(body, files.length ? SEALED_MAX : SEALED_SMALL_MAX);
     const version = currentKey(roomId, keyVersion);
     q.insertDecision.run(roomId, request.id, sealed, version, outcome, user.id, now());
+    const people = peopleOf(roomId, rawPeople, meta.people);
+    if (people.length) q.setDecisionPeople.run(JSON.stringify(people), request.id);
     if (meta.direct) {
       const answer = q.message.get(meta.draftId);
       if (!answer || answer.room_id !== roomId || answer.kind !== 'chat' || answer.deleted ||
@@ -6545,9 +6585,9 @@ export function createRoomServer({
       }
       q.insertDecisionAnswerSnapshot.run(request.id, roomId, answer.id, answer.author_id, answer.body, answer.key_version, answer.body_rev, answer.created_at);
     }
-    const { dueSent, ...shown } = meta; // 기한 알림을 보냈는지는 요청 글에서만 씁니다.
+    const { dueSent, people: _asked, ...shown } = meta; // 기한 알림을 보냈는지는 요청 글에서만 씁니다.
     const r = q.insertMessage.run(roomId, 'decision', user.id, 0, request.author_role, meta.askerId, request.id, sealed, version,
-      JSON.stringify({ ...shown, outcome, requestId: request.id, ...(files.length ? { files: files.map(fileOut) } : {}) }), now(), null);
+      JSON.stringify({ ...shown, ...(people.length ? { people } : {}), outcome, requestId: request.id, ...(files.length ? { files: files.map(fileOut) } : {}) }), now(), null);
     for (const f of files) q.attachFile.run(Number(r.lastInsertRowid), f.id);
     q.touchRoom.run(now(), roomId);
     const decision = decisionOut(q.decisionByRequest.get(request.id));
@@ -6586,10 +6626,10 @@ export function createRoomServer({
       !outdatedBasis(JSON.parse(row.meta), row.created_at, {needsDecision: true, bodyRev: question.body_rev, editedAt: question.edited_at}));
     if (settledHere) throw new HttpError(409, 'decided', 'errors.decided');
     const { messages } = postMessage(roomId, user, { kind: 'chat', threadId: questionId, clientId, expectedQuestionRev,
-      body: input.body, requestBody: input.requestBody, keyVersion: input.keyVersion, files: input.files }, null, true);
+      body: input.body, requestBody: input.requestBody, keyVersion: input.keyVersion, files: input.files, people: input.people }, null, true);
     const request = messages[1];
     if (!request || request.kind !== 'decision_request') throw new HttpError(409, 'no_request', 'errors.no_request');
-    const settled = decide(roomId, user, { requestId: request.id, outcome, body: input.decisionBody, keyVersion: input.keyVersion, expectedAnswerRev: 0 });
+    const settled = decide(roomId, user, { requestId: request.id, outcome, body: input.decisionBody, keyVersion: input.keyVersion, expectedAnswerRev: 0, people: input.decisionPeople });
     const ids = [messages[0].id, request.id, settled.message.id];
     q.setClientReceiptMessages.run(JSON.stringify(ids), user.id, roomId, clientId);
     return { messages: postedMessages(roomId, user.id, clientId), decision: settled.decision };
@@ -6612,10 +6652,11 @@ export function createRoomServer({
     checkQuestionRevision(question, expectedRev);
   }
   // 질문을 닫고(meta.closed) 받은 사람 앞의 요청과 'closed' 판정을 남깁니다. 부르는 쪽이 트랜잭션 안에서 부릅니다.
-  function closeConsult(roomId, question, meta, { actor, role, requestBody, keyVersion }) {
+  function closeConsult(roomId, question, meta, { actor, role, requestBody, keyVersion, people: rawPeople }) {
     q.setMeta.run(JSON.stringify({ ...meta, closed: true }), question.id);
+    const people = peopleOf(roomId, rawPeople, meta.people);
     const reqMeta = { questionId: question.id, questionRev: question.body_rev || 0, consult: true, askerId: question.author_id, askerIsAi: !!question.author_is_ai,
-      askerRole: question.author_role, decisionKind: meta.decisionKind || 'tech', ...(meta.dueAt ? { dueAt: meta.dueAt } : {}) };
+      askerRole: question.author_role, decisionKind: meta.decisionKind || 'tech', ...(meta.dueAt ? { dueAt: meta.dueAt } : {}), ...(people.length ? { people } : {}) };
     const r = q.insertMessage.run(roomId, 'decision_request', actor.id, 0, role, question.target_user_id, question.id, requestBody, keyVersion, JSON.stringify(reqMeta), now(), null);
     const requestId = Number(r.lastInsertRowid);
     q.insertDecision.run(roomId, requestId, '', 0, 'closed', actor.id, now());
@@ -6625,7 +6666,7 @@ export function createRoomServer({
     broadcastDecision(roomId, requestId);
     return requestId;
   }
-  function answerConsult(roomId, user, questionId, { requestBody, body, keyVersion, expectedRev, files: rawFiles }) {
+  function answerConsult(roomId, user, questionId, { requestBody, body, keyVersion, expectedRev, files: rawFiles, people: rawPeople }) {
     const me = requireMember(roomId, user.id);
     hit(`consult:${user.id}`, 30, 'errors.too_fast_17');
     const { question, meta } = consultOf(roomId, user, questionId);
@@ -6643,14 +6684,16 @@ export function createRoomServer({
     const version = currentKey(roomId, keyVersion);
     // 묻는 사람이 이미 방을 나갔으면 답을 보내지 않고 상담을 닫습니다(나간 사람에게 판정 글이 가지 않게). 닫힘은 남기고 답에는 409 로 알립니다.
     if (!memberIds(roomId).has(question.author_id)) { // 줄 그대로: 1:1 대화에서 잠시 빠진 사람의 상담은 닫지 않아요
-      const requestId = closeConsult(roomId, question, meta, { actor: user, role: me.role, requestBody: sealedRequest, keyVersion: version });
+      const requestId = closeConsult(roomId, question, meta, { actor: user, role: me.role, requestBody: sealedRequest, keyVersion: version, people: rawPeople });
       return { failed: new HttpError(409, 'decided', 'errors.decided_3', { decision: decisionOut(q.decisionByRequest.get(requestId), user.id) }) };
     }
+    const people = peopleOf(roomId, rawPeople, meta.people);
     const reqMeta = { questionId: question.id, questionRev: question.body_rev || 0, consult: true, askerId: question.author_id, askerIsAi: !!question.author_is_ai,
-      askerRole: question.author_role, decisionKind: meta.decisionKind || 'tech', ...(meta.dueAt ? { dueAt: meta.dueAt } : {}) };
+      askerRole: question.author_role, decisionKind: meta.decisionKind || 'tech', ...(meta.dueAt ? { dueAt: meta.dueAt } : {}), ...(people.length ? { people } : {}) };
     const rq = q.insertMessage.run(roomId, 'decision_request', user.id, 0, me.role, user.id, question.id, sealedRequest, version, JSON.stringify(reqMeta), now(), null);
     const requestId = Number(rq.lastInsertRowid);
     q.insertDecision.run(roomId, requestId, sealed, version, 'chosen', user.id, now());
+    if (people.length) q.setDecisionPeople.run(JSON.stringify(people), requestId);
     const r = q.insertMessage.run(roomId, 'decision', user.id, 0, me.role, question.author_id, requestId, sealed, version,
       JSON.stringify({ ...reqMeta, outcome: 'chosen', requestId, ...(files.length ? { files: files.map(fileOut) } : {}) }), now(), null);
     for (const f of files) q.attachFile.run(Number(r.lastInsertRowid), f.id);
@@ -6673,7 +6716,7 @@ export function createRoomServer({
     consultRevision(question, expectedRev);
     const sealedRequest = sealedValue(requestBody, SEALED_SMALL_MAX);
     const version = currentKey(roomId, keyVersion);
-    const requestId = closeConsult(roomId, question, meta, { actor: user, role: me.role, requestBody: sealedRequest, keyVersion: version });
+    const requestId = closeConsult(roomId, question, meta, { actor: user, role: me.role, requestBody: sealedRequest, keyVersion: version, people: rawPeople });
     return { decision: decisionOut(q.decisionByRequest.get(requestId), user.id) };
   }
 
@@ -6870,7 +6913,7 @@ export function createRoomServer({
       spaceId: m.space_id, spaceName: m.space_name, messageId: m.id, createdAt: m.created_at, dueAt: meta.dueAt || null,
       // 제목은 앱이 이 잠긴 글을 풀어 채웁니다(판정 요청은 그 제목, 질문은 첫 줄).
       // authorId: 잠긴 글 안에 적힌 글쓴이와 앱이 견줍니다(같은 방의 다른 글과 맞바꾼 것을 알아봄).
-      kind: m.kind, authorId: m.author_id, body: m.body, keyVersion: m.key_version,
+      kind: m.kind, authorId: m.author_id, body: m.body, keyVersion: m.key_version, ...namesIn(companyRoom(m.room_id), meta.people),
     });
     // (가) 내 판정을 기다리는 요청
     const decisions = q.turnRequests.all({ $me: user.id }).map((m) => {
@@ -8597,6 +8640,8 @@ export function createRoomServer({
         draftFiles: true, decisionFiles: true,
         // repliesBatch: 여러 스레드의 댓글을 한 번에 주는 GET /api/rooms/:id/replies 가 있음(Mac 의 지난 글 채우기가 스레드마다 묻지 않게). 옛 서버는 없어 앱이 스레드마다 받아요.
         repliesBatch: true,
+        // liveNames: 글에 나오는 사람 번호(people)를 받고 내보낼 때마다 지금 이름(names)을 실어요. 옛 서버면 앱이 이름을 글자 그대로 잠가요
+        liveNames: true,
         // games: 대화방 게임 틀(games.js)의 판. 옛 서버는 값이 없고 GET /games 가 404 라, 새 앱의 게임 고르기 창이 "서버를 업데이트하면 게임을 열 수 있어요"를 보이고 사다리만 열어요.
         games: 1,
         // push: 폰 알림을 보낼 수 있는지(발송부 키가 있는지). 둘 다 false 면 등록은 받지만 알림은 가지 않습니다.
@@ -11570,6 +11615,14 @@ export function createRoomServer({
     R('PATCH', '/api/rooms/(\\d+)/messages/(\\d+)', T((req, b, [id, mid]) => editMessage(Number(id), auth(req), Number(mid), b))),
     R('DELETE', '/api/rooms/(\\d+)/messages/(\\d+)', T((req, b, [id, mid]) => editMessage(Number(id), auth(req), Number(mid), { remove: true }))),
     R('POST', '/api/rooms/(\\d+)/questions/(\\d+)/decision-reply', T((req, b, [id, qid]) => recordDecisionReply(Number(id), Number(qid), auth(req), b))),
+    // 기기에 받아 둔 글(Mac 의 찾기)의 이름 맞추기: 꺼져 있던 사이 바뀐 이름을 방마다 물어요. 내가 들어 있는 방에서, 그 방에 있거나 글을 쓴 사람만 알려 줘요.
+    R('POST', '/api/names', (req, b) => {
+      const user = auth(req);
+      hit(`names:${user.id}`, 60, 'errors.too_fast_6');
+      const rooms = Array.isArray(b?.rooms) ? b.rooms.slice(0, NAME_ROOMS_MAX) : [];
+      return { rooms: rooms.filter((x) => Number.isSafeInteger(x?.roomId) && canSeeRoom(x.roomId, user.id))
+        .map((x) => ({ roomId: x.roomId, names: {}, ...namesIn(companyRoom(x.roomId), peopleOf(x.roomId, x.ids)) })) };
+    }),
     R('POST', '/api/rooms/(\\d+)/decisions', T((req, b, [id]) => decide(Number(id), auth(req), b))),
     R('POST', '/api/rooms/(\\d+)/consults/(\\d+)/answer', (req, b, [id, qid]) => {
       // 묻는 사람이 없어 상담을 닫은 경우는 닫힘을 저장한 뒤에 오류를 돌려줍니다(트랜잭션을 되돌리지 않음).
@@ -11641,7 +11694,7 @@ export function createRoomServer({
           reused++;
         } else {
           postMessage(roomId, user, {kind:'question', asAi:question.asAi !== false, targetUserId:target, body:question.body,
-            keyVersion:question.keyVersion, mentions:question.mentions, ...(question.relay !== undefined ? { meta: { relay: question.relay } } : {})});
+            keyVersion:question.keyVersion, mentions:question.mentions, people:question.people, ...(question.relay !== undefined ? { meta: { relay: question.relay } } : {})});
         }
       }
       const receipt = {tasks:b.items.length, questions:b.questions.length - reused, reused};
@@ -11795,7 +11848,7 @@ export function createRoomServer({
       const byAi = b.message?.asAi !== false;
       const out = postMessage(roomId, user, {
         kind: byAi ? 'ai_note' : 'chat', asAi: byAi, meta: { shared: true, ...(b.message?.relay !== undefined ? { relay: b.message.relay } : {}) }, clientId: b.clientId,
-        body: b.message?.body, keyVersion: b.message?.keyVersion, mentions: b.message?.mentions,
+        body: b.message?.body, keyVersion: b.message?.keyVersion, mentions: b.message?.mentions, people: b.message?.people,
       }, taskId);
       tasksChanged(roomId);
       return out;
@@ -11825,7 +11878,7 @@ export function createRoomServer({
         questionId = question.existingId;
       } else {
         const posted = postMessage(roomId, user, {kind:'question', asAi:question.asAi !== false, targetUserId:targetId,
-          body:question.body, keyVersion:question.keyVersion, mentions:question.mentions, ...(question.relay !== undefined ? { meta: { relay: question.relay } } : {})});
+          body:question.body, keyVersion:question.keyVersion, mentions:question.mentions, people:question.people, ...(question.relay !== undefined ? { meta: { relay: question.relay } } : {})});
         questionId = posted.messages[0].id;
       }
       const taskBody = sealedValue(b.task.body, SEALED_TASK_MAX);

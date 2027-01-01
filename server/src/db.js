@@ -937,6 +937,7 @@ export function openDb(path, { privateProfiles = privateProfilesByDefault() } = 
       AND CASE WHEN json_valid(json_extract(meta, '$.aiMentionStates'))
                THEN json_type(json_extract(meta, '$.aiMentionStates')) END = 'object'`);
   db.exec('CREATE INDEX IF NOT EXISTS messages_thread ON messages(thread_id, id)');
+  db.exec('CREATE INDEX IF NOT EXISTS messages_room_author ON messages(room_id, author_id)'); // 나간 사람이 이 방에 글을 썼는지(server.js peopleOf)
   db.exec(`CREATE INDEX IF NOT EXISTS messages_question_activity ON messages(room_id, (${QUESTION_LINK_SQL}), author_id, id)
     WHERE deleted = 0 AND (${QUESTION_LINK_SQL}) IS NOT NULL`);
   // 방 목록의 스레드 안 읽은 수(#18): 방의 댓글만 번호 순으로 훑고(원글은 건너뜀), 어떤 사람이 그 스레드에 지우지 않은 댓글을 달았는지 바로 찾습니다.
@@ -1253,6 +1254,8 @@ export function openDb(path, { privateProfiles = privateProfilesByDefault() } = 
   settleStrayTasks(db);
   hashSessionTokens(db);
   // 기기별 세션(docs/mobile-design.md 3.4): 예전 세션은 Mac 앱의 것으로 봅니다. 기기 목록에서 가리킬 번호(sid)를 채웁니다.
+  // 판정의 제목·메모에 나오는 사람 번호(JSON, 이름은 내보낼 때 실음. server.js namesIn)
+  if (!db.prepare('PRAGMA table_info(decisions)').all().some((c) => c.name === 'people')) db.exec("ALTER TABLE decisions ADD COLUMN people TEXT NOT NULL DEFAULT ''");
   const sessCols = db.prepare('PRAGMA table_info(sessions)').all().map((c) => c.name);
   if (!sessCols.includes('sid')) db.exec('ALTER TABLE sessions ADD COLUMN sid TEXT');
   if (!sessCols.includes('client')) db.exec("ALTER TABLE sessions ADD COLUMN client TEXT NOT NULL DEFAULT 'mac'");

@@ -122,6 +122,7 @@ import { waitTag } from './lib/soloList.js';
 import { useT } from './lib/i18n.jsx';
 import { onLocaleLoadError, t as tNow } from '../core/i18n/index.mjs';
 import { shownRoom, shownRooms } from '../core/displayNames.mjs';
+import { renamePerson } from '../core/people.mjs';
 import InfoPanel from './components/InfoPanel.jsx';
 import { dmShown, withShownDms, leaveDmAsk, roomDraftKeys } from './lib/dmList.js';
 import { leaveRoomAsk } from './lib/historyText.js';
@@ -3012,7 +3013,13 @@ export default function App() {
         if (data.member) rememberProfiles([data.member], true); // 열어 두지 않은 방의 사람도 사진·색이 바로 바뀌게
         const who = data.left ?? data.member?.userId;
         if (data.left) setProgress((p) => (p[roomId]?.[who] ? { ...p, [roomId]: Object.fromEntries(Object.entries(p[roomId]).filter(([id]) => Number(id) !== who)) } : p));
+        // 보이는 글·스레드의 그 사람 이름도 바로(보이지 않는 방의 캐시와 같은 규칙, lib/roomCache.js)
+        const redraw = () => {
+          setSnap((s) => (s?.room.id === roomId ? applyRoomEvent(s, event, data) : s));
+          setThread((t) => (t && t.roomId === roomId ? applyThreadEvent(t, event, data) : t));
+        };
         if (who === user.id) {
+          if (data.member) redraw();
           roomLoads.current.invalidate(roomId);
           if (data.left === user.id) {
             revokeRoomAccess(roomId, { removed: data.removed === true, keep: data.space === true });
@@ -3038,19 +3045,13 @@ export default function App() {
         }
         // 목록 줄의 구성원 수: 열어 두지 않은 방도 맞춥니다(혼자 남았는지에 따라 방 메뉴의 "방 삭제하기"·"방 나가기"가 갈림. lib/roomExit.js).
         const known = roomId === currentRef.current && snapRef.current?.room.id === roomId ? snapRef.current.members.some((m) => m.userId === who) : null;
-        const recount = (list) => list && list.map((r) => (r.id === roomId ? { ...r, memberCount: memberCountAfter(r.memberCount, data, { known }) } : r));
+        const recount = (list) => list && list.map((r) => (r.id === roomId ? { ...r, memberCount: memberCountAfter(r.memberCount, data, { known }), last: renamePerson(r.last, data.member) } : r));
         setRooms(recount);
         setArchived(recount);
         // 핵심 구성원만 받은 방(members=lite)의 멘션 명단·구성원 칸도 같은 사람을 고쳐요(lib/useRoomMembers.js)
         if (data.left || data.member) roomMemberEvent(roomId, data.member || { userId: who }, !!data.left);
         if (roomId !== currentRef.current) return;
-        setSnap((s) => {
-          if (!s || s.room.id !== roomId) return s;
-          const total = Number.isSafeInteger(s.membersTotal) && Number.isSafeInteger(data.memberCount) ? { membersTotal: data.memberCount } : {};
-          if (data.left) return { ...s, ...total, members: s.members.filter((m) => m.userId !== who) };
-          const has = s.members.some((m) => m.userId === who);
-          return { ...s, ...total, members: has ? s.members.map((m) => (m.userId === who ? data.member : m)) : [...s.members, data.member] };
-        });
+        redraw();
         return;
       }
       if (roomId !== currentRef.current) return;

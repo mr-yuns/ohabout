@@ -1,5 +1,6 @@
 // [스레드] 목록의 상태(Mac dialogs/ThreadsDialog.jsx, 폰 mobile/src/ui/Threads.jsx 가 함께 씀). 자료 처리는 myThreads.js
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { renamePerson } from '../../core/people.mjs';
 import { addThreads, firstThreads, holdOrder, joinThreads, loadThreadPage, orderOf, reloadThreads, restAfter, threadKey, threadsChange } from './myThreads.js';
 import { scrollParentOf } from './usePullRefresh.js';
 
@@ -104,6 +105,8 @@ export function useMyThreads({ api, subscribe, hidden = null, active = true, key
     const what = m ? threadsChange(m, fns.current.key) : {};
     if (!what) return;
     const st = now.current;
+    // 이름이 바뀐 사람: 이어 받아 둔 지난 줄까지 바로(첫 쪽은 곧 다시 읽어요)
+    if (m?.event === 'member.changed' && m.data?.member && st.page) { const next = renamePerson(st.page, m.data.member); if (next !== st.page) put(next); }
     if (what.back) { Object.assign(st, { old: false, seq: st.seq + 1, gen: st.gen + 1, busy: false }); setLoading(false); } // 그사이 서버가 새것이 됐을 수 있고, 끊긴 동안의 물음에는 답이 오지 않을 수 있어요
     if (what.again) st.turn += 1;
     if (what.gone) {
