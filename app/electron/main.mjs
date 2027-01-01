@@ -138,7 +138,7 @@ import { watchPresence, IDLE_AWAY_SEC } from './presenceWatch.mjs';
 import { buildPreview, heicPicture } from './preview.mjs';
 import { VideoFits } from './videoFit.mjs';
 import { PHOTO } from '../core/sendFit.mjs';
-import { firstScene, videoLook } from './videoLook.mjs';
+import { firstScene, movieSeconds, videoLook } from './videoLook.mjs';
 import { claudeDocumentBytes } from './claudeDocumentPreview.mjs';
 import { folderFile } from './folderFile.mjs';
 import { TouchedFiles, quietMiss, touchedFile } from './touchedFiles.mjs';
@@ -815,6 +815,17 @@ const askPlace = async ({ names, attaching }) => (await confirmBox(attaching
   ? { message: `${t('core.content.placeAttachAsk', { n: names.length })}\n${placeNames(names)}`, approve: t('core.content.placeAttach') }
   : { message: `${t('core.content.placeLeft', { n: names.length })}\n${placeNames(names)}`, approve: t('core.content.placeSend') })).ok;
 const videoShot = { thumb: (path, size) => nativeImage.createThumbnailFromPath(path, size), open: (png) => nativeImage.createFromBuffer(png) }; // 동영상의 첫 장면(videoLook.mjs)
+// 에이전트에 붙인 동영상(이 Mac 의 앱 전용 폴더): 채널 글처럼 첫 장면과 길이 { p, s } 를 보여 주고, 보기 창에서 틀어요. 동영상이 아니거나 읽지 못하면 첫 장면은 null
+const VIDEO_MIME = { mov: 'video/quicktime', webm: 'video/webm' };
+const agentLook = async ({ path, name }) => {
+  if (!videoFile({ name })) return null;
+  const p = await firstScene(path, videoShot);
+  return p && { p, s: movieSeconds(readFileSync(path)) };
+};
+const agentVideo = ({ path, name }) => {
+  if (!videoFile({ name })) throw localError(t('main.app.fileCantPreviewed'));
+  return { bytes: readFileSync(path), mime: VIDEO_MIME[String(name).split('.').pop().toLowerCase()] || 'video/mp4' };
+};
 const unasked = new WeakSet(); // 위치가 남았는데 물은 적이 없다고 적힌 내용: 뺀 것을 다시 읽어서는 남았는지 모를 수 있어 그대로 믿어요
 const content = new Content({
   askPlace, cleanPlace: async (bytes) => { const now = await cleanPlace(bytes); return unasked.has(bytes) ? { ...now, left: true } : now; },
@@ -1991,6 +2002,7 @@ const sentPics = sentImages({
   log: (scope) => orchestrator.shellAttachmentLog(scope),
   read: (scope, ref) => readFileSync((isSolo(scope) ? soloFileAt(scope, ref) : aiFiles.resolve(scope, ref)).path),
   sizeOf: imageSize, decode: (b) => nativeImage.createFromBuffer(b), check: () => needUser(),
+  look: (file) => videoLook(file, { dir: previewTmp, ...videoShot }),
 });
 // 내 계정의 보내기 동의(원격 요청의 확인과 묻기 안내의 철회 확인이 함께 씀)
 const myAiConsents = async () => { needUser(); return conn.api('GET', '/api/me/ai-consents'); };
@@ -2121,6 +2133,8 @@ const remoteAi = new RemoteAi({
     aiImageFull: (ref) => aiImages.full(ref),
     sentThumb: (scope, entryId, i) => sentPics.thumb(scope, entryId, i),
     sentFull: (scope, entryId, i) => sentPics.full(scope, entryId, i),
+    sentLook: (scope, entryId, i) => sentPics.look(scope, entryId, i),
+    sentVideo: (scope, entryId, i, part) => sentPics.video(scope, entryId, i, part),
     soloStart: remoteSoloStart,
     soloSend: remoteSoloSend,
     // 폰 새 작업의 여러 파일(solo.file, PH-018 후속): 다 받은 파일을 Mac 새 작업 화면의 첨부와 같은 보관소(soloFiles, 내용으로 그림인지 봄)에 둬요.
@@ -6158,6 +6172,14 @@ handle('aiFile:preview', async (roomId, ref) => {
   const { path, name } = aiFiles.resolve(roomNo(roomId), fileRef(ref));
   return buildPreview({ name, mime: '', bytes: readFileSync(path) }, previewTmp);
 });
+handle('aiFile:look', async (roomId, ref) => {
+  if (ref?.id) await aiFiles.ready([ref.id]);
+  return agentLook(aiFiles.resolve(roomNo(roomId), fileRef(ref)));
+});
+handle('aiFile:video', async (roomId, ref) => {
+  if (ref?.id) await aiFiles.ready([ref.id]);
+  return agentVideo(aiFiles.resolve(roomNo(roomId), fileRef(ref)));
+});
 // 내가 내 AI 에 붙였던 파일을 다시 꺼내 저장합니다(내가 고른 파일이라 격리 표시는 붙이지 않습니다).
 handle('aiFile:save', async (roomId, ref, name) => {
   if (ref?.id) await aiFiles.ready([ref.id]);
@@ -6988,6 +7010,16 @@ handle('soloFile:preview', async (rawKey, ref) => {
   if (ref?.id) await soloFiles.ready([ref.id]);
   const { path, name } = soloFileAt(soloNo(rawKey), fileRef(ref));
   return buildPreview({ name, mime: '', bytes: readFileSync(path) }, previewTmp);
+});
+handle('soloFile:look', async (rawKey, ref) => {
+  needUser();
+  if (ref?.id) await soloFiles.ready([ref.id]);
+  return agentLook(soloFileAt(soloNo(rawKey), fileRef(ref)));
+});
+handle('soloFile:video', async (rawKey, ref) => {
+  needUser();
+  if (ref?.id) await soloFiles.ready([ref.id]);
+  return agentVideo(soloFileAt(soloNo(rawKey), fileRef(ref)));
 });
 handle('soloFile:save', async (rawKey, ref, name) => {
   needUser();

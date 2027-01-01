@@ -26,6 +26,16 @@ export function smallImage(remote, r) {
   }
   return imageCache.get(k);
 }
+const lookCache = new Map(); // Mac·보낸 동영상의 자리 → Promise<{ p, s } | null>(첫 장면, 40개까지)
+/** 내가 보낸 동영상의 첫 장면과 길이(Mac 이 읽어 줌). r: 보낸 파일의 자리(JSON) */
+export function sentLook(remote, r) {
+  const k = imageKey(remote, r);
+  if (!lookCache.has(k)) {
+    lookCache.set(k, remote.ai.sentLook(JSON.parse(r)).catch((e) => { lookCache.delete(k); throw e; }));
+    while (lookCache.size > 40) lookCache.delete(lookCache.keys().next().value);
+  }
+  return lookCache.get(k);
+}
 /** 이미 받은 작은 그림(없으면 '') */
 export const smallImageNow = (remote, r) => imageCache.get(imageKey(remote, r))?.src || '';
-export function forgetAiImages() { imageCache.clear(); fullCache.clear(); }
+export function forgetAiImages() { imageCache.clear(); fullCache.clear(); lookCache.clear(); }

@@ -79,3 +79,22 @@ test('Mac 이 둘이면 같은 참조라도 그 Mac 의 그림만 씀. Mac 이 �
   const parts = readFileSync(new URL('../src/ui/AiParts.jsx', import.meta.url), 'utf8');
   assert.match(parts, /return got\.at === at \? got : \{ src: smallImageNow\(remote, r\), failed: false \};/, '그려 둔 칸도 Mac 이 바뀌면 앞 그림을 놓음');
 });
+
+test('보낸 동영상은 사진처럼 말풍선 밖 첫 장면 칸(재생 표시·크기), 이름 칩 없음. 옛 Mac(film 없음)은 이름', async () => {
+  const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try {
+    const { AiEntry } = await server.ssrLoadModule('/src/ui/AiParts.jsx');
+    const draw = (e) => renderToStaticMarkup(React.createElement(AiEntry, { e: { id: 'm1', type: 'me', text: '', ...e }, ai: 'claude', me: null, where: 'solo:claude:k1' }));
+    const only = draw({ files: [{ name: '영상.mp4', image: false, film: true, size: 2048 }] });
+    assert.doesNotMatch(only, /ai-bubble/, '동영상만 보냈으면 빈 말풍선 없음');
+    assert.match(only, /<div class="ai-sent one"><button type="button" class="video-card" aria-label="[^"]*영상\.mp4[^"]*"><span class="video-play"/);
+    assert.match(only, /<em aria-hidden="true">2KB<\/em>/, '첫 장면을 받기 전에는 크기');
+    const mixed = draw({ text: '봐 줘', files: [{ name: 'a.png', image: true, pic: true }, { name: 'b.mov', image: false, blob: new Blob(['x'], { type: 'video/quicktime' }) }, { name: 'c.txt', image: false }] });
+    assert.match(mixed, /<div class="ai-sent"><span class="ai-image wait"[^>]*><\/span><button type="button" class="video-card"/, '사진과 동영상이 보낸 차례대로 한 줄에');
+    assert.match(mixed, /class="ai-file">.*?c\.txt/);
+    assert.doesNotMatch(mixed, /class="ai-file">[^<]*<[^>]*>[^<]*b\.mov/);
+    const old = draw({ text: '봐 줘', files: [{ name: '영상.mp4', image: false }] });
+    assert.match(old, /class="ai-file">.*?영상\.mp4/);
+    assert.doesNotMatch(old, /video-card/);
+  } finally { await server.close(); }
+});
