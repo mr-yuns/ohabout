@@ -369,18 +369,23 @@ const AiEntry = memo(function AiEntry({ e: entry, sending = false, api, channel,
   if (e.type === 'me' && e.compact) return <CompactEntry e={e} />;
   if (e.type === 'me') {
     if (e.inCard && !unanswered) return null; // 바로 위 질문 카드에 답으로 보여요
+    // 보낸 곳 표시: 붙인 파일·고른 글이 있으면 그 아래 맨 끝에(iPhone 과 같은 차례), 없으면 말풍선 바로 아래
+    const notes = <>
+      {/* 일하는 중에 도는 작업에 이어 넣은 말 */}
+      {e.steered && <div className="ai-me-note">{t('ai.chat.steered')}</div>}
+      {/* Codex 앱의 예약 실행(heartbeat 자동화)이 보낸 요청: Codex 앱처럼 지시만 보이고 보낸 곳을 작게 알려요 */}
+      {e.scheduled && <div className="ai-me-note">{t('ai.chat.scheduledRun')}</div>}
+      {/* 에이전트 탭에서 이어 간 작업 공간이 보낸 요청(서비스 봇 v2 PR 7): 채널 패널·에이전트 탭이 같은 기록을 봐요 */}
+      {e.via === 'desk' && <div className="ai-me-note">{deskSent()}</div>}
+    </>;
+    const notesLast = !!(e.steered || e.scheduled || e.via === 'desk') && (!e.text || e.inCard || e.files?.length > 0 || e.quotes?.length > 0 || e.staged?.length > 0);
     return (
       <>
         {e.text && !e.inCard && (
           <div className={`ai-me-wrap${e.rewound ? ' rewound' : ''}`}>
             {sending && <SendState state="sending" />}
             <div className="ai-me selectable" title={e.at ? clock(e.at) : undefined}><SaidText text={e.text} /></div>
-            {/* 일하는 중에 도는 작업에 이어 넣은 말 */}
-            {e.steered && <div className="ai-me-note">{t('ai.chat.steered')}</div>}
-            {/* Codex 앱의 예약 실행(heartbeat 자동화)이 보낸 요청: Codex 앱처럼 지시만 보이고 보낸 곳을 작게 알려요 */}
-            {e.scheduled && <div className="ai-me-note">{t('ai.chat.scheduledRun')}</div>}
-            {/* 에이전트 탭에서 이어 간 작업 공간이 보낸 요청(서비스 봇 v2 PR 7): 채널 패널·에이전트 탭이 같은 기록을 봐요 */}
-            {e.via === 'desk' && <div className="ai-me-note">{deskSent()}</div>}
+            {!notesLast && notes}
             {/* 봇 카드에서 넘겨받은 요청(3b): 요청한 사람·[다시 하기](채널 쪽 부품) */}
             {e.handoff && channel?.HandoffMe && <channel.HandoffMe e={e} working={working} onToast={onToast} />}
             {!sending && <div className="ai-me-actions">
@@ -395,6 +400,7 @@ const AiEntry = memo(function AiEntry({ e: entry, sending = false, api, channel,
         {/* 내가 붙인 파일: 이 Mac 에만 있고, 누르면 미리보기가 열립니다. 지난 기록에서 읽은 것(imported)은 원본이 없으면 이름만 보여요. */}
         {e.files?.length > 0 && <div className="ai-me-files"><MessageFiles files={historyFiles ? e.files : logFiles(e)} source={historyFiles ? imported : source} onPicture={onPicture} onToast={onToast} /></div>}
         {e.staged?.length > 0 && <div className="ai-me-files">{sending && !e.text && !e.quotes?.length && <SendState state="sending" />}<MessageFiles files={e.staged} source={source} onPicture={onPicture} onToast={onToast} /></div>}
+        {notesLast && <div className="ai-me-notes">{notes}</div>}
         {unanswered && <div className="ai-event"><Icon.Info size={14} /><span>{t('ai.chat.unanswered')}</span></div>}
       </>
     );
