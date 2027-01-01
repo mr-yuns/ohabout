@@ -1266,7 +1266,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
             // 게임 이름 명령(/돌림판·/주사위)은 뒤에 항목·제목을 쓰므로 띄어 써도 바로 실행하지 않고 보낼 때 실행해요.
             const typed = !threadMode && slash && !slashOff.current ? leadingSlash(e.target.value, CHANNEL_COMMANDS) : null;
             if (typed && !typed.command.args) { runSlash(typed.command, typed.rest); return; }
-            composing.current = !!e.nativeEvent.isComposing;
+            composing.current = !!e.nativeEvent?.isComposing;
             updateDraftText(e.target.value, beforeEdit.current); beforeEdit.current = null; refreshMention(e.target); if (!threadMode) sendTyping(roomId, !e.target.value);
           }}
           onCompositionEnd={() => { composing.current = false; followDraft(); }}

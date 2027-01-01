@@ -536,7 +536,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
           onCompositionEnd={() => { composing.current = false; draft.follow(members); }}
           onChange={(e) => {
             const next = e.target.value;
-            composing.current = !!e.nativeEvent.isComposing;
+            composing.current = !!e.nativeEvent?.isComposing;
             if (onMentionNeed && next.includes('@')) onMentionNeed(); // 구성원이 많은 방: @ 를 치면 멘션 명단을 받아요(이미 받았으면 그대로)
             setText(next);
             setCaret(e.target.selectionStart ?? next.length);
