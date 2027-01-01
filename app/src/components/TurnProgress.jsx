@@ -85,6 +85,13 @@ export function StepsLine({ line, k, parts, sid, withTodo = false, onToast }) {
   return line.only ? <StepLink line={line} k={k} sid={sid} onToast={onToast} /> : <StepFold line={line} k={k} parts={parts} sid={sid} withTodo={withTodo} onToast={onToast} />;
 }
 
+// 접은 줄 하나: 왼쪽은 누르는 줄, 오른쪽 끝은 그 일이 낸 그림(있을 때만). 그림을 누르면 줄을 펼치지 않고 크게 봐요
+const FoldRow = ({ line, open, press }) => {
+  const { t } = useT();
+  const head = <button type="button" className="turn-fold-line" {...press}><LineHead line={line} open={open} /></button>;
+  return line.images?.length ? <div className="turn-fold-row">{head}<ToolImages line images={line.images} label={picsLabel(null, t)} /></div> : head;
+};
+
 const LineHead = ({ line, open }) => (
   <>
     <span className="turn-fold-label" title={line.label}>{line.label}</span>
@@ -100,7 +107,7 @@ function StepLink({ line, k, sid, onToast }) {
   const { open, lone, press } = useStep(r, sid, true);
   return (
     <div className="turn-fold" data-fold={k}>
-      <button type="button" className="turn-fold-line" {...press}><LineHead line={line} open={open} /></button>
+      <FoldRow line={line} open={open} press={press} />
       {open && <div className="turn-fold-body"><StepBody r={r} lone={lone} sid={sid} onToast={onToast} /></div>}
     </div>
   );
@@ -112,7 +119,7 @@ function StepFold({ line, k, parts, sid, withTodo, onToast }) {
   const open = useFoundAny(parts) || own;
   return (
     <div className="turn-fold" data-fold={k}>
-      <button type="button" className="turn-fold-line" aria-expanded={open} onClick={toggle}><LineHead line={line} open={open} /></button>
+      <FoldRow line={line} open={open} press={{ 'aria-expanded': open, onClick: toggle }} />
       {open && <StepList parts={parts} sid={sid} withTodo={withTodo} onToast={onToast} />}
     </div>
   );
@@ -128,12 +135,12 @@ export const TurnFlow = memo(function TurnFlow({ parts, sid, foldKey = sid, live
   if (!keep.current) keep.current = new Map();
   const blocks = useMemo(() => keepBlocks(flowTurn(parts, { boardById, live, now }), keep.current), [parts, boardById, live, now]);
   const { t } = useT();
-  // 접힌 줄이 많은 답도 보이는 것이 적어, 보이는 줄만 그리는 칸(LiveRows)은 쓰지 않아요. 도구 결과 그림은 낸 일 바로 아래 제자리에(접은 줄 안에서는 다시 그리지 않음)
+  // 접힌 줄이 많은 답도 보이는 것이 적어, 보이는 줄만 그리는 칸(LiveRows)은 쓰지 않아요. 찍은 화면은 낸 일의 줄 오른쪽 끝에(FoldRow), 만든 그림은 그 줄 바로 아래에(펼친 줄 안에서는 다시 그리지 않음)
   return (
     <LiveScroll.Provider value={null}><PicsInFlow.Provider value>
       {blocks.map((b, i) => (b.kind === 'show'
         ? <PartList key={b.id} parts={b.parts} sid={sid} approvals={approvals} onToast={onToast} streaming={live} tail={i === blocks.length - 1} />
-        : b.kind === 'pics' ? <ToolImages key={b.id} images={b.images} label={picsLabel(b.parts.every((p) => p.group === 'imageGen') ? b.parts[0] : null, t)} />
+        : b.kind === 'pics' ? <ToolImages key={b.id} images={b.images} label={picsLabel(b.parts[0], t)} />
           : <StepsLine key={b.id} line={b} k={workFold(foldKey, b.n)} parts={b.parts} sid={sid} withTodo={!live} onToast={onToast} />))}
     </PicsInFlow.Provider></LiveScroll.Provider>
   );

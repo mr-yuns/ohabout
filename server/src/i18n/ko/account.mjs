@@ -44,16 +44,9 @@ export default {
     auto: '자동',
     colorN: '색 {n}',
     revert: '되돌리기',
-    open: '공개',
-    openTo: { name: '이름 공개', title: '직함 공개', email: '이메일 공개' },
-    seenAs: (p) => `다른 사람에게는 ${p.name}${josa(p.name, '으로/로')} 보여요`,
-    advised: '비공개 권장', // 공개를 켠 칸 아래
-    // 회사 사람이거나 회사 워크스페이스에 들어 있는 사람: 그 안에서는 늘 보여서, 스위치는 회사 밖만 정해요
-    outside: {
-      open: '회사 밖에도 공개',
-      openTo: { name: '이름을 회사 밖에도 공개', title: '직함을 회사 밖에도 공개', email: '이메일을 회사 밖에도 공개' },
-      seenAs: (p) => `회사 밖에서는 ${p.name}${josa(p.name, '으로/로')} 보여요`,
-    },
+    private: '비공개 프로필',
+    privateHint: '이름·직함·이메일·사진 대신 임시 이름만 보여요',
+    outsideAs: (p) => `회사 밖에서는 늘 ${p.name}${josa(p.name, '으로/로')} 보여요`, // 공개한 회사 계정
     redraw: '다시 뽑기',
   },
   login: {

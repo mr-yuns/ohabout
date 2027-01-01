@@ -20,7 +20,7 @@ import { roomKind } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { LIVE_STATES, bgEntryText, bgSummary, partTaskState, span, stateWord } from '../lib/aiTasks.js';
 import { answerApproval, sendAnswer, useApprovalUndo } from '../lib/approvalUndo.js';
-import { APPROVAL_STATE, approveLabel, askedOnce, askedText, blockedText, planChoicesShown, keptPlan, quietLabel, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockedWaitKind, dockedWaitText, dockStep, failNote, partTarget, showPlan, shownTarget, STATUS_LABEL, agentStats, changedFiles, FILES_SHOWN, fileKind, diffRows, groupLabel, groupParts, groupStatus, keepLines, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, thinkingLabel, thinkingTitle, todoLabel, toolMeta } from '../lib/aiParts.js';
+import { lineCells, APPROVAL_STATE, approveLabel, askedOnce, askedText, blockedText, planChoicesShown, keptPlan, quietLabel, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockedWaitKind, dockedWaitText, dockStep, failNote, partTarget, showPlan, shownTarget, STATUS_LABEL, agentStats, changedFiles, FILES_SHOWN, fileKind, diffRows, groupLabel, groupParts, groupStatus, keepLines, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, thinkingLabel, thinkingTitle, todoLabel, toolMeta } from '../lib/aiParts.js';
 import { partMatches } from '../lib/chatFind.js';
 import { num, aiLabelOf } from '../lib/format.js';
 import ApprovalAsk, { AskParts, OnlyDeny, OpenWhole, SvcWhy, onceOf, partsView } from './ApprovalAsk.jsx';
@@ -196,19 +196,25 @@ const ThinkingPart = memo(function ThinkingPart({ p, k }) {
 
 /** 도구 결과의 이미지 작은 그림 줄: 누르면 크게 봅니다(내 에이전트 대화에서만). 받지 못하면 "이미지를 찾지 못했어요". 접지 않고 그 일 바로 아래 제자리에 둬요(TurnFlow·ToolPart) */
 export const picsLabel = (p, t) => t(p?.group === 'imageGen' ? 'ai.parts.madeImage' : 'ai.parts.resultImage');
-export function ToolImages({ images, label }) {
+// line: 접은 줄의 오른쪽 끝에 작게 몇 장만(LINE_CELLS). 넘치면 마지막 칸이 "+N"이고, 누르면 거기서부터 넘겨 봐요
+const LINE_CELLS = 4;
+export function ToolImages({ images, label, line = false }) {
   const { t } = useT();
   const opener = useContext(FileOpener);
   const row = useContext(CodeRow); // 어느 줄의 그림인지
   label = label || t('ai.parts.image');
   if (!images?.length) return null;
+  const { shown, rest } = lineCells(images, line ? LINE_CELLS : Infinity);
+  const open = (i) => (opener?.image ? () => opener.image(images[i].ref, `${label} ${i + 1}`, row) : null);
+  const more = t('ai.parts.moreImages', { n: rest });
   return (
-    <div className="part-images">
-      {images.map((im, i) => <ToolImage key={`${im.ref}:${i}`} im={im} name={`${label} ${i + 1}`} onOpen={opener?.image ? () => opener.image(im.ref, `${label} ${i + 1}`, row) : null} />)}
+    <div className={`part-images${line ? ' on-line' : ''}`}>
+      {shown.map((im, i) => <ToolImage key={`${im.ref}:${i}`} im={im} name={`${label} ${i + 1}`} onOpen={open(i)} small={line} />)}
+      {rest > 0 && (open(0) ? <button type="button" className="part-image more" data-pic={images[shown.length].ref} title={more} aria-label={more} onClick={open(shown.length)}>+{rest}</button> : <span className="part-image more">+{rest}</span>)}
     </div>
   );
 }
-function ToolImage({ im, name, onOpen }) {
+function ToolImage({ im, name, onOpen, small = false }) {
   const { t } = useT();
   const [src, setSrc] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -218,6 +224,7 @@ function ToolImage({ im, name, onOpen }) {
     thumbOf(aiImageSource, { id: im.ref }).then((s) => alive && setSrc(s), () => alive && setFailed(true));
     return () => { alive = false; };
   }, [im.ref]);
+  if (failed && small) return <span className="part-image" title={t('ai.parts.imageMissing')}><Icon.Image size={14} /></span>;
   if (failed) return <span className="part-image missing">{sentenceLines(t('ai.parts.imageMissing'))}</span>;
   const img = src ? <img src={src} alt={name} draggable={false} /> : <i className="part-image-wait" aria-label={t('ai.parts.imageLoading', { name })} />;
   return onOpen ? <button type="button" className="part-image" data-pic={im.ref} title={t('ai.parts.imageOpen', { name })} onClick={onOpen}>{img}</button> : <span className="part-image">{img}</span>;

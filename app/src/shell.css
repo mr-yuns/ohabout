@@ -576,9 +576,9 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 .rail .rail-tip.dock-item { position: relative; }
 .rail .rail-tip.dock-item:hover { z-index: 2; }
 .rail .new-dot.corner { top: 4px; right: 4px; }
-/* 업데이트: 둘레 빛이 도는 고리 단추(RingButton), 받는 동안은 % 만큼 찬 고리 */
-.rail .rail-ring { border-radius: var(--r-ctl); }
-.rail .rail-ring .ring-btn-face { min-width: 36px; min-height: 36px; padding: 0; border-radius: var(--r-chip); color: var(--accent-ink); }
+/* 업데이트: 둘레 빛이 도는 동그란 고리 단추(RingButton), 받는 동안은 % 만큼 찬 고리. 준비·확인·실패도 같은 32px 동그라미예요 */
+.rail .rail-ring { justify-self: center; align-self: center; margin: 4px; padding: 2px; border-radius: 50%; }
+.rail .rail-ring .ring-btn-face { width: 28px; height: 28px; min-width: 0; min-height: 0; padding: 0; color: var(--accent-ink); }
 .rail-ring-pct { font-size: var(--fs-caption); font-weight: 600; font-variant-numeric: tabular-nums; }
 /* 위 막대: 가운데 검색 알약은 너무 길지 않게 가운데로, 종은 맨 오른쪽 둥근 유리. 다른 워크스페이스 새 글은 회색 점(판정 대기는 빨강). */
 .tb-cmd { flex: none; width: var(--tb-cmd-w); margin: 0 auto 0 var(--tb-cmd-x); }

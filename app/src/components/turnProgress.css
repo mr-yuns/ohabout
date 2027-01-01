@@ -1,5 +1,8 @@
 /* 간단히 보기의 진행 화면(TurnProgress.jsx): 접은 한 줄·펼친 목록·할 일 카드. 값은 확정 시안(design/agent-progress/v3/v3.css·v3b.css)과 같고 색·글자는 앱 토큰만 써요. */
 .turn-fold { min-width: 0; }
+/* 그림을 낸 일의 줄: 오른쪽 끝에 작은 그림(ToolImages line) */
+.turn-fold-row { display: flex; align-items: center; gap: 12px; }
+.turn-fold-row > .turn-fold-line { min-width: 0; }
 .turn-fold-line { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 28px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-ui); color: var(--sub); opacity: .82; text-align: left; cursor: pointer; transition: opacity var(--dur-fast) var(--ease-out); }
 .turn-fold-line:hover { opacity: 1; }
 .turn-fold-line:focus-visible { opacity: 1; border-radius: var(--r-chip); }

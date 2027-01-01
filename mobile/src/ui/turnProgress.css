@@ -1,5 +1,8 @@
 /* 폰의 진행 화면(TurnProgress.jsx): 접은 한 줄·펼친 목록·할 일 카드. 값은 확정 시안(design/agent-progress/v3, 시안-4)과 같고 색·글자는 앱 토큰만 써요. 누르는 줄은 44 이상. */
 .turn-fold { min-width: 0; }
+/* 그림을 낸 일의 줄: 오른쪽 끝에 작은 그림 */
+.turn-fold-row { display: flex; align-items: center; gap: 12px; }
+.turn-fold-row > .turn-fold-line { min-width: 0; }
 .turn-fold-line { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: var(--tap); padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-sub); color: var(--sub); text-align: left; }
 .turn-fold-line:active, .turn-all:active, .turn-stop-all:active { opacity: .6; }
 .turn-fold-line svg { flex: none; }

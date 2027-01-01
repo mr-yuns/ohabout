@@ -5,6 +5,6 @@ import { createContext } from 'react';
 
 export const AgentOpen = createContext(null);
 export const StepOpen = createContext(null);
-// 도구 결과 그림 줄(AiParts.jsx 의 ToolImages, 대화가 줌): 흐름·단계 줄·보조 에이전트 판이 낸 일 바로 아래 제자리에 그려요. props { refs }
+// 도구 결과 그림 줄(AiParts.jsx 의 ToolImages, 대화가 줌): 흐름·단계 줄·보조 에이전트 판이 낸 일의 자리에 그려요. props { refs, line(접은 줄의 오른쪽 끝에 작게) }
 export const PicStrip = createContext(null);
 export const scopeName = (scope) => (scope?.kind === 'room' ? `room:${scope.roomId}` : `solo:${scope?.key}`);

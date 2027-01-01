@@ -524,6 +524,7 @@ export default {
     imageOpen: '{name}\nSelect to view larger.',
     madeImage: 'Generated image',
     resultImage: 'Result image',
+    moreImages: (p, h) => h.plural(p.n, { one: 'View # more image', other: 'View # more images' }), // The +3 at the end of a folded line
     result: 'Result',
     tool: 'Tool',
     fullResult: 'Full result of {name}',

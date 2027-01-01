@@ -20,6 +20,7 @@ import { THUMB_EDGE, FULL_EDGE, videoFile } from './fileKinds.mjs';
 import { Connection, ROOM_PROTO } from './connection.mjs';
 import { plainHttp, serverAddress } from './serverAddress.mjs';
 import { passwordMinOf } from './passwordRule.mjs';
+import { cardName, cardTitle } from '../core/myName.mjs';
 import { inviteProblem, inviteTokenFromUrl, pendingInvite } from '../core/inviteLinks.mjs';
 import { popupInviteShare } from './inviteShare.mjs';
 import { svcRunFromUrl } from '../core/serviceBotText.mjs';
@@ -3036,7 +3037,7 @@ async function startSession(token, user, keys, { remember = true, keep } = {}) {
     dropAccount(a.id);
   }
   const before = held.list();
-  putAccount({ id, base, serverUrl, userId: user.id, email: user.email || '', name: user.realName || user.name || '', title: user.title || '', tone: user.tone ?? null, token, keep: sessionKeep }, remember);
+  putAccount({ id, base, serverUrl, userId: user.id, email: user.email || '', name: cardName(user), title: cardTitle(user), tone: user.tone ?? null, token, keep: sessionKeep }, remember);
   held.signedIn({ id, serverUrl, userId: user.id });
   if (!store.lostAccounts()) dropUnsentExcept([...accountList(), ...held.list()]); // 목록에 없던 다른 계정이 남겨 둔 파일과 지시: 화면이 그 계정의 글을 지우는 때(App.jsx dropStrayDrafts)와 같게
   before.filter((x) => x.id !== id && !held.find(x.id)).forEach(cleared.note); // 위와 화면이 지운 것을 서버에 알려요
@@ -3850,7 +3851,7 @@ async function parkSession() {
   const id = accountIdOf(sessionBase, me.id);
   const saved = await accountKeys(id).save({ serverUrl: sessionBase, userId: me.id, publicKey: vault.me.publicKey, privateKey: vault.me.privateKey, signPublicKey: vault.me.signPublicKey, signKey: vault.me.signKey });
   if (!saved) throw localError(t('main.app.cantSwitchAccountsBecause'));
-  putAccount({ id, base: sessionBase, serverUrl: store.get('serverUrl'), userId: me.id, email: me.email || '', name: me.realName || me.name || '', title: me.title || '', tone: me.tone ?? null, token, keep: sessionKeep });
+  putAccount({ id, base: sessionBase, serverUrl: store.get('serverUrl'), userId: me.id, email: me.email || '', name: cardName(me), title: cardTitle(me), tone: me.tone ?? null, token, keep: sessionKeep });
   await endSession({ park: true });
 }
 // 세워 둔 계정의 로그인을 서버에서 끝냅니다(지금 연결과 다른 토큰이라 직접 보냄). 닿지 못해도 이 Mac 에서는 지웁니다.

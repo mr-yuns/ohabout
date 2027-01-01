@@ -1869,6 +1869,12 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .ai-images.in-flow { margin: 8px 0 12px; }
 .ai-image { display: inline-flex; align-items: center; justify-content: center; width: 5.5rem; height: 4.2rem; padding: 0; border: 1px solid var(--line); border-radius: var(--r-xs); background: var(--surface); overflow: hidden; }
 .ai-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 접은 줄의 오른쪽 끝(TurnProgress.jsx StepsLine): 작은 그림이지만 누르는 자리는 줄 높이만큼 */
+.ai-images.on-line { flex: none; flex-wrap: nowrap; gap: 6px; margin: 0 0 0 auto; }
+.on-line .ai-image { position: relative; overflow: visible; width: 38px; height: 30px; color: var(--sub); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.on-line .ai-image > img { border-radius: inherit; }
+.on-line button.ai-image::after { content: ''; position: absolute; inset: calc((30px - var(--tap)) / 2) -3px; }
+.on-line .ai-image.more { border-color: transparent; background: var(--chip); }
 .ai-image.wait { background: var(--line); opacity: .5; }
 .ai-image.missing { width: auto; height: auto; padding: 4px 8px; font-size: var(--fs-xs); color: var(--sub); }
 /* 내가 보낸 사진(AiParts.jsx SentPics): 말풍선 아래 오른쪽. 받기 전에도 같은 크기라 줄이 밀리지 않아요 */

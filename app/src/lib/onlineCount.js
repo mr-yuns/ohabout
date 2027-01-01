@@ -10,6 +10,7 @@
 // - 방 구성원의 초록 점(presence=1 전체 집합)은 이 규칙과 상관없이 그대로예요.
 // 폰도 @app/lib/onlineCount.js 로 그대로 써요. 그래서 window·room 같은 Electron 전용 값은 쓰지 않고 api 를 인자로 받아요.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { cardName, cardTitle } from '../../core/myName.mjs';
 import { knowsMember } from './spaces.js';
 import { createPager } from './pager.js';
 import { filterPeople } from './people.js';
@@ -61,7 +62,7 @@ export const presenceName = (space, ev) => (space && !space.isDefault && space.c
 
 /** 접속 목록에 넣을 나(서버 목록에 내가 빠졌을 때만 씀): 같은 규칙으로 고른 이름·직함. */
 export const selfIn = (space, me) => (space?.companyPlace === true || (space?.isDefault && me.companyPlace === true)
-  ? { name: me.realName || me.name, title: me.realTitle ?? me.title } : { name: me.name, title: me.title });
+  ? { name: cardName(me), title: cardTitle(me) } : { name: me.name, title: me.title });
 
 /** 접속 수·전체 수(목록 머리와 막대 배지가 같은 값을 씀). */
 export function onlineCounts(rows) {
@@ -368,7 +369,7 @@ export function useSpaceOnline({ api, space = null, spaces = [], ready = false, 
   const search = useCallback(async (text) => await feed.current?.search(text) ?? [], []);
   // 내 정보는 줄에 보이는 값만 봐요(내 계정 객체가 다른 일로 새로 만들어져도 줄을 다시 만들지 않게).
   const self = useMemo(() => (me ? { id: me.id, ...selfIn(space, me), email: me.email, statusText: me.statusText, tone: me.tone, photoV: me.photoV } : null),
-    [me?.id, me?.name, me?.title, me?.realName, me?.realTitle, me?.companyPlace, space?.isDefault, space?.companyPlace, me?.email, me?.statusText, me?.tone, me?.photoV]);
+    [me?.id, me?.name, me?.title, me?.realName, me?.realTitle, me?.open, me?.companyPlace, space?.isDefault, space?.companyPlace, me?.email, me?.statusText, me?.tone, me?.photoV]);
   const rows = useMemo(() => onlineRows(got.people, self), [got.people, self]);
   // 쪽 모드: 서버가 센 수(나는 연결돼 있으면 늘 접속 중). 내가 이 범위 목록에 없으면(onlineRows 가 맨 위에 넣음) 전체 수에도 나를 더해요
   // (접속 수가 전체 수를 넘지 않게, 예전 한 번에 받는 목록과 같은 셈). 쪽을 모르는 서버: 받은 줄로 세요.

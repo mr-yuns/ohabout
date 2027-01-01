@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CARD_ROWS, cardItems, cardRows, didSummary, flowTurn, joinAuto, keepBlocks, keepCard, keepRows, liveCarry, nowDoing, nowList, nowSteps, nowTail, freshParts, sawParts, progressCard, rowIdOf, stepRows, stepsLine, waitingParts } from '../src/lib/turnProgress.js';
+import { lineCells } from '../src/lib/aiParts.js';
 import { foldOf } from '../src/lib/steerOrder.js';
 import { statusPieces, statusView, troubleLine } from '../src/lib/aiTasks.js';
 import { setLocale } from '../core/i18n/index.mjs';
@@ -395,23 +396,29 @@ test('연 채로 둔 판: 끝난 명령은 다음 차례가 시작돼도 다시 
   assert.equal(freshParts(sawParts(sawParts(undefined, [run], [me]), [next], [me]), [run], [me])[0].status, 'done');
 });
 
-test('답의 흐름: 도구 결과 그림은 그 일 바로 아래 제자리에, 뒤의 글과 일은 그 아래로 이어요(Mac·폰 같음, 2027-01-01)', () => {
+test('답의 흐름: 찍은 화면은 낸 일의 줄 오른쪽 끝에(images), 만든 그림은 그 줄 바로 아래 제자리에 크게(Mac·폰 같음, 2027-01-01)', () => {
   const shot = (ref, extra = {}) => tool('read', `${ref}.png`, { group: 'imageView', images: [{ ref: `${ref}.png` }], ...extra });
-  const pic = (list, o) => flowTurn(list, o).map((b) => (b.kind === 'pics' ? b.images.map((x) => x.ref ?? x) : b.kind === 'show' ? b.parts.map((p) => p.text ?? p.id) : 'steps'));
+  const made = (ref) => tool('imageGen', ref, { images: [{ ref: `${ref}.png` }] });
+  const refs = (list) => list.map((x) => x.ref ?? x);
+  const pic = (list, o) => flowTurn(list, o).map((b) => (b.kind === 'pics' ? { made: refs(b.images) } : b.kind === 'show' ? b.parts.map((p) => p.text ?? p.id).join() : refs(b.images)));
   const list = [say('봤어요'), tool('read', 'a.md'), shot('a'), shot('b'), say('가운데 글'), tool('command', 'npm test'), shot('c'), tool('read', 'z.md'), say('끝')];
-  assert.deepEqual(pic(list), [['봤어요'], 'steps', ['a.png', 'b.png'], ['가운데 글'], 'steps', ['c.png'], 'steps', ['끝']], '잇단 그림은 한 줄로 모으고 다음 일은 새 줄');
+  assert.deepEqual(pic(list), ['봤어요', ['a.png', 'b.png'], '가운데 글', ['c.png'], '끝'], '글과 글 사이의 일은 그림이 있어도 한 줄');
   assert.deepEqual(pic(list, { live: true }), pic(list), '도는 중에도 같은 자리');
-  const blocks = flowTurn(list);
-  assert.deepEqual(blocks.filter((b) => b.kind === 'steps').map((b) => b.n), [0, 1, 2], '그림 줄은 일 묶음 순번을 세지 않음');
-  assert.equal(blocks[1].parts.length, 3, '그림을 낸 일도 그 줄(펼치면 보임)에 들어 있음');
-  // 폰이 받는 조각(참조 글)도 같고, 옛 Mac 이 준 그림 수(숫자)는 흐름에 그리지 않아요
-  assert.deepEqual(pic([say('가'), tool('browser', 'shot', { images: ['d.png'] }), say('나')]), [['가'], 'steps', ['d.png'], ['나']]);
-  assert.deepEqual(pic([say('가'), tool('browser', 'shot', { images: 2 }), say('나')]), [['가'], 'steps', ['나']]);
-  // 보조 에이전트가 낸 그림도 그 줄 바로 아래 제자리에(보조 에이전트 칸에도 그대로 있음). 그림 줄은 그림을 낸 일만 들고 있어요
-  const agent = tool('agent', '조사', { group: 'agent' });
-  assert.deepEqual(pic([say('가'), agent, shot('e', { parent: agent.id, sub: true }), say('나')]), [['가'], 'steps', ['e.png'], ['나']]);
-  const sub = flowTurn([say('가'), agent, shot('e', { parent: agent.id, sub: true }), say('나')]).find((b) => b.kind === 'pics');
-  assert.deepEqual(sub.parts.map((p) => p.target), ['e.png']);
-  // 하는 중 줄이 맡는 마지막 일 뒤에 그림이 나왔으면 그 일의 줄과 그림이 흐름에 남아요
-  assert.deepEqual(pic([say('가'), shot('f')], { live: true, now: true }), [['가'], 'steps', ['f.png']]);
+  assert.deepEqual(pic([say('가'), made('x'), made('y'), tool('read', 'z.md'), shot('a'), say('나')]), ['가', [], { made: ['x.png', 'y.png'] }, ['a.png'], '나'], '만든 그림은 줄에 작게 두지 않고, 다음 일은 새 줄');
+  assert.deepEqual(flowTurn([made('x'), shot('a')]).filter((b) => b.kind === 'steps').map((b) => b.n), [0, 1], '그림 줄은 일 묶음 순번을 세지 않음');
+  // 폰이 받는 조각(참조 글)도 같고, 옛 Mac 이 준 그림 수(숫자)는 그리지 않아요
+  assert.deepEqual(pic([say('가'), tool('browser', 'shot', { images: ['d.png'] }), say('나')]), ['가', ['d.png'], '나']);
+  assert.deepEqual(pic([say('가'), tool('browser', 'shot', { images: 2 }), say('나')]), ['가', [], '나']);
+  // 보조 에이전트가 낸 그림은 그 보조 에이전트의 줄에. 아직 도는 중이어도 그림이 왔으면 줄이 보여요
+  const agent = (status) => tool('agent', '조사', { group: 'agent', status });
+  for (const status of ['done', 'running']) { const a = agent(status); assert.deepEqual(pic([say('가'), a, shot('e', { parent: a.id, sub: true }), say('나')], { live: true }), ['가', ['e.png'], '나'], status); }
+  // 하는 중 줄이 맡는 마지막 일이 그림을 냈으면 그 줄이 흐름에 남고, 하는 중 줄은 그 줄을 가리켜요
+  const tail = [say('가'), shot('f'), tool('command', 'npm test', { status: 'running' })];
+  assert.deepEqual(pic(tail, { live: true, now: true }), ['가', ['f.png']]);
+  assert.deepEqual([nowTail(tail).last, nowTail(tail).n, nowTail([say('가'), tool('read', 'a.md')]).last], [false, 0, true]);
+});
+
+test('줄에 둘 그림 칸: 넘치면 마지막 칸이 남은 수(+N)', () => {
+  const of = (n, max) => { const r = lineCells(Array.from({ length: n }, (_, i) => i), max); return [r.shown.length, r.rest]; };
+  assert.deepEqual([of(1, 4), of(4, 4), of(5, 4), of(12, 4), of(4, 3)], [[1, 0], [4, 0], [3, 2], [3, 9], [2, 2]]);
 });
