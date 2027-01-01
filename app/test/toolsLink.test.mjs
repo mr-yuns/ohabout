@@ -23,6 +23,8 @@ createInterface({ input: process.stdin }).on('line', (l) => { const m = JSON.par
   else if (m.method === 'tools/list') say(m.id, { tools: [{ name: 'info', description: JSON.stringify({ cwd: process.cwd(), arg: process.argv[2], key: process.env.MY_KEY, leak: process.env.OPENAI_API_KEY || process.env.GITHUB_TOKEN || '' }), inputSchema: { type: 'object' } }] }); });
 setInterval(() => {}, 1000);`;
 
+const INIT_MS = 2500; // 첫 답을 기다리는 시간을 보는 시험: 바쁜 기계에서 프로세스가 늦게 떠도 이 안에는 답해요
+
 function world(t, o = {}) {
   const dir = tempDir();
   const secrets = new ToolSecrets({ file: join(dir, 's.bin'), safeStorage });
@@ -276,21 +278,20 @@ test('다른 출처로 리디렉션되면 넣은 값과 토큰을 모두 떼고,
 });
 
 test('도구가 답하지 않으면 정한 시간 안에 그 도구만 오류로 답하고, 연결 실패로 적고, 띄운 프로세스를 끝내요', async (t) => {
-  const w = world(t, { initMs: 150 });
-  const pid = join(w.dir, 'pid'), js = join(w.dir, 'mute.mjs');
+  const pid = join(tempDir(), 'pid'), js = join(dirname(pid), 'mute.mjs');
   writeFileSync(js, `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(pid)}, String(process.pid)); process.stdin.resume(); setInterval(() => {}, 1000);`);
   const mute = createServer((req) => { req.resume(); });
   const base = await listen(mute);
   t.after(() => { mute.closeAllConnections(); mute.close(); });
-  for (const def of [{ type: 'stdio', command: 'node', args: [js], env: {}, cwd: '' }, { type: 'http', url: `${base}/mcp`, headers: {} }, { type: 'sse', url: `${base}/mcp`, headers: {} }]) {
-    w.notes.length = 0;
+  await Promise.all([{ type: 'stdio', command: 'node', args: [js], env: {}, cwd: '' }, { type: 'http', url: `${base}/mcp`, headers: {} }, { type: 'sse', url: `${base}/mcp`, headers: {} }].map(async (def) => {
+    const w = world(t, { initMs: INIT_MS });
     const x = w.tool(def);
     const a = rpc((await w.links.bridge(x, x.mcps[0])).args[1]);
-    const r = await Promise.race([a.hello(), new Promise((ok) => { setTimeout(() => ok('none'), 4000).unref(); })]);
+    const r = await Promise.race([a.hello(), new Promise((ok) => { setTimeout(() => ok('none'), 15000).unref(); })]);
     assert.match(r.error?.message || JSON.stringify(r), /Box/, def.type);
     assert.deepEqual(w.notes, [['t1', 'box', 'failed', 'tooSlow']], def.type);
     a.end();
-  }
+  }));
   const p = Number(readFileSync(pid, 'utf8'));
   await until(() => { try { process.kill(p, 0); return false; } catch { return true; } });
 });
@@ -360,8 +361,7 @@ test('도는 확인은 끊을 수 있어요: 띄운 프로세스를 바로 끝�
 });
 
 test('initialize 에는 답하고 도구 목록에서 멈춘 도구도 정한 시간 안에 오류로 답하고, 연결 실패로 적어요', async (t) => {
-  const w = world(t, { initMs: 150 });
-  const js = join(w.dir, 'half.mjs');
+  const js = join(tempDir(), 'half.mjs');
   writeFileSync(js, STDIO.replace("else if (m.method === 'tools/list') say(", "else if (m.method === 'never') say("));
   const half = createServer(async (req, res) => {
     let s = ''; for await (const d of req) s += d;
@@ -372,21 +372,22 @@ test('initialize 에는 답하고 도구 목록에서 멈춘 도구도 정한 �
   });
   const base = await listen(half);
   t.after(() => { half.closeAllConnections(); half.close(); });
-  for (const def of [{ type: 'stdio', command: 'node', args: [js], env: {}, cwd: '' }, { type: 'http', url: `${base}/mcp`, headers: {} }]) {
-    w.notes.length = 0;
+  await Promise.all([{ type: 'stdio', command: 'node', args: [js], env: {}, cwd: '' }, { type: 'http', url: `${base}/mcp`, headers: {} }].map(async (def) => {
+    const w = world(t, { initMs: INIT_MS });
     const x = w.tool(def);
     const a = rpc((await w.links.bridge(x, x.mcps[0])).args[1]);
     assert.ok((await a.hello()).result, def.type);
-    const r = await Promise.race([a.ask('tools/list'), new Promise((ok) => { setTimeout(() => ok('none'), 4000).unref(); })]);
+    const r = await Promise.race([a.ask('tools/list'), new Promise((ok) => { setTimeout(() => ok('none'), 15000).unref(); })]);
     assert.match(r.error?.message || JSON.stringify(r), /Box/, def.type);
     assert.deepEqual(w.notes, [['t1', 'box', 'failed', 'tooSlow']], def.type);
     a.end();
-  }
+  }));
 });
 
 test('도구가 없는 서버나 목록을 묻지 않는 에이전트는 기다리지 않아요. 첫 목록 뒤의 느린 일도 끊지 않아요', async (t) => {
-  const w = world(t, { initMs: 150 });
+  const late = INIT_MS + 400;
   const run = async (name, src, steps) => {
+    const w = world(t, { initMs: INIT_MS });
     const js = join(w.dir, name);
     writeFileSync(js, src);
     const x = w.tool({ type: 'stdio', command: 'node', args: [js], env: {}, cwd: '' });
@@ -394,12 +395,14 @@ test('도구가 없는 서버나 목록을 묻지 않는 에이전트는 기다�
     assert.ok((await a.hello()).result);
     await steps(a);
     a.end();
+    assert.deepEqual(w.notes, [], name);
   };
-  const rest = () => new Promise((ok) => { setTimeout(ok, 400); });
-  await run('none.mjs', STDIO.replace('capabilities: { tools: {} }', 'capabilities: { prompts: {} }'), rest);
-  await run('quiet.mjs', STDIO, rest);
-  await run('later.mjs', STDIO.replace("else if (m.method === 'tools/list') say(", "else if (m.method === 'slow') setTimeout(say, 400, m.id, {}); else if (m.method === 'tools/list') say("), async (a) => { assert.ok((await a.ask('tools/list')).result); assert.ok((await a.ask('slow')).result); });
-  assert.deepEqual(w.notes, []);
+  const rest = () => new Promise((ok) => { setTimeout(ok, late); });
+  await Promise.all([
+    run('none.mjs', STDIO.replace('capabilities: { tools: {} }', 'capabilities: { prompts: {} }'), rest),
+    run('quiet.mjs', STDIO, rest),
+    run('later.mjs', STDIO.replace("else if (m.method === 'tools/list') say(", `else if (m.method === 'slow') setTimeout(say, ${late}, m.id, {}); else if (m.method === 'tools/list') say(`), async (a) => { assert.ok((await a.ask('tools/list')).result); assert.ok((await a.ask('slow')).result); }),
+  ]);
 });
 
 test('원격 서버가 승인한 앱만 받는 서비스는 이 Mac 의 앱이 여는 서버로 이어요: 꺼져 있으면 켜는 법을, 켜면 바로', async (t) => {
