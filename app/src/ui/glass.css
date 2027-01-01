@@ -207,6 +207,10 @@
 :where(html[data-reduced-motion]) .draw-check path { stroke-dashoffset: 0; }
 
 svg.au-mark { display: block; flex: none; }
+.au-mark-tile { fill: var(--brand-tile); }
+.au-mark-edge { stroke: var(--brand-edge); }
+.au-mark path { fill: var(--on-light); }
+:root[data-theme="dark"] .au-mark path { fill: var(--on-dark); }
 
 /* Forced colors removes box shadows, including the insets used for input borders. */
 @media (forced-colors: active) {

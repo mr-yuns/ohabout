@@ -113,7 +113,7 @@ export const ROUTES = {
   'settings.botMemory': (p, c) => <BotMemoryRoomsPage room={c.room} rooms={c.rooms} onBack={c.back} onOpen={(roomId) => c.go('settings.botMemory.room', { roomId })} />,
   'botMemory.room': (p, c) => <BotMemoryPage room={c.room} roomId={p.roomId} title={c.rooms.find((r) => r.id === p.roomId)?.title || ''} place={c.rooms.find((r) => r.id === p.roomId) || null} toast={c.toast} onBack={c.back} />,
   'settings.botMemory.room': (p, c) => ROUTES['botMemory.room'](p, c), // 설정에서 들어온 같은 화면(아래 탭 막대가 남아요, PA7-24)
-  'settings.display': (p, c) => <DisplayPage theme={c.shared?.theme} onTheme={(t) => c.setShared('theme', t)} onBack={c.back} />,
+  'settings.display': (p, c) => <DisplayPage theme={c.shared?.theme} onTheme={(t) => c.setShared('theme', t)} toast={c.toast} onBack={c.back} />,
   'settings.language': (p, c) => <LanguagePage language={c.shared?.language} onLanguage={(l) => c.setShared('language', l)} onBack={c.back} />,
   'settings.devices': (p, c) => <DevicesPage room={c.room} toast={c.toast} onBack={c.back} />,
   'settings.about': (p, c) => <AboutPage prefs={c.room.prefs} onBack={c.back} onWhatsNew={() => c.go('settings.whatsNew')} />,

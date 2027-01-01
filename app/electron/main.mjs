@@ -67,6 +67,7 @@ import { WorkspaceSync } from './workspaceSync.mjs';
 import { purgeRoom, dropRoomCopy, sweepLeftCopies, markLeft, popoutToClose, accessVerdict, roomGoneError, sweepWorkspaces } from './roomPurge.mjs';
 import { cleanChatGroups } from './chatGroups.mjs';
 import { cleanSetting, cleanTheme, THEME_MODES } from '../core/settings.mjs';
+import { cleanAppIcon } from '../core/appIcon.mjs';
 import { ipcErrorKey } from './ipcErrorKey.mjs';
 import { cleanLanguage, resolveLocale } from '../core/i18n/locale.mjs';
 import { createI18n, getLocale, setLocale, t } from '../core/i18n/index.mjs';
@@ -7247,7 +7248,7 @@ const prefsNow = () => {
   // 대화 간격 줄이기는 취향 설정(compactChat)으로 남기고, 따로 정하지 않았으면 옛 값(labCompact)을 이어받습니다.
   const { labBookmarks, labCompact, labPopout, labRewrite, ...kept } = saved;
   // aiAutoResume: 한도가 풀리면 자동으로 이어서 하기(소유자 결정 2: 기본 켬) · aiTaskSummaries: 보조 에이전트 진행 요약(소유자 결정 1: 기본 켬)
-  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, aiAutoResume: true, aiTaskSummaries: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, aiAutoAnswer: false, flowAutoJoin: true, ...kept, askAiNoticed: personal.askAiNoticed || '', compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: !preferredAi || localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), language: cleanLanguage(personal.language), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, onboarding: personal.onboarding && typeof personal.onboarding === 'object' ? cleanSetting('onboarding', personal.onboarding).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() }; // hangul-ok: stable ids of the personal chat groups
+  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, aiAutoResume: true, aiTaskSummaries: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, aiAutoAnswer: false, flowAutoJoin: true, ...kept, askAiNoticed: personal.askAiNoticed || '', compactChat: compactChatOf(saved), appIcon: cleanAppIcon(saved.appIcon), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: !preferredAi || localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), language: cleanLanguage(personal.language), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, onboarding: personal.onboarding && typeof personal.onboarding === 'object' ? cleanSetting('onboarding', personal.onboarding).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() }; // hangul-ok: stable ids of the personal chat groups
 };
 handle('prefs:get', () => prefsNow());
 // 메인이 정한 실제 언어(auto 는 여기서 풀어 줌). 화면은 첫 그리기 전에 이걸 받고, 바뀌면 locale:changed 로 받아요.
@@ -7366,6 +7367,7 @@ handle('prefs:set', async (patch) => {
   const next = prefsNow();
   if ('dockBadge' in clean) showBadge();
   if ('windowVibrancy' in clean) applyVibrancy();
+  if ('appIcon' in clean) updateDockIcon();
   // 남의 질문에 내 AI 바로 쓰기의 기본값이 바뀌면: 상대에게 보이는 상태를 다시 알립니다. 꺼짐에서 켜짐으로 바뀌었으면 기본값을 따르는 모든 방의
   // 기준을 다시 잡아(다시 훑을 때 방마다 마지막 글 번호를 적음), 켠 뒤에 온 질문만 스스로 맡습니다.
   if ('aiAutoAnswer' in clean) {
@@ -8111,10 +8113,10 @@ function changeChatFont(command, source = BrowserWindow.getFocusedWindow()) {
   if (appWindows().includes(source)) source.webContents.send('ui:chatFontFeedback', chatFontPercent(size));
 }
 
-// Finder는 기본 타일을, 실행 중인 Dock은 macOS 모양에 맞는 타일을 표시합니다.
+// Finder와 꺼져 있을 때의 Dock은 기본 아이콘을, 실행 중인 Dock은 설정 › 화면에서 고른 아이콘을 macOS 밝기에 맞춰 표시합니다.
 function updateDockIcon() {
   if (process.platform !== 'darwin' || !app.dock?.setIcon) return;
-  const asset = nativeTheme.shouldUseDarkColors ? 'icon-dark.png' : 'icon.png';
+  const asset = join('icons', `${cleanAppIcon(store.get('prefs')?.appIcon)}${nativeTheme.shouldUseDarkColors ? '-dark' : ''}.png`);
   const path = app.isPackaged ? join(process.resourcesPath, asset) : join(here, '..', 'build', asset);
   if (existsSync(path)) app.dock.setIcon(nativeImage.createFromPath(path));
 }

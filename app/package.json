@@ -115,6 +115,10 @@
           "to": "icon-dark.png"
         },
         {
+          "from": "build/icons",
+          "to": "icons"
+        },
+        {
           "from": "build/ko.lproj",
           "to": "ko.lproj"
         },

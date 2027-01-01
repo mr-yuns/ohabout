@@ -50,6 +50,7 @@ final class OhaboutBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(OhaboutNotificationPreviewPlugin())
         bridge?.registerPluginInstance(OhaboutMotionPlugin())
         bridge?.registerPluginInstance(OhaboutThemePlugin())
+        bridge?.registerPluginInstance(OhaboutAppIconPlugin())
         bridge?.registerPluginInstance(OhaboutPhotosPlugin())
         bridge?.registerPluginInstance(OhaboutPickPlugin())
     }
@@ -127,5 +128,41 @@ public final class OhaboutMotionPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private static func preferences() -> [String: Bool] {
         ["reduced": UIAccessibility.isReduceMotionEnabled, "voiceOver": UIAccessibility.isVoiceOverRunning]
+    }
+}
+
+// 홈 화면 아이콘 고르기(설정 › 화면, src/bridge/appIcon.js). 고를 수 있는 색은 app/core/appIcon.mjs, 그림은 Assets 의 AppIcon-<색> 이에요.
+// 바꾸면 iOS 가 "아이콘을 변경했습니다" 창을 스스로 띄워요(앱이 끌 수 없음).
+@objc(OhaboutAppIconPlugin)
+public final class OhaboutAppIconPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "OhaboutAppIconPlugin"
+    public let jsName = "OhaboutAppIcon"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "get", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "set", returnType: CAPPluginReturnPromise)
+    ]
+    private static let standard = "sea"
+    private static let others = ["blue", "violet", "sunset", "candy", "aurora", "forest", "ink"]
+
+    @objc func get(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let name = UIApplication.shared.alternateIconName ?? ""
+            call.resolve(["icon": name.hasPrefix("AppIcon-") ? String(name.dropFirst("AppIcon-".count)) : Self.standard])
+        }
+    }
+
+    @objc func set(_ call: CAPPluginCall) {
+        let icon = call.getString("icon") ?? ""
+        guard icon == Self.standard || Self.others.contains(icon) else {
+            call.reject("unknown icon")
+            return
+        }
+        let name = icon == Self.standard ? nil : "AppIcon-\(icon)"
+        DispatchQueue.main.async {
+            guard UIApplication.shared.alternateIconName != name else { call.resolve(); return }
+            UIApplication.shared.setAlternateIconName(name) { error in
+                if let error = error { call.reject("Could not change the icon: \(error.localizedDescription)", "icon_failed") } else { call.resolve() }
+            }
+        }
     }
 }

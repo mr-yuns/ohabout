@@ -1,66 +1,75 @@
+// Draws every phone icon from app/core/appIcon.mjs: the iOS and Android app icons in all colour choices, splash screens and the Android status icon.
 // Run from any directory with node mobile/scripts/icons.mjs (requires rsvg-convert).
-// Use the website's approved parallax silhouette for every native app size and mask.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { APP_ICONS, DEFAULT_APP_ICON, MARK_PATHS, markSvg, tileSvg } from '../../app/core/appIcon.mjs';
 
 const ios = fileURLToPath(new URL('../ios/App/App/Assets.xcassets/', import.meta.url));
 const android = fileURLToPath(new URL('../android/app/src/main/res/', import.meta.url));
-const source = readFileSync(new URL('../../server/src/ohabout-site/mark.svg', import.meta.url), 'utf8');
-const view = source.match(/viewBox="([^"]+)"/)[1];
-const paths = Array.from(source.matchAll(/<path\s+d="([^"]+)"/g), ([, path]) => path.replace(/\s+/g, ' ').trim());
-if (paths.length !== 2) throw new Error('시차 심볼의 두 면을 찾을 수 없습니다.');
-const [first, second] = paths;
-const ink = '#191A1C', paper = '#FAF9F6';
 const canvas = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">${inner}</svg>`;
-function mark(size, color) {
-  const offset = (1024 - size) / 2;
-  return `<svg x="${offset}" y="${offset}" width="${size}" height="${size}" viewBox="${view}" fill="${color}"><path transform="translate(-2 -1)" d="${first}"/><path transform="translate(2 1)" d="${second}"/></svg>`;
-}
-function icon(bg, fg, radius = 0) {
-  return canvas(`<rect width="1024" height="1024" rx="${radius}" fill="${bg}"/>${mark(798, fg)}`);
-}
+function write(target, text) { mkdirSync(dirname(target), { recursive: true }); writeFileSync(target, text); }
 function png(svg, target, size) {
   mkdirSync(dirname(target), { recursive: true });
   execFileSync('rsvg-convert', ['-w', String(size), '-h', String(size), '-o', target], { input: svg });
 }
-const full = icon(ink, paper);
-const rounded = icon(ink, paper, 211);
-const round = icon(ink, paper, 512);
-const foreground = canvas(mark(555, paper)); // 108dp adaptive foreground, within the central 66dp safe zone.
 
-for (const [name, svg] of [
-  ['AppIcon-1024.png', full], ['AppIcon-1024-dark.png', full],
-  ['AppIcon-1024-tinted.png', icon('#000000', '#ffffff')],
-]) png(svg, join(ios, 'AppIcon.appiconset', name), 1024);
+// ---------- iOS: one icon set per choice, each with light, dark and tinted looks ----------
+// The tinted look is a grey picture the system colours, so the ring is slightly dimmer than the exclamation mark.
+const tinted = canvas(`<rect width="1024" height="1024" fill="#000000"/>${markSvg(['#8C8C8C', '#ADADAD', '#CFCFCF', '#FFFFFF'])}`);
+const look = (value) => ({ appearances: [{ appearance: 'luminosity', value }] });
+for (const { id } of APP_ICONS) {
+  const name = id === DEFAULT_APP_ICON ? 'AppIcon' : `AppIcon-${id}`;
+  const dir = join(ios, `${name}.appiconset`);
+  const file = (suffix) => `${name}-1024${suffix}.png`;
+  png(canvas(tileSvg(id)), join(dir, file('')), 1024);
+  png(canvas(tileSvg(id, 'dark')), join(dir, file('-dark')), 1024);
+  png(tinted, join(dir, file('-tinted')), 1024);
+  const image = (suffix, more = {}) => ({ ...more, filename: file(suffix), idiom: 'universal', platform: 'ios', size: '1024x1024' });
+  write(join(dir, 'Contents.json'), `${JSON.stringify({ images: [image(''), image('-dark', look('dark')), image('-tinted', look('tinted'))], info: { author: 'xcode', version: 1 } }, null, 2)}\n`);
+}
 
-for (const [name, background] of [['splash.png', '#fcfcfb'], ['splash-dark.png', '#1f1f1d']]) {
-  const badge = rounded.replace('<svg ', '<svg x="1156" y="1156" width="420" height="420" ');
-  png(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2732 2732"><rect width="2732" height="2732" fill="${background}"/>${badge}</svg>`,
+const badge = (mode) => canvas(`${tileSvg(DEFAULT_APP_ICON, mode, 230)}<rect x="4" y="4" width="1016" height="1016" rx="226" fill="none" stroke="${mode === 'dark' ? '#4A494F' : '#DCDDE3'}" stroke-width="8"/>`);
+for (const [name, background, mode] of [['splash.png', '#fcfcfb', 'light'], ['splash-dark.png', '#1f1f1d', 'dark']]) {
+  png(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2732 2732"><rect width="2732" height="2732" fill="${background}"/>${badge(mode).replace('<svg ', '<svg x="1156" y="1156" width="420" height="420" ')}</svg>`,
     join(ios, 'Splash.imageset', name), 2732);
 }
 
-for (const [density, factor] of Object.entries({ mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 })) {
-  const mipmap = join(android, 'mipmap-' + density);
-  png(rounded, join(mipmap, 'ic_launcher.png'), 48 * factor);
-  png(round, join(mipmap, 'ic_launcher_round.png'), 48 * factor);
-  png(foreground, join(mipmap, 'ic_launcher_foreground.png'), 108 * factor);
-  for (const mode of ['', '-night']) png(rounded, join(android, `drawable${mode}-${density}`, 'splash_icon.png'), 120 * factor);
-}
-
-// Android notification icons use only the alpha mask. Center the same two paths on their square viewport.
-const [x, y, width, height] = view.split(/\s+/).map(Number);
-const size = Math.max(width, height);
-const dx = (size - width) / 2 - x, dy = (size - height) / 2 - y;
-writeFileSync(join(android, 'drawable/ic_stat_ohabout.xml'), `<?xml version="1.0" encoding="utf-8"?>
+// ---------- Android ----------
+const vector = (size, view, inner) => `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="${size}" android:viewportHeight="${size}">
-    <group android:translateX="${dx - 2}" android:translateY="${dy - 1}">
-        <path android:fillColor="#FFFFFFFF" android:pathData="${first}"/>
-    </group>
-    <group android:translateX="${dx + 2}" android:translateY="${dy + 1}">
-        <path android:fillColor="#FFFFFFFF" android:pathData="${second}"/>
-    </group>
+    android:width="${size}dp" android:height="${size}dp" android:viewportWidth="${view}" android:viewportHeight="${view}">
+${inner}
 </vector>
-`);
+`;
+const vectorPaths = (colors, pad) => `    <group android:translateX="${pad}" android:translateY="${pad}">
+${MARK_PATHS.map((d, i) => `        <path android:fillColor="${colors[i]}" android:pathData="${d}"/>`).join('\n')}
+    </group>`;
+const white = ['#FFFFFFFF', '#FFFFFFFF', '#FFFFFFFF', '#FFFFFFFF'];
+// Adaptive icons are 108dp with a safe circle of 66dp in the middle; the mark is 704 of 1024 wide, so a 1280 canvas keeps it inside.
+const ADAPTIVE = 1280, ADAPTIVE_PAD = (ADAPTIVE - 1024) / 2;
+write(join(android, 'drawable/ic_launcher_mono.xml'), vector(108, ADAPTIVE, vectorPaths(white, ADAPTIVE_PAD)));
+for (const { id, light } of APP_ICONS) {
+  const suffix = id === DEFAULT_APP_ICON ? '' : `_${id}`;
+  write(join(android, `drawable/ic_launcher_fore${suffix}.xml`), vector(108, ADAPTIVE, vectorPaths(light, ADAPTIVE_PAD)));
+  const adaptive = `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background"/>
+    <foreground android:drawable="@drawable/ic_launcher_fore${suffix}"/>
+    <monochrome android:drawable="@drawable/ic_launcher_mono"/>
+</adaptive-icon>
+`;
+  const rounded = canvas(tileSvg(id, 'light', 211)), round = canvas(tileSvg(id, 'light', 512));
+  for (const [name, svg] of [[`ic_launcher${suffix}`, rounded], [`ic_launcher${suffix}_round`, round]]) {
+    write(join(android, `mipmap-anydpi-v26/${name}.xml`), adaptive);
+    // Android 7 has no adaptive icons. The default icon keeps every density; the other choices scale one picture down.
+    for (const [density, factor] of Object.entries(suffix ? { xxxhdpi: 4 } : { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 })) png(svg, join(android, `mipmap-${density}`, `${name}.png`), 48 * factor);
+  }
+}
+for (const [density, factor] of Object.entries({ mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 })) {
+  png(badge('light'), join(android, `drawable-${density}`, 'splash_icon.png'), 120 * factor);
+  png(badge('dark'), join(android, `drawable-night-${density}`, 'splash_icon.png'), 120 * factor);
+}
+// Notification icons use only the alpha mask: the mark alone, filling the square.
+write(join(android, 'drawable/ic_stat_ohabout.xml'), vector(24, 720, vectorPaths(white, -152)));

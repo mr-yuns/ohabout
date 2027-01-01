@@ -23,11 +23,14 @@ main:focus { outline: none; }
 .brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 17px; letter-spacing: -.01em; color: var(--text); flex: none; }
 .tile { display: block; width: 28px; height: 28px; flex: none; }
 .tile .t-bg { fill: var(--tile); }
-.tile .mk { fill: var(--tile-mark); }
-.tile .t-edge { fill: none; stroke: var(--tile-edge); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.tile .mk-1 { fill: var(--mk-1); }
+.tile .mk-2 { fill: var(--mk-2); }
+.tile .mk-3 { fill: var(--mk-3); }
+.tile .mk-4 { fill: var(--mk-4); }
+.tile .t-edge { fill: none; stroke: var(--tile-edge); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .tile .mk-a, .tile .mk-b { transition: transform var(--dur-move) var(--ease); }
-.brand:hover .mk-a, .brand:focus-visible .mk-a { transform: translate(-12px, -26px); }
-.brand:hover .mk-b, .brand:focus-visible .mk-b { transform: translate(12px, 26px); }
+.brand:hover .mk-a, .brand:focus-visible .mk-a { transform: translate(-14px, 14px); }
+.brand:hover .mk-b, .brand:focus-visible .mk-b { transform: translate(14px, -26px); }
 .icon-btn { width: 36px; height: 36px; border-radius: 999px; border: 0; background: none; color: var(--text-2); display: inline-grid; place-items: center; cursor: pointer; transition: background-color var(--dur) var(--ease); }
 .icon-btn:hover { background: var(--card-2); color: var(--text); }
 .i-sun { display: none; }

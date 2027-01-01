@@ -48,6 +48,10 @@ import { macWhy } from './macWhy.js';
 import { cleanLanguage } from '@core/i18n/locale.mjs';
 import { useT, languageChoices, languageName } from '@app/lib/i18n.jsx';
 import { ColorWell } from '@app/components/ColorWell.jsx';
+import { AppMark } from '@app/ui/AppMark.jsx';
+import { useAppIcon } from '@app/lib/appIcon.js';
+import { APP_ICON_IDS } from '@core/appIcon.mjs';
+import { pickAppIcon } from '../bridge/appIcon.js';
 import { ACCENT_PRESETS, DEFAULT_CUSTOM_ACCENT, applyAccent, hexOf, isHexColor } from '@core/accent.mjs';
 
 // 상태 → 사전 이름(언어를 바꾸면 그리는 때 다시 읽어요)
@@ -307,8 +311,9 @@ const themeSummary = (t, theme, systemDark) => {
   return <>{now.mode === 'system' ? t('settings.mode.now', { now: mode }) : mode}<span className="nav-more"><span className="nav-sep"> · </span>{t(`settings.accent.${ACCENTS.includes(now.accent) ? now.accent : ACCENT_PRESETS[0].value}`)}</span></>;
 };
 
-export function DisplayPage({ theme, onTheme, onBack }) {
+export function DisplayPage({ theme, onTheme, toast, onBack }) {
   const { t } = useT();
+  const icon = useAppIcon();
   const now = cleanTheme(theme);
   const set = (patch) => onTheme({ ...now, ...patch });
   const [textSize, setTextSize] = useState(readTextSize);
@@ -416,6 +421,14 @@ export function DisplayPage({ theme, onTheme, onBack }) {
             })}
           </SlideGroup>
         </div>
+      </Section>
+      <Section title={t('settings.appIcon.label')}>
+        <SlideGroup className="icon-picker" variant="ring" item='.icon-choice[aria-checked="true"] .icon-seat' role="radiogroup" aria-label={t('settings.appIcon.label')}>
+          {APP_ICON_IDS.map((id) => (
+            <button key={id} type="button" role="radio" aria-checked={icon === id} className="icon-choice"
+              onClick={() => { if (icon !== id) { haptic('select'); pickAppIcon(id).catch(() => toast?.(t('settings.appIcon.failed'), 'bad')); } }}><span className="icon-seat"><AppMark size={56} icon={id} /></span><span>{t(`settings.appIcon.${id}`)}</span></button>
+          ))}
+        </SlideGroup>
       </Section>
     </Page>
   );
