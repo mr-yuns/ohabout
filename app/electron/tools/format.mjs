@@ -145,7 +145,7 @@ export function needsOf(def) {
     else if (Array.isArray(v)) v.forEach(walk);
     else if (isObj(v)) Object.values(v).forEach(walk);
   };
-  walk(def);
+  walk(isObj(def) ? { ...def, helper: '' } : def); // 머리글을 만드는 명령 속의 ${…} 는 셸의 것이에요
   return [...out.values()];
 }
 
@@ -154,7 +154,12 @@ export const originOf = (url, vars = {}) => { const s = String(fill(url || '', v
 
 const httpUrl = (u) => { try { const x = new URL(u.replace(VAR, 'x')); return /^https?:$/.test(x.protocol) && !x.username && !x.password; } catch { return false; } };
 
-/** MCP 서버 정의 하나 → { type:'stdio', command, args, env, cwd } | { type:'http'|'sse', url, headers } | null(모르는 모양·꺼 둔 것) */
+/** 머리글을 만드는 명령: Claude 의 headersHelper, Codex 의 http_headers_helper(…_env_vars 가 함께 있으면 셸 글이 아니라 실행 파일의 경로) */
+function helperOf(raw) {
+  const s = [raw.headersHelper, raw.http_headers_helper].find((v) => typeof v === 'string' && v.trim() && v.length < 20000 && !v.includes('\0'))?.trim() || '';
+  return s && s !== raw.headersHelper?.trim?.() && Array.isArray(raw.http_headers_helper_env_vars) ? `'${s.replaceAll("'", "'\\''")}'` : s;
+}
+/** MCP 서버 정의 하나 → { type:'stdio', command, args, env, cwd } | { type:'http'|'sse', url, headers, helper? } | null(모르는 모양·꺼 둔 것). helper: 머리글을 만드는 명령(helper.mjs) */
 export function mcpDef(raw) {
   if (!isObj(raw) || raw.enabled === false || raw.disabled === true) return null;
   const url = [raw.url, raw.httpUrl, raw.serverUrl].find((u) => typeof u === 'string' && u.trim());
@@ -163,7 +168,8 @@ export function mcpDef(raw) {
     const headers = { ...strMap(raw.headers), ...strMap(raw.http_headers) };
     for (const [h, name] of Object.entries(strMap(raw.env_http_headers))) headers[h] = `\${${name}}`;
     if (typeof raw.bearer_token_env_var === 'string' && /^\w+$/.test(raw.bearer_token_env_var)) headers.Authorization = `Bearer \${${raw.bearer_token_env_var}}`;
-    return { type: String(raw.type || raw.transport || '').toLowerCase() === 'sse' ? 'sse' : 'http', url: url.trim(), headers };
+    const helper = helperOf(raw);
+    return { type: String(raw.type || raw.transport || '').toLowerCase() === 'sse' ? 'sse' : 'http', url: url.trim(), headers, ...(helper ? { helper } : {}) };
   }
   if (Array.isArray(raw.command) && raw.command.length && raw.command.every((x) => typeof x === 'string')) raw = { ...raw, command: raw.command[0], args: [...raw.command.slice(1), ...(Array.isArray(raw.args) ? raw.args : [])] };
   if (typeof raw.command !== 'string' || !raw.command.trim() || /[\0\n]/.test(raw.command)) return null;

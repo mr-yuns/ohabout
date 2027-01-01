@@ -1387,6 +1387,7 @@ const main = {
     commandMissing: "The {name} command isn't on this Mac. Install it and try again.",
     cantStart: "Couldn't start the tool. Check the command and that it's installed.",
     stopped: "The tool stopped right after it started. Check what you entered and that it's installed.",
+    helperLogin: "Couldn't sign in to {name}. Sign in, then try again.",
     badToken: "Couldn't connect with what you entered. Check the values.",
     addressChanged: "This tool now connects to {host}. If it's OK to send your saved values there, check them and save.",
     tokenLabel: 'Access token',

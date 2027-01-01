@@ -440,7 +440,7 @@ export async function takeFiles({ tree, root, pack }) {
   const read = async (list) => { if (list.length > PACK_FILES_MAX) throw Object.assign(new Error('git large'), { kind: 'large' }); return tree.readMany(list, { max: PACK_MAX }); };
   let got;
   try { got = await read(all); } catch (e) {
-    if (e?.kind !== 'large' || pack.mcps.some((m) => /\$\{\w*(PLUGIN_ROOT|extensionPath)\}|^\.{1,2}\//.test(JSON.stringify([m.def.command, m.def.args]))) || part.length === all.length) throw e;
+    if (e?.kind !== 'large' || pack.mcps.some((m) => m.def.helper || /\$\{\w*(PLUGIN_ROOT|extensionPath)\}|^\.{1,2}\//.test(JSON.stringify([m.def.command, m.def.args]))) || part.length === all.length) throw e;
     got = await read(part);
   }
   return { pack, files: [...got].map(([f, data]) => ({ path: cut(f), data, exec: tree.isExec(f) })) };

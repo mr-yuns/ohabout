@@ -644,7 +644,7 @@ export const turnEndKey = (row, from) => (row?.type !== 'error' || row.id === fr
 
 /**
  * 승인 요청을 어디에 보일지 정합니다(내 AI 의 승인·되묻는 선택지).
- * - 지금 보고 있는 방의 요청: 내 AI 창이 그 방을 보이고 있으면 말풍선 안 승인 칸만, 아니면 가운데 확인 창도 띄웁니다. 채널 선택지는 창에서, 보이는 홈 세션 선택지는 해당 대화에서 답합니다.
+ * - 지금 보고 있는 방의 요청: 내 AI 창이 그 방을 보이고 있으면 말풍선 안 승인 칸만, 아니면 가운데 확인 창도 띄웁니다. 되묻는 선택지도 같아요: 대화가 보이면 그 대화의 칸에서, 안 보일 때만 창으로 답합니다.
  * - 다른 방을 보는 동안 온 요청, 창을 닫아 둔 요청: 가운데로 끼어들지 않고 위쪽 알림 줄로만 알립니다.
  * - visibleScopes: 답할 칸이 실제로 그려진 곳만(에이전트 책상의 칸, 작업 공간 칸을 펼친 채팅 칸). 대화가 보여도 그 칸을 닫았으면 넣지 않아요(MA5b-35).
  * - 서비스 봇 실행의 요청(req.svcBot): 그 봇의 [대화] 탭이 그 실행을 보이고 있으면(svcChat: { botId, runIds }) 대화 안 확인 카드에서만 답합니다(2026-12-21 소유자 결정).
@@ -657,16 +657,13 @@ export function approvalPlacement(approvals, opts = {}) {
   const banner = (approvals || []).filter((a) => a !== modal && !inline(a));
   return { modal, banner };
 }
-/** 채널 작업 공간 칸(입력칸 위)에 그릴 요청인지: 채널의 되묻는 선택지는 창으로 먼저 묻고, 창을 닫으면 승인처럼 칸에 남아요(MA5b-11). */
-export const inPanel = (a, dismissed = new Set()) => !a.choice || !!a.primaryOnly || dismissed.has(a.id);
-
 // 가운데 창으로 띄울 요청들과, 말풍선 안 칸으로 답할 요청인지 가리는 함수
 function placing(approvals, { currentId = null, aiShown = false, visibleScopes = [], dismissed = new Set(), svcChat = null, opened = null } = {}) {
-  const visible = (a) => visibleScopes.includes(a.roomId) && !!a.roomId && (typeof a.roomId === 'string' || inPanel(a, dismissed)); // 채널의 선택지는 창을 닫은 뒤에만 칸에 있어요
+  const visible = (a) => visibleScopes.includes(a.roomId) && !!a.roomId;
   const here = (a) => !a.roomId || a.roomId === currentId;
   const inSvcChat = (a) => !!a.svcBot && !!svcChat && a.svcBot.botId === svcChat.botId && (svcChat.all === true || !!svcChat.runIds?.has?.(a.svcBot.runId));
   const asked = (a) => opened !== null && a.id === opened && !!a.svcBot; // 봇 확인 줄의 [끝까지 보기]: 어디에 있든 가운데 창으로
-  const inline = (a) => !asked(a) && (inSvcChat(a) || visible(a) || (here(a) && aiShown && inPanel(a, dismissed)));
+  const inline = (a) => !asked(a) && (inSvcChat(a) || visible(a) || (here(a) && aiShown));
   const modals = (approvals || []).filter((a) => asked(a) || (here(a) && !a.primaryOnly && !inline(a) && !dismissed.has(a.id)));
   return { modals: modals.sort((a, b) => asked(b) - asked(a)), inline };
 }
