@@ -2994,9 +2994,9 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .pick-avatar { border-radius: 50%; cursor: pointer; }
 .pick-avatar:hover .avatar { box-shadow: 0 0 0 2px var(--accent-soft); }
 
-/* 막대의 업데이트 동그라미(components/Rail.jsx UpdateButton): 받은 만큼 테두리가 차오르고(결정형), 양을 모르는 단계는 같은 크기의 고리(.spin.accent)가 돌아요. */
+/* 막대의 업데이트 동그라미(components/Rail.jsx UpdateButton): 받은 만큼 테두리가 차오르고(결정형), 양을 모르는 단계는 같은 크기의 고리(.spin.md.accent)가 돌아요. */
 .rail-update svg { display: block; }
-.rail-update .spin { --spin-s: 32px; --spin-w: 2px; }
+.rail-update .spin.md { --spin-s: 32px; --spin-w: 2px; }
 .rail-update .track { fill: none; stroke: var(--line-strong); stroke-width: 2; }
 .rail-update .arc { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; transition: stroke-dashoffset var(--dur-slow) var(--ease-soft); }
 .rail-update .glyph { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

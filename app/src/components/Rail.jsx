@@ -128,7 +128,7 @@ function UpdateButton({ update, progress, onUpdate, onRetry }) {
         </Tip>
       ) : (
       <RailButton label={label} className={`rail-update ${state}`} disabled={state === 'busy'} onClick={state === 'ready' ? onUpdate : state === 'failed' ? onRetry : undefined}>
-        {spinning ? <i className="spin accent" aria-hidden="true" /> : (
+        {spinning ? <i className="spin md accent" aria-hidden="true" /> : (
           <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
             <circle className="track" cx="16" cy="16" r="15" />
             <circle className="arc" cx="16" cy="16" r="15" strokeDasharray={RING} strokeDashoffset={RING * (1 - (pct || 0) / 100)} transform="rotate(-90 16 16)" />
