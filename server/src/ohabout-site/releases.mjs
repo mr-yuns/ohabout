@@ -58,12 +58,12 @@ export const releases = [
             {
               "name": "Agent work in full on iPhone",
               "app": "iPhone",
-              "text": "(phone) In workspaces, agents, service bots and channel bots, step details, files, pictures and attachments look the same as on Mac, and files an agent worked on open right away. (#51)"
+              "text": "In workspaces, agents, service bots and channel bots, step details, files, pictures and attachments look the same as on Mac, and files an agent worked on open right away. (#51)"
             },
             {
               "name": "More you can do on iPhone",
               "app": "iPhone",
-              "text": "(phone) Review and revert changed files, change service bot settings and automatic runs, answer agent questions, go back to an earlier message and pick up work you started on your Mac. (#51)"
+              "text": "Review and revert changed files, change service bot settings and automatic runs, answer agent questions, go back to an earlier message and pick up work you started on your Mac. (#51)"
             },
             {
               "name": "Faster photos and files",
@@ -257,7 +257,7 @@ export const releases = [
             {
               "name": "Photos go into the input",
               "app": "iPhone",
-              "text": "(phone) Photos picked from the + sheet are added to the message input, so you can write a message or change the photos before sending. (#37)"
+              "text": "Photos picked from the + sheet are added to the message input, so you can write a message or change the photos before sending. (#37)"
             }
           ]
         },
