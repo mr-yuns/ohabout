@@ -205,7 +205,7 @@ test('Codex 자식 대화가 아직 도는 중이면 결과 없이 도는 중', 
   assert.equal(r.items.at(-1).text, '하는 중');
 });
 
-test('task.log 줄이기: 생각 글·diff 본문은 빼고, 명령만 입력·출력, 지시·결과 상한, 같은 판이면 { same }', () => {
+test('task.log 줄이기: 생각 글은 빼고 작은 diff 는 싣고, 명령만 입력·출력, 지시·결과 상한, 같은 판이면 { same }', () => {
   const long = 'x'.repeat(20000);
   const log = {
     id: 'a1', kind: 'agent', title: '점검', agentType: 'Explore', model: 'm', state: 'done', startedAt: 1, endedAt: 2, prompt: long, result: long, source: 'claude', rev: 'r1',
@@ -222,7 +222,8 @@ test('task.log 줄이기: 생각 글·diff 본문은 빼고, 명령만 입력·�
   assert.equal(s.prompt.length, 4000);
   assert.equal(s.promptCut, true);
   assert.equal(s.result.length, 8000);
-  assert.doesNotMatch(JSON.stringify(s), /비밀스러운 생각 원문|파일 원문|\+new/);
+  assert.doesNotMatch(JSON.stringify(s), /비밀스러운 생각 원문|파일 원문/);
+  assert.equal(s.parts.find((p) => p.id === 'toolu_3').diff, '-old\n+new', '작은 diff 는 폰도 줄마다 보이게 바로(remoteAi stepIO)');
   assert.equal(s.parts.find((p) => p.id === 'toolu_1').output, 'ok');
   assert.equal(s.parts.find((p) => p.id === 'toolu_2').output, undefined);
   assert.deepEqual(s.files, [{ file: 'a.txt', added: 3, removed: 2 }]);
@@ -254,13 +255,14 @@ test('orchestrator.agentLog: 작업판 줄(상태·이름·결과 요약)과 기
     const parentTurns = [{ id: 'p1', status: 'completed', items: [{ type: 'collabAgentToolCall', id: 'c1', receiverThreadIds: ['T-child'] }] }];
     let allowed = true;
     let stamp = 100;
+    let threadState = 'idle';
     const turns = [{ id: 't1', status: 'completed', startedAt: 1, completedAt: 2, items: [{ type: 'userMessage', id: 'u', content: [{ type: 'text', text: '코덱스 지시' }] }, { type: 'agentMessage', id: 'm', text: '코덱스 답' }] }];
     const orch = new Orchestrator({
       connection: server.connect(me), askApproval: async () => 'deny', deviceId: 'd1', liveDelay: 5, undoDir: join(f.home, 'undo'),
       deps: {
         store: disk.store, logs: disk.logs, runners: { claude: async () => ({ text: '' }) }, localAgentAllowed: (ai) => ai !== 'codex' || allowed,
         sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {}, claudeAgent: (o) => readClaudeAgent({ configDir: f.configDir, ...o }), codexTurns: async (id) => { asked.push(id); return id === 'T-child' || id === 'T-other' || id === 'T-old' ? { turns } : id === CODEX_PARENT ? { turns: parentTurns } : Promise.reject(new Error('없음')); },
-          codexThread: async (id) => ({ id, updatedAt: stamp, status: { type: 'idle' }, ...(id === 'T-old' ? { parentThreadId: CODEX_PARENT } : id === 'T-other' ? { parentThreadId: 'T-someone' } : {}) }) },
+          codexThread: async (id) => ({ id, updatedAt: stamp, status: { type: threadState }, ...(id === 'T-old' ? { parentThreadId: CODEX_PARENT } : id === 'T-other' ? { parentThreadId: 'T-someone' } : {}) }) },
         solo: { store, api: { listClaude: async () => [], listCodex: async () => [], claudeElsewhere: async () => [] }, home: f.home, confirm: async () => ({ ok: true }) },
       },
     });
@@ -328,6 +330,27 @@ test('orchestrator.agentLog: 작업판 줄(상태·이름·결과 요약)과 기
     stamp = 101;
     await orch.agentLog(ckey, { thread: 'T-child', rev: cx.rev });
     assert.deepEqual(asked, ['T-child'], '바뀌면 다시 받음');
+    turns[0].status = 'interrupted';
+    delete turns[0].completedAt;
+    threadState = 'active';
+    const busy = await orch.agentLog(ckey, { thread: 'T-child', rev: cx.rev });
+    assert.equal(busy.state, 'running');
+    assert.equal(busy.items.some((x) => x.kind === 'notice'), false);
+    threadState = 'idle';
+    const stopped = await orch.agentLog(ckey, { thread: 'T-child', rev: busy.rev });
+    assert.equal(stopped.state, 'stopped');
+    assert.equal(stopped.items.at(-1).tone, 'info');
+    orch.live.parts = () => [{ kind: 'tool', group: 'agent', thread: 'T-child', status: 'running' }];
+    const resumed = await orch.agentLog(ckey, { thread: 'T-child', rev: stopped.rev });
+    assert.equal(resumed.state, 'running');
+    orch.live.parts = partsOf;
+    // 부모 차례가 끝나 조각이 없고 대화 상태도 idle 로 와도, 작업판 줄이 도는 중이면 멈춤 알림 없이 도는 중
+    const keep = board;
+    board = [{ id: 'cx-1', kind: 'agent', title: '코덱스 점검', state: 'running', startedAt: 10, thread: 'T-child' }];
+    const onBoard = await orch.agentLog(ckey, { thread: 'T-child' }); // 새로 연 화면
+    assert.deepEqual([onBoard.state, onBoard.items.some((x) => x.kind === 'notice')], ['running', false]);
+    board = keep;
+    assert.equal((await orch.agentLog(ckey, { thread: 'T-child', rev: resumed.rev })).state, 'stopped');
     allowed = false;
     assert.equal((await orch.agentLog(ckey, { thread: 'T-child' })).source, 'none', 'Codex 연결을 끄면 읽지 않음');
     allowed = true;

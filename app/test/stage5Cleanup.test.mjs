@@ -50,7 +50,7 @@ test('짝 맞춤: 폰이 보내는 원격 요청은 모두 REMOTE_OPS 에 있고
   const sent = new Set([...phone.matchAll(/this\.request(?:To\([^,()]+,\s*)?(?:\()?'([a-zA-Z.]+)'/g)].map((m) => m[1]));
   for (const [, op] of phone.matchAll(/this\.#send\(mac,\s*'([a-zA-Z.]+)'/g)) sent.add(op);
   assert.ok(sent.has('consent.preflight'), '본문을 보내기 전 Mac에 직접 묻는 요청도 셈');
-  assert.ok(!sent.has('svcBots.runLog'), '폰은 서비스 봇 실행 기록을 묻지 않아요(r3 D2, 옛 폰을 위해 Mac 은 계속 받아요)');
+  assert.ok(sent.has('svcBots.runLog'), '폰도 Mac 처럼 서비스 봇 실행의 "한 일"과 [전체 보기]를 실행 기록으로 받아요(agent-parity WP4a)');
   assert.deepEqual([...sent].filter((op) => !REMOTE_OPS.includes(op)), []);
   const mac = read('electron/remoteAi.mjs');
   const handled = new Set([...mac.matchAll(/(?:case |const preflight = op === )'([a-zA-Z.]+)'/g)].map((m) => m[1]));
@@ -84,7 +84,7 @@ test('옛 기록 읽기(Mac 화면): 옛 맡긴 일 카드는 상태마다 깨�
   delete globalThis.window;
 });
 
-test('옛 기록 읽기(폰 room.log): 옛 맡긴 일 줄·옛 구분 줄·모르는 줄·빈 줄이 섞여도 쪽을 돌려주고, 폰이 그리지 않는 줄(맡긴 일·모르는 줄)은 Mac 이 빼고 보냄', async () => {
+test('옛 기록 읽기(폰 room.log): 옛 맡긴 일 줄·옛 구분 줄·모르는 줄·빈 줄이 섞여도 쪽을 돌려주고, 모르는 줄은 Mac 이 빼고 옛 맡긴 일은 읽기 전용 카드 칸만 보냄(WP3)', async () => {
   const pair = e2ee.generateKeyPair();
   const ME = { userId: 4, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
   const sent = [];
@@ -99,13 +99,13 @@ test('옛 기록 읽기(폰 room.log): 옛 맡긴 일 줄·옛 구분 줄·모�
   await r.onMessage({ type: 'remote', id, fromSid: 'P'.repeat(24), body });
   const res = sent.map((m) => openFromSelf(m.body, ME, { id: m.id, dir: 'm2p' }).value).find((x) => x.t === 'result' && x.re === id);
   assert.equal(res.ok, true);
-  assert.deepEqual(res.value.entries.map((e) => e.type), ['session', 'me', 'ai']);
+  assert.deepEqual(res.value.entries.map((e) => e.type), ['aitask', 'session', 'me', 'ai']);
   assert.ok(!JSON.stringify(res.value).includes('SECRET-S'), '옛 맡긴 일의 세션 번호는 폰에 가지 않음');
-  assert.equal(res.value.entries[0].text, 'Claude Code로 바꿨어요 · 그사이 한 일 3개를 넘겨요', '옛 구분 줄은 그대로');
+  assert.equal(res.value.entries[1].text, 'Claude Code로 바꿨어요 · 그사이 한 일 3개를 넘겨요', '옛 구분 줄은 그대로');
   assert.equal(slimEntry(null), null);
-  assert.deepEqual(res.value.entries[1].handoff, { title: '로그인', requester: '박동료', state: 'done' });
-  // 폰도 보이는 줄만 그려요(옛 Mac 이 맡긴 일 줄을 보내도 건너뜀)
-  assert.match(read('../mobile/src/ui/aiState.js'), /const SHOWN = new Set\(\['me', 'ai', 'error', 'session', 'shell'\]\);/);
+  assert.deepEqual(res.value.entries[2].handoff, { title: '로그인', requester: '박동료', state: 'done' });
+  // 폰도 아는 줄만 그려요: 작업 공간 채널의 작업 카드 줄은 WorkCards.jsx 가 Mac 과 같게(WP3)
+  assert.match(read('../mobile/src/ui/aiState.js'), /const SHOWN = new Set\(\['me', 'ai', 'error', 'session', 'shell', 'aitask', 'plan', 'result', 'brief', 'task', 'decision', 'answer'\]\);/);
 });
 
 test('옛 레코드 읽기: 4단계 전 작업 공간 레코드(플랫폼 없음·세션에 넘긴 지점 없음·번호표 없는 일지)와 3a-1 레코드도 받아 들이고 폰 정보로 줄여짐', () => {

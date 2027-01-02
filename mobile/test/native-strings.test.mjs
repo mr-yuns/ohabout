@@ -47,11 +47,13 @@ const KO_NOTIFICATION = {
   'notify.fallback': '새 알림이 있어요.',
   'preview.activity.poll': '[투표 제안]', 'preview.activity.ladder': '[사다리 제안]', 'preview.activity.game': '[게임 제안]', 'preview.activity.unknown': '[투표·사다리 제안]',
   'preview.botOf': '%@님의 봇', 'preview.botNameless': '알 수 없음님의 봇',
+  'preview.card.failedHead': '❌ 실행하지 못했어요: ',
 };
 const KO_ANDROID = {
   notification_channel_name: '메시지', notification_fallback: '새 메시지가 있어요',
   preview_activity_poll: '[투표 제안]', preview_activity_ladder: '[사다리 제안]', preview_activity_game: '[게임 제안]', preview_activity_unknown: '[투표·사다리 제안]',
   preview_bot_of: '%1$s님의 봇', preview_bot_nameless: '알 수 없음님의 봇',
+  preview_card_failed_head: '"❌ 실행하지 못했어요: "',
 };
 
 test('iOS: en.lproj 와 ko.lproj 의 .strings 는 같은 이름을 갖고, 한국어는 원문 그대로, 영어에는 한글이 없다', () => {
@@ -79,11 +81,12 @@ test('iOS: en.lproj 와 ko.lproj 의 .strings 는 같은 이름을 갖고, 한�
 test('iOS: 복수형(stringsdict)은 영어 one·other, 한국어 other 이고 두 언어가 같은 이름을 갖는다', () => {
   const en = stringsdict(`${IOS}/NotificationService/en.lproj/Localizable.stringsdict`);
   const ko = stringsdict(`${IOS}/NotificationService/ko.lproj/Localizable.stringsdict`);
-  assert.deepEqual(Object.keys(en).sort(), ['preview.attachments', 'preview.photos']);
+  assert.deepEqual(Object.keys(en).sort(), ['l10n.notes.files.count', 'preview.attachments', 'preview.photos']);
   assert.deepEqual(Object.keys(en).sort(), Object.keys(ko).sort());
   assert.deepEqual(en['preview.photos'], { one: '%ld photo', other: '%ld photos' });
   assert.deepEqual(en['preview.attachments'], { one: '%ld attachment', other: '%ld attachments' });
-  assert.deepEqual(ko, { 'preview.photos': { other: '사진 %ld장' }, 'preview.attachments': { other: '첨부 파일 %ld개' } });
+  assert.deepEqual(en['l10n.notes.files.count'], { one: '%ld file', other: '%ld files' });
+  assert.deepEqual(ko, { 'preview.photos': { other: '사진 %ld장' }, 'preview.attachments': { other: '첨부 파일 %ld개' }, 'l10n.notes.files.count': { other: '파일 %ld개' } });
 });
 
 test('iOS: Info.plist 는 개발 지역 en·언어 en/ko·영어 기본 문구를 갖고, 프로젝트에 두 언어 파일이 묶여 있다', () => {
@@ -134,7 +137,7 @@ test('Android: values/strings.xml 과 values-ko/strings.xml 은 같은 이름과
     assert.deepEqual(Object.keys(ko.plurals[key]), ['other'], `${key} 한국어는 other 하나`);
   }
   assert.deepEqual(ko.strings, KO_ANDROID);
-  assert.deepEqual(ko.plurals, { preview_photos: { other: '사진 %d장' }, preview_attachments: { other: '첨부 파일 %d개' } });
+  assert.deepEqual(ko.plurals, { preview_photos: { other: '사진 %d장' }, preview_attachments: { other: '첨부 파일 %d개' }, preview_files_count: { other: '파일 %d개' } });
   assert.deepEqual(en.plurals.preview_photos, { one: '%d photo', other: '%d photos' });
   // 번역하지 않는 이름(앱 이름 등)은 기본 파일에만 두고 translatable="false" 로 표시합니다(없으면 values-ko 가 비었다고 린트가 막습니다).
   assert.ok(!HANGUL.test(read(`${RES}/values/strings.xml`)));
@@ -237,4 +240,26 @@ test('한국어 활동 이름(투표 제안 등)은 core activityLabel 과 같�
       assert.equal(android[`preview_activity_${kind}`], label, `android ${kind}`);
     }
   } finally { await server.close(); }
+});
+
+test('알림 확장이 보는 사람 언어로 다시 그리는 번역 칸 글은 앱 사전과 같다(파일 개수·실패 카드 머리)', async () => {
+  const { i18nFor } = await import('@core/i18n/index.mjs');
+  const iosDict = (lang) => stringsdict(`${IOS}/NotificationService/${lang}.lproj/Localizable.stringsdict`)['l10n.notes.files.count'];
+  const iosStr = (lang) => strings(`${IOS}/NotificationService/${lang}.lproj/Localizable.strings`)['preview.card.failedHead'];
+  const android = (lang) => androidStrings(`${RES}/${lang === 'ko' ? 'values-ko' : 'values'}/strings.xml`);
+  for (const lang of ['en', 'ko']) {
+    const t = i18nFor(lang).t;
+    for (const n of [1, 2, 7, 999]) {
+      const want = t('notes.files.count', { n });
+      const form = (forms) => (n === 1 && forms.one ? forms.one : forms.other);
+      assert.equal(form(iosDict(lang)).replace('%ld', String(n)), want, `${lang} ios ${n}`);
+      assert.equal(form(android(lang).plurals.preview_files_count).replace('%d', String(n)), want, `${lang} android ${n}`);
+    }
+    const failed = t('notes.svc.card.failed', { code: 'run_error' });
+    const shown = t('notes.svc.cardFailed', { code: 'run_error' });
+    const head = failed.slice(0, failed.length - shown.length + 2);
+    assert.equal(`❌ ${failed.slice(head.length)}`, shown, lang);
+    assert.equal(iosStr(lang).replace(/\\'/g, "'"), head, `${lang} ios head`);
+    assert.equal(android(lang).strings.preview_card_failed_head.replace(/^"|"$/g, '').replace(/\\'/g, "'"), head, `${lang} android head`);
+  }
 });

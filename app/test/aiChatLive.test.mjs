@@ -436,7 +436,7 @@ test('질문 카드에 쓴 답은 차례가 어떻게 끝나든 꼭 한 번 보�
   assert.deepEqual(seen, want);
 });
 
-test('간단히 보기의 하는 중 줄: 누르면 지금 하는 일이 대화 끝에 펼쳐지고, 다시 누르면 접힘. 다음 차례는 접힌 채', async (t) => {
+test('간단히 보기의 하는 중 줄: 누르면 지금 하는 일이 그 줄 바로 아래(입력칸 위)에 펼쳐지고, 다시 누르면 접힘. 다음 차례는 접힌 채', async (t) => {
   const p = await open(t);
   const me = { id: 'm1', type: 'me', text: '돌려 줘', at: new Date().toISOString() };
   const run = { id: 'c1', kind: 'tool', tool: 'Bash', group: 'command', label: '명령 실행', target: 'npm test', input: 'npm test', status: 'running' };
@@ -453,6 +453,11 @@ test('간단히 보기의 하는 중 줄: 누르면 지금 하는 일이 대화 
   assert.equal(line().getAttribute('aria-expanded'), 'true');
   const box = () => p.all('.turn-now')[0];
   assert.match(box().textContent, /npm test/);
+  const slot = box().parentNode, kids = [...slot.parentNode.childNodes];
+  assert.ok(slot.matches('.ai-status-now') && slot.parentNode.matches('.ai-status.with-now'), '상태 줄 안의 펼침 자리');
+  assert.equal(kids.indexOf(slot) > kids.indexOf(line()) && line().parentNode === slot.parentNode, true, '줄 다음(아래)');
+  assert.equal(line().getAttribute('aria-controls'), slot.getAttribute('id'), '줄이 펼친 자리를 가리킴');
+  assert.equal(box().closest('.ai-log-wrap'), null, '대화 기록 끝(줄 위)에는 두지 않음');
   await press();
   assert.equal(box(), undefined);
   await press();

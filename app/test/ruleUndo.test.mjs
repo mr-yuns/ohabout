@@ -138,7 +138,7 @@ test('목록: 되돌리면 단추가 사라지고 기록은 앱을 다시 켜도
   const ran = [];
   const a = list.add(7, () => ran.push('a'));
   const b = list.add(8, () => { throw new Error('못 지움'); });
-  assert.deepEqual(list.view(), { live: [{ token: a, approvalId: 7 }, { token: b, approvalId: 8 }], undone: [] });
+  assert.deepEqual(list.view(), { live: [{ token: a, approvalId: 7, scope: null }, { token: b, approvalId: 8, scope: null }], undone: [] });
   assert.equal(await list.undo(a), true);
   assert.equal(await list.undo(a), false, '두 번 누르기');
   await assert.rejects(list.undo(b), /못 지움/);

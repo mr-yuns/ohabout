@@ -8,15 +8,15 @@ const KEEP = 300;
 export class ApprovalUndo {
   constructor({ load = () => [], save = () => {}, changed = () => {}, token = randomUUID } = {}) {
     Object.assign(this, { save, changed, token });
-    this.live = new Map(); // token → { approvalId, run }
+    this.live = new Map(); // token → { approvalId, run, scope }
     const saved = load();
     this.undone = Array.isArray(saved) ? saved.filter((x) => typeof x === 'string').slice(-KEEP) : [];
   }
 
-  /** 되돌릴 수 있는 승인 하나를 적어요. → 번호 */
-  add(approvalId, run) {
+  /** 되돌릴 수 있는 승인 하나를 적어요(scope: 그 승인이 난 홈 대화 이름·방 번호, 폰이 보이는 것만 고를 때 씀). → 번호 */
+  add(approvalId, run, scope = null) {
     const token = this.token();
-    this.live.set(token, { approvalId, run });
+    this.live.set(token, { approvalId, run, scope });
     while (this.live.size > KEEP) this.live.delete(this.live.keys().next().value);
     this.changed();
     return token;
@@ -24,7 +24,7 @@ export class ApprovalUndo {
 
   /** 화면에 줄 목록: 지금 되돌릴 수 있는 것과 이미 되돌린 것 */
   view() {
-    return { live: [...this.live].map(([token, x]) => ({ token, approvalId: x.approvalId })), undone: [...this.undone] };
+    return { live: [...this.live].map(([token, x]) => ({ token, approvalId: x.approvalId, scope: x.scope })), undone: [...this.undone] };
   }
 
   /** 되돌려요. 못 하면 까닭을 던지고 단추를 남겨요. 이미 되돌렸거나 모르는 번호면 false */

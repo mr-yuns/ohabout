@@ -8,3 +8,4 @@
 "preview.activity.unknown" = "[Poll or ladder suggestion]";
 "preview.botOf" = "%@'s bot";
 "preview.botNameless" = "Someone's bot";
+"preview.card.failedHead" = "❌ Couldn't run: ";

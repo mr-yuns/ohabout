@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { BusyButton, Chip, Icon, WorkSpin } from '../ui.jsx';
 import FileName from '../ui/FileName.jsx';
 import { Markdown } from '../lib/markdown.jsx';
-import { num, clock, dateText, fileSize, outcomeLabel, OUTCOME_TONE, handFormatted } from '../lib/format.js';
+import { num, clock, fileSize, outcomeLabel, OUTCOME_TONE } from '../lib/format.js';
 import { t } from '../../core/i18n/index.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { sentenceLines } from '../lib/lines.js';
@@ -12,8 +12,9 @@ import { entryParts } from '../lib/aiParts.js';
 import { PartsFold } from './AiParts.jsx';
 import FilePreview from './FilePreview.jsx';
 import ActivityPreview from './ActivityPreview.jsx';
-import { parseActivityDraft } from '../lib/activityDraft.js';
-import { activityName, originLabel, rangeText, taskActivitySource, taskFiles, taskLegacyKey, taskTitle } from '../lib/aiTask.js';
+import { activityName, originLabel, readLine, refWhen, splitTaskBody, taskActivitySource, taskFiles, taskTitle } from '../lib/aiTask.js';
+
+export { readLine, splitTaskBody }; // 폰 작업 카드(mobile WorkCards.jsx)와 같은 도우미(lib/aiTask.js)
 import { handoffErrorText, handoffText } from '../../core/botHandoff.mjs';
 import { CarryChoice } from './FlowStartRow.jsx';
 import './taskScope.css';
@@ -23,37 +24,6 @@ import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 // 맡긴 일의 상태 표시(옛 기록 카드 머리의 칩)
 const STATUS_TONE = { running: 'accent', pending: 'accent', done: 'ok', sent: 'ok', failed: 'warn', stopped: 'warn' };
 const STATUS_KEYS = ['queued', 'running', 'pending', 'done', 'sent', 'discarded', 'failed', 'stopped'];
-// 참고한 대화의 때: 오늘이면 시각만, 일주일 안이면 요일과 시각("화 오후 3:12"), 그 밖은 날짜와 시각
-function refWhen(iso) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
-  if (days === 0) return clock(iso);
-  if (days > 0 && days < 7) return `${t(`ai.task.weekday.${d.getDay()}`)} ${clock(iso)}`;
-  return handFormatted() ? `${t('time.monthDay', { m: d.getMonth() + 1, d: d.getDate() })} ${clock(iso)}` : dateText(d, { time: true });
-}
-
-/**
- * 보일 글과 투표·사다리 제안. 새 결과는 조정부가 블록을 빼고 result.activity 로 따로 두지만, 예전 결과(블록을 빼지 않고 저장됨)는
- * 여기서 나눠 블록 대신 미리보기로 보입니다(보내기도 같은 번호로 블록을 빼고 올림: orchestrator.aiTaskSend).
- */
-export function splitTaskBody(e) {
-  const body = e?.edited?.body ?? e?.result?.body ?? '';
-  if (e?.dest === 'decision' || e?.result?.activity) return { body, activity: e?.result?.activity || null };
-  const p = parseActivityDraft(body);
-  if (!p) return { body, activity: null };
-  return { body: p.text, activity: p.kind ? { kind: p.kind, draft: p.draft, ...(p.ready ? { ready: true } : {}), key: taskLegacyKey(e.id) } : null };
-}
-
-/** 읽은 대화의 범위 한 줄(참고한 대화 묶음의 맨 위): "읽은 대화 84개 · 화 오후 2:10 ~ 오후 3:12 · 더 앞의 대화를 1번 더 읽음" */
-export function readLine(e) {
-  const c = e?.contextRange;
-  if (!c) return '';
-  if (c.scope === 'one') return t('ai.task.readOne');
-  const range = c.range ? rangeText(c.range) : '';
-  return t('ai.task.readLine', { hasRange: c.range ? 'y' : '', range, count: c.count || 0, from: c.from && c.to ? refWhen(c.from) : '', to: c.from && c.to ? refWhen(c.to) : '', steps: c.steps || 0, omitted: c.omitted || 0 });
-}
-
 /** 내 지시 줄: "내 지시: … · 다시: … · 첨부 N" */
 function NoteLine({ e }) {
   const { t } = useT();

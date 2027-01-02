@@ -23,16 +23,17 @@ export function phonePath(path, dirs) {
   return null;
 }
 
-/** 고친 파일 조각이면 폰에 보낼 자리(at)를 붙인 사본, 아니면 그대로. dirs(): 폴더 목록(고친 파일이 있을 때만 읽음) */
+/** 고친 파일 조각이나 파일을 다룬 도구 조각(읽은 파일·본 그림, Mac 의 [열기])이면 폰에 보낼 자리(at)를 붙인 사본, 아니면 그대로. dirs(): 폴더 목록(그런 조각이 있을 때만 읽음) */
+const hasPath = (p) => p?.kind === 'diff' || (p?.kind === 'tool' && typeof p.path === 'string' && !!p.path);
 export function withPhonePath(part, dirs) {
-  if (part?.kind !== 'diff') return part;
+  if (!hasPath(part)) return part;
   const at = phonePath(part.path, dirs());
   return at ? { ...part, at } : part;
 }
 
 /** 기록 줄(조각과 폴더 견주기)의 고친 파일에 자리를 붙인 사본. Mac 이 한 줄로 합친 조각(이름을 바꾼 뒤 또 고침 등)이나 자리를 모르는 조각(지움)에는 그 줄의 자리(row)도 붙여 폰도 같은 줄로 합쳐요 */
 export function entryPhonePaths(e, dirs) {
-  const map = (list) => (Array.isArray(list) && list.some((p) => p?.kind === 'diff') ? list.map((p) => withPhonePath(p, dirs)) : list);
+  const map = (list) => (Array.isArray(list) && list.some(hasPath) ? list.map((p) => withPhonePath(p, dirs)) : list);
   const parts = map(e?.parts), changed = map(e?.changed);
   if (parts === e?.parts && changed === e?.changed) return e;
   const rows = new Map();

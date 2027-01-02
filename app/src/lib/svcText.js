@@ -46,6 +46,10 @@ export function extAskTitle(a) {
 }
 
 /** 원본 답 상태(실행의 extReply) → 칩 글 */
+const WAIT_REASONS = ['ci', 'ci_failed', 'review', 'changes', 'conflict'];
+/** 봇이 일한 PR·MR 이 기다리는 까닭(서버 svc_gh_pr_state, Mac 봇 홈·폰 봇 화면이 같은 말) */
+export const waitLabel = (t, w) => (WAIT_REASONS.includes(w.reason) ? t(`bots.svcGh.wait.${w.reason}${w.provider === 'gitlab' && w.reason.startsWith('ci') ? 'Gl' : ''}`) : w.reason);
+
 export function extReplyText(run) {
   const where = extLabelText(run?.ext, t) || t('bots.ext.original');
   const kind = { sent: 'sent', failed: 'failed', sending: 'sending' }[run?.extReply];

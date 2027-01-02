@@ -40,6 +40,3 @@ button.agent-rule { border-radius: var(--r-chip); }
 button.agent-rule:hover { color: var(--ink-2); }
 .agent-rule-wrap > .agent-quote-body { margin-top: 6px; padding: 8px 10px; border-radius: var(--r-chip); background: var(--chip); }
 /* 바닥의 메시지 칸 */
-.agent-say { flex: none; display: flex; align-items: flex-end; gap: 8px; margin: 0 14px 14px; padding: 7px 8px 7px 16px; min-height: 46px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--bg); }
-.agent-say:focus-within { border-color: var(--line-focus); }
-.agent-say textarea { flex: 1; min-width: 0; margin: 4px 0; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-ui); line-height: 22px; color: var(--ink); resize: none; outline: none; }

@@ -64,7 +64,8 @@ test('같은 장수로 잇달아 보냄: 뒤의 것이 먼저 끝나도 앞의 �
   await wait();
   s.gates.get('b1.jpeg').ok(); await wait(); s.gates.get('b2.jpeg').ok(); await b.done;
   assert.deepEqual([s.rows(), s.list()], [['sending:a1.jpeg+a2.jpeg'], ['s-b1.jpeg+s-b2.jpeg']]);
-  s.gates.get('a1.jpeg').no(lost()); await a.done;
+  // 여러 장은 함께 올려요(atOnce.js): 끊기면 함께 올리던 것도 실패하고, 줄은 그 뒤에 기다림으로
+  s.gates.get('a1.jpeg').no(lost()); s.gates.get('a2.jpeg').no(lost()); await a.done;
   assert.deepEqual(s.rows(), ['queued:a1.jpeg+a2.jpeg']);
   const again = s.retry(a.item.cid); await wait();
   s.gates.get('a1.jpeg').ok(); await wait(); s.gates.get('a2.jpeg').ok(); await again;
@@ -76,7 +77,7 @@ test('다른 기기에서 같은 장수를 보냄: 올리는 중·기다리는·
   const a = await s.post([jpg('a1.jpeg'), jpg('a2.jpeg')], { rootId: 9 }); await wait();
   s.arrive(['x1', 'x2']);
   assert.deepEqual(s.rows(), ['sending:a1.jpeg+a2.jpeg']);
-  s.gates.get('a1.jpeg').no(lost()); await a.done;
+  s.gates.get('a1.jpeg').no(lost()); s.gates.get('a2.jpeg').no(lost()); await a.done; // 함께 올리던 것도 끊김
   s.arrive(['y1', 'y2']); // 끊겨 기다리는 동안에도
   assert.deepEqual([s.rows(), s.copies], [['queued:a1.jpeg+a2.jpeg'], []]);
   // 다 올렸지만 글은 닿지 못함: 그사이 온 같은 장수의 글은 내 글이 아님
@@ -117,7 +118,10 @@ test('큰 사진 여러 장: 보내는 동안의 그림은 상한에서 빼서 �
   assert.ok([...ids(), 'old'].every((id) => pictureOf(id)));
   assert.equal(pictureStats().bytes, MB);
   await wait();
-  s.gates.get('p0.jpeg').no(lost()); await a.done; await wait();
+  assert.deepEqual([...s.gates.keys()], ['p0.jpeg', 'p1.jpeg', 'p2.jpeg'], '세 장까지 함께 올림');
+  for (const n of [0, 1, 2]) s.gates.get(`p${n}.jpeg`).no(lost()); // 끊기면 함께 올리던 것도 실패, 남은 것은 시작하지 않음
+  await a.done; await wait();
+  assert.equal(s.gates.size, 3);
   assert.ok(ids().every((id) => pictureOf(id)), '보내지 못한 동안에도');
   const back = s.draft.discard(a.item.cid); // 지웠다가 되돌림
   await wait();

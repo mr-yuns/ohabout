@@ -6,16 +6,13 @@ import { useRowGuard } from '../lib/rowGuard.js';
 import { BusyButton, Confirm, FailRow, Icon, IconButton, LoadingText, Toggle, useEscDiscard } from '../ui.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { revealFold } from '../lib/revealFold.js';
-import { styleLine, fieldLabel, fieldPlace } from './MyStyleAsk.jsx';
+import { FIELDS, fieldLabel, fieldPlace, fieldsOf, styleLine, toFields } from '../lib/myStyleLine.js';
 
 /** 파일로 저장할 글: 화면에 보이는 줄만(번호·세는 값 없이). */
 export function styleMarkdown(items, t) {
   return `# ${t('settings.myStyle.exportTitle')}\n\n${(items || []).map((x) => `- ${styleLine(x, t)}`).join('\n')}\n`;
 }
 
-const FIELDS = ['stageRole', 'produceKind', 'deciderRole', 'doneKind'];
-const fieldsOf = (x) => ({ stageRole: x.when?.stageRole || '', produceKind: x.produceKind || '', deciderRole: x.deciderRole || '', doneKind: x.doneKind || '' });
-const toFields = (x, f) => ({ when: { stageRole: f.stageRole.trim(), position: x.when?.position || 'any' }, produceKind: f.produceKind.trim(), deciderRole: f.deciderRole.trim(), doneKind: f.doneKind.trim() });
 
 /** 고치기 보내기: {ok, unsafe?, state?, error?}. 글 검사에 걸린 고치기는 unsafe, 그 밖의 {ok:false}·던짐·보낼 길 없음은 알려야 하는 실패예요. */
 export async function applyEdit(room, req) {

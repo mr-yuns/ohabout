@@ -9,7 +9,9 @@ import { tTable } from './tTable.js';
 import { approvalQuestion } from './aiParts.js';
 import { EVENT_LABEL, autoScheduleText, failText, stopText, ghGroupLabel, repoGroupLabels, ghRuleSentence, glGroupLabel, glRuleSentence, jiraGroupLabel, jiraRuleSentence, slackRuleSentence, gmailRuleSentence, calendarRuleSentence, runDid } from './svcText.js';
 import { isAutoKind, restingBot } from '../../core/serviceBotAuto.mjs';
-import { SETTINGS_FIELDS, cleanSetup, setupsOf } from '../../core/serviceBotSetup.mjs';
+// 메인 프로세스(remoteSvc)도 쓰는 것은 core 에 두고 화면에는 여기서 그대로 내보내요
+import { myOtherBotIn, settingsPatch, widensPermission } from '../../core/serviceBotSetup.mjs';
+export { myOtherBotIn, settingsPatch, widensPermission };
 import { roomFail } from '../../core/serviceBotText.mjs';
 import { EFFORT_LABEL } from '../../electron/aiOptions.mjs';
 import { isChatPlatform } from '../../electron/agentPlatforms.mjs';
@@ -18,7 +20,6 @@ import { isChatPlatform } from '../../electron/agentPlatforms.mjs';
 export { SERVICE_BOT } from '../../core/botName.mjs';
 
 /** 채널마다 내 봇은 하나라(서버 svc-bots/mine), 새로 넣으면 바뀌는 다른 내 봇 */
-export const myOtherBotIn = (bots, botId, roomId) => (bots || []).find((b) => b.id !== botId && (b.places || []).some((p) => p.roomId === roomId)) || null;
 // 라벨은 읽을 때 번역해요(언어를 바꾸면 바로 따라가도록 getter).
 const labeled = (id, label, sub) => {
   const o = { id, get label() { return label(); } };
@@ -42,9 +43,7 @@ export function tabTarget(tab, section) {
 // 화면 이름(설계안 6.1·6.2)
 export const PERMISSIONS = ['ask', 'acceptEdits', 'auto', 'bypass'].map((id) => labeled(id, () => t(`bots.permission.${id}.label`), () => t(`bots.permission.${id}.sub`)));
 export const permissionLabel = (id) => PERMISSIONS.find((p) => p.id === id)?.label || PERMISSIONS[0].label;
-const PERM_RANK = { ask: 0, acceptEdits: 1, auto: 2, bypass: 3 };
 /** 승인 방식을 넓히는 바꾸기라 확인을 한 번 받아야 하나(칩·설정·대화의 설정 카드가 같은 규칙, MA6a-02) */
-export const widensPermission = (from, to) => (PERM_RANK[to] ?? 0) > (PERM_RANK[from] ?? 0) && (to === 'auto' || to === 'bypass');
 export const WHO = [
   { id: 'me', get label() { return t('bots.who.me.label'); }, sub: '' },
   { id: 'room', get label() { return t('bots.who.room.label'); }, get sub() { return t('bots.who.room.sub'); } },
@@ -557,16 +556,6 @@ export const RUN_KIND = tTable('bots.runKind', ['mention', 'webhook', 'schedule'
 
 // ---------- 대화 안 설정 카드(설계안 7.3.5)
 
-/** settings 제안을 봇 설정에 덮을 값으로: 플랫폼을 바꾸는데 모델·추론 강도를 말하지 않았으면 고르지 않음('', 그 플랫폼의 맨 위 모델로 실행)으로 */
-export function settingsPatch(s, settings = {}) {
-  const out = Object.fromEntries(SETTINGS_FIELDS.filter((k) => k in s).map((k) => [k, s[k]]));
-  if ('platform' in out && out.platform !== (settings?.platform || '')) {
-    if (!('model' in out)) out.model = '';
-    if (!('effort' in out)) out.effort = '';
-  }
-  return out;
-}
-
 /**
  * 빈 봇 대화의 시작 제안(한 번 누르면 보내요). 봇이 설정 카드로 답하는 말부터 둬요.
  * → [{ id, icon, text }]
@@ -581,14 +570,7 @@ export function starterAsks({ extOn = false, places = 0, hasPlatform = true } = 
   return list.map((x) => ({ ...x, text: t(`bots.starter.${x.id}`) }));
 }
 
-export function setupCardsOf(suggestions, { rooms, people, extOn }) {
-  return setupsOf(suggestions, { rooms }).flatMap((s, index) => {
-    if (!extOn && ['connect', 'rule'].includes(s.type)) return [];
-    const setup = s.type === 'who' && s.whoCanAsk === 'list'
-      ? cleanSetup(s, { people: people || [] }) : s;
-    return setup ? [{ index, setup }] : [];
-  });
-}
+export { setupCardsOf } from '../../core/serviceBotSetup.mjs'; // 폰이 부탁한 적용도 Mac 이 같은 거름으로 봐요(remoteSvc)
 
 /**
  * 제안(core/serviceBotSetup.mjs cleanSetup 결과) → 카드에 보일 것. 연결 제안(connect)은 ServiceBotSetup.jsx 의 ConnectGroup 이 그려요.
@@ -676,6 +658,21 @@ export function setupCard(s, { roomTitle = (id) => `#${id}`, botName = '', setti
     default:
       return { kind: '', title: '', action: '', doneText: '', tab: '', tabLabel: '', rows: [] };
   }
+}
+
+/** 모은 카드·끝난 줄의 한 줄 글 → { title, sub, warn }(Mac 봇 대화와 폰 봇 화면이 같이 써요) */
+export function setupLine(s, { card, t, roomTitle, bot }) {
+  const where = s.room ? t('bots.homeTab.toRoom', { room: roomTitle(s.room) }) : t('bots.homeTab.hereOnly');
+  if (s.type === 'schedule') return { title: firstLine(s.instructions, 70) || s.title || card.title, sub: `${scheduleText(s.schedule)} · ${where}` };
+  if (s.type === 'webhook' || s.type === 'rule') return { title: card.title, sub: where };
+  if (s.type === 'place') return { title: t('bots.setup.line.place', { room: roomTitle(s.room) }), sub: '' };
+  if (s.type === 'who') return { title: card.title, sub: '' };
+  if (s.type === 'permission') {
+    const widens = widensPermission(bot.settings?.permission, s.permission);
+    return { title: `${t('bots.st.permMode')} · ${card.title}`, sub: widens ? t(`bots.setup.line.${s.permission}`) : '', warn: widens };
+  }
+  if (s.type === 'settings') return { title: t('bots.setup.line.settings'), sub: card.rows.map(([k, v]) => `${k} ${v}`).join(' · ') };
+  return { title: card.title, sub: '' };
 }
 
 // ---------- 템플릿(설계안 7.4, 1차 8개). 트리거는 멈춘 채(origin 'template') 만들고, 저장소·채널은 첫 대화에서 봇이 물어요.

@@ -163,7 +163,7 @@ test('13. 우리가 쓴 오류는 localError 로 던져 화면이 그대로 보�
   for (const f of ['orchestrator.mjs', 'soloRunner.mjs', 'serviceBots/home.mjs', 'main.mjs', 'flowRunner.mjs']) assert.doesNotMatch(src(`../electron/${f}`), /new Error\((?:t|tr)\(/, f);
   const main = src('../electron/main.mjs');
   assert.doesNotMatch(main, /new Error\(risk\.reason\)/);
-  assert.equal((main.match(/throw localError\(risk\.reason\)/g) || []).length, 3); // 작업 폴더 자리 둘과 도구 폴더 고르기
+  assert.equal((main.match(/throw localError\(risk\.reason\)/g) || []).length, 4); // 작업 폴더 자리 둘과 도구 폴더 고르기, 폰에서 작업 가져오기
   assert.match(src('../electron/serviceBots/home.mjs'), /localError\(tr\('notes\.local\.svc\.home\.badBotId'\)\)/);
 });
 

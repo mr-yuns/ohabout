@@ -6,7 +6,7 @@ import https from 'node:https';
 import { createSecureContext } from 'node:tls';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { chmodSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
+import { chmodSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, statfsSync, writeFileSync } from 'node:fs';
 import { open, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -1120,9 +1120,17 @@ export function createRoomServer({
     signupCodesPerHour: 300, // 서버 전체가 1시간에 보내는 인증번호 수(여러 주소에서 몰아 보내 메일 발송 평판을 떨어뜨리지 못하게)
     // 원격 내 AI 중계(docs/remote-ai.md): 같은 사용자의 폰 ↔ Mac 사이에 잠긴 body 를 넘기기만 합니다(저장·기록 없음).
     remoteBodyMax: 256 * 1024, // 메시지 하나의 body(글자 수)
-    remotePerSecond: 40, // 소켓 하나가 1초에 보내는 원격 메시지 수(다른 소켓 메시지와 따로 셈)
-    remoteBytesPer10s: 4 * 1024 * 1024, // 한 사람이 10초에 넘기는 body 의 양(모든 기기 합)
+    // 폰이 에이전트에 붙인 파일은 128KB 조각(잠그면 약 230K 글자)으로 한꺼번에 3개까지 보내요(remoteAi FILE_WINDOW).
+    // 조각마다 잠그고 서명하는 계산이 폰·Mac 에서 40~50ms 라 파일은 초당 2~3MB(body 로 4~5MB)가 위쪽이에요. 그만큼은 막히지 않고, 그 이상은 막히게:
+    remotePerSecond: 80, // 소켓 하나가 1초에 보내는 원격 메시지 수(다른 소켓 메시지와 따로 셈)
+    remoteBytesPer10s: 48 * 1024 * 1024, // 한 사람이 10초에 넘기는 body 의 양(모든 기기 합)
     remoteQueueBytes: 1024 * 1024, // 받는 소켓에 아직 못 보낸 양이 이만큼을 넘으면 더 넘기지 않음(대기열 상한)
+    // 폰 → 내 Mac 으로 넘기는 에이전트 첨부(POST /api/me/drops, docs/remote-ai.md): 폰이 잠가 올리고 같은 사람의 Mac 이 받아 가면 바로 지워요.
+    dropMax: 20 * 1024 * 1024 + 1024, // 하나(Mac 의 에이전트 첨부 한도 20MB + 잠근 값의 앞뒤)
+    dropsPerMinute: 120, // 한 사람이 1분에 올리는 수(작은 사진을 한 번에 100장까지 붙일 수 있어 그보다 넉넉히)
+    dropBytesPerHour: 1024 * 1024 * 1024, // 한 사람이 1시간에 올리는 양
+    dropsLive: 20, // 한 사람이 받아 가지 않은 채로 둘 수 있는 수
+    dropKeepMs: 30 * 60e3, // 받아 가지 않은 것을 지우는 시간
     ...limits,
   };
   // 거절한 요청의 남은 본문을 흘려 버리는 양(파일 한도의 2배, 적어도 8MB). 넘으면 연결을 끊습니다.
@@ -1177,6 +1185,11 @@ export function createRoomServer({
   rmSync(tmpRoot, { recursive: true, force: true });
   mkdirSync(tmpRoot, { recursive: true });
   const filePath = (f) => join(fileRoot, String(f.room_id), f.id);
+  // 폰이 내 Mac 에 넘기는 에이전트 첨부(잠긴 바이트)는 drops/<사용자 번호>/<번호> 에 잠깐만 둡니다. 백업하지 않고, 서버를 다시 켜면 모두 지웁니다
+  // (폰은 Mac 이 받지 못했다고 하면 예전 길(원격 조각)로 다시 보내요). 올리는 중인 것은 drops/.tmp 에 흘려 씁니다.
+  const dropRoot = dbPath === ':memory:' ? mkdtempSync(join(tmpdir(), 'ohabout-drops-')) : join(dirname(dbPath), 'drops');
+  rmSync(dropRoot, { recursive: true, force: true });
+  mkdirSync(join(dropRoot, '.tmp'), { recursive: true });
   // 개선 요청 첨부는 데이터 폴더의 feedback/<요청 번호>/<파일 번호> 에 둡니다(메모리 DB 로 띄운 시험에서는 임시 폴더).
   const feedbackRoot = dbPath === ':memory:' ? mkdtempSync(join(tmpdir(), 'ohabout-feedback-')) : join(dirname(dbPath), 'feedback');
   const feedbackPath = (f) => join(feedbackRoot, String(f.feedback_id), f.id);
@@ -3030,7 +3043,8 @@ export function createRoomServer({
     for (const d of targets) {
       const msg = byLang.get(d.lang || 'ko');
       const scope = { ...msg.data, recipientId: userId, notificationSession: d.notification_session };
-      const preview = d.preview_version === 1 && data.messageId && ['chat', 'mention', 'reply', 'thread', 'question', 'answer', 'decision_request'].includes(kind);
+      // 판정(decision)도 폰이 풀어 Mac 알림(describeNotify)처럼 제목·메모를 보여요. 판정을 모르는 옛 폰은 받은 알림 글 그대로예요.
+      const preview = d.preview_version === 1 && data.messageId && ['chat', 'mention', 'reply', 'thread', 'question', 'answer', 'decision_request', 'decision'].includes(kind);
       deliverPush(d, preview ? { ...msg, preview: true, data: { ...scope, previewVersion: 1 } } : { ...msg, data: scope }, 0, { data, ended });
     }
   }
@@ -8374,6 +8388,102 @@ export function createRoomServer({
   // 파일 올리기·받기 요청이 실패했을 때의 응답(방 첨부와 개선 요청 첨부가 함께 씁니다).
   // 디스크가 가득 차서 SQLite 가 쓰지 못한 오류(SQLITE_FULL)는 서버 오류 대신 507 과 짧은 이유로 알립니다.
   const diskFullError = (e) => (!e?.status && (Number(e?.errcode) & 0xff) === 13 ? new HttpError(507, 'disk_full', 'errors.disk_full_2') : e);
+  // ---------- 내 Mac 에 넘기는 에이전트 첨부(drops, docs/remote-ai.md) ----------
+  // 폰이 파일마다 새 열쇠로 잠가 올리고(POST /api/me/drops), 같은 사람의 Mac 이 받아 간 뒤 지워요(GET·DELETE /api/me/drops/<번호>).
+  // 열쇠는 원격 메시지(내 공개 열쇠로 잠김) 안에만 있어 서버는 풀 수 없습니다. 받아 가지 않은 것은 LIM.dropKeepMs 뒤에 지워요.
+  const DROP_ID = /^[0-9a-f]{32}$/;
+  const dropHours = new Map(); // userId -> [{ at, bytes }] 1시간 동안 올린 양
+  const dropInflight = new Map(); // userId -> 지금 받고 있는 수
+  const dropInflightBytes = new Map(); // userId -> 지금 받고 있는 올리기들이 받은 양(1시간 한도에 함께 셈, 동시에 올려도 넘지 않게)
+  const dropDir = (userId) => join(dropRoot, String(userId));
+  const liveDrops = (userId) => { try { return readdirSync(dropDir(userId)).filter((n) => DROP_ID.test(n)).length; } catch { return 0; } };
+  function sweepDrops() {
+    const t = Date.now();
+    let users = [];
+    try { users = readdirSync(dropRoot, { withFileTypes: true }); } catch {}
+    for (const u of users) {
+      if (!u.isDirectory() || !/^\d+$/.test(u.name)) continue;
+      const dir = join(dropRoot, u.name);
+      let names = [];
+      try { names = readdirSync(dir); } catch {}
+      for (const n of names) {
+        const f = join(dir, n);
+        try { if (t - statSync(f).mtimeMs > LIM.dropKeepMs) rmSync(f, { force: true }); } catch {}
+      }
+      try { if (!readdirSync(dir).length) rmdirSync(dir); } catch {}
+    }
+    for (const [id, list] of dropHours) {
+      const kept = list.filter((x) => t - x.at < 3600e3);
+      if (kept.length) dropHours.set(id, kept); else dropHours.delete(id);
+    }
+  }
+  async function dropRequest(req, res, dropId) {
+    const user = auth(req);
+    const json = { 'Content-Type': 'application/json; charset=utf-8' };
+    if (dropId) {
+      const f = join(dropDir(user.id), dropId); // 내 폴더만 봐요(다른 사람의 번호를 알아도 받거나 지울 수 없음)
+      if (req.method === 'DELETE') {
+        rmSync(f, { force: true });
+        res.writeHead(200, json);
+        return void res.end(JSON.stringify({ ok: true }));
+      }
+      let st;
+      try { st = statSync(f); } catch { throw new HttpError(404, 'no_file', 'errors.no_file'); }
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size, 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'attachment', 'Cache-Control': 'no-store' });
+      return void createReadStream(f).on('error', () => res.destroy()).pipe(res); // 읽는 사이에 지워졌으면 끊어요(받는 쪽은 실패로 봄)
+    }
+    sweepDrops(); // 남아 있는 것(받아 간 사람 폴더만 남아 가벼움)을 올리기마다 먼저 치워 한도를 바르게 세요
+    const declared = Number(req.headers['content-length'] || 0);
+    const tooLarge = () => new HttpError(413, 'file_too_large', 'errors.file_too_large', undefined, { floor: Math.floor(LIM.dropMax / 1024 / 1024) });
+    if (declared > LIM.dropMax) throw tooLarge();
+    hit(`drop:${user.id}`, LIM.dropsPerMinute, 'errors.upload_limited', 60e3, { uploadsPerMinute: LIM.dropsPerMinute });
+    const t = Date.now();
+    const hour = (dropHours.get(user.id) || []).filter((x) => t - x.at < 3600e3);
+    const hourUsed = hour.reduce((n, x) => n + x.bytes, 0);
+    if (rateLimit && hourUsed + declared > LIM.dropBytesPerHour) throw new HttpError(429, 'upload_limited', 'errors.upload_limited_2', undefined, { mb: mbOf(LIM.dropBytesPerHour) });
+    const busy = dropInflight.get(user.id) || 0;
+    if (liveDrops(user.id) + busy >= LIM.dropsLive) throw new HttpError(429, 'too_many_pending', 'errors.too_many_pending', undefined, { pendingFiles: LIM.dropsLive });
+    const want = declared || LIM.dropMax; // 크기를 알리지 않았으면 한도만큼 맡아 둬요
+    if (diskFree(true) < LIM.minFreeBytes + reservedBytes + want) throw new HttpError(507, 'disk_full', 'errors.disk_full');
+    const id = crypto.randomBytes(16).toString('hex');
+    const tmp = join(dropRoot, '.tmp', `${id}.part`);
+    let size = 0;
+    let counted = 0;
+    let fh = null;
+    dropInflight.set(user.id, busy + 1);
+    reservedBytes += want;
+    try {
+      // 본문을 메모리에 모으지 않고 임시 파일에 흘려 쓰면서 크기를 셉니다(방 첨부와 같게). 한도를 넘으면 바로 그만 받고 지웁니다.
+      fh = await open(tmp, 'wx', 0o600);
+      for await (const c of req.iterator({ destroyOnReturn: false })) {
+        size += c.length;
+        if (size > LIM.dropMax) throw tooLarge();
+        dropInflightBytes.set(user.id, (dropInflightBytes.get(user.id) || 0) + c.length);
+        counted += c.length;
+        if (rateLimit && hourUsed + dropInflightBytes.get(user.id) > LIM.dropBytesPerHour) throw new HttpError(429, 'upload_limited', 'errors.upload_limited_2', undefined, { mb: mbOf(LIM.dropBytesPerHour) }); // 크기를 알리지 않은 올리기·동시에 올리는 것도 받는 동안 셈
+        await fh.write(c);
+      }
+      await fh.close();
+      fh = null;
+      if (!size) throw new HttpError(400, 'empty', 'errors.empty_2');
+      requireSession(user.s_key); // 받는 사이에 로그아웃했으면 두지 않아요
+      mkdirSync(dropDir(user.id), { recursive: true, mode: 0o700 });
+      renameSync(tmp, join(dropDir(user.id), id));
+      dropHours.set(user.id, [...(dropHours.get(user.id) || []), { at: t, bytes: size }]);
+      res.writeHead(200, json);
+      return void res.end(JSON.stringify({ drop: { id, size } }));
+    } catch (e) {
+      if (fh) await fh.close().catch(() => {});
+      rmSync(tmp, { force: true });
+      throw e;
+    } finally {
+      reservedBytes -= want;
+      const n = (dropInflight.get(user.id) || 1) - 1;
+      if (n > 0) dropInflight.set(user.id, n); else dropInflight.delete(user.id);
+      const left = (dropInflightBytes.get(user.id) || 0) - counted;
+      if (left > 0) dropInflightBytes.set(user.id, left); else dropInflightBytes.delete(user.id);
+    }
+  }
   function fileFail(req, res, e) {
     e = diskFullError(e);
     const status = e.status || 500;
@@ -8661,6 +8771,8 @@ export function createRoomServer({
         repliesBatch: true,
         // liveNames: 글에 나오는 사람 번호(people)를 받고 내보낼 때마다 지금 이름(names)을 실어요. 옛 서버면 앱이 이름을 글자 그대로 잠가요
         liveNames: true,
+        // drops: 폰이 내 Mac 에 넘기는 에이전트 첨부를 한 번에 받아 두는 POST /api/me/drops 가 있음. 옛 서버는 없어 폰이 조각(원격 중계)으로만 보내요
+        drops: true,
         // games: 대화방 게임 틀(games.js)의 판. 옛 서버는 값이 없고 GET /games 가 404 라, 새 앱의 게임 고르기 창이 "서버를 업데이트하면 게임을 열 수 있어요"를 보이고 사다리만 열어요.
         games: 1,
         // push: 폰 알림을 보낼 수 있는지(발송부 키가 있는지). 둘 다 false 면 등록은 받지만 알림은 가지 않습니다.
@@ -12440,6 +12552,14 @@ export function createRoomServer({
         return fileFail(req, res, e);
       }
     }
+    const dropRoute = String(req.url).split('?')[0].match(/^\/api\/me\/drops(?:\/([0-9a-f]{32}))?$/);
+    if (dropRoute && (dropRoute[1] ? ['GET', 'DELETE'].includes(req.method) : req.method === 'POST')) {
+      try {
+        return await dropRequest(req, res, dropRoute[1] || '');
+      } catch (e) {
+        return fileFail(req, res, e);
+      }
+    }
     const fileRoute = String(req.url).split('?')[0].match(/^\/api\/rooms\/(\d+)\/files(?:\/([\w-]+))?$/);
     if (fileRoute && ['POST', 'GET', 'DELETE'].includes(req.method)) {
       try {
@@ -13209,6 +13329,9 @@ export function createRoomServer({
   try { if (purgeEmptyRooms) purgeEmpty(); } catch (e) { logLine('error', 'empty_rooms_purge_failed', { err: errInfo(e) }); }
   const purgeTimer = setInterval(() => { try { purge(); } catch (e) { logLine('error', 'purge_failed', { err: errInfo(e) }); } }, 3600e3);
   purgeTimer.unref();
+  // 받아 가지 않은 에이전트 첨부(drops)는 5분마다 보고 LIM.dropKeepMs 가 지난 것을 지워요.
+  const dropTimer = setInterval(() => { try { sweepDrops(); } catch (e) { logLine('error', 'drops_sweep_failed', { err: errInfo(e) }); } }, 5 * 60e3);
+  dropTimer.unref();
   // 서버 자체 감시: DB 에 쓰지 못하는 상태가 이어지면(디스크 고장·파일 잠김) 떠 있기만 하고 아무것도 저장하지 못하는 상태로 남지 않게 onFatal 을 부릅니다.
   // 운영(아래 시작 부분)에서는 프로세스를 끝내고, 컨테이너의 재시작 정책(--restart unless-stopped)이 다시 띄웁니다.
   let watchFailed = 0;
@@ -13269,7 +13392,7 @@ export function createRoomServer({
     close: () => new Promise((r) => {
       issueStopping = true;
       clearInterval(heartbeat); clearInterval(purgeTimer); clearInterval(dueTimer); clearInterval(sessionTimer); clearInterval(recoveryTimer); clearInterval(gitlabTimer); clearInterval(svcTimer);
-      clearInterval(watchTimer); clearInterval(loopTimer); clearTimeout(backupTimer); clearTimeout(walTimer); loopDelay.disable();
+      clearInterval(watchTimer); clearInterval(loopTimer); clearInterval(dropTimer); clearTimeout(backupTimer); clearTimeout(walTimer); loopDelay.disable();
       games.close();
       siteCounts.flush(); // 연결이 늦게 닫혀 강제로 끝나도 지금까지 센 것은 남게. 그 뒤에 센 것은 연결이 모두 닫히면 써요
       // 백업 작업 스레드가 DB 를 쥔 채 남지 않게, 끝난 뒤에 닫았다고 알립니다(바로 같은 DB 를 다시 열 때 database is locked 가 나지 않게).

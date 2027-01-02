@@ -13,6 +13,12 @@ import { authorLabelOf } from '@core/botName.mjs';
 import { useBotAliases } from '@app/lib/useBotAliases.js';
 import { readBotAliases } from '@core/botAliases.mjs';
 import { plainPreview } from '@core/notificationPreview.mjs';
+import { outcomeLabel, outcomeTone, shortWhen } from '@app/lib/format.js';
+import { lockedText } from '@app/lib/locked.js';
+import { askedLine } from '@app/lib/consultView.js';
+import { hiddenIds, setDecisionView, showAllDecisions, useDecisionView } from '@app/lib/decisionView.js';
+import { shownName } from '@core/displayNames.mjs';
+import { roomWord } from '@core/roomTerms.mjs';
 import MyRoleRow from './MyRole.jsx';
 import { Avatar, ConfirmSheet, Empty, FailRow, Icon, LoadFail, LoadingLine, NavRow, PushedScreen, Sheet, Switch, errorText, haptic } from './parts.jsx';
 import { roomExitAction, deleteRoomAsk, deleteHasMembers, withStops } from '@app/lib/roomExit.js';
@@ -96,9 +102,9 @@ const FACES = 6; // 얼굴 줄에 보일 사람 수(좁은 폭은 css 가 줄여
  * 채널·다이렉트 메시지 정보 화면의 줄: 구성원 → 진행 단계 → 사진·파일·링크(최근 사진 네 장)·고정한 글·스레드·투표·게임·북마크·봇 지침 → 알림·채널 설정.
  * 공개 범위는 머리 글로 보이고 바꾸는 곳은 채널 설정 하나예요. 내 역할은 구성원 화면의 내 줄에서 바꿔요.
  * 오른쪽 수는 정확히 아는 것만 적어요. 스레드·투표는 받아 둔 메시지에서 세므로 더 지난 메시지가 남았으면(more) 수를 적지 않아요.
- * 넘기지 않은 줄(null)은 그리지 않아요. photos: { list, room, roomId, onOpen(file, blob) } · pins: { n, open }
+ * 넘기지 않은 줄(null)은 그리지 않아요. photos: { list, room, roomId, onOpen(file, blob) } · pins: { n, open } · decisions: { n, open } 판정 기록(기다리는 판정 + 끝난 판정)
  */
-export function RoomInfoRows({ info, members = [], memberCount = 0, counts = null, more = false, onMembers = null, onMember = null, onInvite = null, onFiles = null, photos = null, stage = null, pins = null, onThreads = null, onActs = null, onBookmarks = null, onGuide = null, muted = null, onMuted = null, onSettings = null }) {
+export function RoomInfoRows({ info, members = [], memberCount = 0, counts = null, more = false, onMembers = null, onMember = null, onInvite = null, onFiles = null, photos = null, stage = null, pins = null, onThreads = null, onActs = null, decisions = null, onBookmarks = null, onGuide = null, muted = null, onMuted = null, onSettings = null }) {
   const { t } = useT();
   // 하나도 없는 것이 확실하면 '없음'이고 누르지 않아요(열어도 빈 화면). 아직 모르면 수를 비워 두고 열어서 찾아요.
   const row = (key, title, n, open) => (open ? <NavRow key={key} title={title} value={n == null ? '' : n ? num(n) : t('room.info.none')} chevron={n !== 0} disabled={n === 0} onClick={open} /> : null);
@@ -128,6 +134,7 @@ export function RoomInfoRows({ info, members = [], memberCount = 0, counts = nul
         row('pins', t('room.info.pins'), pins?.n || 0, pins?.open),
         row('threads', t('chat.threads.title'), known(counts?.threads), onThreads),
         row('acts', t('room.info.collection'), known(counts?.acts), onActs),
+        row('decisions', t('room.info.decisionLog'), decisions?.n ?? null, decisions?.open),
         onBookmarks ? <NavRow key="bookmarks" title={t('chat.bookmarks.title')} onClick={onBookmarks} /> : null,
         onGuide ? <NavRow key="guide" title={t('room.info.guide')} onClick={onGuide} /> : null,
       ])}
@@ -247,6 +254,57 @@ function RoomPins({ list, members = null, onOpen, onShow = null }) {
   );
 }
 
+/**
+ * 판정 기록(Mac 채널 정보의 "판정 기록"과 같은 줄·같은 차례): 기다리는 판정(받아 둔 글 + 서버의 openRequests) → 끝난 판정(새것부터).
+ * 줄을 누르면 그 카드로 가요(숨긴 카드면 다시 보이게). 대화에서 숨긴 카드가 있으면 [다시 보이기](이 기기에만 기억, @app/lib/decisionView.js)
+ */
+export function RoomDecisions({ info, roomId, snapshot, messages = [], members = [], meId, onOpen }) {
+  const { t } = useT();
+  const hidden = hiddenIds(useDecisionView(roomId));
+  const { waiting, decisions } = decisionRows(snapshot, messages, members);
+  const nameOf = (id) => members.find((x) => x.userId === id)?.name || '';
+  const askedOf = (questionId) => (questionId ? askedLine(messages.find((m) => m.id === questionId), t) : '');
+  const kindOf = (requestId) => messages.find((m) => m.id === requestId)?.meta?.decisionKind || 'tech';
+  const hiddenWhere = roomWord(info, '에서', t); // hangul-ok: josa arg of the core helper (Mac InfoPanel 과 같음)
+  return (
+    <section className="room-details-threads">
+      {hidden.length ? (
+        <button type="button" className="nav-row" onClick={() => { haptic('tap'); showAllDecisions(roomId); }}>
+          <span className="nav-text"><span className="nav-title">{t('room.info.hiddenCards', { where: hiddenWhere, n: hidden.length })}</span></span>
+          <span className="nav-value act">{t('room.info.showAgain')}</span>
+        </button>
+      ) : null}
+      {!waiting.length && !decisions.length ? <p className="sec-empty">{t('room.info.noDecisions')}</p> : null}
+      {waiting.map((m) => (
+        <button key={`w${m.id}`} type="button" className="nav-row" onClick={() => { haptic('tap'); onOpen(m.id); }}>
+          <span className="nav-text"><span className="nav-title">{askedOf(m.meta?.questionId) || m.meta?.title || plainPreview(m.body)}</span>
+            <span className="nav-sub"><Icon.Clock size={12} /> {m.outdatedQuestion || m.meta?.outdatedQuestion ? t('room.info.recheck') : m.targetUserId === meId ? t('room.info.waitMine') : t('room.info.waitOther', { name: nameOf(m.targetUserId) || m.targetName || t('home.myTurn.owner') })}</span></span>
+          <Icon.Right size={16} />
+        </button>
+      ))}
+      {decisions.map((d) => (
+        <button key={d.id} type="button" className="nav-row" onClick={() => { haptic('tap'); setDecisionView(roomId, d.requestId, ''); onOpen(d.requestId); }}>
+          <span className="nav-text"><span className="nav-title">{lockedText(d) || askedOf(d.questionId ?? messages.find((m) => m.id === d.requestId)?.meta?.questionId) || plainPreview(d.title)}</span>
+            <span className="nav-sub"><span className={`chip ${outcomeTone(d.outcome, d.choice) || ''}`}>{d.outcome === 'chosen' ? outcomeLabel('tech', d.outcome, d.choice) : outcomeLabel(d.decisionKind || kindOf(d.requestId), d.outcome, d.choice)}</span> {shownName(d.decidedByName, t)} · {shortWhen(d.createdAt)}{d.answerEdited ? ` · ${t('chat.msg.answerEditedAfter')}` : ''}</span></span>
+          <Icon.Right size={16} />
+        </button>
+      ))}
+    </section>
+  );
+}
+/** 판정 기록의 두 묶음(Mac InfoPanel 과 같은 셈): 불러온 글의 기다리는 요청에 서버가 방 전체에서 준 것(openRequests)을 더하고, 끝난 판정은 새것부터 */
+export function decisionRows(snapshot, messages = [], members = []) {
+  const here = messages.filter((m) => m.kind === 'decision_request' && !m.decision);
+  const seen = new Set(here.map((m) => m.id));
+  const more = (snapshot?.openRequests || []).filter((r) => !seen.has(r.id) && !r.locked && r.title).map((r) => ({
+    id: r.id, kind: 'decision_request', targetUserId: r.targetUserId, outdatedQuestion: !!r.outdatedQuestion, body: '', meta: { title: r.title },
+    targetName: members.find((x) => x.userId === r.targetUserId)?.name || '',
+  }));
+  // 다시 조사해서 닫힌 요청(superseded)과 사람이 나가서 닫힌 요청(closed)은 넣지 않아요(Mac roomCache 와 같음). 실시간으로 더한 것은 앞에 붙어 와서 번호로 줄 세워요
+  const done = (snapshot?.decisions || []).filter((d) => !['superseded', 'closed'].includes(d.outcome)).sort((x, y) => y.id - x.id);
+  return { waiting: [...more, ...here].sort((x, y) => x.id - y.id), decisions: done };
+}
+
 const EMPTY = Object.freeze({ list: [], more: true });
 const OLD = { messages: [], gap: true }; // 끊기기 전에 받은 방 화면의 글은 이어 붙이지 않아요(joinCollection 의 gap)
 const KEEP = 3000; // 채널 하나에서 기억해 둘 메시지 수(roomReads.js)
@@ -270,7 +328,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   const [loading, setLoading] = useState(true);
   const [readError, setReadError] = useState(''); // '' | 볼 수 없게 된 까닭(글) | 읽지 못한 오류
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [page, setPage] = useState(null); // 정보 화면 아래 작은 화면: 'members' | 'pins'(고정한 글) | 'threads' | 'files'(사진·파일·링크) | 'acts'(투표·게임)
+  const [page, setPage] = useState(null); // 정보 화면 아래 작은 화면: 'members' | 'pins'(고정한 글) | 'threads' | 'files'(사진·파일·링크) | 'acts'(투표·게임) | 'decisions'(판정 기록)
   const [roleOpen, setRoleOpen] = useState(false); // 내 역할 고르기 시트
   // active: 이 방 화면이 맨 위인지. 프로필·스레드가 위에 떠도 정보와 보던 목록은 그대로 두어, 돌아오면 그 자리예요(PA4-07). 읽기와 알림만 쉬어요
   useEffect(() => { if (!open) { setPage(null); setRoleOpen(false); } }, [open]);
@@ -549,6 +607,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   const older = { hasMore: coll.more, loading: collectionLoading, error: collectionError, onLoadOlder: loadOlderCollection };
   // 얼굴 줄에서도 구성원 화면과 같은 프로필(내보낼 수 있으면 맨 아래 [내보내기])
   const openMember = (m) => onProfile({ ...m, kick: canKick && m.userId !== userId && m.userId !== info?.createdBy });
+  const record = onJump && info && snapshot ? decisionRows(snapshot, messages, memberRows) : null; // 판정 기록 줄의 수
   return (
     <>
     <PushedScreen open={open} title={title} onBack={onClose} onPull={denied ? null : pullDetails} className="room-info">
@@ -563,6 +622,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
             onFiles={onJump && info ? () => setPage('files') : null} photos={{ list: shelf.photo, room, roomId, onOpen: openFile }} stage={stage} pins={pins && onJump ? { n: pinList.length, open: () => setPage('pins') } : null}
             onThreads={onThread ? () => setPage('threads') : null}
             onActs={onJump && info ? () => setPage('acts') : null}
+            decisions={record ? { n: record.waiting.length + record.decisions.length, open: () => setPage('decisions') } : null}
             // 북마크 목록으로 가는 자리(PR-01): 북마크한 직후 알림의 [보기] 말고도 늘 여기서 열어요
             onBookmarks={onBookmarks && info ? () => onBookmarks(roomId) : null} onGuide={onGuide}
             muted={mine ? muted : null} onMuted={saveMuted}
@@ -593,6 +653,11 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
     {onJump ? (
       <PushedScreen open={sub('files')} title={t('mobile.details.shelf')} onBack={() => setPage(null)}>
         <RoomShelf room={room} roomId={roomId} shelf={shelf} {...older} loadingOlder={older.loading} onFile={openFile} onJump={jumpTo} />
+      </PushedScreen>
+    ) : null}
+    {onJump && snapshot ? (
+      <PushedScreen open={sub('decisions')} title={t('room.info.decisionLog')} onBack={() => setPage(null)}>
+        <RoomDecisions info={info} roomId={roomId} snapshot={snapshot} messages={messages} members={memberRows} meId={userId} onOpen={jumpTo} />
       </PushedScreen>
     ) : null}
     {onJump ? (

@@ -201,6 +201,19 @@ export function setupsOf(list, known = {}) {
 }
 
 /**
+ * 봇 대화에 보일 제안 카드(Mac 봇 대화와 폰이 같은 것을 같은 번호로 봐요). rooms: 내 방 번호들 · people: 봇을 둔 곳의 사람 번호(못 읽었으면 null) · extOn: 연결 기능이 켜졌는지
+ * → [{ index: 채널을 거른 뒤의 번호(끝난 표시의 열쇠), setup }]
+ */
+export function setupCardsOf(suggestions, { rooms, people, extOn }) {
+  return setupsOf(suggestions, { rooms }).flatMap((s, index) => {
+    if (!extOn && ['connect', 'rule'].includes(s.type)) return [];
+    const setup = s.type === 'who' && s.whoCanAsk === 'list'
+      ? cleanSetup(s, { people: people || [] }) : s;
+    return setup ? [{ index, setup }] : [];
+  });
+}
+
+/**
  * 봇 대화 실행의 지침에 덧붙일 설명(Mac 실행기가 systemRules 뒤에 붙임).
  * rooms: [{ id, title, dm, placed }] · people: [{ id, name }]
  */
@@ -306,4 +319,45 @@ export function setupDone(s, state = {}) {
     default:
       return false;
   }
+}
+
+/**
+ * 단추 하나로 끝나는 제안을 적용해요(설정·승인 방식은 부른 쪽이 모아 한 번에 저장). Mac 봇 대화의 카드(components/ServiceBotSetup.jsx)와
+ * 폰이 부탁한 적용(electron/remoteSvc.mjs applySetup)이 같이 써요. 결과를 올릴 채널에 봇이 아직 없으면 먼저 넣어요(카드의 "켜면 이 봇을 넣어요").
+ * api: 서버 API(method, path, body), saveTriggerText: 자동 실행 지시문 저장(botId, triggerId, text, baseRev) → 끝난 표시에 남길 값 { trigger?, hook? }
+ */
+export async function applySetupWith(s, { bot, state = {}, api, saveTriggerText }) {
+  if (['schedule', 'webhook', 'rule'].includes(s.type)) {
+    if (s.room && !(bot.places || []).some((p) => p.roomId === s.room)) await api('PUT', `/api/rooms/${s.room}/svc-bots/mine`, { botId: bot.id });
+    const body = s.type === 'schedule' ? { kind: 'schedule', schedule: s.schedule, targetRoom: s.room ?? null }
+      : s.type === 'webhook' ? { kind: 'webhook', preset: s.preset, action: s.action, targetRoom: s.room ?? null }
+        : { kind: s.provider, action: s.action, targetRoom: s.room ?? null, replySource: s.replySource, events: ruleEvents(s) };
+    const r = await api('POST', `/api/svc-bots/${bot.id}/triggers`, body);
+    if (s.instructions) await saveTriggerText(bot.id, r.trigger.id, s.instructions, r.trigger.rev);
+    return { trigger: r.trigger.id, hook: r.hook || null };
+  }
+  if (s.type === 'mention') {
+    const mention = (state.triggers || []).find((x) => x.kind === 'mention');
+    if (mention) await api('PATCH', `/api/svc-bots/${bot.id}/triggers/${mention.id}`, { state: 'on' });
+    else await api('POST', `/api/svc-bots/${bot.id}/triggers`, { kind: 'mention' });
+  } else if (s.type === 'place') await api('PUT', `/api/rooms/${s.room}/svc-bots/mine`, { botId: bot.id });
+  else if (s.type === 'who') await api('PATCH', `/api/svc-bots/${bot.id}`, { whoCanAsk: s.whoCanAsk, ...(s.whoCanAsk === 'list' ? { askList: s.people } : {}) });
+  return {};
+}
+
+// ---------- 화면(lib/serviceBots.js)과 메인 프로세스(remoteSvc)가 함께 쓰는 것
+
+/** 같은 채널에 이미 있는 내 다른 봇(자리 바꾸기 안내) */
+export const myOtherBotIn = (bots, botId, roomId) => (bots || []).find((b) => b.id !== botId && (b.places || []).some((p) => p.roomId === roomId)) || null;
+/** 승인 방식을 더 넓히는지(자동·모두 허용으로 올릴 때만 한 번 더 확인) */
+const PERM_RANK = { ask: 0, acceptEdits: 1, auto: 2, bypass: 3 };
+export const widensPermission = (from, to) => (PERM_RANK[to] ?? 0) > (PERM_RANK[from] ?? 0) && (to === 'auto' || to === 'bypass');
+/** settings 제안을 봇 설정에 덮을 값으로: 플랫폼을 바꾸는데 모델·추론 강도를 말하지 않았으면 고르지 않음('', 그 플랫폼의 맨 위 모델로 실행)으로 */
+export function settingsPatch(s, settings = {}) {
+  const out = Object.fromEntries(SETTINGS_FIELDS.filter((k) => k in s).map((k) => [k, s[k]]));
+  if ('platform' in out && out.platform !== (settings?.platform || '')) {
+    if (!('model' in out)) out.model = '';
+    if (!('effort' in out)) out.effort = '';
+  }
+  return out;
 }

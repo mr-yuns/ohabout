@@ -239,10 +239,37 @@ test('입력칸: 큰 동영상은 고리가 보이는 타일로 붙고 바로 �
   await act(() => view.unmount());
 });
 
-test('에이전트에게 붙이는 판은 그대로(줄이지 않음), 채널 판만 받음', () => {
+test('에이전트에게 붙이는 판도 한도를 넘는 것을 받고(줄여서 붙임), 줄이는 동안에는 보내지 않음', () => {
   const read = (p) => readFileSync(new URL(p, root), 'utf8');
   assert.match(read('src/ui/Composer.jsx'), /<PhotoSheet open=\{toolMenu\} onClose=\{closeTools\} fit /);
-  assert.doesNotMatch(/<PhotoSheet[^\n]*/.exec(read('src/ui/AiParts.jsx'))[0], /\bfit\b/);
+  const ai = read('src/ui/AiParts.jsx');
+  assert.match(/<PhotoSheet[^\n]*/.exec(ai)[0], /\bfit\b/);
+  assert.match(ai, /const canSend = [^\n]*&& !attach\.files\.some\(\(f\) => f\.fitting\)/);
+});
+
+test('에이전트 입력칸: 20MB 이하는 원본 그대로, 넘는 동영상은 고리 타일로 붙어 줄인 것으로 바뀜. ✕ 는 줄이기를 그치고, 너무 긴 것은 붙이지 않음', async (t) => {
+  const s = fake({ hold: true }); const doc = fakePage(t);
+  const { createRoot } = await import('react-dom/client');
+  const { AiFileTiles, useAiFiles } = await load('/src/ui/AiParts.jsx');
+  const said = []; let mine;
+  const limits = { size: 20 * MB, count: 10, total: 200 * MB };
+  function Box() { mine = useAiFiles(limits, (x) => said.push(x)); return React.createElement(AiFileTiles, { files: mine.files, onRemove: mine.remove }); }
+  const host = doc.createElement('div'); const view = createRoot(host);
+  await act(async () => view.render(React.createElement(Box)));
+  const el = (cls) => findAll(host, (n) => String(n.attrs?.class || '').split(' ').includes(cls));
+  const shown = () => mine.files.map((f) => [f.name, !!f.fitting, f.size]);
+  const clip = new File([Buffer.alloc(3 * MB, 1)], '짧은.mov', { type: 'video/quicktime' });
+  await act(async () => { await mine.add([movie('긴 것.mov', 900), movie('a.mov', 30), clip]); });
+  assert.deepEqual(said, ['긴 것.mov 파일은 20MB가 넘어 보낼 수 없어요.']);
+  await act(() => until(() => s.answers.length === 1, '줄이기'));
+  assert.deepEqual([shown(), s.fits.length, el('part-ring').length], [[['a.mov', true, 21 * MB], ['짧은.mov', false, 3 * MB]], 1, 1], '한도 안의 것은 줄이지 않고 그대로');
+  await act(async () => { s.answers[0].ok(); await until(() => !mine.files[0].fitting, '줄인 뒤'); });
+  assert.deepEqual([shown(), el('part-ring').length], [[['a.mov', false, 700 * 1024], ['짧은.mov', false, 3 * MB]], 0]);
+  await act(async () => { await mine.add([movie('b.mov', 30)]); });
+  await act(() => until(() => s.answers.length === 2, '줄이기'));
+  await act(async () => { mine.remove(mine.files.at(-1).key); await rest(5); });
+  assert.deepEqual([shown().map(([n]) => n), s.live.size, said.length], [['a.mov', '짧은.mov'], 0, 1], '✕ 는 줄이기를 그치고 받아 둔 것도 지움');
+  await act(() => view.unmount());
 });
 
 test('채널에서 나가거나 내보내지면 입력칸과 보낼 줄에서 줄이던 동영상을 그만두고 아무것도 가지 않음', async () => {

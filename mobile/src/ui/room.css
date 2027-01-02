@@ -348,3 +348,52 @@
 .room-archived-note { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; padding: 12px var(--gut) calc(.8rem + var(--bottom)); border-top: 1px solid var(--line); color: var(--sub); font-size: var(--fs-sm); }
 .room-archived-note b { font-weight: 500; }
 .room-archived-chip { flex: none; padding: 0 8px; min-height: 20px; display: inline-flex; align-items: center; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-sm); white-space: nowrap; }
+
+/* 봇 답·봇 메모 아래의 줄(Message.jsx·MessageLinks.jsx, Mac 과 같은 내용): 조사한 곳 칩, 서비스 주소 카드, 할 일 완료 첫 줄, 확인하고 공유함, 할 일 상세 보기 */
+.room-screen .src-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; }
+.room-screen .src-label { margin-right: 2px; color: var(--sub); font-size: var(--fs-sm); }
+.room-screen .src-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 28px; padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--sub); font: inherit; font-size: var(--fs-sm); line-height: var(--lh-body); }
+.room-screen .src-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-screen .src-chip > svg { flex: none; color: var(--muted); }
+.room-screen button.src-chip { position: relative; }
+.room-screen button.src-chip::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: var(--tap); transform: translateY(-50%); } /* 누름 자리 44 */
+.room-screen button.src-chip:active { color: var(--accent-ink); border-color: var(--accent); }
+.room-screen .service-cards { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0; }
+.room-screen .service-card { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 20rem; min-height: 3.4rem; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: inherit; font: inherit; text-align: left; transition: transform var(--dur-fast); }
+.room-screen .service-card:active { transform: scale(.98); }
+.room-screen .service-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.4rem; height: 2.4rem; border-radius: var(--r-sm); background: var(--chip); color: var(--sub); }
+.room-screen .service-card.jira .service-icon { background: var(--accent-soft); color: var(--accent-ink); }
+.room-screen .service-card.confluence .service-icon { background: var(--ok-bg); color: var(--ok-ink); }
+.room-screen .service-card.gitlab .service-icon { background: var(--warn-bg); color: var(--warn-ink); }
+.room-screen .service-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.room-screen .service-site, .room-screen .service-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-size: var(--fs-sm); }
+.room-screen .service-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.room-screen .service-go { flex: none; color: var(--muted); }
+.room-screen .flow-done-title { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 4px; color: var(--ink); line-height: var(--lh-body); }
+.room-screen .flow-done-title > svg { flex: none; margin-top: .3em; color: var(--ok-ink); }
+.room-screen .flow-done-title b { font-weight: 600; }
+.room-screen .msg-context { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); }
+.room-screen .msg-context > svg { flex: none; }
+.room-screen .todo-detail { margin: 2px 0 -8px -8px; color: var(--accent-ink); }
+
+/* 판정 카드(Mac DecisionCard 와 같은 내용): 오른쪽 위 [접기]/[펼치기], 판정 뒤 메모 · 판정한 사람 · 첨부 · 티켓 초안 · 반영 확인 */
+.room-screen .msg-card:has(> .decision-corner) { position: relative; }
+.room-screen .msg-card > .decision-corner { position: absolute; top: 2px; right: 4px; display: flex; gap: 12px; font-size: var(--fs-sm); } /* [접기]·[숨기기](Mac 판정 카드 오른쪽 위와 같음) */
+.room-screen .msg-card:has(> .decision-corner) > .kind-chip { max-width: calc(100% - 150px); }
+.room-screen .decide-more { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.room-screen .decide-more > .decide-redraft { margin-left: auto; } /* [다시 조사 요청]은 오른쪽 끝(Mac 판정 단추 줄과 같음) */
+.room-screen .msg-card.folded .msg-title { margin-bottom: 0; }
+.room-screen .decision-result { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 0; }
+.room-screen .decision-by { margin: 0; color: var(--sub); font-size: var(--fs-sm); }
+.room-screen .decision-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; }
+.room-screen .decision-reflect { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 0; }
+.room-screen .decision-reflect .hint { margin: 0; }
+/* 판정 글의 가운데 한 줄: 이름을 누르면 프로필, 첨부와 [작업 공간에서 이어가기]는 줄 아래 가운데 */
+.room-screen .center-who { padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.room-screen .center-after { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; margin-top: 4px; }
+/* 나에게 온 질문 줄의 내 Mac 단추([다시 조사]·[취소]·[확인하기]·[다시 묻기]): 글이 길면 단추는 다음 줄로(Mac QuestionState 와 같은 차례) */
+.room-screen .msg-pending-note.ask-state:has(> .btn) { flex-wrap: wrap; align-items: center; }
+.room-screen .msg-pending-note.ask-state.warn { color: var(--warn-ink); }
+/* 나에게 온 협의에 내 에이전트가 낸 참고 의견(Mac .consult-opinion) */
+.room-screen .consult-opinion { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--chip); font-size: var(--fs-sm); }
+.room-screen .consult-opinion > p { margin: 0; overflow-wrap: anywhere; }

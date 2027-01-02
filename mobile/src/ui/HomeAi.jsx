@@ -28,7 +28,7 @@ import { LimitNote, UsageRing, useLimitsRefresh } from './AiLimits.jsx';
 import { useImagePaste } from './useImagePaste.js';
 import { writeArea } from './focusZoom.js';
 import { ApprovalContext, ApprovalSheet, ApprovalStrip, Remain, useApprovals } from './Approvals.jsx';
-import { agentKinds, aiName, attachLimits, fileRoom, folderName, folderOptions, isAgentId, newBatch, rememberAgents, soloScope, taskAsks, waitingTotal } from './aiState.js';
+import { agentKinds, aiName, attachLimits, fileRoom, filingOf, folderName, folderOptions, isAgentId, newBatch, rememberAgents, soloScope, taskAsks, waitingTotal } from './aiState.js';
 import { SvcList, useSvcList } from './SvcBots.jsx';
 import { ListFilter, SlimLine, TaskState, useSlim } from './slimRow.jsx';
 import { macWhy, neverMac } from './macWhy.js';
@@ -671,7 +671,7 @@ function StartBox({ ask = { n: 0 }, lost = false, room, remote, sid, info, offli
     if (!list.length) return undefined;
     if (uploaded.current?.key !== key) uploaded.current = { key, batch: newBatch(), ids: new Map() };
     const memo = uploaded.current;
-    const onProgress = ({ file, files, sent, total }) => draft.set('filing', { n: file + 1, total: files, pct: total ? Math.floor((sent * 100) / total) : 100 });
+    const onProgress = (p) => draft.set('filing', filingOf(p, list.map((x) => ({ key: x.key, size: x.blob?.size ?? x.size ?? 0 }))));
     const onUploaded = (i, id) => { if (list[i]) memo.ids.set(list[i].key, id); };
     return { files: list.map((x) => ({ name: x.name, blob: x.blob, image: x.image, placeOk: x.placeOk, ...(memo.ids.has(x.key) ? { id: memo.ids.get(x.key) } : {}) })), onProgress, onUploaded, batch: memo.batch };
   };
@@ -775,11 +775,10 @@ function StartBox({ ask = { n: 0 }, lost = false, room, remote, sid, info, offli
         {offline ? <p className="sheet-note" role="status">{t(lost ? 'mobile.mac.unknown' : macWhy(remote, sid))}</p> : !info ? <div className="task-wait-info"><Spinner /><MacWaitNotice mac={open ? remote.mac : null} /></div> : info && !available.length ? <p className="sheet-note">{t('mobile.aiHome.connectFirst')}</p> : info && connection && !ai?.ok ? <p className="sheet-note">{t('mobile.aiHome.checkConn', { name: aiName(kind) })}</p> : info && !opts.length ? <p className="sheet-note">{t('mobile.aiHome.openFolder')}</p> : null}
         <SheetFooter>
           {connection ? <LimitNote warnOnly ringed key={connection} data={limits} ai={connection} className="task-limit" onRefresh={refreshLimits} /> : null}
-          {filing ? <p className="sheet-note" role="status">{t('mobile.aiParts.fileSending', filing)}</p> : null}
           {error ? <p className="inline-error" role="alert">{error}</p> : null}
           {slash.list ? <div className="slash-seat">{slash.list}</div> : null}
           <div className="composer-card" {...writeArea}>
-          <AiFileTiles files={attach.files} busy={busy} onRemove={attach.remove} />
+          <AiFileTiles files={attach.files} busy={busy} filing={filing} onRemove={attach.remove} />
           <AiImageChip image={image} onRemove={() => setImage(null)} />
           {/* data-scratch: 닫아도 글·파일과 고른 것이 남으므로(aiDraft.js) "버릴까요?"를 묻지 않아요 */}
           <div className={`composer-text ${slash.className}`}>{slash.layer}
@@ -794,7 +793,7 @@ function StartBox({ ask = { n: 0 }, lost = false, room, remote, sid, info, offli
                 <span className="ai-chip-model">{modelShown || t('ai.chat.model')}</span><Icon.Down size={10} />
               </button>
               <button type="button" className={`composer-send${ready ? ' ready' : ''}`} disabled={!canStart} aria-label={t('solo.ui.start')} aria-busy={busy} onMouseDown={(e) => e.preventDefault()} onClick={async () => { haptic('tap'); if (await send()) setOpen(false); }}>
-                {busy ? <Spinner small /> : <Icon.Up size={17} sw={2.4} />}
+                {busy && !attach.files.length ? <Spinner small /> : <Icon.Up size={17} sw={2.4} />}
               </button>
             </div>
           ) : null}
@@ -863,7 +862,7 @@ function TaskInfoActions({ row, open, fresh, onRun }) {
 // mac: 그 작업을 만든 Mac(연 자리가 알면). 이 화면의 모든 요청은 remote(bridge/remote.js TaskRemote) 하나로 그 Mac 에 가요
 // tasks: 고른 Mac 의 작업 목록(MobileApp 이 Mac 의 바뀜마다 다시 받음). 화면을 연 채로도 새로 붙은 이름이 머리 제목에 보이게 이 작업의 줄을 따라가요(S2A-87)
 // fromPush: 폰 알림을 눌러 열었음(이 작업 줄을 아직 받지 않았을 수 있어 목록에서 이름·폴더를 한 번 받아 와요)
-export function SoloChat({ room, active = true, sKey, ai, name, cwd, mac = '', fromPush = false, tasks = null, me, toast, onBack, onOpen = null, onTasks = null }) {
+export function SoloChat({ room, active = true, sKey, ai, name, cwd, mac = '', fromPush = false, tasks = null, me, rooms = null, spaces = null, toast, onBack, onOpen = null, onTasks = null }) {
   const { t } = useT();
   const remote = useMemo(() => room.remote?.forTask?.({ mac }) || room.remote, [room, mac, sKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const here = useContext(LayerShown);
@@ -926,7 +925,7 @@ export function SoloChat({ room, active = true, sKey, ai, name, cwd, mac = '', f
   return (
     <ApprovalContext.Provider value={far ? own : shared}>
       <AiChat
-        room={room} remote={remote} active={active} scope={soloScope(sKey)} ai={ai} me={me} toast={toast} onBack={onBack}
+        room={room} remote={remote} active={active} scope={soloScope(sKey)} ai={ai} me={me} toast={toast} onBack={onBack} share={rooms ? { rooms, spaces: spaces || [] } : null}
         title={row.name || name || (missing ? aiName(ai) : t('home.board.newTask'))}
         placeholder={t('mobile.aiHome.askPh', { name: aiName(ai) })}
         // 정보 네 줄(Mac 의 작업 정보와 같은 차례): 에이전트·모델·강도(누르면 모델 시트) / 폴더 / 이 일을 하는 Mac / 승인 방식(누르면 승인 방식 시트, 폰에서 바꿀 수 없으면 까닭)

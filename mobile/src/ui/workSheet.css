@@ -60,12 +60,6 @@
 .agent-doing { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: var(--tap); margin: 0; font-size: var(--fs-sub); color: var(--ink-2); }
 .agent-doing > span:not(.turn-time, .spin) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-doing > .turn-time { font-size: inherit; margin-left: calc(-1 * var(--sp-1)); }
-.work-say { display: flex; align-items: flex-end; gap: var(--sp-2); min-height: 50px; padding: 5px 6px 5px 18px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface); }
-.work-say > textarea { flex: 1; min-width: 0; padding: 8px 0; border: 0; outline: 0; background: none; font: inherit; font-size: var(--fs-input); line-height: 22px; color: var(--ink); resize: none; }
-/* 큰 글씨: 보내기 단추는 다른 입력칸처럼 56 쯤에서 멈추고, 한 줄일 때 글자와 단추가 세로 가운데. 여러 줄이면 단추는 마지막 줄 옆 */
-.large-text .work-say { --send: min(2.75rem, 14vw); --line: 1.3rem; --one: max(var(--send), calc(var(--line) + 16px)); }
-.large-text .work-say > textarea { min-height: var(--one); padding-block: calc((var(--one) - var(--line)) / 2); line-height: var(--line); }
-.large-text .work-say > .composer-send { width: var(--send); height: var(--send); margin-bottom: calc((var(--one) - var(--send)) / 2); }
 
 /* 파일 하나: 판의 남는 높이를 모두 */
 .work-page.file > .rv { height: calc(100dvh - max(64px, var(--top, 0px) + var(--sp-2)) - var(--bottom, 0px) - 6.5rem); display: flex; flex-direction: column; gap: 8px; }

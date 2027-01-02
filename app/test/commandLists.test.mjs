@@ -102,8 +102,10 @@ test('글로 온 명령: 그 플랫폼의 실제 목록에 있는 이름만 명�
   for (const [ai, body, want] of [
     ['claude', '/loop 5m', 'claude:loop'], ['claude', '/again', 'claude:loop'], ['claude', '/mcp__x__y', 'claude:mcp__x__y'], ['claude', '/loop\n둘째 줄', ''],
     ['codex', '/mybook:개인-위키 찾아 줘', 'codex:mybook:개인-위키'], ['codex', '/compact', 'op:compact'], ['codex', '/init', 'op:init'], ['codex', '/review 보안만', 'op:review'], ['gemini', '/compact', 'gemini:compact'],
-    // 앱 화면을 여는 명령, 폰에 자리가 없는 목표, MCP 서버 줄, 없는 이름, 경로, 보통 글
-    ['claude', '/model', ''], ['claude', '/compact', ''], ['codex', '/model', ''], ['codex', '/goal 배포까지', ''], ['claude', '/figma', ''], ['claude', '/없음', ''], ['claude', '/etc/hosts 뭐야', ''], ['claude', '그냥 /loop', ''], ['gemini', '/init', ''],
+    // 목표는 정하는 글이 있을 때만(폰 목표 줄의 [이어 하기]·입력칸의 /goal 글, WP9). 빈 글·지우기는 Mac 입력칸처럼 보내지 않아요(폰은 turn.goal)
+    ['codex', '/goal 배포까지', 'op:goal'], ['codex', '/goal', ''], ['codex', '/goal clear', ''], ['codex', '/goal 지우기', ''],
+    // 앱 화면을 여는 명령, MCP 서버 줄, 없는 이름, 경로, 보통 글
+    ['claude', '/model', ''], ['claude', '/compact', ''], ['codex', '/model', ''], ['claude', '/figma', ''], ['claude', '/없음', ''], ['claude', '/etc/hosts 뭐야', ''], ['claude', '그냥 /loop', ''], ['gemini', '/init', ''],
   ]) assert.equal(await got(ai, body), want, `${ai} ${body}`);
   assert.equal(await got('codex', '/compact', { files: true }), '', '파일을 붙인 앱 명령은 파일이 버려지지 않게 보통 글로');
   assert.equal(await got('claude', '/loop 5m', { files: true }), 'claude:loop');

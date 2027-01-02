@@ -120,7 +120,7 @@
 .room-details-threads .nav-row { min-height: 3.4rem; padding: 8px 0; }
 .room-details-threads .nav-row + .nav-row { border-top: .5px solid var(--line); }
 .room-details-threads .nav-row > svg { flex: none; color: var(--sub); }
-.room-details-threads .nav-title.act { color: var(--accent); } /* 가는 줄이 아니라 하는 일([공지 다시 보이기])은 iOS 목록처럼 강조색 */
+.room-details-threads :is(.nav-title, .nav-value).act { color: var(--accent); } /* 가는 줄이 아니라 하는 일([공지 다시 보이기])은 iOS 목록처럼 강조색 */
 .room-details-threads .nav-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* 원글 첫 줄은 두 줄까지 */
 .invite-seg { margin: 0 0 var(--sp-3); }
 .large-text .ri-face.add svg { width: 1.1rem; height: 1.1rem; }

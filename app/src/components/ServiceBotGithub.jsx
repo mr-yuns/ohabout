@@ -2,7 +2,7 @@ import { BRAND_NAME } from '../../core/brand.mjs';
 import React, { useEffect, useState } from 'react';
 import { BusyButton, Confirm, ErrorLine, FailRow, Icon, IconButton, Menu, MenuItem, Modal, ModalCancel, Seg, SlideGroup } from '../ui.jsx';
 import { CheckLine, EventChecks, ListInput, PickChips, useBusy } from './ServiceBotParts.jsx';
-import { GH_GROUPS, GL_GROUPS, eventText, ghPermissionChips } from '../lib/svcText.js';
+import { GH_GROUPS, GL_GROUPS, eventText, ghPermissionChips, waitLabel } from '../lib/svcText.js';
 import { onBot, useSvcRead } from '../lib/svcRead.js';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import { useT } from '../lib/i18n.jsx';
@@ -78,8 +78,6 @@ export function GithubRuleFields({ rule, setRule, scopes = [], provider = 'githu
 
 // ---------- 홈 탭 기다리는 중
 
-const WAIT_REASONS = ['ci', 'ci_failed', 'review', 'changes', 'conflict'];
-const waitLabel = (t, w) => (WAIT_REASONS.includes(w.reason) ? t(`bots.svcGh.wait.${w.reason}${w.provider === 'gitlab' && w.reason.startsWith('ci') ? 'Gl' : ''}`) : w.reason);
 /** 홈 탭 기다리는 PR·MR(GitHub·GitLab: w.provider 'gitlab' 이면 !번호) */
 export function GithubWaiting({ waiting = [], now }) {
   const { t } = useT();

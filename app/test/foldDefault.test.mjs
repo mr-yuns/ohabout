@@ -21,7 +21,7 @@ test('Mac: 생각·고친 내용 줄은 자세히 보기에서도 처음에 펼�
 
 test('폰: 단계 줄은 자세히 보기에서도 닫힌 채 시작(펼친 모양은 StepsOpen 과, 도는 동안 내가 펼친 줄의 기억으로만)', () => {
   const steps = src('../mobile/src/ui/AiSteps.jsx');
-  assert.match(steps, /const \[open, set\] = useState\(\(\) => \(\(initial \|\| openAll\) && !!\(kids \|\| body\)\) \|\| opened\.has\(stepName\(memo, p\)\)\);/);
+  assert.match(steps, /const \[own, set\] = useState\(\(\) => \(\(initial \|\| openAll\) && !!\(kids \|\| body\)\) \|\| opened\.has\(stepName\(memo, p\)\)\);\n  const open = own \|\| found;/, '내가 펼친 것(own) 말고는 대화 안 찾기로 그 말이 든 줄(found)만 펼쳐요');
   assert.doesNotMatch(steps, /initial \|\| verbose/);
   assert.doesNotMatch(src('../mobile/src/ui/AiSteps.jsx').split('export const StepsOpen')[0], /StepsOpen\.Provider/);
 });

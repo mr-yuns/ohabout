@@ -35,3 +35,19 @@ test('채널에 들어오면 봇 목록을 읽고, 봇을 두거나 빼면 다�
   await page.open(Probe, { id: 8, on: true }); await page.settle();
   assert.equal(asked.at(-1), 'GET /api/rooms/8/svc-bots');
 });
+
+test('채널 진행 카드: 받은 실행으로 걸린 시간, Mac 을 기다리면 언제까지(Mac 카드와 같음), svc.run 소식으로 바뀜', async (t) => {
+  const { SvcRunCard } = await load('ui/SvcMessage.jsx');
+  const { cardText } = await import('../../app/electron/serviceBots/post.mjs');
+  const until = new Date(Date.now() + 86400000 * 3).toISOString();
+  const listeners = new Set();
+  const room = quietRoom({ epoch: 1, api: async () => ({ bots: placed, runs: [{ id: 40, state: 'waiting_mac', expiresAt: until }] }), on: (_, fn) => listeners.add(fn), off: (_, fn) => listeners.delete(fn) });
+  const card = (state) => ({ id: 5, authorId: 2, authorIsAi: true, body: cardText({ state, step: '로그 읽기' }), meta: { svcBot: { id: 3, name: '정리 봇', run: 40 }, svcAskedBy: 1 } });
+  const Probe = ({ m }) => { usePlacedBots(room, 7, true); return React.createElement(SvcRunCard, { m, room, names: [], me: { id: 1, features: {} }, toast: () => {} }); };
+  const page = await phone(t);
+  await page.open(Probe, { m: card('requeued') }); await page.settle();
+  assert.match(page.text(), /주인 Mac이 꺼져 있어 기다려요 · .+까지/);
+  await page.run(async () => { for (const fn of listeners) fn({ type: 'event', roomId: 7, event: 'svc.run', data: { id: 40, state: 'running', startedAt: new Date(Date.now() - 65000).toISOString() } }); });
+  await page.open(Probe, { m: card('running') }); await page.settle();
+  assert.match(page.text(), /로그 읽기1분 5초째/);
+});

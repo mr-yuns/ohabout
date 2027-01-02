@@ -4,14 +4,19 @@
 // 넘기는 것은 사람이 단추를 눌렀을 때 그 파일 하나뿐이고(받아 둔 곳은 공유 시트에서 고른 앱), 그때만 앱 캐시에 임시 파일을 써요.
 // 임시 파일은 취소·실패면 바로, 넘긴 뒤에는 이 화면을 닫을 때 지우고, 남은 것은 다음 공유·앱 시작(10분 지난 것)·로그아웃(모두) 때 지워요.
 // 사진은 공용 이미지 보기(ImageViewer.jsx)로: 어두운 바탕에 꽉 차게, 두 손가락으로 키우고 옮기고, 두 번 누르면 그 자리를 키워요.
-import React, { memo, useEffect, useMemo, useState } from 'react';
+// 글은 Mac 파일 칸(FilePane.jsx)처럼: Markdown 이면 [문서|원문], 고친 내용(file.diff)을 함께 받은 파일이면 [바뀐 곳|전체]. 이 차례에 새로 바뀐 곳은 초록 바탕이에요(@app/lib/newLines.js).
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { fileSize } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
+import { Markdown } from '@app/lib/markdown.jsx';
+import { diffRows } from '@app/lib/aiParts.js';
+import { isNewText, newDocTexts, newLineNumbers } from '@app/lib/newLines.js';
+import { Fence } from './Fence.jsx';
 import ImageViewer, { ToMessage } from './ImageViewer.jsx';
 import FileName from '@app/ui/FileName.jsx';
 import { videoAttachment } from './videoLook.js';
 import './fileList.css';
-import { Icon, IconButton, Spinner } from './parts.jsx';
+import { Icon, IconButton, SlideGroup, Spinner, haptic } from './parts.jsx';
 import PartRing from '@app/components/PartRing.jsx';
 import { useDarkBars } from './theme.js';
 import { ShareButton, ShareFailed, useShareOut } from './shareOut.jsx';
@@ -63,6 +68,85 @@ function LongText({ text }) {
   }, [n, chunks]);
   return <pre className="viewer-text">{chunks.slice(0, n || 1).map((c, i) => <TextChunk key={i} text={n ? c : firstLook(c)} />)}</pre>;
 }
+/** 줄을 가리켜 열었을 때(답 글의 a.js:12·#L3-L9, Mac 의 PreviewText 와 같게): line~end 줄을 표시하고 화면 가운데로. 파일에 없는 줄이면 그냥 글 */
+export function LineText({ text, line, end = line }) {
+  const mark = useRef(null);
+  const part = useMemo(() => {
+    const lines = text.split('\n');
+    if (!(line > 0 && line <= lines.length)) return null;
+    const to = Math.min(lines.length, Math.max(line, end || line));
+    const rows = (a) => (a.length ? `${a.join('\n')}\n` : '');
+    return { before: rows(lines.slice(0, line - 1)), mark: rows(lines.slice(line - 1, to)), after: lines.slice(to).join('\n') };
+  }, [text, line, end]);
+  useEffect(() => { mark.current?.scrollIntoView?.({ block: 'center' }); }, [part]);
+  if (!part) return <LongText text={text} />;
+  return (
+    <pre className="viewer-text">
+      {part.before ? <span className="viewer-chunk">{part.before}</span> : null}
+      <span ref={mark} className="viewer-chunk viewer-mark">{part.mark}</span>
+      {part.after ? <span className="viewer-chunk">{part.after}</span> : null}
+    </pre>
+  );
+}
+
+/** 새로 바뀐 줄(fresh: 줄 번호 모음)을 초록 바탕으로(Mac 파일 칸의 .pv-row.fresh). 첫 표시를 화면 가운데로 */
+export function FreshText({ text, fresh }) {
+  const first = useRef(null);
+  const runs = useMemo(() => {
+    const out = [];
+    text.split('\n').forEach((line, i) => { const on = fresh.has(i + 1); const last = out.at(-1); if (last && last.on === on) last.lines.push(line); else out.push({ on, lines: [line] }); });
+    return out;
+  }, [text, fresh]);
+  useEffect(() => { first.current?.scrollIntoView?.({ block: 'center' }); }, [runs]);
+  const lead = runs.findIndex((r) => r.on);
+  return <pre className="viewer-text">{runs.map((r, i) => <span key={i} ref={i === lead ? first : undefined} className={`viewer-chunk${r.on ? ' viewer-fresh' : ''}`}>{`${r.lines.join('\n')}${i < runs.length - 1 ? '\n' : ''}`}</span>)}</pre>;
+}
+
+/** 고친 내용만(Mac 파일 칸의 [바뀐 곳], DiffText): 줄을 누르면 [전체]에서 그 줄로 */
+function DiffJump({ text, onLine }) {
+  const { t } = useT();
+  const { rows, numbered } = useMemo(() => diffRows(text), [text]);
+  return (
+    <div className={`viewer-diff selectable${numbered ? ' numbered' : ''}`} role="table" aria-label={t('ai.parts.diffLabel')}>
+      {rows.map((r, i) => {
+        const n = r.kind === 'del' ? 0 : r.new;
+        const cls = `viewer-diff-row ${r.kind}`;
+        const inner = <>{numbered ? <span className="viewer-diff-gut" aria-hidden="true">{r.kind === 'hunk' ? '⋯' : (r.kind === 'del' ? r.old : r.new) || ''}</span> : null}<span className="viewer-diff-mark" aria-hidden="true">{r.kind === 'add' ? '+' : r.kind === 'del' ? '−' : ''}</span><span className="viewer-diff-text">{r.text || '\u200b'}</span></>;
+        return n > 0 ? <button key={i} type="button" className={cls} role="row" onClick={() => onLine(n)}>{inner}</button> : <div key={i} className={cls} role="row">{inner}</div>;
+      })}
+    </div>
+  );
+}
+
+// 문서 보기의 새로 바뀐 글: Mac 파일 칸(DocView)과 같이 글자 바탕(CSS 강조)이라 문서 모양을 건드리지 않아요
+function ownTexts(el) {
+  const nodes = [];
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.nodeType === 1 ? (/^(UL|OL|PRE|P)$/.test(n.tagName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP) : NodeFilter.FILTER_ACCEPT) });
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.data.trim()) nodes.push(n);
+  return nodes;
+}
+function DocText({ text, diff }) {
+  const box = useRef(null);
+  const texts = useMemo(() => newDocTexts(text, diff), [text, diff]);
+  useEffect(() => {
+    if (!texts.size || !box.current || !globalThis.CSS?.highlights || typeof Highlight === 'undefined') return undefined;
+    const ranges = [];
+    let first = null;
+    for (const el of box.current.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6, td, th')) {
+      const nodes = ownTexts(el);
+      if (!nodes.length || !isNewText(nodes.map((n) => n.data).join(''), texts)) continue;
+      const r = document.createRange();
+      r.setStart(nodes[0], 0);
+      r.setEnd(nodes.at(-1), nodes.at(-1).data.length);
+      ranges.push(r);
+      first ||= el;
+    }
+    if (ranges.length) CSS.highlights.set('file-new', new Highlight(...ranges));
+    first?.scrollIntoView?.({ block: 'nearest' });
+    return () => CSS.highlights.delete('file-new');
+  }, [texts]);
+  return <div className="viewer-doc selectable" ref={box}><Markdown conversation text={text} className="ai-text chat-prose" /></div>;
+}
 
 /** 이 폰에서 열 수 없는 형식: 까닭과 [다른 앱으로 열기]. 동영상을 넘겨 보는 화면(ShotViewer.jsx)도 써요 */
 export function Unplayable({ file, out: given }) {
@@ -78,7 +162,10 @@ export function Unplayable({ file, out: given }) {
   );
 }
 
-/** onMessage: 이 파일을 올린 메시지로 가기(채널의 사진·파일 모아보기에서 열었을 때) */
+/**
+ * onMessage: 이 파일을 올린 메시지로 가기(채널의 사진·파일 모아보기에서 열었을 때)
+ * file.line·end: 그 줄을 표시해 열어요 · file.diff: 이 파일을 고친 내용(있으면 [바뀐 곳|전체], Mac 파일 칸과 같음)
+ */
 export default function FileViewer({ file, root = null, onMessage = null, onClose }) {
   const { t } = useT();
   const kind = viewKind(file.blob?.type || file.mime, file.name);
@@ -99,6 +186,16 @@ export default function FileViewer({ file, root = null, onMessage = null, onClos
     const cut = file.bytes.length > TEXT_MAX;
     return new TextDecoder().decode(cut ? file.bytes.subarray(0, TEXT_MAX) : file.bytes) + (cut ? `\n\n${t('mobile.viewer.cut')}` : '');
   }, [file, kind, t]);
+  // 보기 고르기(Mac FilePane 과 같은 처음 값): 줄을 가리켜 열면 원문·전체, 아니면 문서·바뀐 곳
+  const doc = kind === 'text' && /\.(md|mdx|markdown)$/i.test(String(file.name || '')); // Mac FilePreview isDocFile 과 같음
+  const diff = kind === 'text' && typeof file.diff === 'string' ? file.diff : '';
+  const views = kind !== 'text' ? [] : doc ? ['doc', 'source'] : diff ? ['diff', 'full'] : [];
+  const [picked, setPicked] = useState(null);
+  const [jump, setJump] = useState(0); // [바뀐 곳]에서 누른 줄
+  useEffect(() => { setPicked(null); setJump(0); }, [file]);
+  const at = picked && views.includes(picked) ? picked : file.line > 0 ? (doc ? 'source' : 'full') : views[0] || 'full';
+  const fresh = useMemo(() => (diff && at !== 'doc' && at !== 'diff' && text ? newLineNumbers(text, diff) : null), [diff, at, text]);
+  const line = jump || file.line || 0;
   const size = file.size || file.bytes?.length;
   if (kind === 'image') return <ImageViewer src={file.loading ? '' : url} alt={file.name} subtitle={size ? fileSize(size) : ''} file={file} onMessage={onMessage} onClose={onClose} />;
   return (
@@ -111,6 +208,13 @@ export default function FileViewer({ file, root = null, onMessage = null, onClos
         </div>
         <div className="bar-side end"><ShareButton out={out} /></div>
       </header>
+      {views.length && !file.loading ? (
+        <div className="viewer-views">
+          <SlideGroup variant="seat" className="seg" role="radiogroup" aria-label={t('chat.filePreview.view')}>
+            {views.map((v) => <button key={v} type="button" role="radio" className={at === v ? 'on' : ''} aria-checked={at === v} onClick={() => { if (at !== v) { haptic('select'); setJump(0); setPicked(v); } }}><span>{t(`ai.filePane.view.${v}`)}</span></button>)}
+          </SlideGroup>
+        </div>
+      ) : null}
       <div className={`viewer-body ${kind}`}>
         {file.loading ? <div className="viewer-wait">{file.part != null
           ? <span role="progressbar" aria-label={t('common.loading')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(file.part * 100)}><PartRing part={file.part} size={44} /></span>
@@ -118,7 +222,10 @@ export default function FileViewer({ file, root = null, onMessage = null, onClos
         {!file.loading && kind === 'pdf' && !ANDROID ? <iframe src={url} title={file.name} /> : null}
         {/* 동영상(LEAD-UI-03): ▶ 를 눌러 들어온 화면이라 바로 틀어요(카카오톡·메시지와 같게) */}
         {!file.loading && kind === 'video' && !stuck && url ? <video src={`${url}#t=0.001`} controls autoPlay playsInline preload="auto" onError={() => setStuck(true)} aria-label={file.name} /> : null}
-        {!file.loading && kind === 'text' ? <LongText text={text} /> : null}
+        {!file.loading && kind === 'text' ? (at === 'doc' ? <Fence where="file-doc" id={file.name}><DocText text={text} diff={diff} /></Fence>
+          : at === 'diff' ? <DiffJump text={diff} onLine={(n) => { setJump(n); setPicked('full'); }} />
+          : line > 0 ? <LineText key={line} text={text} line={line} end={jump ? jump : file.end} />
+          : fresh?.size ? <FreshText text={text} fresh={fresh} /> : <LongText text={text} />) : null}
         {!file.loading && cannotOpen ? <Unplayable out={out} /> : null}
       </div>
       {onMessage ? <ToMessage onClick={onMessage} /> : null}

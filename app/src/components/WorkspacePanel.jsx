@@ -30,7 +30,7 @@ import TaskChangeNote from './TaskChangeNote.jsx';
 import { HandoffMeNote, HandoffPost } from './HandoffParts.jsx';
 import AiTaskCard from './AiTaskCard.jsx';
 
-import { editReviewField } from '../../electron/answerReviewDrafts.mjs';
+import { editReviewField, remoteReviewDraft, withReviewField } from '../../electron/answerReviewDrafts.mjs';
 import { askableMembers, botMemoryName } from '../../core/botName.mjs';
 import { roomKind, roomWord, shareLabel, sharedChip, thisRoom } from '../../core/roomTerms.mjs';
 import BotMemoryEditor from './BotMemory.jsx';
@@ -72,14 +72,33 @@ export function useAiLog(roomId) {
 
 // 질문에 대한 답 초안: 확인 대기면 고쳐서 올리거나 버립니다.
 // dm: 방 종류(room.dm): 공유 단추·칩의 "채널에 공유"/"다이렉트 메시지에 공유"(core/roomTerms.mjs)
-function AnswerEntry({ e, roomId, dm = null, reviewEdits, onToast }) {
+export function AnswerEntry({ e, roomId, dm = null, reviewEdits, onToast }) {
   const { t } = useT();
   const [draft, setDraft] = useState(() => reviewEdits.get(roomId)?.get(e.id));
   const text = draft?.share ?? e.share ?? '';
   const sources = draft?.sources ?? e.sources ?? '';
+  const typing = useRef(''); // 지금 치고 있는 칸('share'·'sources')
+  const later = useRef(null); // 치는 동안 온 그 칸의 폰 글 { field, value }: 칸을 떠날 때 얹어요
+  const draftNow = useRef(draft);
+  draftNow.current = draft;
   const edit = (field, value) => {
+    if (later.current?.field === field) later.current = null; // 나중에 친 내 글이 이겨요(보관소에도 내 글이 남음)
     setDraft(editReviewField(reviewEdits, roomId, e, field, value));
     window.room.aiReviewEdit(roomId, e.id, field, value).catch(err => onToast(err.message, null, 'error'));
+  };
+  // 폰에서 고친 글(room.answerEdit)을 바로 보여요. 치고 있는 칸은 내 글을 지키고 칸을 떠날 때 얹어요
+  useEffect(() => window.room.onAiReviewDraft?.((d) => {
+    if (d?.roomId !== roomId || d.entryId !== e.id) return;
+    const m = remoteReviewDraft(draftNow.current, d.draft, typing.current);
+    later.current = m.later;
+    setDraft(m.draft);
+  }), [roomId, e.id]);
+  const focusOn = (field) => () => { typing.current = field; };
+  const focusOff = () => {
+    const l = later.current;
+    typing.current = '';
+    later.current = null;
+    if (l) setDraft((cur) => withReviewField(cur, l.field, l.value));
   };
   const [memo, setMemo] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -128,11 +147,11 @@ function AnswerEntry({ e, roomId, dm = null, reviewEdits, onToast }) {
       ) : pending ? (
         <>
           {e.reason && <p className="approval-reason warn">{sentenceLines(e.reason)}</p>}
-          <AutoTextarea className="share-input" value={text} disabled={busy} min={64} max={260} aria-label={t('workspace.ans.shareAria', { share: shareLabel(dm, t) })} maxLength={20000} onChange={(ev) => edit('share', ev.target.value)} />
+          <AutoTextarea className="share-input" value={text} disabled={busy} min={64} max={260} aria-label={t('workspace.ans.shareAria', { share: shareLabel(dm, t) })} onFocus={focusOn('share')} onBlur={focusOff} maxLength={20000} onChange={(ev) => edit('share', ev.target.value)} />
           <RelayOriginalFold entry={e} />
           <label className="share-sources">
             <span>{t('workspace.ans.sourcesLabel')}</span>
-            <input className="input sm" value={sources} maxLength={2000} disabled={busy} onChange={(ev) => edit('sources', ev.target.value)} />
+            <input className="input sm" value={sources} maxLength={2000} disabled={busy} onFocus={focusOn('sources')} onBlur={focusOff} onChange={(ev) => edit('sources', ev.target.value)} />
           </label>
           <div className="share-actions">
             <button type="button" className="btn text sm" disabled={busy} onClick={() => (edited ? setAsking(true) : review('discard'))}>{t('workspace.ans.discard')}</button>
@@ -458,6 +477,8 @@ export default function AiPanel({ visible = true, currentDeferredId, brief = nul
   const [askClear, setAskClear] = useState(false); // 기록 지우기 확인 창
   const [memoryOpen, setMemoryOpen] = useState(false); // 이 대화의 방 기억(내 봇) 보기·고치기(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)")
   useEffect(() => { setMemoryOpen(false); }, [snap.room.id]);
+  // 폰에서 기록을 지우면(ws.clearLog) 열려 있는 이 창도 남은 줄로 바로 바꿔요
+  useEffect(() => window.room.onAiLogCleared?.((d) => { if (d?.roomId === room.id) setEntries(Array.isArray(d.entries) ? d.entries : []); }), [room.id, setEntries]);
   const [askNew, setAskNew] = useState(false); // 새 세션으로 시작 확인 창
   const [renaming, setRenaming] = useState(false); // ⋯ 메뉴의 "대화 이름 바꾸기"로 연 이름 입력 줄
   const [adopting, setAdopting] = useState(false); // 홈 세션 이어 쓰기 창(#6)

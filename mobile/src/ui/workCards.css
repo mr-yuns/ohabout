@@ -1,0 +1,45 @@
+/* 작업 공간 기록의 작업 카드(WorkCards.jsx): Mac .ai-flow·.ai-answer·.ai-task 와 같은 차례, 폰 답 카드(.ai-card) 안의 모양 */
+.ai-card.wc { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.ai-card.wc.pending { border-color: var(--line-strong); }
+.wc-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); color: var(--sub); }
+.wc-kind { font-size: var(--fs-sm); font-weight: 600; color: var(--sub); }
+.wc-title { flex: 1 1 auto; min-width: 0; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.wc-time { margin-left: auto; font-size: var(--fs-caption); color: var(--sub); font-variant-numeric: tabular-nums; }
+.wc-sub { color: var(--sub); font-size: var(--fs-sm); }
+.wc-text { margin: 0; overflow-wrap: anywhere; }
+.wc-text.warn { color: var(--warn-ink); }
+.wc-list { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: var(--sp-1); }
+.wc-rows { list-style: none; padding-left: 0; }
+.wc-rows p { margin: 0; }
+.wc-group { display: flex; flex-direction: column; gap: var(--sp-1); }
+.wc-group p { margin: 0; }
+.wc-label { font-size: var(--fs-sm); font-weight: 600; color: var(--sub); }
+.wc-src { margin-left: var(--sp-1); font-size: var(--fs-caption); color: var(--sub); }
+.wc-brief { display: flex; flex-direction: column; gap: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--line); }
+.wc-fold > summary { color: var(--sub); font-size: var(--fs-sm); cursor: pointer; }
+.wc-fold[open] > summary { margin-bottom: var(--sp-2); }
+.wc-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); }
+.wc-memo { align-self: flex-start; }
+.wc-sources { display: flex; flex-direction: column; gap: var(--sp-1); }
+.wc-origin, .wc-ref { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--tap); padding: 0; border: 0; background: none; color: inherit; text-align: left; }
+.wc-origin:disabled, .wc-ref:disabled { opacity: 1; }
+.wc-origin-text, .wc-ref-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); }
+.wc-ref-text { color: var(--ink); }
+.wc-wait { display: flex; align-items: center; gap: var(--sp-2); margin: 0; color: var(--sub); }
+.wc-file { display: flex; align-items: center; gap: var(--sp-2); }
+.wc-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wc-event span { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.wc-event .wc-time { margin-left: var(--sp-1); }
+.wc-pre { margin: 0; max-height: 50vh; overflow: auto; padding: var(--sp-2); border-radius: var(--r-md); background: var(--code-bg); font-family: var(--mono); font-size: var(--fs-caption); white-space: pre-wrap; overflow-wrap: anywhere; }
+.wc-evidence { display: flex; flex-direction: column; gap: var(--sp-1); }
+.wc-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.wc-cite { min-height: var(--tap); padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-pill); background: none; color: var(--sub); font-size: var(--fs-caption); }
+.wc-cite[aria-expanded="true"] { border-color: var(--line-strong); color: var(--ink); }
+.wc-quote { margin: 0; padding-left: var(--sp-2); border-left: 2px solid var(--line-strong); color: var(--sub); }
+button.wc-file { width: 100%; min-height: var(--tap); padding: 0; border: 0; background: none; color: inherit; text-align: left; }
+/* 근거의 출처 주소(Mac RoomReferenceLink): 웹 주소는 눌러 열고, 그 밖은 글자로 */
+.wc-link { display: inline-flex; align-items: center; gap: var(--sp-1); align-self: flex-start; max-width: 100%; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-sm); text-align: left; }
+.wc-link > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wc-link > b { flex: none; font-weight: 600; }
+.wc-link > svg { flex: none; }
+.wc-link.plain { min-height: 0; color: var(--sub); overflow-wrap: anywhere; }

@@ -80,7 +80,7 @@ export function CardList({ cards, ...on }) {
   return <div className="ak-cards" {...bind}>{cards.map((c) => <Card key={c.id} card={c} {...on} onOver={(id) => setOver((list) => (list.includes(id) ? list : [...list, id]))} />)}{said}</div>;
 }
 
-function Answer({ turn, agent, onOpenSource, onShare, onTask, onOpenScreen, onCard, onFix }) {
+function Answer({ turn, agent, onOpenSource, onCopy, onShare, onTask, onOpenScreen, onCard, onFix }) {
   const { t } = useT();
   const share = useRef(null);
   const [menu, setMenu] = useState(false);
@@ -115,7 +115,9 @@ function Answer({ turn, agent, onOpenSource, onShare, onTask, onOpenScreen, onCa
           )))}
         </div>
       </>}
+      {/* 답 아래 동작: 복사·공유·작업 차례(폰 Ask.jsx 와 같음). 복사는 답 글 그대로, 알림은 ai.task.copied */}
       <div className="ak-acts">
+        <button type="button" className="btn" onClick={() => onCopy(turn)}><Icon.Copy size={15} />{t('ai.task.copy')}</button>
         <button ref={share} type="button" className="btn" aria-haspopup="menu" onClick={() => setMenu(true)}><Icon.Share size={15} />{t('ai.ask.share')}</button>
         <button type="button" className="btn" onClick={() => onTask(turn)}><Icon.Bot size={15} />{t('ai.ask.toTask')}</button>
       </div>
@@ -128,7 +130,7 @@ function Answer({ turn, agent, onOpenSource, onShare, onTask, onOpenScreen, onCa
   );
 }
 
-export default function AskPanel({ question, spaceId, status, rooms = [], box, onClose, onOpenSource, onShare, onTask, onAgents, onNoticed, context, onOpenScreen, onCard }) {
+export default function AskPanel({ question, spaceId, status, rooms = [], box, onClose, onOpenSource, onCopy, onShare, onTask, onAgents, onNoticed, context, onOpenScreen, onCard }) {
   const { t } = useT();
   const [now, setNow] = useState(status); // 본체가 마지막으로 알려 준 상태: 안내의 글과 저장할 값(noticeKey)이 늘 짝이 되게 여기서만 읽어요
   const agent = now.agent || status.agent;
@@ -243,7 +245,7 @@ export default function AskPanel({ question, spaceId, status, rooms = [], box, o
                   <div className="ak-acts"><button type="button" className="btn" onClick={onAgents}>{t('ai.ask.checkAgents')}</button><RetryButton className="btn primary" onClick={() => run(tn.key, tn.q)}>{t('ai.ask.retry')}</RetryButton></div>
                 </div>
               )}
-              {tn.st === 'answer' && <Answer turn={tn} agent={agent} onOpenSource={onOpenSource} onShare={{ rooms, pick: onShare }} onTask={onTask} onOpenScreen={onOpenScreen} onCard={onCard} onFix={() => input.current?.focus()} />}
+              {tn.st === 'answer' && <Answer turn={tn} agent={agent} onOpenSource={onOpenSource} onCopy={onCopy} onShare={{ rooms, pick: onShare }} onTask={onTask} onOpenScreen={onOpenScreen} onCard={onCard} onFix={() => input.current?.focus()} />}
             </React.Fragment>
           ))}
         </div>

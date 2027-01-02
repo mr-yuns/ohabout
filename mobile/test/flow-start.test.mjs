@@ -185,11 +185,11 @@ test('화면: 시작 줄은 Mac 과 같은 글·단추 차례, 작업 공간이 
     // 여러 개면 몇 개 더 있는지 한 줄에(Mac 과 같은 "외 n개")
     const many = renderToStaticMarkup(React.createElement(FlowStartBar, { remote, roomId: 7, ws: { has: true, flow: { ...flow, incoming: [...flow.incoming, { taskId: 11, title: '둘째', why: 'mine' }, { taskId: 12, title: '셋째', why: 'mine' }] } }, toast: () => {} }));
     assert.ok(many.includes(`<small>${FLOW_START_TEXT.incomingTitle} · 외 2개</small>`), many);
-    // 그 할 일의 [시작]을 막는 확인할 것(같은 단계)이 있으면 [시작] 대신 Mac 에서 확인하라는 안내(폰에는 결과 확인 화면이 없음)
+    // 그 할 일의 [시작]을 막는 확인할 것(같은 단계)이 있으면 [시작]은 없어요. [확인하기]는 확인 카드가 있는 Mac 에서만 진행 단계 화면으로 가요(flow-checks.test.mjs), "Mac 에서 확인" 안내는 두지 않아요
     const staged = { ...flow, incoming: flow.incoming.map((x) => ({ ...x, stageId: 's2' })) };
     const checking = renderToStaticMarkup(React.createElement(FlowStartBar, { remote, roomId: 7, ws: { has: true, flow: { ...staged, results: [{ id: 'r1', taskId: 9, title: '이전 일', outcome: 'ask', stageId: 's2' }] } }, toast: () => {} }));
-    assert.ok(checking.includes(FLOW_START_TEXT.checkOnMac) && !checking.includes(`>${FLOW_START_TEXT.startButton}<`));
-    assert.ok(!checking.includes('>확인하기<'), '눌러도 할 수 있는 것이 없는 단추는 두지 않고 한 줄로만 알려요(DP-77)');
+    assert.ok(!checking.includes(`>${FLOW_START_TEXT.startButton}<`));
+    assert.ok(!checking.includes('>확인하기<'), '옛 Mac(확인 카드 없음)에서는 눌러도 할 수 있는 것이 없는 단추를 두지 않아요(DP-77)');
     // 저절로 이어 하려던 일이 되풀이 때문에 시작하지 않음: 까닭과 [시작]이 그 줄에(Mac 과 같음), 되풀이를 멈추면 까닭만 사라짐
     for (const outcome of ['done', 'ask']) for (const n of [2, 0]) {
       const held = renderToStaticMarkup(React.createElement(FlowStartBar, { remote, roomId: 7, ws: { has: true, flow: { incoming: [], results: [{ id: 'r1', taskId: 9, title: '이전 일', outcome }], byRepeats: { taskId: 9, n } } }, toast: () => {} }));
@@ -200,14 +200,14 @@ test('화면: 시작 줄은 Mac 과 같은 글·단추 차례, 작업 공간이 
     const { publicWorkspace } = await import('../../app/electron/remoteAi.mjs');
     const fromMac = publicWorkspace({ has: true, available: true, folder: '/x', flow: { ...staged, results: [{ id: 'r1', taskId: 9, title: '이전 일', outcome: 'ask', stageId: 's2' }] } });
     const viaMac = renderToStaticMarkup(React.createElement(FlowStartBar, { remote, roomId: 7, ws: fromMac, toast: () => {} }));
-    assert.ok(viaMac.includes(FLOW_START_TEXT.checkOnMac));
+    assert.ok(!viaMac.includes('>확인하기<'));
     assert.ok(!viaMac.includes(`>${FLOW_START_TEXT.startButton}<`));
     // 지난 단계의 다른 할 일에 확인할 것이 있어도 이 할 일의 줄에는 얹지 않아요
     const aside = renderToStaticMarkup(React.createElement(FlowStartBar, { remote, roomId: 7, ws: { has: true, flow: { ...staged, results: [{ id: 'r1', taskId: 9, title: '이전 일', outcome: 'ask', stageId: 's1' }] } }, toast: () => {} }));
     const asideOrder = [`>${FLOW_START_TEXT.noteButton}<`, `>${FLOW_START_TEXT.startButton}<`].map((t) => aside.indexOf(t));
     assert.ok(asideOrder.every((i, n) => i >= 0 && (n === 0 || i > asideOrder[n - 1])), `단추 ${asideOrder}`);
     assert.match(aside, /class="btn primary"[^>]*>시작</);
-    assert.ok(!aside.includes('>확인하기<') && !aside.includes(FLOW_START_TEXT.checkOnMac));
+    assert.ok(!aside.includes('>확인하기<'));
     // 알아 둘 것(남의 글이 든 작업 · 작업 기억 바뀜): 머리 아래에는 한 번에 하나, 짧은 한 줄(확정 시안 23). 글이 든 것은 그 줄에서 바로 닫고, 작업 기억은 [보기]로 시트를 열어 확인해요(D-24)
     const { WorkspaceNotes } = await server.ssrLoadModule('/src/ui/WorkspaceScreen.jsx');
     const note = (ws) => renderToStaticMarkup(React.createElement(WorkspaceNotes, { remote: { ws: {} }, roomId: 7, ws: { has: true, ...ws } }));
@@ -219,7 +219,8 @@ test('화면: 시작 줄은 Mac 과 같은 글·단추 차례, 작업 공간이 
     assert.ok(note({ memoryTaint: 'members' }).includes('다른 사람의 글을 읽은 뒤 작업 기억이 바뀌었어요'), '확인이 푸는 것의 까닭을 말함');
     assert.equal(note({}), '', '없으면 자리를 차지하지 않음');
     const screen = readFileSync(new URL('../src/ui/WorkspaceScreen.jsx', import.meta.url), 'utf8');
-    assert.match(screen, /title=\{short\}>\s*<p className="ws-info-note">\{flowStartText\(t\)\.memoryOnMac\}/, '시트의 글은 Mac 과 같은 글');
+    assert.match(screen, /title=\{short\}>\s*\{memoryOn \? null : <p className="ws-info-note">\{flowStartText\(t\)\.memoryOnMac\}/, '옛 Mac 에서는 Mac 과 같은 글, 작업 기억을 여는 Mac 이면 [파일 보기](WP8)');
+    assert.match(screen, /remote\.ws\.memoryFile\(roomId, progress, signal\), 'WORK\.md'\)\}>\{flowStartText\(t\)\.memoryOpen\}/, '[파일 보기]는 Mac 의 작업 기억 파일을 폰의 보기 화면으로');
     // 크기를 세는 중이면 "계산 중"(자리를 비워 두지 않음)
     const chips = renderToStaticMarkup(React.createElement(WorkspaceInfo, { ws: { has: true, mode: 'direct', folderLabel: 'shop', platform: 'kiro', bytes: 0, sizing: true } }));
     assert.ok(chips.includes(WS_TEXT.sizing));

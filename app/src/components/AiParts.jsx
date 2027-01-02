@@ -8,7 +8,7 @@ import { Icon } from '../lib/icons.jsx';
 import { DockPager, DockPagerCtx } from './DockPager.jsx';
 import { ChoiceCard } from '../dialogs/ChoiceDialog.jsx';
 import { FormCard } from '../dialogs/FormDialog.jsx';
-import { CodeRow, LocalFiles, Markdown, fileLink, localFileRef, looksLikeFile, namesAt } from '../lib/markdown.jsx';
+import { CodeRow, LocalFiles, Markdown, OUT_TOKEN, fileLink, localFileRef, looksLikeFile, namesAt } from '../lib/markdown.jsx';
 import { externalLinkProps, splitUrlTail } from '../lib/externalLink.js';
 import { aiImageSource, thumbOf } from '../lib/fileSource.js';
 import { tinyPic } from '../lib/tinyPic.js';
@@ -234,7 +234,6 @@ function ToolImage({ im, name, onOpen, small = false }) {
 
 // 출력의 한 줄에서 웹 주소와 파일 경로(찾기·읽기·목록 결과의 "경로:줄:")를 눌러 열 수 있게 나눕니다(내 에이전트 대화에서만 파일).
 // 파일 이름 바로 뒤에 한글이 이어지면("a.js를", "a.js복사본") 그대로인 이름을 먼저 보고, 없으면 떼고 봐요(namesAt). hangul-ok: Korean text right after a file name
-const OUT_TOKEN = /https?:\/\/[^\s"'<>()]+|(?:^|(?<=[\s"'(=]))(?:\/|\.{1,2}\/)?(?:[\p{L}\p{N}_.@+-]+\/)*[\p{L}\p{N}_.@+-]+\.[A-Za-z0-9]{1,8}(?::\d+(?::\d+)?)?(?=$|[\s:"',)가-힣])/gu; // hangul-ok: Korean text right after a file name
 function OutputLine({ line, opener, paths }) {
   const parts = [];
   let last = 0;

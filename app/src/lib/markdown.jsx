@@ -35,6 +35,9 @@ export const looksLikeFile = (t) => {
   return s.includes('/') || FILE_EXTS.has(ext);
 };
 
+// 도구 출력 한 줄의 웹 주소와 파일 경로(찾기·읽기·목록 결과의 "경로:줄:"). Mac(components/AiParts.jsx OutputLine)과 폰(mobile/src/ui/AiSteps.jsx Linked)이 같이 써요
+export const OUT_TOKEN = /https?:\/\/[^\s"'<>()]+|(?:^|(?<=[\s"'(=]))(?:\/|\.{1,2}\/)?(?:[\p{L}\p{N}_.@+-]+\/)*[\p{L}\p{N}_.@+-]+\.[A-Za-z0-9]{1,8}(?::\d+(?::\d+)?)?(?=$|[\s:"',)가-힣])/gu; // hangul-ok: Korean text right after a file name
+
 /** 경로 끝의 줄 번호를 뗍니다: "a.js:12"·"a.js:12:5"(줄:칸)·"a.js:12-20"·"a.js#L12"·"a.js#L12-L20" → { path, line, end }(없으면 0) */
 export function splitLineRef(text) {
   let t = String(text || '');

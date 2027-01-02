@@ -3,7 +3,7 @@
 // - 보낸 뒤:   <root>/<서버 키>/<내 계정 번호>/room-<방 번호>/<요청 번호>/NN-이름.확장자
 //   요청 하나에 폴더 하나입니다. 내 AI 에게는 그 요청의 폴더 하나만 읽기를 더 허용합니다.
 // - 폴더는 0700, 파일은 0600. 내 AI 기록을 지우면 그 방의 파일도 지웁니다.
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import crypto from 'node:crypto';
 import { safeFileName, isInside } from './attachments.mjs';
@@ -12,6 +12,7 @@ import { t } from '../core/i18n/index.mjs';
 import { cleaned } from '../core/placeless.mjs';
 import { cleanPlace } from './placeThread.mjs';
 import { localError } from './localError.mjs';
+import { readPlain } from './remoteFile.mjs';
 
 /** 남겨 둔 파일을 다시 읽지 못함: 고른 파일을 읽지 못했을 때(src/lib/attachNotice.js bytesOf)와 같은 말, 같은 코드 */
 export const unreadable = (name) => localError(t('chat.attachNotice.unreadable', { names: name }), { code: 'unreadable' });
@@ -178,9 +179,10 @@ export class AiFiles {
   async again(roomId, batch, files, check, resolve = (ref) => this.resolve(roomId, ref)) {
     const out = [];
     for (const f of files.slice(0, AI_FILES_PER_MESSAGE)) {
-      let path = '';
-      try { ({ path } = resolve({ batch, file: f.file })); } catch { continue; } // 기록과 함께 지워진 것
-      try { out.push(await this.receive(roomId, { name: String(f.name || f.file), bytes: readFileSync(path), placeOk: f.placeOk }, check)); } catch (e) {
+      let bytes;
+      // 기록과 함께 지워진 것, 그사이 링크·하드 링크·파이프로 바뀐 것(에이전트가 읽는 폴더)은 없는 것으로 봐요(remoteFile.mjs readPlain)
+      try { bytes = readPlain(resolve({ batch, file: f.file }).path); } catch { continue; }
+      try { out.push(await this.receive(roomId, { name: String(f.name || f.file), bytes, placeOk: f.placeOk }, check)); } catch (e) {
         for (const x of out) this.discard(x.id);
         throw e;
       }
@@ -258,7 +260,9 @@ export class AiFiles {
     if (!UUID.test(batch) || !file || file !== basename(file) || file.startsWith('.')) throw localError(t('main.app.fileNotFound'));
     const dir = join(this.roomDir(roomId), batch);
     const path = join(dir, file);
-    if (!isInside(dir, path) || !existsSync(path)) throw localError(t('main.aiFiles.couldntFindFileRecord'));
+    // 요청 폴더·파일이 링크로 바뀌었으면(에이전트가 읽는 폴더) 없는 것으로 봐요. 파이프·하드 링크는 읽는 쪽(remoteFile.mjs openPlain·readPlain, again 포함)이 거절해요
+    const plain = (p, dirOk) => { try { const st = lstatSync(p); return dirOk ? st.isDirectory() : st.isFile(); } catch { return false; } };
+    if (!isInside(dir, path) || !plain(dir, true) || !plain(path, false)) throw localError(t('main.aiFiles.couldntFindFileRecord'));
     return { path, name: file };
   }
 

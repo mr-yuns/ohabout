@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as e2ee from '@core/e2ee.mjs';
 import { messagePreview } from '@core/notificationPreview.mjs';
+import { sharedTextIn } from '@core/l10n.mjs';
+import { i18nFor } from '@core/i18n/index.mjs';
 
 // 네이티브에 CPU 10초까지만 줘요: 긴 글에서 [ 마다 줄 끝까지 다시 읽던 옛 식은 여기서 끊겨요(붐벼도 CPU 시간은 그대로)
 const native = (bin, args, input) => JSON.parse(execFileSync('/bin/sh', ['-c', 'ulimit -t 10; exec "$0" "$@"', bin, ...args], { input: JSON.stringify(input), encoding: 'utf8' }));
@@ -81,12 +83,45 @@ function previewFixtures() {
     localized('en', named({ authorIsAi: true, authorName: '' }, ''), "Someone's bot · " + valid.expected),
     localized('ko', named({ authorIsAi: true, authorName: '' }, ''), '알 수 없음님의 봇 · ' + valid.expected),
   ];
+  // 번역 칸(l10n)·봇 진행 카드·판정: 앱의 messagePreview(보는 사람 언어)와 같은 한 줄
+  const sealed = (content, kind = 'chat', extra = {}) => ({ message: { id: 10, roomId: 7, kind, authorId: 2, authorName: '다라', keyVersion: 1, ...extra,
+    body: e2ee.encryptText(key, JSON.stringify({ by: 2, mid: 'test-message', rev: 0, ...content }), { roomId: 7, kind: `msg.${kind}`, keyVersion: 1 }) }, keys, roomId: 7, messageId: 10 });
+  const viewer = (locale) => i18nFor(locale).t;
+  const svc = { svcBot: { id: 4, name: 'CI 지킴이' } };
+  const l10nCase = (locale, writer, k, params, extra = {}) => {
+    const { text, l10n } = sharedTextIn(writer, k, params);
+    return { ...sealed({ text, l10n }, 'chat', extra), locale, expected: messagePreview({ kind: 'chat', body: text, l10n, meta: extra.meta }, viewer(locale)) };
+  };
+  const translated = [
+    // 파일 여러 개만 보낸 글("파일 3개"): 보는 사람 언어로. 쓴 언어로 그린 글과 text 가 다르면(변조) text 그대로
+    l10nCase('en', 'ko', 'notes.files.count', { n: 3 }), l10nCase('ko', 'en', 'notes.files.count', { n: 2 }), l10nCase('en', 'en', 'notes.files.count', { n: 1 }),
+    { ...sealed({ text: '파일 3개', l10n: { key: 'notes.files.count', params: { n: 4 }, lang: 'ko' } }), locale: 'en', expected: '파일 3개' },
+    { ...sealed({ text: '파일 3개', l10n: { key: 'notes.files.count', params: { n: 3 }, lang: 'ja' } }), locale: 'en', expected: '파일 3개' },
+    // 확장이 모르는 키: 앱이 모르는 키를 받을 때처럼 text(같은 언어면 앱과 같은 글)
+    l10nCase('ko', 'ko', 'notes.flow.done', { title: '배포 확인' }),
+    // 서비스 봇 진행 카드: 그림 없이 상태만, 도는 중이면 지금 하는 일까지
+    l10nCase('ko', 'ko', 'notes.svc.card.running', { step: '@readLinks', s1: '@prepare', s2: '@pickSuggest' }, { meta: svc }),
+    l10nCase('en', 'en', 'notes.svc.card.running', { step: '@readLinks', s1: '@prepare' }, { meta: svc }),
+    l10nCase('ko', 'ko', 'notes.svc.card.needsOwner', { wait: '@gmailSend' }, { meta: svc }),
+    l10nCase('ko', 'ko', 'notes.svc.card.cancelled', {}, { meta: svc }), l10nCase('en', 'en', 'notes.svc.card.requeued', {}, { meta: svc }),
+    l10nCase('ko', 'ko', 'notes.svc.card.failed', { code: 'run_error' }, { meta: svc }), l10nCase('en', 'en', 'notes.svc.card.failed', { code: 'run_error' }, { meta: svc }),
+    // 번역 칸이 없던 옛 카드(서비스 봇 글만)
+    { ...sealed({ text: '⏳ 일하는 중 · 준비하는 중\n· 연결·저장소를 읽는 중\n· 둘러보는 중' }, 'chat', { meta: svc }), expected: messagePreview({ kind: 'chat', body: '⏳ 일하는 중 · 준비하는 중\n· 연결·저장소를 읽는 중\n· 둘러보는 중', meta: svc }) },
+    { ...sealed({ text: '⏳ 일하는 중 · 사람 글' }), expected: messagePreview({ kind: 'chat', body: '⏳ 일하는 중 · 사람 글' }) },
+    // 판정: 제목, 없으면 메모, 그것도 없으면 결과. 판정 요청은 제목
+    { ...sealed({ title: '**배포** 승인', note: '좋아요' }, 'decision', { meta: { outcome: 'approve' } }), expected: messagePreview({ kind: 'decision', body: '좋아요', meta: { title: '**배포** 승인', outcome: 'approve' } }) },
+    { ...sealed({ note: '다음 주에 다시' }, 'decision', { meta: { outcome: 'reject' } }), expected: messagePreview({ kind: 'decision', body: '다음 주에 다시', meta: { outcome: 'reject' } }) },
+    { ...sealed({}, 'decision', { meta: { outcome: 'approve' } }), expected: messagePreview({ kind: 'decision', body: 'approve', meta: { outcome: 'approve' } }) },
+    { ...sealed({ title: '판정 요청 제목', text: '본문' }, 'decision_request'), expected: messagePreview({ kind: 'decision_request', body: '판정 요청 제목', meta: { title: '판정 요청 제목' } }) },
+  ];
+  assert.deepEqual(translated.slice(0, 3).map((f) => f.expected), ['3 files', '파일 2개', '1 file']);
+  assert.equal(translated[6].expected, '일하는 중 · 연결·저장소를 읽는 중');
   const invalid = [
     {...valid,roomId:8}, {...valid,messageId:11}, {...valid,keys:{}},
     {...valid,message:{...valid.message,authorId:3}}, {...valid,message:{...valid.message,kind:'question'}},
     {...valid,message:{...valid.message,deleted:true}}, {...valid,message:{...valid.message,body:valid.message.body + '!'}},
   ].map((f)=>({...f,expected:''}));
-  return [...good,...senders,...people,...english,...invalid];
+  return [...good,...senders,...people,...english,...translated,...invalid];
 }
 
 

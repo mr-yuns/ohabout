@@ -6,7 +6,7 @@ import * as e2ee from '../core/e2ee.mjs';
 import { openSigned as openFromSelf, sealSigned as sealToSelf, openSigned, sealToSelf as sealUnsigned } from '../core/remote.mjs';
 import { readFileSync } from 'node:fs';
 import { REMOTE_BODY_MAX, remoteAiScope } from '../core/remote.mjs';
-import { RemoteAi, REMOTE_OPS, remoteFolder, roomFolderFor, slimEntry, slimPart, slimTurnParts, slimRow, publicWorkspace, slimAsk, slimCard, slimExtra, slimFacts, slimHit, slimAgentModes, queueView, remoteSteerDeps } from '../electron/remoteAi.mjs';
+import { RemoteAi, REMOTE_OPS, STEP_DIFF_BYTES, askPriorRef, docPages, fitIO, partData, rawTurnPart, remoteFolder, roomFolderFor, slimEntry, slimPart, slimTurnParts, slimRow, publicWorkspace, slimAsk, slimCard, slimExtra, slimFacts, slimHit, slimAgentModes, queueView, remoteSteerDeps } from '../electron/remoteAi.mjs';
 import { readKoSource } from './koSource.mjs';
 
 const pair = e2ee.generateKeyPair();
@@ -262,7 +262,8 @@ test('스트리밍: 보는 폰에만, 글 조각은 이어 붙여 묶고 생각 
   assert.deepEqual(stream.scope, { kind: 'solo', key: 'claude:k1' });
   assert.deepEqual(stream.items, [
     { streamId: 's1', begin: true, kind: 'chat' },
-    { streamId: 's1', changes: [{ id: 'p1', kind: 'text', text: '안녕하세요!' }, { id: 'th', kind: 'thinking', done: false }, { id: 't1', kind: 'tool', tool: 'Bash', label: '명령', target: 'ls', status: 'running' }] },
+    // 생각 글·도구 입력/출력은 싣지 않고 Mac 에 더 있다고만(more: 폰이 펼칠 때 turn.part 로 받음)
+    { streamId: 's1', changes: [{ id: 'p1', kind: 'text', text: '안녕하세요!' }, { id: 'th', kind: 'thinking', done: false, more: true }, { id: 't1', kind: 'tool', tool: 'Bash', label: '명령', target: 'ls', status: 'running', more: true }] },
     { streamId: 's1', end: true },
   ]);
   assert.deepEqual(t.events('entry')[0].entry, { id: 'a1', type: 'ai', text: '안녕하세요!', at: 'now' });
@@ -271,7 +272,7 @@ test('스트리밍: 보는 폰에만, 글 조각은 이어 붙여 묶고 생각 
   assert.ok(!t.events().some((e) => e.scope?.key === 'claude:other'), '아무도 보지 않는 범위는 보내지 않음');
   // 중간에 보기 시작한 폰: 지금까지의 조각 전체(도구 입력/출력 없이)·대기 수·활동·이번 실행의 줄
   const view = t.resultOf(await t.ask('solo.watch', { key: 'claude:k1' }, { from: PHONE2 })).value;
-  assert.deepEqual(view.live.parts, [{ id: 'p1', kind: 'text', text: '지금까지' }, { id: 't1', kind: 'tool', tool: 'Bash', label: '명령 실행', target: 'npm test', status: 'running' }]);
+  assert.deepEqual(view.live.parts, [{ id: 'p1', kind: 'text', text: '지금까지' }, { id: 't1', kind: 'tool', tool: 'Bash', label: '명령 실행', target: 'npm test', status: 'running', more: true }]);
   assert.deepEqual([view.queued, view.activity.label, view.recent[0].text], [1, '답 쓰는 중', '방금']);
   t.r.activity('claude:k1', null);
   assert.deepEqual(t.events('activity').slice(1).map((e) => e.to).sort(), [PHONE, PHONE2]);
@@ -499,13 +500,14 @@ test('폰: 끼워 넣었지만 읽지 않아 줄로 돌아간 말은 빼라고 �
   assert.deepEqual([slimEntry(me).steered, 'gone' in slimEntry(me), 'steered' in slimEntry({ id: 'n', type: 'me', text: '말' })], [true, false, false]);
 });
 
-test('답 줄: 다 끝난 조각으로 만든 한 일 요약(Mac 의 접은 줄과 같은 글)과 줄인 조각을 붙임(출력·diff 본문은 없음)', () => {
+test('답 줄: 다 끝난 조각으로 만든 한 일 요약(Mac 의 접은 줄과 같은 글)과 줄인 조각을 붙임(명령 밖의 출력은 없고, 작은 diff 만 바로)', () => {
   const e = slimEntry({ id: 'a', type: 'ai', text: '끝', parts: [{ id: '1', kind: 'tool', group: 'read', status: 'done', output: '비밀' }, { id: '2', kind: 'tool', group: 'command', status: 'done' }, { id: '3', kind: 'approval', state: 'once' }, { id: '4', kind: 'diff', file: 'a', status: 'done', diff: '+x' }, { id: '5', kind: 'diff', file: 'b', status: 'done' }] });
   const { parts, ...rest } = e;
   assert.deepEqual(rest, { id: 'a', type: 'ai', text: '끝', changed: 2, changedNames: ['a', 'b'], note: '파일 1개 읽음 · 명령 1개 실행함 · 승인 1번 · 파일 2개 고침' }); // changed: Mac 의 "파일 N개 바뀜"과 같은 셈, changedNames: 차례 사이 편집 겹침 빼기(파일 이름만)
   assert.deepEqual(slimEntry({ id: 'd', type: 'ai', text: '끝', parts: [{ id: '1', kind: 'diff', file: '/Users/me/shop/src/cart.js', status: 'done' }] }).changedNames, ['cart.js'], '경로 없이 파일 이름만');
   assert.deepEqual(parts.map((p) => p.id), ['p1', 'p2', 'p3', 'p4', 'p5'], '번호는 차례 안에서 새로 매김');
-  assert.ok(!JSON.stringify(e).includes('비밀') && !JSON.stringify(e).includes('+x'), '출력·diff 본문은 보내지 않음');
+  assert.ok(!JSON.stringify(e).includes('비밀'), '읽기 단계의 출력은 보내지 않음(more 만: 펼치면 turn.part)');
+  assert.deepEqual([parts[0].more, parts[3].diff, parts[3].more, parts[4].diff], [true, '+x', undefined, undefined], '작은 diff(8KB 안)는 바로, 본문이 없는 고침은 더 받을 것이 없음');
   assert.equal(slimEntry({ id: 'b', type: 'ai', text: '답', parts: [{ id: 't', kind: 'text', text: '답' }] }).note, undefined, '한 일이 없으면 요약 없음');
   assert.equal(slimEntry({ id: 'c', type: 'me', text: '말', parts: [{ id: '1', kind: 'tool', group: 'read', status: 'done' }] }).note, undefined);
 });
@@ -514,14 +516,17 @@ test('조각 줄이기: 모르는 종류는 버리고, 긴 글은 뒤쪽만', ()
   assert.equal(slimPart({ id: 1, kind: 'secret' }), null);
   const p = slimPart({ id: 'p', kind: 'text', text: 'a'.repeat(50) + 'END' }, { textMax: 10 });
   assert.deepEqual(p, { id: 'p', kind: 'text', text: 'aaaaaaaEND', cut: true });
-  assert.deepEqual(slimPart({ id: 'd', kind: 'diff', file: 'a.js', added: 2, removed: 1, diff: '+secret', status: 'done', path: '/abs/a.js' }), { id: 'd', kind: 'diff', file: 'a.js', added: 2, removed: 1, status: 'done' });
+  // 작은 diff 는 바로 싣고(폰이 줄마다 그림), 8KB 를 넘으면 본문 없이 more 만(펼치면 turn.part)
+  assert.deepEqual(slimPart({ id: 'd', kind: 'diff', file: 'a.js', added: 2, removed: 1, diff: '+secret', status: 'done', path: '/abs/a.js' }), { id: 'd', kind: 'diff', file: 'a.js', added: 2, removed: 1, status: 'done', diff: '+secret' });
+  assert.deepEqual(slimPart({ id: 'd', kind: 'diff', file: 'a.js', added: 900, removed: 0, diff: '+x'.repeat(5000), status: 'done' }), { id: 'd', kind: 'diff', file: 'a.js', added: 900, removed: 0, status: 'done', more: true });
   // 도구의 묶음(group)은 남겨 폰의 진행 줄이 Mac 처럼 "명령을 실행하는 중"으로 보이게 합니다.
-  // 명령 단계는 명령(input)과 앞뒤만 남긴 출력(output)을 함께 보냅니다(2026-12 소유자 결정). 다른 단계의 입력·출력은 보내지 않아요.
+  // 명령 단계는 명령(input)과 앞뒤만 남긴 출력(output)을 함께 보냅니다(2026-12 소유자 결정). 다른 단계의 입력·출력은 보내지 않고 more 만 달아요(폰이 펼칠 때 turn.part).
   assert.deepEqual(slimPart({ id: 'c', kind: 'tool', tool: 'execute', label: '명령 실행', target: 'npm test', status: 'running', group: 'command', input: 'npm test', output: 'PASS\n' }), { id: 'c', kind: 'tool', tool: 'execute', label: '명령 실행', target: 'npm test', status: 'running', group: 'command', input: 'npm test', output: 'PASS' });
   assert.deepEqual(slimPart({ id: 'c', kind: 'tool', tool: 'Bash', label: '명령 실행', target: '테스트 돌리기', status: 'running', group: 'command', input: 'npm test' }).output, '', '출력이 아직 없어도 칸은 있음(폰은 받은 것으로 봄)');
   for (const group of ['read', 'edit', 'search', 'web', 'mcp', 'agent', 'other']) {
     const p = slimPart({ id: 'r', kind: 'tool', tool: 'Read', label: '읽기', target: 'a.js', status: 'done', group, input: '/abs/a.js', output: 'SECRET-FILE' });
     assert.ok(!('input' in p) && !('output' in p), `${group} 단계는 입력·출력 없음`);
+    assert.equal(p.more, group === 'agent' ? undefined : true, `${group}: 보조 에이전트는 상세 화면(task.log)으로, 그 밖은 turn.part 로`);
   }
 });
 
@@ -567,7 +572,7 @@ test('명령 출력(폰): 진행 묶음·지금 진행·답 줄에 실리고, �
   const before = t.sent.length;
   assert.equal(t.r.emitTo(PHONE, lean), true);
   const got = openFromSelf(t.sent[before].body, ME, { id: t.sent[before].id, dir: 'm2p' }).value;
-  assert.deepEqual(got.entry.parts, [{ id: 'p1', kind: 'tool', group: 'command', label: '명령', target: 'x', status: 'done' }], '출력만 빠지고 조각은 남음');
+  assert.deepEqual(got.entry.parts, [{ id: 'p1', kind: 'tool', group: 'command', label: '명령', target: 'x', status: 'done', more: true }], '출력만 빠지고 조각은 남음(폰이 turn.part 로 다시 받게 more)');
   assert.ok(t.sent[before].body.length <= REMOTE_BODY_MAX);
 });
 
@@ -1014,7 +1019,7 @@ test('내 봇 시트(폰): room.botOptions 는 모델·추론 강도 글자만 �
 test('고친 파일의 자리: 전체 경로는 보내지 않고 작업 폴더 안 경로만(여러 폴더면 몇째인지), 폴더 밖이면 이름만', async () => {
   const t = setup();
   t.deps.workDirs = () => ['/w/app', '/w/lib'];
-  const diff = (id, file, path) => ({ id, kind: 'diff', file, path, added: 1, removed: 0, status: 'done', diff: 'SECRET-DIFF' });
+  const diff = (id, file, path) => ({ id, kind: 'diff', file, path, added: 1, removed: 0, status: 'done', diff: '+line' }); // 작은 diff 본문은 바로 실려요(경로는 아님)
   const parts = [diff('a', 'index.js', '/w/app/web/index.js'), diff('b', 'index.js', '/w/app/admin/index.js'), diff('c', 'x.js', '/w/lib/x.js'), diff('d', 'hosts', '/etc/hosts'), diff('e', 'rel.js', 'sub/rel.js'), diff('f', 'up.js', '../up.js')];
   t.deps.soloHistory = async () => ({ entries: [{ id: 'e1', type: 'ai', text: '답', parts, changed: [diff('scan:1', 'made.txt', '/w/app/out/made.txt')] }] });
   const [e] = t.resultOf(await t.ask('solo.history', { key: 'solo:claude:abc' })).value.entries;
@@ -1200,6 +1205,97 @@ test('ask.*: 요청 종류에 들어 있고, 폰이 보낸 값은 질문·워크
   assert.deepEqual(t.calls.find((c) => c[0] === 'askStart')[1], { question: '이번 주 배포 일정', spaceId: 4, turns: [{ q: '앞선 질문', a: '앞선 답' }], context: null, prior: null }, '폰이 넘길 수 있는 값은 이 셋(과 askRequest 가 다시 확인하는 보는 채널·앞선 카드)뿐');
 });
 
+test('ask.card: 카드 번호(UUID)와 apply·undo 만 받아 Mac 에 맡기고, 보낸 폰을 알아야 하며, 옛 Mac·없는 카드·실패·꺼짐을 나눠 알려요', async () => {
+  const t = setup();
+  const id = '0c6f1d1e-1b2a-4c3d-8e9f-001122334400';
+  assert.equal(t.resultOf(await t.ask('ask.card', { id, do: 'apply' })).error.code, 'bad_op', '카드를 실행할 줄 모르는 Mac');
+  const got = [];
+  t.deps.askCard = async (sid, cardId, what) => { got.push([sid, cardId, what]); if (what === 'undo' && cardId.endsWith('99')) { throw Object.assign(new Error('x'), { code: 'gone' }); } return what === 'apply' ? 'done' : 'kept'; };
+  assert.deepEqual(t.resultOf(await t.ask('ask.card', { id, do: 'apply' })).value, { state: 'done' });
+  assert.deepEqual(t.resultOf(await t.ask('ask.card', { id, do: 'undo' })).value, { state: 'kept' });
+  assert.deepEqual(got.map((g) => g.slice(1)), [[id, 'apply'], [id, 'undo']]);
+  assert.ok(got.every((g) => typeof g[0] === 'string' && g[0]), '보낸 폰과 함께(그 폰에 보낸 카드만 찾음)');
+  const gone = t.resultOf(await t.ask('ask.card', { id: id.replace(/00$/, '99'), do: 'undo' })).error;
+  assert.equal(gone.code, 'gone');
+  assert.equal(gone.key, 'ai.card.changed', '폰이 자기 언어로');
+  for (const bad of [{ id, do: 'delete' }, { id: 'nope', do: 'apply' }, { id: 3, do: 'apply' }, { do: 'apply' }, { id, args: { on: true } }]) assert.equal(t.resultOf(await t.ask('ask.card', bad)).error.code, 'bad_request');
+  assert.equal(got.length, 3, '틀린 요청은 Mac 에 맡기지 않음');
+  assert.equal(t.resultOf(await t.ask('ask.card', { id, do: 'apply' }, { from: null })).error.code, 'bad_request', '보낸 폰을 모르면 받지 않음');
+  t.deps.askCard = async () => { throw new Error('저장하지 못했어요'); };
+  assert.deepEqual([t.resultOf(await t.ask('ask.card', { id, do: 'apply' })).error.code, t.resultOf(await t.ask('ask.card', { id, do: 'apply' })).error.message], ['failed', '저장하지 못했어요']);
+  t.deps.askCard = async () => 'weird';
+  assert.deepEqual(t.resultOf(await t.ask('ask.card', { id, do: 'apply' })).value, { state: 'done' }, '모르는 상태는 done 으로만');
+  t.prefs.remoteAi = false;
+  assert.equal(t.resultOf(await t.ask('ask.card', { id, do: 'apply' })).error.code, 'remote_off');
+  assert.equal(remoteAiScope('ask.card', { id, do: 'apply' }), null, 'AI 로 보내지 않아 동의 범위가 없어요');
+});
+
+test('main.mjs: 폰 카드·이어 묻기는 그 폰에 보낸 기록(remoteAskCards)만 쓰고, 화면의 카드와 같은 applyCard·undoCard 와 prefs:set 길로 실행해요', () => {
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.match(main, /import \{ applyCard, askNoticeKey, undoCard \} from '\.\.\/core\/appActions\.mjs';/);
+  assert.match(main, /import \{ createRemoteAskCards, mayRunRemote \} from '\.\/remoteAskCards\.mjs';/);
+  assert.match(main, /const emit = \(payload\) => \{ if \(payload\?\.state === 'answer'\) remoteCards\.keep\(sid, payload\.cards, payload\.id, payload\.known\); send\(payload\); \};/);
+  assert.match(main, /const req = \{ \.\.\.asked, prior: remoteCards\.prior\(sid, ref\) \};/, '폰이 보낸 참조로 그 폰의 기록에서만 다시 만듦');
+  assert.match(main, /askStart: \(req, emit, sid, ref\) => remoteAsk\.start\(req, emit, sid, ref\)/);
+  assert.match(main, /const kept = remoteCards\.get\(sid, id\);\n\s*if \(!kept \|\| !mayRunRemote\(kept\.card\) \|\|/, '다른 폰의 카드·누를 수 없는 카드는 찾지 못함');
+  assert.match(main, /kept\.applying \?\?= applyCard\(kept\.card, cardPrefs\)/, '적용은 한 번만');
+  assert.match(main, /const res = await undoCard\(kept\.card, kept\.record, cardPrefs\);\n\s*remoteCards\.drop\(sid, id\);/, '되돌리면 끝');
+  assert.match(main, /const CARD_PREF_KEYS = \['notifications', 'dnd', 'notifyKeywords'\];/);
+  assert.match(main, /if \(Object\.keys\(patch\)\.some\(\(k\) => !CARD_PREF_KEYS\.includes\(k\)\)\) throw/, '알림 키 밖(보안 설정 등)은 저장하지 않음');
+  assert.match(main, /async function setPrefsNow\(patch\) \{/);
+  assert.match(main, /handle\('prefs:set', setPrefsNow\);/, '화면의 설정 저장과 같은 함수');
+  assert.match(main, /askCard: \(sid, id, what\) => remoteAsk\.card\(sid, id, what\)/);
+  assert.match(main, /askRuns\.clear\(\);\n\s*remoteCards\.clear\(\);/, '계정이 바뀌면 비워요');
+});
+
+test('remoteAskCards: 폰마다 적고, 이어 묻기의 앞선 카드·확인된 번호는 그 폰의 기록에서만 Mac 과 같은 askPrior 로 다시 만들어요', async () => {
+  const { createRemoteAskCards, mayRunRemote, REMOTE_CARDS_MAX, REMOTE_KNOWN_MAX } = await import('../electron/remoteAskCards.mjs');
+  const id = (n) => `0c6f1d1e-1b2a-4c3d-8e9f-0011223344${String(n).padStart(2, '0')}`;
+  const store = createRemoteAskCards();
+  const dnd = { id: id(1), kind: 'D', action: 'notify.dnd', args: { on: true }, summary: '방해 금지를 켜요' };
+  const dark = { id: id(2), kind: 'D', action: 'appearance.mode', args: { mode: 'dark' }, summary: '화면을 어둡게 바꿔요' };
+  const open = { id: id(3), kind: 'B', action: 'settings.notify', args: {}, summary: '설정 › 알림 화면을 열어요' };
+  store.keep('phone-a', [dnd, dark, open, { id: 'x', kind: 'D', action: 'notify.dnd' }, { id: id(9), kind: 'Q', action: 'a' }], id(50), { rooms: [3], people: [7], bots: [] });
+  store.keep('phone-a', [], id(51), null);
+  assert.equal(store.get('phone-b', id(1)), null, '다른 폰의 카드는 찾지 못함');
+  assert.equal(store.get('', id(1)), null);
+  assert.deepEqual([store.get('phone-a', id(1)).card, store.get('phone-a', id(3)).card], [dnd, open], 'B·계정 카드도 이어 묻기용으로 적어요');
+  assert.deepEqual([mayRunRemote(dnd), mayRunRemote(dark), mayRunRemote(open), mayRunRemote({ kind: 'C', action: 'notify.enabled' })], [true, false, false, true], 'ask.card 는 이 Mac 설정인 C·D 만');
+  assert.equal(store.prior('phone-a', null), null, '참조가 없는 옛 폰은 지금처럼 앞선 카드 없이');
+  const p = store.prior('phone-a', { cards: [id(1), id(2), id(3), id(7)], runs: [id(50), id(51)] });
+  assert.deepEqual(p.cards.map((c) => c.id), [id(1), id(2), id(3)], '모르는 번호는 버리고, 내용은 Mac 의 기록 그대로');
+  assert.deepEqual(p.cards[0], dnd);
+  assert.deepEqual(p.known, { rooms: [3], people: [7], bots: [] }, '확인된 번호가 있는 마지막 답의 것(Mac 화면과 같음)');
+  assert.deepEqual(store.prior('phone-b', { cards: [id(1)], runs: [id(50)] }), { cards: [], known: { rooms: [], people: [], bots: [] } }, '다른 폰의 기록은 쓰지 않음');
+  const many = createRemoteAskCards();
+  many.keep('p', Array.from({ length: 12 }, (_, i) => ({ ...dnd, id: id(10 + i) })));
+  assert.equal(many.prior('p', { cards: Array.from({ length: 12 }, (_, i) => id(10 + i)), runs: [] }).cards.length, 8, 'askPrior 와 같은 8장 한도');
+  for (let i = 0; i < REMOTE_CARDS_MAX + 5; i += 1) many.keep('p', [{ ...dnd, id: `0c6f1d1e-1b2a-4c3d-8e9f-${String(i).padStart(12, '0')}` }], `0c6f1d1e-1b2a-4c3d-8e9f-${String(i).padStart(12, '0')}`, { rooms: [i + 1] });
+  assert.equal(many.get('p', id(10)), null, '오래된 카드부터 버림');
+  assert.equal(many.prior('p', { cards: [], runs: ['0c6f1d1e-1b2a-4c3d-8e9f-000000000000'] }).known.rooms.length, 0, `확인된 번호는 ${REMOTE_KNOWN_MAX}개까지`);
+  store.drop('phone-a', id(1));
+  assert.equal(store.get('phone-a', id(1)), null);
+  store.clear();
+  assert.equal(store.get('phone-a', id(3)), null);
+});
+
+test('ask.start 이어 묻기 참조: 카드 번호 8개·묻기 번호 4개만 걸러 Mac 에 넘기고, 내용·틀린 모양은 받지 않으며, 없으면(옛 폰) null', async () => {
+  const id = (n) => `0c6f1d1e-1b2a-4c3d-8e9f-0011223344${String(n).padStart(2, '0')}`;
+  assert.equal(askPriorRef(undefined), null);
+  assert.equal(askPriorRef(null), null);
+  assert.equal(askPriorRef({ cards: [], known: { rooms: [1] } }), null, '내용(known)은 보내도 쓰지 않음');
+  assert.deepEqual(askPriorRef({ cards: [id(1), 'bad', { id: id(2), action: 'notify.dnd' }, ...Array.from({ length: 10 }, (_, i) => id(10 + i))], runs: [id(1), id(2), id(3), id(4), id(5), 7] }), { cards: [id(1), ...Array.from({ length: 7 }, (_, i) => id(10 + i))], runs: [id(2), id(3), id(4), id(5)] });
+  for (const bad of ['x', 3, [id(1)]]) assert.throws(() => askPriorRef(bad), (e) => e.code === 'bad_request');
+  const t = setup();
+  let got = 'none';
+  t.deps.askStart = async (req, emit, sid, ref) => { got = ref; return { id: 'ask-1' }; };
+  await t.ask('ask.start', { question: '이어서', prior: { cards: [id(1)], runs: [id(2)] } });
+  assert.deepEqual(got, { cards: [id(1)], runs: [id(2)] });
+  await t.ask('ask.start', { question: '처음' });
+  assert.equal(got, null, '옛 폰은 참조 없이');
+  assert.equal(t.resultOf(await t.ask('ask.start', { question: 'x', prior: 'cards' })).error.code, 'bad_request');
+});
+
 test('ask.notice: 안 봤을 때만 안내 값을 알리고, Mac 이 지금 안내로 받아들인 것만 봤다고 답하며, 모르는 Mac·다른 안내·틀린 값은 거절해요', async () => {
   const t = setup();
   const agent = { id: 'codex', name: 'Codex', maker: 'OpenAI', via: 'native' };
@@ -1223,11 +1319,18 @@ test('ask.notice: 안 봤을 때만 안내 값을 알리고, Mac 이 지금 안�
   assert.deepEqual(got, ['codex@2', 'claude@2']);
 });
 
-test('slimAsk: 카드는 요약만(값·실행 정보 없음) 8장까지, 진행 줄은 정해 둔 글만', () => {
+test('slimAsk: 카드는 8장까지, 이 Mac 설정 카드는 이름만(값은 Mac 에), 계정 설정 카드는 이름·값, 화면 카드는 화면 이름, 진행 줄은 정해 둔 글만', () => {
   const cards = Array.from({ length: 10 }, (_, i) => ({ id: `0c6f1d1e-1b2a-4c3d-8e9f-0011223344${String(i).padStart(2, '0')}`, kind: 'D', action: 'notify.dnd', args: { on: true }, summary: '방해 금지를 켜요' }));
   const a = slimAsk({ id: 'x', state: 'answer', text: 't', refs: [], cards });
   assert.equal(a.cards.length, 8);
-  assert.deepEqual(Object.keys(a.cards[0]).sort(), ['id', 'kind', 'summary']);
+  assert.deepEqual(Object.keys(a.cards[0]).sort(), ['action', 'id', 'kind', 'summary'], '알림 설정 카드는 값을 보내지 않아요(폰은 번호로 ask.card)');
+  const id = cards[0].id;
+  assert.deepEqual(slimCard({ id, kind: 'D', action: 'appearance.mode', args: { mode: 'dark' }, summary: 's' }), { id, kind: 'D', summary: 's', action: 'appearance.mode', args: { mode: 'dark' } });
+  assert.deepEqual(slimCard({ id, kind: 'B', action: 'settings.notify', args: {}, summary: 's' }), { id, kind: 'B', summary: 's', action: 'settings.notify' });
+  assert.deepEqual(slimCard({ id, kind: 'B', action: 'room.delete', summary: 's' }), { id, kind: 'B', summary: 's' }, '모르는 화면은 이름 없이(폰은 보기만)');
+  assert.deepEqual(slimCard({ id, kind: 'D', action: 'notify.dnd', args: { on: 'yes' }, summary: 's' }), { id, kind: 'D', summary: 's' }, '틀린 값의 카드는 이름 없이');
+  assert.deepEqual(slimCard({ id, kind: 'C', action: 'notify.dnd', args: { on: true }, summary: 's' }), { id, kind: 'C', summary: 's' }, '종류가 맞지 않으면 이름 없이');
+  assert.deepEqual(slimCard({ id, kind: 'D', action: 'appearance.accent', args: { accent: 'custom' }, summary: 's' }), { id, kind: 'D', summary: 's' });
   assert.deepEqual(slimAsk({ id: 'x', state: 'answer', text: 't' }).cards, [], '카드가 없으면 빈 목록');
   assert.deepEqual(slimAsk({ id: 'x', state: 'progress', tool: 'list_channels', label: '채널 목록을 보는 중…' }), { id: 'x', state: 'progress', tool: 'list_channels' }, '글은 보내지 않고 도구 코드만(폰이 자기 언어로)');
   assert.equal(slimAsk({ id: 'x', state: 'progress', tool: '<script>' }), null);
@@ -1393,7 +1496,7 @@ test('main.mjs: 폰의 묻기는 화면과 같은 startAsk 를 쓰고(처음 안
   assert.match(main, /if \(clean\.askAi === false\) abortAsks\(\);/);
   assert.match(block, /search\.find\(query \|\| !filter \? cleanText\(query, 200, 'searchText'\) : '', spaceId == null \? null : idNo\(spaceId, 'workspaceNo'\), 20, null, undefined, filter\)/);
   assert.doesNotMatch(block, /conn\.api|orchestrator\.conn|\.api\(|fetch\(|sendMessage|\/api\//);
-  assert.match(main, /askStart: \(req, emit, sid\) => remoteAsk\.start\(req, emit, sid\)/);
+  assert.match(main, /askStart: \(req, emit, sid, ref\) => remoteAsk\.start\(req, emit, sid, ref\)/);
 });
 
 // ---------- 보낸 기기의 서명(core/remote.mjs sealSigned·openSigned)
@@ -1569,7 +1672,7 @@ test('폰 작업판: 보는 중이면 extra 이벤트(도는 것 먼저, 출력 
   assert.deepEqual(view.extra.tasks.map((x) => [x.id, x.state]), [['a1', 'running'], ['d1', 'done']]);
   assert.deepEqual(view.extra.wait, { state: 'scheduled', resetAt: 5e12, n: 1, kind: 'five_hour', platform: 'claude', sub: 2, waitingOn: true });
   assert.ok(view.extra.at > 0, 'Mac 시계(폰이 시계 차를 뺌)');
-  assert.equal(view.extra.suggestion, undefined);
+  assert.equal(view.extra.suggestion, '다음 요청 제안', '입력칸 위 제안 칩(Mac 과 같은 값, WP9)');
   const raw = JSON.stringify(view);
   for (const s of ['SECRET-OUTPUT', 'SECRET-INPUT']) assert.ok(!raw.includes(s), s);
   assert.deepEqual(view.extra.tasks[0].steps, [{ id: 'x1', label: '명령 실행', target: 'node bench.mjs', group: 'command', status: 'running' }]);
@@ -1813,7 +1916,7 @@ test('여러 파일(solo.file): 조각을 차례로 받아 합치고 SHA-256 을
   const grants = (extra) => async () => ({ grants: ['private', ...extra].map((scope) => ({ provider: 'claude', version: 1, scope, roomId: null })) });
   const info = t.resultOf(await t.ask('info', {})).value;
   const { PHONE_FILES_TOTAL } = await import('../electron/remoteAi.mjs');
-  assert.deepEqual(info.attach, { size: AI_FILE_MAX, count: AI_FILES_PER_MESSAGE, part: REMOTE_FILE_PART, total: PHONE_FILES_TOTAL, noText: true }, '새 Mac 은 한도를 알려 줌(Mac 새 작업 화면과 같은 값, 받아 두는 전체 상한)');
+  assert.deepEqual(info.attach, { size: AI_FILE_MAX, count: AI_FILES_PER_MESSAGE, part: REMOTE_FILE_PART, total: PHONE_FILES_TOTAL, noText: true, window: 3 }, '새 Mac 은 한도를 알려 줌(한꺼번에 보낼 조각 수 window, Mac 새 작업 화면과 같은 값, 받아 두는 전체 상한)');
   const send = async (bytes, name, upload, { from } = {}) => {
     const parts = Math.ceil(bytes.length / REMOTE_FILE_PART);
     let last;
@@ -1926,6 +2029,141 @@ async function fileKit() {
   };
   return { t, staged, piece, put, REMOTE_FILE_PART };
 }
+
+test('여러 파일: 0번 조각 뒤의 조각은 어느 차례로 와도 모아 합치고(폰이 한꺼번에 보냄, info.attach.window), 해시는 마지막 조각 것으로 다 받은 뒤 확인해요', async () => {
+  const { t, staged, piece, REMOTE_FILE_PART } = await fileKit();
+  assert.equal(t.resultOf(await t.ask('info', {})).value.attach.window, 3);
+  const four = Buffer.alloc(REMOTE_FILE_PART * 3 + 11);
+  for (let i = 0; i < four.length; i += 1) four[i] = i % 251;
+  const up = 'w'.repeat(20);
+  const ask = async (n, extra) => t.resultOf(await t.ask('solo.file', { ...piece(four, up, n), ...extra }));
+  assert.deepEqual((await ask(0)).value, { received: 1 });
+  assert.deepEqual((await ask(3)).value, { received: 2 }, '마지막 조각(해시)이 먼저 와도 모아 둠');
+  assert.deepEqual((await ask(3)).value, { received: 2 }, '같은 조각이 다시 오면 받았다고만');
+  assert.deepEqual((await ask(1)).value, { received: 3 });
+  const done = await ask(2);
+  assert.equal(done.ok, true);
+  assert.equal(typeof done.value.id, 'string', '마지막으로 채운 조각이 결과를 받음');
+  assert.deepEqual((await ask(3)).value, done.value, '그 답을 놓친 폰이 마지막 조각을 다시 보내면 같은 결과');
+  assert.deepEqual(staged, ['wwww.bin']);
+  // 순서가 바뀌어도 내용이 틀리면(해시 다름) 버림
+  const bad = 'v'.repeat(20);
+  const askBad = async (n, extra) => t.resultOf(await t.ask('solo.file', { ...piece(four, bad, n), ...extra }));
+  await askBad(0); await askBad(2); await askBad(3, { hash: '0'.repeat(64) });
+  assert.equal((await askBad(1)).error.code, 'bad_request');
+  assert.equal((await askBad(1)).error.code, 'bad_request', '버린 파일은 이어 받지 않음');
+  // 마지막 조각에 해시가 없으면 바로 버림
+  const nohash = 'u'.repeat(20);
+  await t.ask('solo.file', piece(four, nohash, 0));
+  const { hash: _h, ...last } = piece(four, nohash, 3);
+  assert.equal(t.resultOf(await t.ask('solo.file', last)).error.code, 'bad_request');
+  assert.deepEqual(staged, ['wwww.bin']);
+});
+
+test('서버로 받는 파일(drop): 폰이 잠가 올린 것을 받아 풀고 확인한 뒤 서버에서 지우고 조각과 같은 자리에 둬요, 다시 보내면 같은 결과·받지 못하면 drop_failed', async () => {
+  const { createHash } = await import('node:crypto');
+  const { sealDrop } = await import('../core/remote.mjs');
+  const { t, staged } = await fileKit();
+  assert.equal(t.resultOf(await t.ask('info', {})).value.attach.drop, undefined, '서버에서 받는 실행부가 없는 Mac 은 알리지 않음(폰은 조각으로)');
+  const server = new Map();
+  const fetched = [];
+  t.deps.dropFetch = async (id) => { fetched.push(id); if (!server.has(id)) throw Object.assign(new Error('gone'), { status: 404 }); return { bytes: server.get(id) }; };
+  t.deps.dropDelete = async (id) => { server.delete(id); t.calls.push(['dropDelete', id]); };
+  assert.equal(t.resultOf(await t.ask('info', {})).value.attach.drop, true);
+  const file = Buffer.alloc(700 * 1024);
+  for (let i = 0; i < file.length; i += 1) file[i] = (i * 13) % 256;
+  const hash = createHash('sha256').update(file).digest('hex');
+  const { key, sealed } = await sealDrop(file);
+  const id = 'a'.repeat(32);
+  server.set(id, sealed);
+  const msg = (extra = {}) => ({ key: 'claude:k1', upload: 'd'.repeat(20), size: file.length, name: '영상.mov', hash, drop: { id, key }, ...extra });
+  const got = t.resultOf(await t.ask('solo.file', msg()));
+  assert.equal(got.ok, true);
+  assert.equal(typeof got.value.id, 'string');
+  assert.equal(got.value.name, '영상.mov');
+  assert.deepEqual(staged, ['영상.mov']);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'dropDelete'), [['dropDelete', id]], '다 받아 확인하면 서버에서 지움');
+  assert.deepEqual(t.resultOf(await t.ask('solo.file', msg())).value, got.value, '답을 놓친 폰이 다시 보내면 같은 결과(서버에서 다시 받지 않음)');
+  assert.deepEqual(fetched, [id]);
+  // 받은 번호는 조각으로 받은 파일처럼 solo.send 의 files 로 씀
+  assert.equal(t.resultOf(await t.ask('solo.send', { key: 'claude:k1', text: '봐 줘', files: [got.value.id] })).ok, true);
+  // 서버에 없음(서버를 다시 켬)·열쇠가 틀림 → drop_failed(폰이 조각으로 다시 보냄), 자리는 남지 않음
+  const gone = t.resultOf(await t.ask('solo.file', msg({ upload: 'e'.repeat(20), drop: { id: 'b'.repeat(32), key } })));
+  assert.equal(gone.error.code, 'drop_failed');
+  server.set('c'.repeat(32), sealed);
+  const wrongKey = (await sealDrop(file)).key;
+  assert.equal(t.resultOf(await t.ask('solo.file', msg({ upload: 'f'.repeat(20), drop: { id: 'c'.repeat(32), key: wrongKey } }))).error.code, 'drop_failed');
+  assert.ok(server.has('c'.repeat(32)), '풀지 못한 것은 지우지 않음(서버가 시간이 지나면 지움)');
+  // 풀렸는데 크기·해시가 틀리면 손상(bad_request, 조각으로 다시 보내도 같아서)
+  server.set('d'.repeat(32), sealed);
+  assert.equal(t.resultOf(await t.ask('solo.file', msg({ upload: 'g'.repeat(20), drop: { id: 'd'.repeat(32), key }, hash: '0'.repeat(64) }))).error.code, 'bad_request');
+  // 모양이 틀린 번호·열쇠·해시 없음은 받지 않음(서버에 묻지도 않음)
+  const before = fetched.length;
+  for (const bad of [{ drop: { id: 'A'.repeat(32), key } }, { drop: { id, key: 'short' } }, { drop: 'x' }, { hash: undefined }]) {
+    assert.equal(t.resultOf(await t.ask('solo.file', msg({ upload: 'h'.repeat(20), ...bad }))).error.code, 'bad_request');
+  }
+  assert.equal(fetched.length, before);
+  // 한도는 조각과 같음(20MB 넘음)
+  assert.equal(t.resultOf(await t.ask('solo.file', msg({ upload: 'i'.repeat(20), size: 21 * 1024 * 1024 }))).error.code, 'too_big');
+  assert.deepEqual(staged, ['영상.mov']);
+  assert.ok(!t.lines.some((l) => l.includes('영상')), '앱 기록에 파일 이름 없음');
+});
+
+test('서버로 받는 파일(drop): 받는 중에 같은 것이 다시 와도 한 번만 받고, 그동안 그 크기를 한도에 세요', async () => {
+  const { createHash } = await import('node:crypto');
+  const { sealDrop } = await import('../core/remote.mjs');
+  const { t, staged } = await fileKit();
+  const file = Buffer.alloc(1000, 5);
+  const { key, sealed } = await sealDrop(file);
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  let fetches = 0;
+  t.deps.dropFetch = async () => { fetches += 1; await gate; return { bytes: sealed }; };
+  t.deps.dropDelete = async () => {};
+  const msg = { key: 'claude:k1', upload: 'j'.repeat(20), size: file.length, name: 'a.bin', hash: createHash('sha256').update(file).digest('hex'), drop: { id: 'e'.repeat(32), key } };
+  const first = t.ask('solo.file', msg);
+  await new Promise((r) => setImmediate(r));
+  const again = t.ask('solo.file', msg);
+  await new Promise((r) => setImmediate(r));
+  release();
+  const [a, b] = await Promise.all([first, again]);
+  assert.deepEqual(t.resultOf(a).value, t.resultOf(b).value);
+  assert.equal(fetches, 1);
+  assert.deepEqual(staged, ['a.bin']);
+});
+
+test('서버로 받는 파일(drop): 미리 묻기(check)는 한도·작업만 보고 자리를 잡지 않아요. 받은 크기가 틀리면 풀지 않고, 받는 사이 계정이 바뀌면 두지 않아요', async () => {
+  const { createHash } = await import('node:crypto');
+  const { sealDrop } = await import('../core/remote.mjs');
+  const { t, staged } = await fileKit();
+  const file = Buffer.alloc(2000, 9);
+  const { key, sealed } = await sealDrop(file);
+  let gate = null;
+  const fetched = [];
+  t.deps.dropFetch = async (id) => { fetched.push(id); if (gate) await gate; return { bytes: id === 'b'.repeat(32) ? Buffer.concat([sealed, Buffer.alloc(1)]) : sealed }; };
+  t.deps.dropDelete = async () => {};
+  const base = { key: 'claude:k1', size: file.length, name: 'a.bin', hash: createHash('sha256').update(file).digest('hex') };
+  assert.deepEqual(t.resultOf(await t.ask('solo.file', { ...base, upload: 'k'.repeat(20), drop: { check: true } })).value, { ready: true });
+  assert.deepEqual(fetched, [], '묻기만 하고 받지 않음');
+  assert.equal(t.resultOf(await t.ask('solo.file', { ...base, upload: 'k'.repeat(20), drop: { check: true }, size: 21 * 1024 * 1024 })).error.code, 'too_big');
+  t.deps.soloKnown = () => false;
+  assert.equal(t.resultOf(await t.ask('solo.file', { ...base, upload: 'k'.repeat(20), drop: { check: true } })).error.code, 'bad_request', '없는 작업은 올리기 전에 거절');
+  t.deps.soloKnown = () => true;
+  assert.equal(t.resultOf(await t.ask('solo.file', { ...base, upload: 'k'.repeat(20), drop: { check: true, id: 'a'.repeat(32) } })).error.code, 'bad_request', 'check 에 다른 값이 섞이면 받지 않음');
+  // 받은 크기가 잠긴 값의 크기와 다르면 풀지 않고 drop_failed
+  assert.equal(t.resultOf(await t.ask('solo.file', { ...base, upload: 'l'.repeat(20), drop: { id: 'b'.repeat(32), key } })).error.code, 'drop_failed');
+  // 받는 사이 계정이 바뀜(reset) → 다 받아도 두지 않음
+  let release;
+  gate = new Promise((r) => { release = r; });
+  const going = t.ask('solo.file', { ...base, upload: 'm'.repeat(20), drop: { id: 'c'.repeat(32), key } });
+  await new Promise((r) => setImmediate(r));
+  t.r.reset();
+  release();
+  assert.equal(t.resultOf(await going).error.code, 'bad_request');
+  assert.deepEqual(staged, []);
+  assert.equal(t.r.phoneFiles.size, 0);
+});
 
 test('P2-3 마지막 조각을 다시 보내면 같은 결과를 돌려주고 두 번 두지 않아요(조각 하나짜리·여러 조각, 보관소에 두는 중에 다시 와도)', async () => {
   const { t, staged, piece, put, REMOTE_FILE_PART } = await fileKit();
@@ -2667,4 +2905,240 @@ test('폰의 승인(agree): 물음의 표는 모양이 맞을 때만 실행부�
   }
   assert.equal(off.resultOf(await off.ask('review.list', ops[4][1])).value.none, true, '변경 사항은 묻지 않고 까닭만');
   assert.equal(off.resultOf(await off.ask('info')).value.askFolders, undefined);
+});
+
+// ---------- 한 일의 나머지(turn.part·turn.entry, docs/remote-ai.md): 폰이 펼치거나 [전체 보기]를 누를 때만 받아요
+
+/** 쪽을 모두 받아 이은 값과 쪽마다의 잠근 크기 */
+async function readDoc(t, op, args) {
+  const first = t.resultOf(await t.ask(op, args));
+  if (!first.ok) return { error: first.error };
+  const sizes = [t.sent.at(-1).body.length];
+  let doc = first.value.data;
+  for (let page = 1; page < first.value.pages; page++) {
+    const r = t.resultOf(await t.ask(op, { ...args, page }));
+    assert.equal(r.value.rev, first.value.rev, '같은 값이면 쪽마다 같은 rev');
+    sizes.push(t.sent.at(-1).body.length);
+    doc += r.value.data;
+  }
+  return { value: JSON.parse(doc), pages: first.value.pages, sizes };
+}
+
+test('turn.* 는 읽기 전용 새 요청(옛 Mac 은 bad_op 로 답해 폰이 지금처럼 "Mac에서 볼 수 있어요")', () => {
+  assert.ok(REMOTE_OPS.includes('turn.part') && REMOTE_OPS.includes('turn.entry'));
+});
+
+test('docPages: 쪽의 JSON 바이트가 한도를 넘지 않고, 이으면 원래 글(한글·따옴표·제어 문자·이모지는 가르지 않음)', () => {
+  const value = { text: `가"\\\n\u0001${'😀'.repeat(300)}${'나'.repeat(2000)}`, list: Array.from({ length: 50 }, (_, i) => ({ i, s: 'a"b'.repeat(i) })) };
+  const { pages, rev } = docPages(value, 1000);
+  assert.ok(pages.length > 5);
+  for (const pg of pages) assert.ok(Buffer.byteLength(JSON.stringify(pg)) <= 1000, `${Buffer.byteLength(JSON.stringify(pg))}`);
+  assert.deepEqual(JSON.parse(pages.join('')), value);
+  assert.ok(pages.every((pg) => !/^[\udc00-\udfff]/.test(pg) && !/[\ud800-\udbff]$/.test(pg)), '이모지 한 글자를 두 쪽에 가르지 않음');
+  assert.equal(docPages(value, 1000).rev, rev, '같은 값이면 같은 rev');
+  assert.notEqual(docPages({ ...value, i: 1 }, 1000).rev, rev);
+});
+
+test('줄인 기록 줄의 more·refs·detail·작은 diff: 폰이 나머지를 받을 수 있는지 알려요', () => {
+  const long = slimEntry({ id: 'a', type: 'ai', text: '가'.repeat(30), parts: [] }, 10);
+  assert.deepEqual([long.cut, long.more], [true, true], '잘린 답은 more');
+  assert.equal(slimEntry({ id: 'b', type: 'ai', text: '짧음' }).more, undefined, '다 보낸 줄은 more 없음(옛 폰도 같음)');
+  const refs = slimEntry({ id: 'c', type: 'ai', text: '답', refs: [{ kind: 'url', text: 'https://a.dev/x' }, { kind: 'file', text: 'src/a.js' }, { kind: 'secret', text: 'x' }, { kind: 'search', text: '' }, ...Array.from({ length: 40 }, (_, i) => ({ kind: 'search', text: `말 ${i}` }))] }).refs;
+  assert.equal(refs.length, 30);
+  assert.deepEqual(refs.slice(0, 3), [{ kind: 'url', text: 'https://a.dev/x' }, { kind: 'file', text: 'src/a.js' }, { kind: 'search', text: '말 0' }]);
+  const bad = slimEntry({ id: 'd', type: 'error', text: '실패했어요', detail: `${'앞'.repeat(5000)}끝` });
+  assert.ok(bad.detail.endsWith('끝') && bad.detail.length === 4000, '실패의 자세한 글은 끝부분 4000자');
+  assert.equal(slimEntry({ id: 'e', type: 'error', stopped: true, text: '멈춤', detail: 'x' }).detail, undefined, '내가 멈춘 줄은 자세히 없음');
+  assert.equal(slimEntry({ id: 'f', type: 'me', text: '말', refs: [{ kind: 'url', text: 'https://a.dev' }] }).refs, undefined);
+  // diff: 8KB 까지는 바로, 넘거나 실패 까닭이 있으면 more
+  const small = slimPart({ id: 'd1', kind: 'diff', file: 'a', status: 'done', diff: '+'.repeat(STEP_DIFF_BYTES) });
+  const big = slimPart({ id: 'd2', kind: 'diff', file: 'a', status: 'done', diff: '+'.repeat(STEP_DIFF_BYTES + 1) });
+  const failed = slimPart({ id: 'd3', kind: 'diff', file: 'a', status: 'error', diff: '+x', output: 'String to replace not found' });
+  assert.deepEqual([typeof small.diff, small.more, big.diff, big.more, failed.diff, failed.more], ['string', undefined, undefined, true, '+x', true]);
+  // 웹 단계의 주소(Mac 의 [열기])는 http(s) 만
+  assert.equal(slimPart({ id: 'w', kind: 'tool', group: 'web', tool: 'WebFetch', status: 'done', url: 'https://a.dev/doc' }).url, 'https://a.dev/doc');
+  assert.equal(slimPart({ id: 'w', kind: 'tool', group: 'web', tool: 'WebFetch', status: 'done', url: 'file:///etc/passwd' }).url, undefined);
+});
+
+test('fitIO: 바로 싣는 작은 diff 는 명령 출력과 따로 센 자리에(옛 폰이 명령 출력을 덜 보지 않게)', () => {
+  const parts = [
+    { id: 'c', kind: 'tool', group: 'command', status: 'done', input: 'npm test', output: 'o'.repeat(40_000) },
+    ...[1, 2, 3].map((i) => ({ id: `d${i}`, kind: 'diff', file: `a${i}.js`, status: 'done', diff: '+'.repeat(7000) })),
+  ];
+  fitIO(parts, 48 * 1024);
+  assert.equal(parts[0].output.length, 40_000, '명령 출력은 그대로');
+  assert.deepEqual(parts.slice(1).map((p) => typeof p.diff), ['undefined', 'string', 'string'], 'diff 는 따로 센 자리(16KB)만큼 새 것부터');
+  assert.equal(parts[1].more, true);
+});
+
+test('partData·rawTurnPart: 기록 번호(p·f)로 원래 조각을 찾고, 입력·출력·생각 글을 잘리지 않게(상한 안에서) 돌려줘요', () => {
+  const parts = [{ id: 'x1', kind: 'text', text: '먼저 볼게요.' }, { id: 't1', kind: 'tool', tool: 'Read', group: 'read', status: 'done', input: '{"file":"a.js"}', output: 'A'.repeat(100), full: 'ref-1' }, { id: 'th', kind: 'thinking', text: '생각', done: true }];
+  const e = { id: 'e1', type: 'ai', text: '끝', parts };
+  const { parts: slim } = slimTurnParts(e);
+  const idOf = (raw) => slim.find((p) => p.kind === raw.kind && (p.tool || '') === (raw.tool || ''))?.id;
+  assert.equal(rawTurnPart(e, idOf(parts[1])), parts[1], '폰이 받은 번호로 원래 조각');
+  const full = slimEntry(e, 20000, { full: true });
+  assert.deepEqual(full.parts.map((p) => p.id.startsWith('f')), full.parts.map(() => true), '[전체 보기]의 줄은 f 번호');
+  assert.equal(rawTurnPart(e, full.parts.find((p) => p.kind === 'tool').id), parts[1]);
+  for (const bad of ['', 'p0', 'x1', 'p99', 'f', 'p1/../2']) assert.equal(rawTurnPart(e, bad), null, bad);
+  assert.deepEqual(partData(parts[1]), { kind: 'tool', input: '{"file":"a.js"}', output: 'A'.repeat(100), hasFull: true });
+  assert.deepEqual(partData(parts[1], { full: true, read: (ref) => (ref === 'ref-1' ? 'WHOLE' : '') }).full, 'WHOLE', '전체 출력은 Mac 이 따로 둔 글');
+  assert.equal(partData(parts[1], { full: true, read: () => { throw new Error('gone'); } }).full, 'A'.repeat(100), '읽지 못하면 보관한 출력');
+  assert.deepEqual(partData(parts[2]), { kind: 'thinking', text: '생각' });
+  assert.deepEqual(partData({ kind: 'diff', status: 'denied', diff: '+a', output: '거절함' }), { kind: 'diff', diff: '+a', output: '거절함' });
+  assert.deepEqual(partData({ kind: 'text', text: 'x' }), { kind: 'text' }, '글 조각은 [전체 보기](turn.entry)로');
+});
+
+test('rawTurnPart: 넘길 항목 목록뿐인 글 조각·말한 생각이 있어도 폰이 받은 번호(p·f)와 같은 조각을 찾아요', () => {
+  const deliver = '```deliver\n{"items":[{"path":"/tmp/a.txt"}]}\n```';
+  const parts = [
+    { id: 't1', kind: 'tool', tool: 'Read', group: 'read', status: 'done', input: '{"file":"a.js"}', output: 'A' },
+    { id: 'x1', kind: 'text', text: deliver },
+    { id: 'th', kind: 'thinking', text: '다 했어요', done: true },
+    { id: 't2', kind: 'tool', tool: 'Grep', group: 'search', status: 'done', input: '{"pattern":"b"}', output: 'B' },
+  ];
+  const e = { id: 'e1', type: 'ai', text: `다 했어요\n\n${deliver}`, parts };
+  for (const full of [false, true]) {
+    const slim = slimEntry(e, 20000, full ? { full: true } : {}).parts;
+    const tools = slim.filter((p) => p.kind === 'tool');
+    assert.deepEqual(tools.map((p) => p.tool), ['Read', 'Grep'], '넘길 목록뿐인 글은 폰에 안 보냄');
+    for (const p of slim) {
+      const raw = rawTurnPart(e, p.id);
+      assert.equal(raw?.kind, p.kind, `${p.id} 의 종류`);
+      if (p.kind === 'tool') assert.equal(raw.tool, p.tool, `${p.id} 는 같은 도구`);
+    }
+    assert.equal(rawTurnPart(e, tools[1].id), parts[3], '두 번째 도구(Grep) 번호로 Grep 을');
+  }
+});
+
+test('turn.entry: 홈 대화는 이번 실행의 줄부터, 없으면 폰이 그 줄을 받은 쪽(cursor)에서. 큰 줄은 쪽으로 나눠 잠근 크기 안', async () => {
+  const t = setup();
+  const text = '가'.repeat(150_000);
+  t.deps.soloRecent = async () => [{ id: 'r1', type: 'ai', text, parts: [{ id: 'x', kind: 'tool', tool: 'Bash', group: 'command', status: 'done', input: 'ls', output: 'out' }] }];
+  const got = await readDoc(t, 'turn.entry', { key: 'claude:k1', entry: 'r1' });
+  assert.ok(got.pages > 1, `${got.pages}쪽`);
+  assert.ok(got.sizes.every((n) => n <= REMOTE_BODY_MAX), '쪽마다 잠근 크기 안');
+  assert.equal(got.value.entry.text, text, '답 글을 자르지 않음');
+  assert.equal(got.value.entry.cut, undefined);
+  assert.equal(got.value.entry.more, undefined, '받은 줄에는 더 받을 것이 없음');
+  assert.equal(got.value.entry.parts[0].id, 'f1');
+  // 이번 실행에 없으면 폰이 준 쪽(cursor)의 기록에서
+  const hist = await readDoc(t, 'turn.entry', { key: 'claude:k1', entry: 'e2', cursor: 'c9' });
+  assert.equal(hist.value.entry.text, '반가워요');
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'soloHistory').at(-1), ['soloHistory', 'claude:k1', 'c9']);
+  // 없는 줄·모양이 틀린 요청
+  assert.deepEqual([(await readDoc(t, 'turn.entry', { key: 'claude:k1', entry: 'nope' })).error.code], ['gone']);
+  for (const args of [{ key: 'claude:k1' }, { key: 'claude:k1', entry: '../x y' }, { key: 'claude:k1', roomId: 12, entry: 'r1' }, {}, { key: 'claude:k1', entry: 'r1', page: 64 }, { key: 'claude:k1', entry: 'r1', page: -1 }, { key: 'claude:k1', entry: 'r1', page: 1.5 }, { key: 'claude:k1', entry: 'r1', cursor: 5 }]) {
+    assert.equal(t.resultOf(await t.ask('turn.entry', args)).error.code, 'bad_request', JSON.stringify(args));
+  }
+  assert.equal(t.resultOf(await t.ask('turn.entry', { key: 'claude:k1', entry: 'r1', page: got.pages })).error.code, 'bad_request', '없는 쪽');
+});
+
+test('turn.*: 여러 쪽 값은 0쪽 때 만든 것을 30초 두고 뒤쪽에 줘요(기록을 다시 읽지 않고, 늘어나는 출력도 한 벌로). 도는 명령의 전체 출력은 끝부분 한 쪽', async () => {
+  const t = setup();
+  let clock = Date.now();
+  t.r.now = () => clock;
+  let reads = 0;
+  let text = '가'.repeat(150_000);
+  t.deps.soloRecent = async () => { reads++; return [{ id: 'r1', type: 'ai', text, parts: [] }]; };
+  const first = t.resultOf(await t.ask('turn.entry', { key: 'claude:k1', entry: 'r1' })).value;
+  assert.ok(first.pages > 1);
+  text = '나'.repeat(150_000);
+  const second = t.resultOf(await t.ask('turn.entry', { key: 'claude:k1', entry: 'r1', page: 1 })).value;
+  assert.deepEqual([second.rev, reads], [first.rev, 1], '뒤쪽은 둔 것으로(다시 읽지 않음)');
+  clock += 30_001;
+  const later = t.resultOf(await t.ask('turn.entry', { key: 'claude:k1', entry: 'r1', page: 1 })).value;
+  assert.deepEqual([later.rev !== first.rev, reads], [true, 2], '30초가 지나면 새로');
+  // 도는 명령: [전체 보기]는 최근 출력 40,000자
+  const run = partData({ kind: 'tool', status: 'running', output: 'x', full: 'ref' }, { full: true, read: () => `${'a'.repeat(100_000)}끝` });
+  assert.deepEqual([run.full.length, run.full.endsWith('끝')], [40_000, true]);
+  assert.equal(partData({ kind: 'tool', status: 'done', output: 'x', full: 'ref' }, { full: true, read: () => 'a'.repeat(100_000) }).full.length, 100_000);
+});
+
+test('turn.*: 폰이 받은 뒤 기록이 늘어 그 줄이 다른 쪽으로 밀렸으면 처음 쪽부터 찾아요(20쪽까지)', async () => {
+  const t = setup();
+  const pages = { '': { entries: [{ id: 'n1', type: 'ai', text: '새 답' }], cursor: 'q1' }, q1: { entries: [{ id: 'n0', type: 'me', text: '새 말' }], cursor: 'q2' }, q2: { entries: [{ id: 'old', type: 'ai', text: '밀린 답', parts: [{ id: 'k', kind: 'tool', tool: 'Read', group: 'read', status: 'done', output: 'OUT' }] }], cursor: null } };
+  const asked = [];
+  t.deps.soloHistory = async (key, cursor) => { asked.push(cursor); return pages[cursor || ''] || { entries: [], cursor: null }; };
+  assert.equal((await readDoc(t, 'turn.entry', { key: 'claude:k1', entry: 'old', cursor: 'stale' })).value.entry.text, '밀린 답');
+  assert.deepEqual(asked, ['stale', null, 'q1', 'q2'], '폰이 준 쪽 → 처음 쪽부터');
+  asked.length = 0;
+  assert.equal((await readDoc(t, 'turn.part', { key: 'claude:k1', entry: 'old', part: 'p1' })).value.part.output, 'OUT');
+  assert.deepEqual(asked, [null, 'q1', 'q2'], '처음 쪽은 한 번만');
+  t.deps.soloHistory = async (key, cursor) => { asked.push(cursor); return { entries: [], cursor: `c${asked.length}` }; };
+  asked.length = 0;
+  assert.equal((await readDoc(t, 'turn.entry', { key: 'claude:k1', entry: 'none' })).error.code, 'gone');
+  assert.equal(asked.length, 20, '끝없는 기록도 20쪽에서 멈춤');
+});
+
+test('turn.part: 기록 줄의 조각·도는 차례의 조각(끝났으면 그 답 줄에서)·잘리지 않은 출력, 채널은 늘 참여 확인부터', async () => {
+  const t = setup();
+  t.deps.readOutput = (ref) => (ref === 'out-ref' ? 'WHOLE-OUTPUT' : '');
+  t.deps.soloRecent = async () => [{ id: 'r1', type: 'ai', text: '끝', streamId: 's0', parts: [{ id: 'k1', kind: 'tool', tool: 'Read', group: 'read', status: 'done', input: '{"file":"a.js"}', output: 'READ-OUT', full: 'out-ref' }] }];
+  const part = async (args) => (await readDoc(t, 'turn.part', { key: 'claude:k1', ...args }));
+  assert.deepEqual((await part({ entry: 'r1', part: 'p1' })).value.part, { kind: 'tool', input: '{"file":"a.js"}', output: 'READ-OUT', hasFull: true });
+  assert.equal((await part({ entry: 'r1', part: 'p1', full: true })).value.part.full, 'WHOLE-OUTPUT');
+  assert.equal((await part({ entry: 'r1', part: 'f1' })).value.part.output, 'READ-OUT', '[전체 보기]로 받은 줄의 번호도');
+  // 도는 차례: 원래 번호 그대로(지금 진행), 그 차례가 끝났으면 같은 차례의 답 줄에서
+  assert.deepEqual((await part({ stream: 's1', part: 't1' })).value.part, { kind: 'tool', input: 'SECRET-INPUT', output: 'SECRET-OUTPUT' });
+  assert.equal((await part({ stream: 's0', part: 'k1' })).value.part.output, 'READ-OUT');
+  assert.equal((await part({ stream: 's1', part: 'zz' })).error.code, 'gone');
+  // ACP 의 도구 호출 번호는 모양이 정해져 있지 않아요(공백·괄호·한글도 그대로 받음)
+  const acpId = 'read_file (1) 파일';
+  t.deps.liveSnapshot = async () => ({ live: { streamId: 's7', parts: [{ id: acpId, kind: 'tool', tool: 'read', status: 'done', input: 'a.txt', output: 'ACP-OUT' }] } });
+  assert.equal((await part({ stream: 's7', part: acpId })).value.part.output, 'ACP-OUT');
+  assert.equal((await part({ entry: 'r1', part: 'p7' })).error.code, 'gone');
+  for (const args of [{ entry: 'r1' }, { entry: 'r1', stream: 's1', part: 'p1' }, { part: 'p1' }, { entry: 'r1', part: 'p\u00011' }, { entry: 'r1', part: 'p'.repeat(201) }, { stream: 's 1', part: 'p1' }, { entry: 'r1', part: 'p1', full: 'yes' }]) {
+    assert.equal((await part(args)).error.code, 'bad_request', JSON.stringify(args));
+  }
+  // 채널: 참여하지 않은 방이면 기록을 읽을 때 막혀요(roomLog 가 던짐). 조각을 찾기 전에 늘 먼저 물어요
+  const asked = [];
+  t.deps.roomLog = async (roomId) => { asked.push(roomId); if (roomId === 3) throw Object.assign(new Error('채널에 참여하지 않았어요.'), { code: 'not_member', friendly: true }); return [{ id: 'l1', type: 'ai', text: '답', streamId: 'rs', parts: [{ id: 'd', kind: 'diff', file: 'a.js', status: 'done', diff: '+big' }] }]; };
+  assert.equal((await readDoc(t, 'turn.part', { roomId: 12, entry: 'l1', part: 'p1' })).value.part.diff, '+big');
+  assert.equal((await readDoc(t, 'turn.part', { roomId: 12, stream: 'nope', part: 'x' })).error.code, 'gone');
+  assert.equal((await readDoc(t, 'turn.entry', { roomId: 3, entry: 'l1' })).error.code, 'not_member');
+  assert.deepEqual(asked, [12, 12, 3]);
+});
+
+test('turn.part(task): 보조 에이전트 상세의 단계도 같은 에이전트 기록에서 받아요(번호 모양·없는 의존·없는 조각)', async () => {
+  const t = setup();
+  const refs = [];
+  t.deps.agentLog = async (scope, ref) => { refs.push([scope, ref]); return { id: 'a1', items: [{ id: 'toolu_01', kind: 'tool', tool: 'Grep', group: 'search', status: 'done', input: '{"pattern":"x"}', output: 'a.js:1' }, { id: 'th1', kind: 'thinking', text: '먼저 찾아요', done: true }] }; };
+  const part = async (args) => readDoc(t, 'turn.part', { key: 'claude:k1', ...args });
+  assert.deepEqual((await part({ task: { toolUseId: 'toolu_a' }, part: 'toolu_01' })).value.part, { kind: 'tool', input: '{"pattern":"x"}', output: 'a.js:1' });
+  assert.equal((await part({ task: { taskId: 't9', thread: 'th-1' }, part: 'th1' })).value.part.text, '먼저 찾아요');
+  assert.deepEqual(refs.map((r) => r[1]), [{ taskId: '', toolUseId: 'toolu_a', thread: '', rev: '' }, { taskId: 't9', toolUseId: '', thread: 'th-1', rev: '' }]);
+  assert.equal((await part({ task: { taskId: 't9' }, part: 'nope' })).error.code, 'gone');
+  for (const task of [{}, { taskId: 'a b' }, 'x', ['t'], null]) assert.equal((await part({ task, part: 'th1' })).error.code, 'bad_request', JSON.stringify(task));
+  assert.equal((await part({ task: { taskId: 't9' }, entry: 'e1', part: 'th1' })).error.code, 'bad_request', '자리는 하나만');
+  delete t.deps.agentLog;
+  assert.equal((await part({ task: { taskId: 't9' }, part: 'th1' })).error.code, 'bad_op');
+});
+
+test('turn.part: 도는 생각 조각은 이어 붙여 둔 생각 글로(폰에는 제목만 보냈던 글)', async () => {
+  const t = setup();
+  await t.ask('solo.watch', { key: 'claude:k1' });
+  t.r.live('claude:k1', { streamId: 's9', seq: 1, begin: true, kind: 'chat' });
+  t.r.live('claude:k1', { streamId: 's9', seq: 2, changes: [{ id: 'th', part: { id: 'th', kind: 'thinking', text: '' }, from: 0, add: '**계획**\n파일부터 ' }] });
+  t.r.live('claude:k1', { streamId: 's9', seq: 3, changes: [{ id: 'th', part: { id: 'th', kind: 'thinking' }, from: 13, add: '볼게요' }] });
+  t.deps.liveSnapshot = async () => ({ live: { streamId: 's9', parts: [{ id: 'th', kind: 'thinking', done: false }] } });
+  assert.equal((await readDoc(t, 'turn.part', { key: 'claude:k1', stream: 's9', part: 'th' })).value.part.text, '**계획**\n파일부터 볼게요');
+});
+
+test('판정 카드의 [다시 조사 요청](room.redraft): 작업 공간 동의를 거치고, 번호·메모를 확인한 뒤 Mac 의 orchestrator.redraft 로(WP5b)', async () => {
+  assert.ok(REMOTE_OPS.includes('room.redraft'));
+  assert.equal(remoteAiScope('room.redraft', { roomId: 1 }), 'workspace');
+  const t = setup();
+  const got = [];
+  t.deps.redraft = async (...args) => { got.push(args); };
+  const r = t.resultOf(await t.ask('room.redraft', { roomId: 1, requestId: 12, questionId: 10, note: '로그도 봐 주세요' }));
+  assert.deepEqual([r.ok, r.value], [true, { ok: true }]);
+  assert.deepEqual(got, [[1, 12, 10, '로그도 봐 주세요']]);
+  for (const bad of [{ requestId: 0, questionId: 10 }, { requestId: 12, questionId: '10' }, { requestId: 12.5, questionId: 10 }, { roomId: '../1', requestId: 12, questionId: 10 }]) {
+    assert.equal(t.resultOf(await t.ask('room.redraft', { roomId: 1, note: '메모', ...bad })).ok, false, JSON.stringify(bad));
+  }
+  assert.equal(t.resultOf(await t.ask('room.redraft', { roomId: 2, requestId: 12, questionId: 10, note: '메모' })).ok, false, '동의가 없는 방');
+  assert.equal(got.length, 1);
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.match(main, /redraft: \(roomId, requestId, questionId, note\) => \{ needUser\(\); return orchestrator\.redraft\(roomNo\(roomId\), idNo\(requestId, 'decisionRequestNo'\), idNo\(questionId, 'questionNo'\), cleanText\(note, 5000, 'note'\)\); \}/);
 });

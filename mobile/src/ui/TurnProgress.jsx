@@ -13,7 +13,8 @@ import { agentRefOf } from '@app/lib/agentPane.js';
 import { useSecond } from '@app/lib/useSecond.js';
 import { Busy, Icon, haptic } from './parts.jsx';
 import { AgentOpen, PicStrip, StepOpen } from './agentOpen.js';
-import { Board, PartList, useOpen } from './AiSteps.jsx';
+import { StepSrc, canFetch } from './stepData.js';
+import { Board, FindText, PartList, foundIn, useOpen } from './AiSteps.jsx';
 import { DiffN } from './Review.jsx';
 import './turnProgress.css';
 import { num } from '@app/lib/format.js';
@@ -26,14 +27,17 @@ export const Elapsed = memo(function Elapsed({ since, before = '' }) {
   return since > 0 ? <span className="turn-time">{before}{span(Math.max(0, now - since))}</span> : null;
 });
 
-/** 한 일 한 줄을 판에서 여는 함수(보조 에이전트면 그 판, 파일이면 바뀐 곳) */
+/** 한 일 한 줄을 판에서 여는 함수(보조 에이전트면 그 판, 파일이면 바뀐 곳). src: 그 줄의 나머지를 받을 자리(판에서도 Mac 에서 받게, stepData.js) */
 function useStepOpen() {
   const openAgent = useContext(AgentOpen);
   const openStep = useContext(StepOpen);
+  const src = useContext(StepSrc);
   return (r) => {
     haptic('select');
+    // 고친 파일은 Mac 이 준 고친 내용(diff)이 있으면 그것을 그 일의 판에, 없을 때만 지금 폴더의 바뀐 곳(git)을 봐요
+    const own = r.kind === 'file' && r.part?.kind === 'diff' && (r.part.diff || canFetch(src, r.part));
     if (r.kind === 'agent' && openAgent) openAgent(agentRefOf(r.part));
-    else openStep?.(r.kind === 'file' ? { ...fileAt(r.part), step: r } : { step: r });
+    else openStep?.(r.kind === 'file' && !own ? { ...fileAt(r.part), step: r } : { step: r, ...(src ? { src } : {}) });
   };
 }
 
@@ -67,7 +71,10 @@ export function StepList({ parts, withTodo = false }) {
 export function StepsLine({ line, k, parts, withTodo = false }) {
   const go = useStepOpen();
   const Pics = useContext(PicStrip);
-  const [open, toggle] = useOpen(k);
+  const [own, toggle] = useOpen(k);
+  // 대화 안 찾기: 찾는 말이 든 일이면 줄을 펼치고, 누르면 판이 뜨는 목록 대신 일을 한 줄씩(찾는 말이 든 줄은 안까지 펼쳐) 보여 글자를 찾아 강조해요
+  const found = foundIn(useContext(FindText), parts);
+  const open = own || found;
   const head = (
     <>
       <span className="turn-fold-label">{line.label}</span>
@@ -78,11 +85,11 @@ export function StepsLine({ line, k, parts, withTodo = false }) {
   );
   // 그림을 낸 일이면 줄의 오른쪽 끝에 작은 그림(Mac 과 같음). 그림을 누르면 줄을 펼치지 않고 크게 봐요
   const row = (button) => (Pics && line.images?.length ? <div className="turn-fold-row">{button}<Pics refs={line.images} line /></div> : button);
-  if (line.only) return <div className="turn-fold">{row(<button type="button" className="turn-fold-line" aria-haspopup="dialog" onClick={() => go(line.only)}>{head}<Icon.Right size={12} /></button>)}</div>;
+  if (line.only) return <div className="turn-fold">{row(<button type="button" className="turn-fold-line" aria-haspopup="dialog" onClick={() => go(line.only)}>{head}<Icon.Right size={12} /></button>)}{found ? <PartList parts={parts} grouped={false} /> : null}</div>;
   return (
     <div className="turn-fold">
       {row(<button type="button" className="turn-fold-line" aria-expanded={open} onClick={() => { haptic('select'); toggle(); }}>{head}<Icon.Chevron open={open} size={12} /></button>)}
-      {open ? <StepList parts={parts} withTodo={withTodo} /> : null}
+      {found ? <PartList parts={parts} grouped={false} /> : open ? <StepList parts={parts} withTodo={withTodo} /> : null}
     </div>
   );
 }

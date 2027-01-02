@@ -11,7 +11,7 @@
 //   remote.solo.list()/history(key, cursor)/read(key)/pin(key, pinned)/rename(key, name)/fork(key)/manage('archive'|'delete', key)/start(ai, folder, model?, effort?)/send(key, text, { image, files, onProgress, onUploaded, batch, now })/stop(key)/watch(key)/unwatch(key)
 //   remote.room.ask(roomId, text, { image, files, onProgress, onUploaded, batch, askId, now })/log(roomId, cursor)/stop(roomId)/watch(roomId)/unwatch(roomId)
 //   remote.queue.steer(scope): 첫 대기 요청을 지금 하는 일에 끼워 넣기 → { steered }. now·queue.steer 는 Mac 의 info.steer 일 때만 화면이 써요(옛 Mac 은 늘 대기열)
-//   remote.review.list(scope, req)/diff(scope, req): 변경 사항 보기(읽기만). scope: { kind:'solo', key } | { kind:'room', roomId }, req: { folder, scope('uncommitted'|'staged'|'turn'|'branch'), base?, paths?, path? }. 쓰는 요청(스테이지·되돌리기)은 없어요.
+//   remote.review.list(scope, req)/diff(scope, req)/act(scope, req): 변경 사항 보기와 담기·빼기·되돌리기(info.reviewAct 인 Mac). scope: { kind:'solo', key } | { kind:'room', roomId }, req: { folder, scope('uncommitted'|'staged'|'turn'|'branch'), base?, turn?, path?, action?, hunk?, hash?, confirm? }
 //   remote.ws.info(roomId)/open(roomId, { carry, folder? })/on(roomId, fn): 작업 공간(3a). folder: 폴더가 없을 때 폰이 고른 폴더(3b 검토 F9, Mac 이 remoteFolder 로 다시 판단)
 //   remote.taskOptions(key, options?, { confirm, mac }?): 에이전트 작업의 모델·추론 강도·승인 방식(작업 화면 칩). options 없이 부르면 읽기만
 //   remote.botOptions(roomId, ai, options?): 채팅방 봇의 모델·추론 강도(머리글의 내 봇 시트, Mac 의 botOptions 칸). options 없이 부르면 읽기만
@@ -35,20 +35,56 @@ import { cleanPlace, isClean, mayTellPlace, readBlob } from './placeWork.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { t as tNow } from '@core/i18n/index.mjs';
-import { Emitter, REMOTE_DIR, RemoteReplay, e2ee, isRemoteId, openSigned, sealSigned } from '@core/index.mjs';
+import { Emitter, REMOTE_DIR, RemoteReplay, e2ee, isRemoteId, openSigned, sealDrop, sealSigned } from '@core/index.mjs';
 
 // Mac 이 repeats_left 로 돌려보낼 수 있는 요청 → 물음이 말할, 하려던 일(@app/lib/roomExit.js stopsAsk)
-export const STOPS_FOR = { 'ws.flowStart': 'start', 'ws.flowNote': 'note', 'ws.handoff': 'handoff', 'ws.handoffRetry': 'retry', 'ws.continueChannelWork': 'look', 'ws.reviewDecision': 'carry', 'ws.platform': 'platform', 'solo.manage': 'archive', 'room.ask': 'chat' };
+export const STOPS_FOR = { 'ws.flowStart': 'start', 'ws.flowNote': 'note', 'ws.handoff': 'handoff', 'ws.handoffRetry': 'retry', 'ws.continueChannelWork': 'look', 'ws.reviewDecision': 'carry', 'ws.taskCarry': 'carry', 'ws.platform': 'platform', 'ws.newSession': 'fresh', 'ws.adoptSession': 'move', 'solo.manage': 'archive', 'room.ask': 'chat' };
 
 const TIMEOUT_MS = 30e3;
 const SILENT_MS = 10e3; // 켜진 것으로 보이는 Mac 이 기기 번호를 물어도 이만큼 답이 없으면 죽은 연결로 봐요(#settled)
 // Mac 이 AI 를 실제로 돌려 답하는 요청은 더 기다려요(문장 다듬기: 30초를 넘기면 Mac 은 계속 도는데 폰만 'Mac이 조용해요'로 끝났어요).
 // 일하는 작업을 멈추고 정리하는 보관·삭제(멈추기·닫기에 각각 15초까지)와 세션을 복사하는 분기는 30초를 넘을 수 있어요
-const SLOW_OPS = { 'room.rewrite': 120e3, 'room.summarize': 60e3, 'solo.manage': 60e3, 'solo.fork': 60e3 };
+const SLOW_OPS = { 'room.rewrite': 120e3, 'room.summarize': 60e3, 'solo.manage': 60e3, 'solo.fork': 60e3, 'ws.adoptSession': 60e3 }; // 가져오기는 지난 대화를 다 읽고 작업 공간을 열 수 있어요
 const SID = /^[0-9a-f]{24}$/;
 const AGENT_ID = /^[a-z0-9-]+$/;
 const DROPPED_AGENTS = new Set(['llm', 'internal']);
 const err = (code, message, extra = {}) => Object.assign(new Error(message), { code }, extra);
+// turn.part 의 자리: 기록 줄(entry, 받은 쪽 cursor)이나 도는 차례(stream)나 보조 에이전트 상세(task: task.log 와 같은 번호)
+const taskArgs = (ref) => Object.fromEntries(['taskId', 'toolUseId', 'thread'].filter((k) => typeof ref?.[k] === 'string' && ref[k]).map((k) => [k, ref[k]]));
+const placeArgs = (at) => (at?.task ? { task: taskArgs(at.task) } : typeof at?.stream === 'string' && at.stream ? { stream: at.stream } : { entry: at?.entry, ...(typeof at?.cursor === 'string' && at.cursor ? { cursor: at.cursor } : {}) });
+const DOC_PAGES_MAX = 64; // Mac 의 TURN_PAGES_MAX
+const PAGE_RETRY_CODES = new Set(['rate_limited', 'timeout', 'busy']);
+const PAGE_RETRIES = [400, 1200]; // 쪽 하나를 다시 묻기 전에 기다리는 시간(ms)
+/**
+ * 쪽으로 나눠 오는 값(turn.part·turn.entry·review.diff paged): 0쪽부터 같은 Mac 에 차례로 물어 data 를 이어 붙여 JSON 으로 읽어요.
+ * 받는 사이 값이 바뀌면(rev 가 다름) 처음부터 한 번 더 받아요. plain(값): 쪽으로 나눌 줄 모르는 옛 Mac 이 값을 그대로 주면 그것으로 답해요.
+ */
+async function pagedDoc(v, op, args, { plain = null } = {}) {
+  const mac = v.mac?.sid;
+  // 쪽 하나가 잠깐 막히면(서버 속도 제한·응답 늦음·Mac 바쁨) 조금 기다렸다가 그 쪽만 다시 물어요
+  const ask = async (a) => {
+    for (let i = 0; ; i++) {
+      try { return await v.request(op, a, mac); } catch (e) {
+        if (i >= PAGE_RETRIES.length || !PAGE_RETRY_CODES.has(e?.code)) throw e;
+        await new Promise((ok) => { setTimeout(ok, PAGE_RETRIES[i]); });
+      }
+    }
+  };
+  for (let round = 0; round < 2; round++) {
+    const first = await ask(args);
+    if (plain && first && typeof first === 'object' && typeof first.data !== 'string') return plain(first);
+    const pages = Number(first?.pages);
+    if (typeof first?.data !== 'string' || !Number.isSafeInteger(pages) || pages < 1 || pages > DOC_PAGES_MAX) throw err('bad_request', tNow('mobile.message.tryLater'));
+    const all = [first.data];
+    for (let page = 1; page < pages; page++) {
+      const next = await ask({ ...args, page });
+      if (next?.rev !== first.rev || typeof next?.data !== 'string') break;
+      all.push(next.data);
+    }
+    if (all.length === pages) return JSON.parse(all.join(''));
+  }
+  throw err('busy', tNow('mobile.message.tryLater'));
+}
 // 옛 Mac 이 모르는 요청(bad_op)은 어느 화면에서 났든 이 한 문장으로 말해요(D-24). 안 되는 칸은 화면이 그리지 않고, 그 Mac 은 설정 › Mac 연결에 '업데이트 필요'로 보여요.
 const NEEDS_UPDATE = 'mobile.mac.needsUpdate';
 const SERVER_ERROR_KEYS = { offline: 'macOffline', too_big: 'tooBig', rate_limited: 'rateLimited', busy: 'macBusy', bad_request: 'processFailed' };
@@ -60,8 +96,13 @@ const FULL_RETRIES = 4;
 const FULL_RETRY_MAX_MS = 20e3;
 // 새 작업의 여러 파일(solo.file, PH-018 후속): 조각 하나를 보낸 뒤 다음 조각까지 적어도 이만큼 쉬어요. 서버의 사용자당 10초 4MB 중
 // 절반쯤만 써서(잠근 조각 약 233KB × 10초 10개) 같은 때 오가는 진행·결과가 막히지 않게 해요. 잦다고 거절되면(rate_limited) 쉬었다가 같은 조각을 다시 보내요.
-const FILE_PACE_MS = 1000;
+const FILE_PACE_MS = 1000; // 차례로만 받는 옛 Mac 에 조각을 보낼 때 조각 사이 쉬는 시간
+const FILE_WINDOW_MAX = 4; // 한 파일의 조각을 답을 기다리지 않고 한꺼번에 보내는 수의 상한(Mac 의 info.attach.window 와 작은 쪽)
 const FILE_RETRIES = 5;
+const DROP_WAIT_MS = 120e3; // 서버로 올린 파일을 Mac 이 받아 풀고 둘 때까지 기다리는 시간(20MB 를 Mac 이 내려받는 시간)
+const DROP_OFF_MS = 10 * 60e3; // 서버가 서버 올리기를 모를 때(옛 서버) 다시 해 보기까지
+const DROP_SHOWN = 0.9; // 서버에 다 올리면 진행 고리를 이만큼까지(나머지는 Mac 이 받아 둔 뒤)
+const DROP_ASK_FIRST = 1024 * 1024; // 이보다 큰 파일은 올리기 전에 Mac 에 한도부터 물어요(작업이 없거나 가득 찼는데 헛되이 다 올리지 않게)
 const SENT_VIDEO_PARTS_MAX = 200; // 보낸 동영상 조각 수 상한(Mac sentImages.mjs 와 같음, 20MB ÷ 128KB = 160)
 const UPLOAD_ID = /^[A-Za-z0-9_-]{16,64}$/; // 묶음 번호(batch)·Mac 이 준 첨부 번호(UUID 도 맞음) 모양
 const badImage = () => tNow('mobile.bridge.badImage');
@@ -89,7 +130,7 @@ export class RemoteAi extends Emitter {
    * @param {{get:(userId:number)=>boolean, set:(userId:number)=>void}} [o.signedStore] 이 계정이 서명을 받은 적 있다는 표시의 보관소
    * @param {number} [o.timeoutMs] 답을 기다리는 시간 @param {() => number} [o.now]
    */
-  constructor({ send, me, authorizeAi, confirmRepeats, confirmUse, checkPlace = unasked, timeoutMs = TIMEOUT_MS, now = Date.now, retryMs = FULL_RETRY_MS, filePaceMs = FILE_PACE_MS, requireSigned = false, signedStore = null, pickStore = null, twinStore = null }) {
+  constructor({ send, me, authorizeAi, confirmRepeats, confirmUse, checkPlace = unasked, timeoutMs = TIMEOUT_MS, now = Date.now, retryMs = FULL_RETRY_MS, filePaceMs = FILE_PACE_MS, drop = null, requireSigned = false, signedStore = null, pickStore = null, twinStore = null }) {
     super();
     this.filePaceMs = filePaceMs;
     this.checkPlace = checkPlace; // (bytes, { name, placeOk }) → { bytes: 찍은 위치를 뺀 내용, placeOk } (content.mjs checkPlace)
@@ -99,6 +140,12 @@ export class RemoteAi extends Emitter {
     this.notViewed = new Set(); // 변경 사항을 보려다 폴더를 쓰지 않기로 한 작업(key)
     this.requireSigned = requireSigned;
     this.deviceOf = new Map(); // Mac 세션 번호 → 그 Mac 이 서명하며 알려 준 기기 번호
+    this.fileWindow = new Map(); // Mac 세션 번호 → 한꺼번에 보내도 되는 조각 수(그 Mac 의 info.attach.window, 없으면 차례로 하나씩)
+    // 파일을 서버에 한 번에 잠가 올리는 길(카톡처럼, POST /api/me/drops): { ready() → 서버가 이 길을 아는지(/api/health 의 drops), put(sealed, onSent, stopped) → { drop: { id } }, remove(id) }.
+    // 없거나 ready 가 아니면 조각으로만
+    this.drop = drop;
+    this.dropMacs = new Set(); // 서버로 받는 Mac(info.attach.drop)의 세션 번호
+    this.dropOffAt = 0; // 서버가 알린 것과 달리 이 길이 없으면(404·426) 그때부터 DROP_OFF_MS 동안은 조각으로만
     this.learning = new Map(); // Mac 세션 번호 → 기기 번호를 알아내려고 보낸 'info' (mac_changed 뒤 다시 보내기, #send)
     this.signedStore = signedStore; // { get(userId): boolean, set(userId): void } 서명을 받은 계정 표시를 기기에 남김(재실행 뒤에도 유지)
     this.signedUsers = new Set(); // 서명 있는 메시지를 한 번이라도 받은 계정
@@ -136,6 +183,16 @@ export class RemoteAi extends Emitter {
       rewrite: (roomId, text, style) => this.request('room.rewrite', { roomId, text, style }),
       // 놓친 내용 요약(Mac 의 [요약]): afterId 뒤의 글을 요약해 작업 공간에 남겨요 → { count, held }. 옛 Mac 은 bad_op
       summarize: (roomId, afterId) => this.request('room.summarize', { roomId, afterId }),
+      // 판정 카드의 [다시 조사 요청](Mac 과 같은 길): 메모를 붙여 작업 공간 에이전트가 답을 다시 써요 → { ok }. 옛 Mac 은 bad_op
+      redraft: (roomId, requestId, questionId, note) => this.request('room.redraft', { roomId, requestId, questionId, note }),
+      // 작업 공간 기록의 질문 답 카드(Mac 과 같은 길): action 'share'(o.share·o.sources 는 폰에서 고친 글)·'discard'·'retry' → { ok }
+      answerReview: (roomId, entryId, action, o = {}) => this.request('room.answerReview', { roomId, entryId, action, ...(action === 'share' ? { share: o.share, ...(o.sources !== undefined ? { sources: o.sources } : {}), ...(typeof o.edited === 'boolean' ? { edited: o.edited } : {}) } : {}), ...(o.base ? { base: o.base } : {}) }), // base: 본 글의 표(그사이 고쳐졌으면 changed)
+      // 답 카드에서 고치던 칸(share·sources)을 Mac 의 고친 글 보관소에(Mac 화면과 같은 자리). 옛 Mac 은 bad_op
+      answerEdit: (roomId, entryId, field, value, base = '') => this.request('room.answerEdit', { roomId, entryId, field, value, ...(base ? { base } : {}) }), // → { ok, base }
+      // 나에게 온 질문 카드의 내 봇 조사(Mac 과 같은 길, info.qMarks): 이 Mac 의 표 → { pending, failed, queued, autoFrom, canInvestigate } · [다시 조사] · [취소]
+      questionMarks: (roomId) => this.request('room.questionMarks', { roomId }),
+      retryQuestion: (roomId, questionId, unanswered = false) => this.request('room.retryQuestion', { roomId, questionId, ...(unanswered ? { unanswered: true } : {}) }),
+      cancelQuestion: (roomId, questionId) => this.request('room.cancelQuestion', { roomId, questionId }),
       log: (roomId, cursor = null, to = '') => this.#sendTo(this, to, 'room.log', { roomId, cursor }),
       stop: (roomId) => this.#stopping(roomScope(roomId), () => this.request('room.stop', { roomId })),
       watch: (roomId) => this.request('room.watch', { roomId }),
@@ -155,6 +212,34 @@ export class RemoteAi extends Emitter {
       flowAuto: (roomId, on) => this.request('ws.flowAuto', { roomId, on: on === true }).then((v) => v.workspace), // "내 에이전트가 할 일 제안"
       flowNote: (roomId, taskId, text, { carry = null, folder } = {}) => this.#start('ws.flowNote', { roomId, taskId, text, carry, ...(folder !== undefined ? { folder } : {}) }),
       flowLeave: (roomId) => this.request('ws.flowLeave', { roomId }), // 저절로 참여한 작업 흐름을 그만둠
+      // 기준 문서의 채널 이해 요약 확인: action 'confirm'·'correct'(text 고칠 점) → 작업 공간 정보. 할 일 제안 조사는 그 뒤 알림으로
+      flowBrief: (roomId, entryId, action, text = '') => this.request('ws.flowBrief', { roomId, entryId, action, ...(action === 'correct' ? { text } : {}) }).then((v) => v.workspace),
+      // 진행 단계의 "내가 확인할 것"(Mac FlowChecks 와 같은 카드, info.flowChecks): 읽기 → checks, 처리 → { ok } (그사이 바뀌었으면 changed, 새 상태는 'ws' 알림으로)
+      flowChecks: (roomId) => this.request('ws.flowChecks', { roomId }).then((v) => v.checks),
+      flowPlan: (roomId, entryId, action, edited = null) => this.request('ws.flowPlan', { roomId, entryId, action, ...(action === 'approve' && edited ? { items: edited.items, questions: edited.questions } : {}) }),
+      flowResult: (roomId, entryId, action, edited = {}) => this.request('ws.flowResult', { roomId, entryId, action, ...edited }), // edited: share·handoff·basisStamp·questions·answer·task(이어 할 할 일이 있는지)
+      flowAssigned: (roomId, taskId, action, edited = {}) => this.request('ws.flowAssigned', { roomId, taskId, action, ...edited }), // edited: title·note·expectedRevision
+      flowAnswerPlan: (roomId, entryId, condition, answer) => this.request('ws.flowAnswerPlan', { roomId, entryId, condition, answer }),
+      flowReplan: (roomId, fresh = false) => this.request('ws.flowReplan', { roomId, fresh: fresh === true }),
+      consultReask: (roomId, questionId, to) => this.request('ws.consultReask', { roomId, questionId, to }), // → { answered?, closed? }
+      // 작업 공간 ⋯ 메뉴(Mac 과 같은 길, info.wsMenu): 지금 값 → { ai, session, folder, extras, autoAnswer, autoAnswerOn, reviewBeforeShare, switchBlock }
+      menu: (roomId) => this.request('ws.menu', { roomId }),
+      rename: (roomId, name) => this.request('ws.rename', { roomId, name }),
+      newSession: (roomId) => this.#start('ws.newSession', { roomId }), // 남은 되풀이가 멈추면 폰이 물어요
+      // 에이전트 작업 가져오기(info.wsAdopt): Mac 창과 같은 목록 → { ai, rows[{ key, name, folder, at, why? }] } · 옮기기 → 작업 공간 정보, 묻고 취소하면 null.
+      // Mac 창의 물음(옮길지·폴더 바꿈·MCP 서버·끊기는 것)은 confirm_needed 로 이 폰이 묻고(#orAgree), 그 뒤 남은 되풀이는 repeats_left 로 물어요(#orAsk)
+      adoptable: (roomId) => this.request('ws.adoptable', { roomId }),
+      adoptSession: async (roomId, ai, key) => {
+        const mac = this.mac?.sid;
+        const r = await this.#orAgree((agree) => this.#orAsk('ws.adoptSession', (more) => this.request('ws.adoptSession', { roomId, ai, key, ...agree, ...more }, mac)));
+        return r ? r.workspace : null;
+      },
+      exportLog: (roomId, progress, signal) => this.#fileParts(this, 'ws.export', { roomId }, progress, signal, true), // → { blob, name }
+      memoryFile: (roomId, progress, signal) => this.#fileParts(this, 'ws.memory', { roomId }, progress, signal, true), // 작업 기억(WORK.md, info.wsMemory) → { blob, name }
+      autoAnswer: (roomId, value) => this.request('ws.autoAnswer', { roomId, value }),
+      review: (roomId, on, { widen = false } = {}) => this.request('ws.review', { roomId, on: on === true, ...(widen ? { widen: true } : {}) }), // widen: 끌 때 Mac 과 같은 글로 물어 받은 동의
+      extraFolders: (roomId, change) => this.request('ws.extraFolders', { roomId, ...change }), // change: { add: 폴더 시트에서 고른 경로, widen: 물어 받은 동의 } | { remove: 지금 목록의 경로 }
+      clearLog: (roomId) => this.request('ws.clearLog', { roomId }),
       // 남의 글이 든 세션 알림 닫기(3a-2)
       noticeClose: (roomId) => this.request('ws.noticeClose', { roomId }).then((v) => v.workspace),
       memoryOk: (roomId, mark) => this.request('ws.memoryOk', { roomId, ...(mark ? { mark } : {}) }).then((v) => v.workspace),
@@ -162,6 +247,9 @@ export class RemoteAi extends Emitter {
       handoff: (roomId, messageId, { carry = null, folder } = {}) => this.#start('ws.handoff', { roomId, messageId, carry, ...(folder !== undefined ? { folder } : {}) }),
       handoffPost: (roomId, entryId, text) => this.request('ws.handoffPost', { roomId, entryId, text }),
       handoffRetry: (roomId, entryId) => this.#start('ws.handoffRetry', { roomId, entryId }),
+      // 옛 맡긴 일 카드: [그만두기] → { cancelled } · [작업 공간에서 이어 하기] → { started, cancelled, workspace }(폴더 없음 no_folder·옛 대화 고르기 ws_choose 면 정해 다시)
+      taskCancel: (roomId, entryId) => this.request('ws.taskCancel', { roomId, entryId }),
+      taskCarry: (roomId, entryId, { carry = null, folder } = {}) => this.#start('ws.taskCarry', { roomId, entryId, carry, ...(folder !== undefined ? { folder } : {}) }),
       // 말로 바꾼 할 일의 [바꾸기]·[되돌리기] → 새 taskChange
       taskChange: (roomId, entryId, action) => this.request('ws.taskChange', { roomId, entryId, action }).then((v) => v.taskChange),
       // 작업 공간 플랫폼 바꾸기(4단계): Mac 이 준비·바쁨을 다시 보고 바꿔요. → { changed, count, workspace }
@@ -174,8 +262,11 @@ export class RemoteAi extends Emitter {
       status: () => this.request('ask.status'),
       // 처음 안내에 동의함(폰에서 [물어보기]를 누른 때만). 안내를 보여 준 그 Mac 에만 저장해요.
       notice: (key, expectedMacSid) => this.request('ask.notice', { key }, expectedMacSid),
-      start: ({ question, spaceId = null, turns = [], context = null, expectedProvider, active }) => this.request('ask.start', { question, spaceId, turns, expectedProvider, active, ...(context ? { context } : {}) }),
+      // prior: 이어 묻기의 앞선 카드 번호·묻기 번호({ cards, runs }). 내용은 보내지 않고 Mac 이 이 폰에 보낸 기록으로 다시 만들어요(옛 Mac 은 버림)
+      start: ({ question, spaceId = null, turns = [], context = null, prior = null, expectedProvider, active }) => this.request('ask.start', { question, spaceId, turns, expectedProvider, active, ...(context ? { context } : {}), ...(prior ? { prior } : {}) }),
       stop: (id) => this.request('ask.stop', { id }),
+      // 답의 카드 [적용]·[승인]·[되돌리기](이 Mac 의 알림 설정인 카드만): 카드 번호와 할 일만 보내요. 답을 준 그 Mac 에만(다른 Mac 이면 mac_changed). → { state: 'done'|'undone'|'kept' }
+      card: (id, what, expectedMacSid) => this.request('ask.card', { id, do: what }, expectedMacSid),
       find: (query, spaceId = null, filter = null) => this.request('ask.find', { query, spaceId, ...(filter ? { filter } : {}) }).then((v) => v.hits || []),
       on: (fn) => this.on('ask', fn),
       off: (fn) => this.off('ask', fn),
@@ -195,13 +286,46 @@ export class RemoteAi extends Emitter {
         }
         return v;
       },
-      ask: (botId, text, askId) => this.request('svcBots.ask', { botId, text, askId }),
+      // roomId: 결과 올릴 곳(봇을 둔 곳, Mac 봇 대화의 칩과 같음). 그 채널 것으로 보내기 허용을 물어요
+      ask: (botId, text, askId, roomId = null) => this.request('svcBots.ask', { botId, text, askId, ...(roomId ? { roomId } : {}) }),
       runNow: (botId, askId) => this.request('svcBots.runNow', { botId, askId }),
       noSend: (botId, { provider, roomId }) => this.request('svcBots.noSend', { botId, provider, roomId }),
       // "확인할 것"에 답하기(Mac 봇 홈과 같은 일). mark: 이 폰이 본 글의 표시
       extAct: (id, action, mark = '') => this.request('svcBots.extAct', { id, action, ...(action === 'ignore' ? {} : { mark }) }),
       retry: (botId, id) => this.request('svcBots.retry', { botId, id }),
       memoryOk: (botId, mark) => this.request('svcBots.memoryOk', { botId, mark }),
+      // 실패·멈춘 실행의 [다시 하기](Mac 봇 대화와 같음): 보내기 동의(service)를 본 뒤 → { runId }
+      retryRun: (botId, runId) => this.request('svcBots.retryRun', { botId, runId }),
+      // 봇이 낸 설정 제안 카드 적용(Mac 카드와 같은 확인을 거친 것만). picks: 제안 번호들, widen: 승인 방식을 넓히는 확인을 받음
+      applySetup: (botId, runId, picks, widen = false) => this.request('svcBots.applySetup', { botId, runId, picks, ...(widen ? { widen: true } : {}) }),
+      // 기억 정리 [되돌리기]: 정리 뒤에 기억이 또 바뀌었으면 changed_since(물은 뒤 force 로 다시)
+      revertUpkeep: (botId, runId, force = false) => this.request('svcBots.revertUpkeep', { botId, runId, ...(force ? { force: true } : {}) }),
+      // 둘러보기 제안 [넘기기](dismissed)·[시키기](asked, 봇 대화로 보내요: 보내기 허용을 봐요). index: 그 실행의 제안 번호
+      suggest: (botId, runId, index, action) => this.request('svcBots.suggest', { botId, runId, index, action, ...(action === 'asked' ? { askId: e2ee.toBase64url(e2ee.randomBytes(16)) } : {}) }),
+      // 원본에 [다시 보내기](보내지 못한 답, 그 봇의 실행 Mac 에서만: 아니면 not_host)
+      resendReply: (botId, runId) => this.request('svcBots.resendReply', { botId, runId }),
+      // 봇 설정 바꾸기(Mac 설정 화면과 같은 칸). 넓히는 바꾸기는 need_confirm → 확인을 받고 widen 으로 다시. → { bot }
+      settings: (botId, patch, widen = false) => this.request('svcBots.settings', { botId, patch, ...(widen ? { widen: true } : {}) }),
+      // 자동 실행 켜고 끄기: which { triggerId } 또는 { kind: mention·lookaround·upkeep }. 켤 때는 Mac 처럼 보내기 허용(자동 실행까지)을 봐요
+      trigger: (botId, which, on) => this.request('svcBots.trigger', { botId, ...which, state: on ? 'on' : 'paused' }),
+      // 봇 기억(SOUL.md·MEMORY.md) 읽기만. 그 봇의 실행 Mac 에서만(아니면 not_host)
+      memory: (botId) => this.request('svcBots.memory', { botId }),
+      /**
+       * 이 Mac 에 남은 실행 기록(한 일·답 전문, Mac 봇 화면의 "한 일"과 [전체 보기]). text: 답 전문까지 쪽마다 받아 이어요(같은 Mac 에서만).
+       * → { stepCodes, steps, textLength, cut?, text? } | null(실행 Mac 인데 기록이 없음). 실행 Mac 이 아니면 not_host
+       */
+      runLog: async (botId, runId, { text = false } = {}) => {
+        const mac = this.mac?.sid;
+        const first = await this.request('svcBots.runLog', { botId, runId }, mac);
+        if (!first?.log || !text) return first?.log || null;
+        let all = '';
+        for (let part = 1; part < first.parts; part++) all += (await this.request('svcBots.runLog', { botId, runId, part }, mac)).text || '';
+        return { ...first.log, text: all };
+      },
+      // 실행이 한 일 하나의 나머지(runLog 첫 쪽의 turn 이 실려 온 Mac, info.svcRunParts): turn.part 와 같은 { kind, input?, output?, diff?, text?, hasFull?, full? }
+      runPart: (botId, runId, id, { full = false } = {}) => pagedDoc(this, 'svcBots.runPart', { botId, runId, part: id, ...(full ? { full: true } : {}) }).then((d) => d?.part || null),
+      // 60단계를 넘어 뺀 실행의 모든 한 일(f1…, [전체 보기]) → { parts, partsDropped?, counts? }
+      runTurn: (botId, runId) => pagedDoc(this, 'svcBots.runPart', { botId, runId, whole: true }).then((d) => d?.turn || null),
       cancel: (botId, runId) => this.#stopping({ kind: 'svc', botId, runId }, () => this.request('svcBots.cancel', { botId, runId })),
       newId: () => e2ee.toBase64url(e2ee.randomBytes(16)),
     };
@@ -275,7 +399,24 @@ export class RemoteAi extends Emitter {
       log: (scope, ref = {}) => v.request('task.log', { ...scopeArgs(scope), ...Object.fromEntries(['taskId', 'toolUseId', 'thread', 'rev'].filter((k) => typeof ref[k] === 'string' && ref[k]).map((k) => [k, ref[k]])) }),
     };
     // 이 답이 고친 파일을 고치기 전으로(Mac 화면의 [되돌리기]) → { count }. 기록 줄에 undo 가 실려 온 Mac 에서만 단추를 보여요(옛 Mac 은 싣지 않음)
-    const turn = { undo: (scope, entryId) => v.request('turn.undo', { ...scopeArgs(scope), entryId }) };
+    // 자세한 내용을 필요할 때(docs/remote-ai.md): 기록 줄·조각에 more 가 실려 온 Mac 만 받아요(옛 Mac 은 bad_op).
+    //   part(scope, at, id, { full }): 한 일 하나의 { kind, input?, output?, diff?, text?, url?, hasFull?, full? }. at: { entry, cursor? }(기록 줄의 폰 쪽 번호 p3·f12) | { stream }(도는 차례의 원래 번호)
+    //   entry(scope, id, cursor): 기록 줄 하나 전체(모든 조각 f1…·긴 글). cursor: 그 줄을 받은 기록 쪽(홈 대화)
+    const turn = {
+      undo: (scope, entryId) => v.request('turn.undo', { ...scopeArgs(scope), entryId }),
+      part: (scope, at = {}, id, { full = false } = {}) => pagedDoc(v, 'turn.part', { ...scopeArgs(scope), ...placeArgs(at), part: id, ...(full ? { full: true } : {}) }).then((d) => d?.part || null),
+      entry: (scope, id, cursor = null) => pagedDoc(v, 'turn.entry', { ...scopeArgs(scope), entry: id, ...(cursor ? { cursor } : {}) }).then((d) => d?.entry || null),
+      // 여기서부터 다시(info.rewind): check 면 되는지와 되돌릴 파일 수만, 아니면 실제로 → { text, files, failed }
+      rewind: (scope, entryId, { files = false, check = false, attach = false } = {}) => v.request('turn.rewind', { ...scopeArgs(scope), entryId, ...(check ? { check: true } : { files: !!files, ...(attach ? { attach: true } : {}) }) }), // attach: 그 말의 파일도 다시 붙임(info.editFiles)
+      // [수정해서 보내기]의 파일(info.editFiles): Mac 이 다시 붙인 사본의 번호 → { files[{ id, name, size, image }], missing }
+      editFiles: (scope, entryId) => v.request('turn.editFiles', { ...scopeArgs(scope), entryId }),
+      // "!" 명령(info.shell): Mac 입력칸의 명령 모드와 같은 실행 → { ok }
+      shell: (scope, command) => v.request('turn.shell', { ...scopeArgs(scope), command }),
+      // 다음 요청에 붙을 명령 결과 빼기 → { omitted }
+      omitShell: (scope, entryId) => v.request('turn.omitShell', { ...scopeArgs(scope), entryId }),
+      // Codex 목표(info.goal): get | clear → { goal: { objective, status } | null }
+      goal: (scope, action) => v.request('turn.goal', { ...scopeArgs(scope), action }),
+    };
     const wait = { action: (scope, action) => v.request(`wait.${action}`, scopeArgs(scope)) };
     // 첫 대기 요청을 지금 하는 일에 끼워 넣기(Mac 입력칸의 ⌘Enter, info.steer 인 Mac 만) → { steered, changed? }
     // id: 폰이 본 첫 요청 번호(queue 의 queueNext). Mac 은 그 요청이 지금도 첫 요청일 때만 넣어요(빨리 두 번 눌러 다음 요청까지 넣지 않게)
@@ -288,7 +429,8 @@ export class RemoteAi extends Emitter {
       cancel: (scope, id) => v.request('queue.cancel', { ...scopeArgs(scope), id, keep: true }),
       dropFiles: (ids, to = '') => this.#sendTo(v, to, 'file.drop', { ids }),
     };
-    // 변경 사항 보기(docs/remote-ai.md): Mac 이 그 범위의 폴더에서만 git 을 읽어 줄여 보내요(파일 하나의 diff 는 120KB 까지, 넘으면 tooLarge).
+    // 변경 사항 보기(docs/remote-ai.md): Mac 이 그 범위의 폴더에서만 git 을 읽어 줄여 보내요. 파일 하나의 diff 는 쪽으로 받아 Mac 화면과 같은 400KB 까지(옛 Mac 은 120KB, 넘으면 tooLarge).
+    // act: 담기·빼기·되돌리기(모두·파일·묶음) → { ok, notice? } | { confirm: 물음 }(되돌리기: Mac 확인 창과 같은 글로 묻고 승인하면 confirm: 물음의 mark 를 실어 다시) | { cancelled }
     const reviewArgs = (s) => (s?.kind === 'room' ? { roomId: s.roomId } : { key: s?.key });
     const review = {
       // ask: 처음 쓰는 폴더면 물어요. 취소한 작업은 앱을 다시 켤 때까지 또 묻지 않아요(범위를 바꾸거나 조용히 다시 읽을 때마다 뜨지 않게)
@@ -299,7 +441,9 @@ export class RemoteAi extends Emitter {
         if (!res) this.notViewed.add(args.key);
         return res || { none: true, why: 'unconfirmed' };
       },
-      diff: (scope, req) => v.request('review.diff', { ...reviewArgs(scope), ...req }),
+      // paged: 쪽으로 받은 것(새 Mac, 상한 400KB)이면 true. 화면이 너무 커요 안내를 고르는 데 써요(옛 Mac 은 120KB 라 Mac 에서 보라고)
+      diff: (scope, req) => pagedDoc(v, 'review.diff', { ...reviewArgs(scope), ...req, paged: true }, { plain: (d) => ({ ...d, paged: false }) }).then((d) => (d?.paged === false ? d : { ...d, paged: true })),
+      act: (scope, req) => v.request('review.act', { ...reviewArgs(scope), ...req }),
     };
     // 도구 결과 이미지(Mac 이 보관한 참조로, Mac 이 줄여 줌) → data URL. image: 답 카드의 작은 그림, full: 크게 볼 선명한 그림(조각으로 받아 이어 붙임)
     // sent·sentFull: 내가 그 말에 붙여 보낸 사진. at: { key 또는 roomId, entryId, i(몇 번째 파일) }
@@ -308,7 +452,12 @@ export class RemoteAi extends Emitter {
       sent: (at) => v.request('ai.sent', at).then((v) => v.src), sentFull: (at) => this.#fullImage(v, 'ai.sent', at),
       // 내가 그 말에 붙여 보낸 동영상(files[].film): 첫 장면과 길이 { p, s } | null, 트는 내용(조각으로 받아 Blob, progress(받은 바이트, 전체))
       sentLook: (at) => v.request('ai.sentLook', at).then((r) => (typeof r?.look?.p === 'string' && r.look.p ? r.look : null)),
-      sentVideo: (at, progress, signal) => this.#sentVideo(v, at, progress, signal),
+      sentVideo: (at, progress, signal) => this.#fileParts(v, 'ai.sentVideo', at, progress, signal),
+      // 내가 그 말에 붙여 보낸 그 밖의 파일(files[].doc): 같은 자리로 조각을 받아 { blob, name }(옛 Mac 은 doc 을 싣지 않아 화면이 청하지 않아요)
+      sentFile: (at, progress, signal) => this.#fileParts(v, 'ai.sentFile', at, progress, signal, true),
+      // 작업 폴더의 파일(info.files 인 Mac): at { path, root? }(폴더 안 자리나 답 글의 절대 경로) → { blob, name }. fileThere: 그 자리들이 열 수 있는 파일인지 [참·거짓]
+      file: (scope, at, progress, signal) => this.#fileParts(v, 'file.read', { ...scopeArgs(scope), path: at.path, ...(at.root ? { root: at.root } : {}) }, progress, signal, true),
+      fileThere: (scope, list) => v.request('file.exists', { ...scopeArgs(scope), paths: list.map((at) => ({ path: at.path, ...(at.root ? { root: at.root } : {}) })) }).then((r) => (Array.isArray(r?.there) ? r.there.map((x) => x === true) : list.map(() => false))),
       // 입력칸의 "/" 목록(place: { key }·{ roomId }·{ botId }·{ ai, folder }). null: Mac 이 읽지 못함. 옛 Mac 은 bad_op
       commands: (place) => v.request('ai.commands', place).then((r) => (Array.isArray(r?.items) ? r.items : null)),
       // 입력칸의 @파일 찾기(같은 place, 서비스 봇은 없음) → [{ path, dir }]. 옛 Mac 은 bad_op
@@ -317,6 +466,9 @@ export class RemoteAi extends Emitter {
     const approvals = {
       list: () => v.request('approval.list').then((v) => v.items),
       respond: (id, answer, expectedMacSid, item) => v.request('approval.respond', { id, answer, item }, expectedMacSid),
+      // 저절로 허락된 승인 되돌리기(info.askUndo): undos(보는 범위) → { live:[token], undone:[token] }(범위를 보내면 그 대화 것만), undo(token) → { undone }
+      undos: (scope) => v.request('approval.undos', scope ? scopeArgs(scope) : {}),
+      undo: (token) => v.request('approval.undo', { token }),
       on: (ev, fn) => v.on(ev === 'closed' ? 'approval_closed' : 'approval', ev === 'closed' ? fn : (data) => fn(data.approval)),
     };
     return { solo, tasks, turn, wait, queue, review, ai, approvals };
@@ -359,10 +511,11 @@ export class RemoteAi extends Emitter {
     return imageData(src);
   }
 
-  // 보낸 동영상: Mac 이 REMOTE_FILE_PART 바이트씩 나눠 줘요. 올릴 때(uploadFiles)처럼 조각 사이를 쉬어 같은 때 오가는 진행·결과가 막히지 않게 하고,
+  // 보낸 동영상·보낸 파일·작업 폴더의 파일(op): Mac 이 REMOTE_FILE_PART 바이트씩 나눠 줘요. 올릴 때(uploadFiles)처럼 조각 사이를 쉬어 같은 때 오가는 진행·결과가 막히지 않게 하고,
   // 잦다고 거절(rate_limited)·답을 못 받음(timeout)·바쁨(busy)은 쉬었다가 같은 조각을 다시 청해요. 처음 물은 Mac 에만 물어요.
   // signal: 그만 받기(보기 화면을 닫음). 다음 조각을 청하기 전에 멈춰요.
-  async #sentVideo(v, at, progress, signal = null) {
+  // named: 0번 조각의 이름·종류를 함께 돌려줘요 → { blob, name }(동영상은 Blob 만). 받는 사이 파일이 바뀌면(rev 가 다름) 버려요.
+  async #fileParts(v, op, at, progress, signal = null, named = false) {
     const sid = v.mac?.sid;
     let last = 0;
     const stop = () => { if (signal?.aborted) throw err('aborted', tNow('common.cancel')); };
@@ -372,7 +525,7 @@ export class RemoteAi extends Emitter {
         if (n > 0 && gap > 0) await new Promise((r) => setTimeout(r, gap));
         stop();
         last = this.now();
-        try { return await v.request('ai.sentVideo', { ...at, part: n }, sid); } catch (e) {
+        try { return await v.request(op, { ...at, part: n }, sid); } catch (e) {
           if (!['rate_limited', 'timeout', 'busy'].includes(e?.code) || tries >= FILE_RETRIES) throw e;
           await new Promise((r) => setTimeout(r, Math.min(FULL_RETRY_MAX_MS, this.retryMs * 2 ** tries)));
         }
@@ -383,19 +536,20 @@ export class RemoteAi extends Emitter {
     const first = await part(0);
     const { parts, size } = first || {};
     if (first?.part !== 0 || !Number.isSafeInteger(parts) || parts < 1 || parts > SENT_VIDEO_PARTS_MAX || !Number.isSafeInteger(size) || size < 0 || size > parts * REMOTE_FILE_PART) throw bad();
-    const mime = /^video\/[\w.+-]+$/.test(String(first.mime || '')) ? first.mime : 'video/mp4';
+    const mime = named ? (/^[\w.+-]+\/[\w.+-]+$/.test(String(first.mime || '')) ? first.mime : 'application/octet-stream') : /^video\/[\w.+-]+$/.test(String(first.mime || '')) ? first.mime : 'video/mp4';
     const chunks = [];
     let got = 0;
     for (let n = 0; n < parts; n += 1) {
       const piece = n ? await part(n) : first;
-      if (piece?.part !== n || piece.parts !== parts || piece.size !== size || typeof piece.data !== 'string') throw bad();
+      if (piece?.part !== n || piece.parts !== parts || piece.size !== size || piece.rev !== first.rev || typeof piece.data !== 'string') throw bad();
       const bytes = Uint8Array.from(atob(piece.data), (c) => c.charCodeAt(0));
       chunks.push(bytes);
       got += bytes.length;
       try { progress?.(got, size); } catch { /* 화면 쪽 오류는 받기를 멈추지 않음 */ }
     }
     if (got !== size) throw bad();
-    return new Blob(chunks, { type: mime });
+    const blob = new Blob(chunks, { type: mime });
+    return named ? { blob, name: String(first.name || '').slice(0, 200) } : blob;
   }
 
   /** 지금 요청을 보낼 Mac: 고른 Mac(켜져 있을 때), 없으면 마지막 입력이 가장 최근인 켜진 Mac. */
@@ -733,7 +887,11 @@ export class RemoteAi extends Emitter {
     if (!account || typeof this.authorizeAi !== 'function') throw required();
     // 원문·이미지·이전 질문·폴더는 동의한 뒤에만 보냅니다. 이 요청을 모르는 옛 Mac 에는 여기서 끝나 아무것도 보내지 않아요.
     const target = scope === 'ask' ? {} : scope === 'private' ? { key: args.key } : scope === 'service' ? { botId: args.botId } : { roomId: args.roomId };
-    const info = await this.#send(mac, 'consent.preflight', { op, ...target, ...(op === 'queue.send' ? { id: args.id } : {}) });
+    // 서비스 봇은 Mac 이 그 요청의 채널·자동 실행 표시를 정해요(다시 하기·다시 보내기·결과 올릴 곳·켜는 자동 실행, remoteSvc grantFor)
+    const svcMore = op === 'svcBots.retryRun' ? { runId: args.runId } : op === 'svcBots.retry' ? { id: args.id } : op === 'svcBots.ask' && args.roomId ? { roomId: args.roomId }
+      : op === 'svcBots.trigger' ? { state: args.state, ...(args.triggerId !== undefined ? { triggerId: args.triggerId } : { kind: args.kind }) } : {};
+    const info = await this.#send(mac, 'consent.preflight', { op, ...target, ...(op === 'queue.send' ? { id: args.id } : {}), ...svcMore });
+    if (scope === 'service' && info?.none === true) return this.#sendOnce(mac, op, args); // AI 를 쓰지 않는 일(그대로 올리는 자동 실행 등): Mac 처럼 묻지 않아요(approveRetry·approveAuto)
     const provider = info?.provider;
     const device = this.deviceOf.get(mac.sid);
     if (args.expectedProvider && args.expectedProvider !== provider) throw err('consent_changed', tNow('mobile.aiConsent.changed'));
@@ -761,8 +919,10 @@ export class RemoteAi extends Emitter {
     if (files?.some((f) => !f.image)) kinds.push('files');
     for (const kind of ['images', 'files']) if (Array.isArray(info.kinds) && info.kinds.includes(kind) && !kinds.includes(kind)) kinds.push(kind); // Mac 의 대기 줄에 있는 요청에 붙인 것
     for (const kind of kinds) {
-      const roomId = kind === 'workspace' ? args.roomId : null;
-      const allowed = await this.authorizeAi({ provider, scope: kind, roomId });
+      // 서비스 봇 [다시 하기]는 Mac 이 정한 그 실행의 채널·자동 실행 표시로 물어요(Mac approveRetry 와 같음)
+      const svc = kind === 'service' && (info.roomId === null || (Number.isSafeInteger(info.roomId) && info.roomId > 0));
+      const roomId = kind === 'workspace' ? args.roomId : svc ? info.roomId : null;
+      const allowed = await this.authorizeAi({ provider, scope: kind, roomId, ...(svc && info.auto === true ? { auto: true } : {}) });
       // false 는 내가 [취소]를 누른 것: 연결 문제처럼 말하지 않아요(PA5-41). 확인하지 못한 것은 동의 창이 따로 알려요.
       if (allowed !== true) throw allowed === false ? err('consent_declined', tNow('mobile.aiConsent.declined')) : required();
       check();
@@ -803,6 +963,8 @@ export class RemoteAi extends Emitter {
     let total = files.reduce((n, f) => n + f.size, 0);
     let sent = 0;
     let last = 0;
+    const win = this.fileWindow.get(mac.sid) || 0; // 0: 차례로만 받는 옛 Mac
+    let slow = false;
     const ids = [];
     const progress = (file) => { try { onProgress?.({ file, files: files.length, sent, total }); } catch { /* 화면 쪽 오류는 올리기를 멈추지 않음 */ } };
     for (const [i, f] of files.entries()) {
@@ -819,37 +981,141 @@ export class RemoteAi extends Emitter {
       }
       const { size } = blob;
       total += size - f.size;
+      if (this.#canDrop(mac)) {
+        const base = sent;
+        progress(i);
+        const r = await this.#viaDrop(mac, op, target, { name: f.name, blob, size, upload, placeOk, batch }, check, (n) => { sent = base + n; progress(i); });
+        if (r) {
+          sent = base + size;
+          progress(i);
+          ids.push(r.id);
+          try { onUploaded?.(i, r.id); } catch { /* 화면 쪽 오류는 올리기를 멈추지 않음 */ }
+          continue;
+        }
+        sent = base; // 서버 길이 안 됨: 이 파일은 예전처럼 조각으로
+      }
       const parts = Math.max(1, Math.ceil(size / REMOTE_FILE_PART));
       const hash = sha256.create();
+      let digest = ''; // 마지막 조각을 읽은 뒤의 SHA-256(다시 보낼 때도 같은 값)
       progress(i);
       let done = null;
-      for (let part = 0; part < parts; part += 1) {
-        const bytes = new Uint8Array(await blob.slice(part * REMOTE_FILE_PART, Math.min(size, (part + 1) * REMOTE_FILE_PART)).arrayBuffer());
-        hash.update(bytes);
-        const args = { ...target, upload, part, parts, size, data: e2ee.toBase64url(bytes), ...(part === 0 ? { name: f.name, ...(batch ? { batch } : {}), ...(placeOk ? { placeOk } : {}) } : {}), ...(part === parts - 1 ? { hash: bytesToHex(hash.digest()) } : {}) };
+      // 조각 하나 보내기: 잦다고 거절(rate_limited)·답을 못 받음(timeout)·Mac 이나 서버가 바쁨(busy)은 쉬었다가 같은 조각을 다시 보내요
+      // (Mac 은 이미 받은 조각이면 받았다고만, 다 받은 파일의 마지막 조각이면 같은 결과를 답함)
+      // 한꺼번에 보내다 서버가 잦다고(옛 서버의 한도)·바쁘다고 거절하면 이 파일의 남은 조각은 예전처럼 하나씩 쉬며 보내요
+      const sendPart = async (args) => {
         for (let tries = 0; ; tries += 1) {
-          const gap = this.filePaceMs - (this.now() - last);
-          if (gap > 0) await new Promise((r) => setTimeout(r, gap));
+          if (!win || slow) {
+            const gap = this.filePaceMs - (this.now() - last);
+            if (gap > 0) await new Promise((r) => setTimeout(r, gap));
+          }
           check();
           last = this.now();
           try {
-            done = await this.#sendOnce(mac, op, args);
-            break;
+            const r = await this.#sendOnce(mac, op, args);
+            if (typeof r?.id === 'string') done = r;
+            return r;
           } catch (e) {
-            // 잦다고 거절(rate_limited)·답을 못 받음(timeout)·Mac 이나 서버가 바쁨(busy)은 쉬었다가 같은 조각을 다시 보내요
-            // (Mac 은 이미 받은 조각이면 받았다고만, 다 받은 파일의 마지막 조각이면 같은 결과를 답함)
+            if (e?.code === 'rate_limited' || e?.code === 'busy') slow = true; // 서버 한도(옛 서버)·받는 쪽 대기열이 참: 남은 조각은 하나씩 쉬며
             if (!['rate_limited', 'timeout', 'busy'].includes(e?.code) || tries >= FILE_RETRIES) throw Object.assign(e, { file: f.name });
             await new Promise((r) => setTimeout(r, Math.min(FULL_RETRY_MAX_MS, this.retryMs * 2 ** tries)));
           }
         }
-        sent += bytes.length;
-        progress(i);
+      };
+      const argsOf = async (part) => {
+        const bytes = new Uint8Array(await blob.slice(part * REMOTE_FILE_PART, Math.min(size, (part + 1) * REMOTE_FILE_PART)).arrayBuffer());
+        if (part === parts - 1 && digest) return { bytes, args: { ...target, upload, part, parts, size, data: e2ee.toBase64url(bytes), hash: digest } }; // 마지막 조각을 다시 보냄
+        hash.update(bytes); // 조각은 차례대로 읽어요(답이 오는 차례가 바뀌어도 해시는 내용 차례로)
+        if (part === parts - 1) digest = bytesToHex(hash.digest());
+        return { bytes, args: { ...target, upload, part, parts, size, data: e2ee.toBase64url(bytes), ...(part === 0 ? { name: f.name, ...(batch ? { batch } : {}), ...(placeOk ? { placeOk } : {}) } : {}), ...(part === parts - 1 ? { hash: digest } : {}) } };
+      };
+      // 0번 조각은 따로(Mac 이 받을 자리를 만들고 한도를 봄), 그 뒤는 Mac 이 받는 수(win)만큼 답을 기다리지 않고 보내요. 옛 Mac 은 하나씩 차례로
+      const going = new Set();
+      let failed = null;
+      for (let part = 0; part < parts; part += 1) {
+        while (going.size >= (win && !slow ? win : 1)) await Promise.race(going);
+        if (failed) break;
+        let read;
+        try { read = await argsOf(part); } catch (e) { failed ||= Object.assign(e, { file: f.name }); break; } // 읽지 못함: 보내던 조각이 끝난 뒤 멈춰요(진행이 늦게 다시 켜지지 않게)
+        const { bytes, args } = read;
+        const p = sendPart(args).then(() => { sent += bytes.length; progress(i); }, (e) => { failed ||= e; }).finally(() => going.delete(p));
+        going.add(p);
+        if (part === 0 || !win || slow) await p;
+        if (failed) break;
       }
+      await Promise.all(going);
+      if (failed) throw failed;
+      // 마지막으로 채운 조각이 마지막 조각이 아니었고 그 답을 놓쳤으면, 마지막 조각을 다시 보내 결과를 받아요(Mac 은 같은 결과를 줌)
+      if (typeof done?.id !== 'string' && parts > 1 && win) await sendPart((await argsOf(parts - 1)).args);
       if (typeof done?.id !== 'string') throw err('bad_request', tNow('mobile.bridge.processFailed'), { file: f.name });
       ids.push(done.id);
       try { onUploaded?.(i, done.id); } catch { /* 화면 쪽 오류는 올리기를 멈추지 않음 */ }
     }
     return ids;
+  }
+
+  #canDrop(mac) {
+    return !!this.drop && this.drop.ready?.() === true && this.dropMacs.has(mac.sid) && (!this.dropOffAt || this.now() - this.dropOffAt > DROP_OFF_MS);
+  }
+
+  /**
+   * 파일 하나를 서버에 한 번에 올리고(카톡처럼) Mac 에는 번호·열쇠만 보내요(solo.file·room.file 의 drop, docs/remote-ai.md).
+   * 파일마다 새 열쇠로 잠가 올리고(sealDrop), 열쇠는 내 공개 열쇠로 잠기고 서명된 원격 메시지에만 실어요. Mac 이 받아 풀고 SHA-256 을 본 뒤 서버에서 지워요.
+   * → Mac 이 준 결과 { id, … }. 서버에 올리지 못했거나(옛 서버·한도·연결) Mac 이 서버에서 받지 못했으면(drop_failed) null: 부른 쪽이 조각으로 보내요.
+   * onBytes(n): 지금까지 보낸 양(파일 크기 기준, 서버에 다 올리면 DROP_SHOWN 까지)
+   */
+  async #viaDrop(mac, op, target, { name, blob, size, upload, placeOk, batch }, check, onBytes) {
+    const base = { ...target, upload, size, name, ...(batch ? { batch } : {}), ...(placeOk ? { placeOk } : {}) };
+    // 큰 파일: Mac 이 받을 수 있는지(작업 있음·개수·합계·바쁨) 먼저 물어요. 거절은 조각의 0번 조각처럼 어느 파일인지 알려요
+    if (size > DROP_ASK_FIRST) await this.#dropSend(mac, op, { ...base, drop: { check: true } }, check, name);
+    let bytes;
+    try { bytes = new Uint8Array(await blob.arrayBuffer()); } catch (e) { throw Object.assign(e, { file: name }); }
+    check();
+    const hash = await e2ee.sha256HexAsync(bytes);
+    const { key, sealed } = await sealDrop(bytes);
+    bytes = null;
+    check();
+    const shown = Math.floor(size * DROP_SHOWN);
+    let last = -1;
+    const onSent = (n) => {
+      const v = Math.min(shown, Math.floor((n / sealed.length) * shown));
+      if (v - last < size / 100 && v < shown) return; // 고리는 1%씩만 다시 그려요
+      last = v;
+      try { onBytes(v); } catch { /* 화면 쪽 오류는 올리기를 멈추지 않음 */ }
+    };
+    let id;
+    const stopped = () => { try { check(); return false; } catch { return true; } };
+    try {
+      id = (await this.drop.put(sealed, onSent, stopped))?.drop?.id;
+    } catch (e) {
+      check(); // 취소해서 멈췄으면 조각으로 가지 않고 취소로 끝나요
+      if ([404, 405, 426].includes(e?.status)) this.dropOffAt = this.now(); // 알린 것과 달리 이 길이 없음(426: 옛 서버가 모르는 주소를 거절하는 방식)
+      return null;
+    }
+    if (typeof id !== 'string') return null;
+    onSent(sealed.length);
+    const forget = () => { Promise.resolve().then(() => this.drop.remove?.(id)).catch(() => {}); };
+    try {
+      const r = await this.#dropSend(mac, op, { ...base, hash, drop: { id, key } }, check, name);
+      if (typeof r?.id !== 'string') throw Object.assign(err('bad_request', tNow('mobile.bridge.processFailed')), { file: name });
+      return r;
+    } catch (e) {
+      forget();
+      if (e?.code === 'drop_failed') return null;
+      throw e;
+    }
+  }
+
+  // drop 메시지 하나: 답을 못 받음(timeout)·바쁨(busy)·잦음(rate_limited)은 쉬었다가 같은 것을 다시 보내요(Mac 은 같은 upload 면 한 번만 받고 같은 결과를 줌)
+  async #dropSend(mac, op, args, check, name) {
+    for (let tries = 0; ; tries += 1) {
+      check();
+      try {
+        return await this.#sendOnce(mac, op, args, DROP_WAIT_MS);
+      } catch (e) {
+        if (e?.code === 'drop_failed' || !['rate_limited', 'timeout', 'busy'].includes(e?.code) || tries >= FILE_RETRIES) throw Object.assign(e, { file: name });
+        await new Promise((r) => setTimeout(r, Math.min(FULL_RETRY_MAX_MS, this.retryMs * 2 ** tries)));
+      }
+    }
   }
 
   #learnDevice(sid) {
@@ -864,7 +1130,7 @@ export class RemoteAi extends Emitter {
     return p;
   }
 
-  #sendOnce(mac, op, args) {
+  #sendOnce(mac, op, args, wait = 0) {
     const me = this.meFn();
     if (!me) return Promise.reject(err('locked', tNow('mobile.bridge.loginLostAgain')));
     if (!mac) return Promise.reject(err('offline', serverError('offline'), { key: 'mobile.bridge.macOffline' }));
@@ -875,11 +1141,26 @@ export class RemoteAi extends Emitter {
     } catch (e) {
       return Promise.reject(err('bad_request', e?.message || serverError('bad_request')));
     }
+    if (op === 'info') return this.#sendSealed(mac, op, sealed, to).then((v) => { this.#noteWindow(mac.sid, v); return v; });
+    return this.#sendSealed(mac, op, sealed, to, wait);
+  }
+
+  /** 그 Mac 이 한 파일의 조각을 차례와 상관없이 받는 수(info.attach.window). 옛 Mac 은 없어요 */
+  #noteWindow(sid, info) {
+    const w = info?.attach?.window;
+    if (Number.isSafeInteger(w) && w > 1) this.fileWindow.set(sid, Math.min(FILE_WINDOW_MAX, w));
+    else if (info && typeof info === 'object') this.fileWindow.delete(sid);
+    if (info?.attach?.drop === true) this.dropMacs.add(sid);
+    else if (info && typeof info === 'object') this.dropMacs.delete(sid);
+  }
+
+  // wait: 이 요청만 더 기다리는 시간(서버로 올린 파일을 Mac 이 받아 두는 동안)
+  #sendSealed(mac, op, sealed, to, wait = 0) {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.waiting.delete(sealed.id);
         reject(err('timeout', tNow('mobile.bridge.macSilent'), { key: 'mobile.bridge.macSilent' }));
-      }, Math.max(this.timeoutMs, SLOW_OPS[op] || 0));
+      }, Math.max(this.timeoutMs, SLOW_OPS[op] || 0, wait));
       this.waiting.set(sealed.id, { resolve, reject, timer, macSid: mac.sid, to });
       // 보내는 쪽이 false 를 돌려주면 소켓이 열려 있지 않아 요청이 나가지 못한 거예요(폰이 다시 붙는 중).
       // 예전에는 소리 없이 버려진 채 30초를 기다리다 "Mac이 답하지 않아요"로 끝나, Mac 에는 요청이 오지 않는데 스피너만 돌았어요(최종 검토 B3).

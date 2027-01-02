@@ -44,3 +44,28 @@ test('보던 채널: 홈처럼 채널이 없으면 null 이라 묻기가 막히�
   assert.deepEqual(askContextOf(12, 34), { roomId: 12, threadId: 34 });
   assert.match(readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8'), /context: askContextOf\(snap\?\.room\?\.id, thread\?\.rootId\)/);
 });
+
+test('카드 실행은 core 한 곳(Mac 화면·폰 원격 카드가 같이 씀), 계정 설정을 바꾸는 일만 account 표시', async () => {
+  const core = await import('../core/appActions.mjs');
+  assert.equal(applyCard, core.applyCard);
+  assert.equal(undoCard, core.undoCard);
+  assert.deepEqual(core.APP_ACTIONS.filter((a) => a.account).map((a) => a.id), ['appearance.mode', 'appearance.accent'], '밝기·강조색은 계정 값(theme)이라 폰이 계정 설정 길로');
+  const { SETTING_KEYS } = await import('../core/settings.mjs');
+  for (const a of core.APP_ACTIONS) {
+    const ctx = prefsCtx();
+    const clean = core.cleanProposal(a.id, a.id === 'notify.keywords.add' ? { words: ['배포'] } : a.id === 'appearance.mode' ? { mode: 'dark' } : a.id === 'appearance.accent' ? { accent: 'green' } : { on: true });
+    await core.applyCard({ kind: clean.kind, action: clean.action, args: clean.args }, ctx);
+    const keys = Object.keys(ctx.writes[0]);
+    assert.equal(keys.every((k) => SETTING_KEYS.includes(k)), !!a.account, `${a.id}: account 표시와 바꾸는 키(${keys})가 맞아요`);
+  }
+});
+
+test('묻기 답의 [복사]: Mac 도 폰처럼 동작 줄 맨 앞, 답 글 그대로, 같은 알림(ai.task.copied·copyFailed)', () => {
+  const panel = readFileSync(new URL('../src/dialogs/AskPanel.jsx', import.meta.url), 'utf8');
+  assert.match(panel, /<div className="ak-acts">\n\s*<button type="button" className="btn" onClick=\{\(\) => onCopy\(turn\)\}><Icon\.Copy size=\{15\} \/>\{t\('ai\.task\.copy'\)\}<\/button>\n\s*<button ref=\{share\}/);
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /onCopy=\{\(turn\) => copied\(turn\.text, tNow\('ai\.task\.copied'\)\)\}/);
+  assert.match(app, /const copied = useCallback\(async \(text, done\) => \{ const ok = await copyText\(text\); notify\(ok \? done : tNow\('ai\.task\.copyFailed'\)/);
+  const phone = readFileSync(new URL('../../mobile/src/ui/Ask.jsx', import.meta.url), 'utf8');
+  assert.match(phone, /const copyAnswer = async \(turn\) => \{ const ok = await copyText\(turn\.text\); c\.toast\(ok \? t\('ai\.task\.copied'\) : t\('ai\.task\.copyFailed'\)/);
+});

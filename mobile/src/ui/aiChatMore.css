@@ -1,0 +1,69 @@
+/* 폰 에이전트 대화에 Mac 과 같게 더한 것(AiChatMore.jsx): 되감기 확인·목표 줄·제안 칩·찾기 줄·고른 글·채널 정보·명령 결과 붙임·답 공유 */
+.ai-check { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel); font-size: var(--fs-sub); color: var(--ink); }
+.ai-check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+
+/* 목표 줄(Codex): 머리 아래 한 줄, 단추는 오른쪽 끝 */
+.ai-goal { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); padding: var(--sp-1) var(--sp-3); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); color: var(--sub); }
+.ai-goal-label { flex: none; font-weight: 600; color: var(--ink); }
+.ai-goal-text { flex: 1 1 8rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.ai-goal-state { flex: none; font-size: var(--fs-xs); }
+.ai-goal-acts { display: inline-flex; gap: var(--sp-1); margin-inline-start: auto; }
+.ai-goal-acts .link-btn { min-height: 32px; padding: 0 var(--sp-2); font-size: var(--fs-sm); }
+
+/* 다음 요청 제안: 입력칸 바로 위 한 줄 */
+.ai-sugg { display: flex; align-items: center; gap: var(--sp-2); width: calc(100% - 2 * var(--sp-3)); margin: 0 var(--sp-3) var(--sp-2); min-height: var(--tap); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-sub); text-align: start; }
+.ai-sugg-l { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--accent-ink); font-size: var(--fs-xs); font-weight: 600; }
+.ai-sugg-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 찾기 줄: 머리 아래, 찾은 자리 강조(Mac 과 같은 색) */
+.ai-find-bar { flex: none; display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3); border-bottom: 1px solid var(--line); }
+.ai-find-bar > .search { flex: 1; min-width: 0; }
+.ai-find-count { flex: none; min-width: 3rem; text-align: end; font-size: var(--fs-xs); color: var(--sub); font-variant-numeric: tabular-nums; }
+::highlight(ai-find) { background-color: var(--warn-bg); color: inherit; }
+::highlight(ai-find-now) { background-color: var(--warn-fill); color: #1c1c1a; }
+
+/* 기록 줄 자리 표시(대화에서 보기): 배치에는 끼지 않아요 */
+.ai-eid { display: contents; }
+.ai-eid.flash > :is(.ai-row, .msg-system) { animation: found 2.4s ease both; } /* 찾아 연 메시지(.msg.focus)와 같은 강조 */
+
+/* 내 말 아래 작은 줄(에이전트 탭에서 보냄 · 답을 받지 못했어요) */
+.ai-me-note { display: inline-flex; align-items: center; gap: var(--sp-1); margin-top: var(--sp-1); padding: 0 var(--sp-1); font-size: var(--fs-xs); color: var(--sub); }
+
+/* 고른 글: 접힌 한 줄, 펼치면 글쓴이·시각·글 */
+.ai-quotes { display: flex; flex-direction: column; gap: var(--sp-1); }
+.ai-quotes-head { display: inline-flex; align-items: center; gap: var(--sp-1); align-self: flex-start; min-height: 32px; padding: 0 var(--sp-2); border: 0; border-radius: var(--r-pill); background: var(--surface); color: inherit; font: inherit; font-size: var(--fs-sm); }
+.ai-quotes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.ai-quotes-list li { padding-inline-start: var(--sp-2); border-inline-start: 2px solid var(--line-strong); }
+.ai-quotes-who { margin: 0; display: flex; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--sub); }
+.ai-quotes-who b { color: var(--ink); font-weight: 600; }
+.ai-quotes-text { margin: 0; white-space: pre-wrap; font-size: var(--fs-sm); }
+.ai-quotes-cut { border: 0; padding: 0; }
+
+/* 채널 정보를 함께 보냄 */
+.ai-context { margin-top: var(--sp-2); }
+.ai-context-head { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 32px; padding: 0; border: 0; background: none; color: var(--sub); font: inherit; font-size: var(--fs-xs); }
+.ai-context-line { margin: 0 0 var(--sp-1); font-size: var(--fs-xs); color: var(--sub); }
+
+/* 명령 결과가 다음 요청에 붙는지 */
+.ai-shell-attach { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); align-self: flex-start; padding: 0 var(--sp-1); font-size: var(--fs-xs); color: var(--sub); }
+.ai-shell-attach .link-btn { min-height: 32px; padding: 0 var(--sp-1); font-size: var(--fs-xs); }
+
+/* 답 공유 */
+.ai-share-pick { display: flex; flex-direction: column; gap: var(--sp-2); }
+.ai-share-list { list-style: none; margin: 0; padding: 0; }
+.ai-share-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--tap); padding: var(--sp-2) 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: start; }
+.ai-share-row > span { display: flex; flex-direction: column; min-width: 0; }
+.ai-share-row b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-share-row small, .ai-share-to small { color: var(--sub); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-share-box { display: flex; flex-direction: column; gap: var(--sp-3); }
+.ai-share-to { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: inherit; text-align: start; }
+.ai-share-to small { flex: 1; min-width: 0; }
+.ai-share-text { width: 100%; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-input); resize: none; }
+.ai-share-people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+
+/* 내 말을 길게 누르면 메뉴: 그동안 기본 글 고르기는 꺼요(고르기는 메뉴의 [글 골라 복사]에서, 지난 답과 같음) */
+.ai-row.me.hold .ai-bubble.selectable { -webkit-user-select: none; user-select: none; }
+.held-pick-text { margin: 0; white-space: pre-wrap; }
+/* 셸 모드 입력칸(! 명령): 글은 고정폭, 도구 줄에는 "! 명령 실행" */
+.composer-input.shell { font-family: var(--mono); }
+.shell-note { display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 var(--sp-2); font-size: var(--fs-sm); color: var(--warn-ink); font-family: var(--mono); }

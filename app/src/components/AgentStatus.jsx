@@ -4,7 +4,7 @@
 // 한 줄에 다 못 쓰면 뒤 조각부터 통째로 빠져요(P8, .ai-status-text 가 한 줄 높이로 넘친 조각을 숨김).
 // 일하는 동안(차례·백그라운드 작업)은 맨 앞에 O 고리(WorkSpin), 끝남·실패·기다림은 멈춘 점이에요.
 // 자료는 범위 상태 extra.tasks(electron/ai/taskBoard.mjs), 모양 계산은 lib/aiTasks.js(폰과 같음).
-import React, { memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { BusyButton, IconButton, Leave, WorkSpin } from '../ui.jsx';
 import { Icon } from '../lib/icons.jsx';
 import { useT } from '../lib/i18n.jsx';
@@ -34,7 +34,7 @@ function useNow(active, ms = TICK_MS) {
  * live: 지금 차례의 글(LiveClock 등, 없으면 null) · waiting: 그 글이 사람을 기다리는 정지 글인지(고리 없음) · tasks: 작업판(extra.tasks) · scope: 범위 키(닫은 줄 기억)
  * since: 내 마지막 말의 시각(이 뒤에 끝난 작업만 "끝남"으로 셈) · open·onOpen(bool): 목록 팝오버(대화 안 끝남 줄도 열어요)
  * quiet: 간단히 보기. 도는 일의 목록은 대화 안 할 일 카드가 보이므로 줄은 누르는 줄이 아니고, 잘 끝난 뒤에는 줄을 두지 않아요(실패는 그대로 알리고 눌러 목록)
- * now: 지금 하는 일을 펼치는 손잡이 { open, toggle }(대화 끝에 펼쳐짐, 없으면 누르는 줄이 아님)
+ * now: 지금 하는 일을 펼치는 손잡이 { open, toggle, list, slot }(list 면 줄 바로 아래 slot 자리에 AiChat 이 목록을 그려요, 없으면 누르는 줄이 아님)
  * canStop·onStop(task)·onGoTurn(task)·resetAt: 목록 줄의 동작 · hasTurn(task): 대화에 그것을 시작한 줄이 있는지(없으면 [시작한 차례로 가기]를 두지 않음) · onDetail(task): 보조 에이전트 줄을 누르면 상세 창(설계 agent-activity P4) · stop: 입력칸 없는 대화의 [중지]
  */
 export const AgentStatus = memo(function AgentStatus({ live = null, waiting = false, tasks, scope, since = 0, open = false, onOpen, canStop = false, onStop, hasTurn, onGoTurn, onDetail = null, resetAt = 0, stop = null, quiet = false, now: steps = null }) {
@@ -47,6 +47,7 @@ export const AgentStatus = memo(function AgentStatus({ live = null, waiting = fa
   const { tone, pieces } = statusPieces(view, now);
   const rows = view.live.length + view.trouble.length + view.recent.length + view.ended.length;
   const box = useRef(null);
+  const nowId = useId(); // 분할 화면에서 두 대화가 함께 펼쳐도 겹치지 않는 자리 id
   // 상태가 바뀐 줄만 화면 읽기 프로그램에 알립니다(1초 시계는 읽지 않음).
   const said = useRef(new Map());
   const [announce, setAnnounce] = useState('');
@@ -82,21 +83,24 @@ export const AgentStatus = memo(function AgentStatus({ live = null, waiting = fa
       {!live && pieces.map((p, i) => <span key={i} className="ai-status-piece">{i ? ` · ${p}` : p}</span>)}
     </span>
   );
+  const nowList = !!steps?.open && !!steps.list && !canOpen;
   const mark = live ? (waiting ? null : <WorkSpin />) : !pieces.length ? null : tone === 'run' ? <WorkSpin /> : <i className={`ai-status-dot ${tone}`} aria-hidden="true" />;
   return (
-    <div ref={box} className={['ai-status', !live && tone, open && 'open', quiet && 'quiet'].filter(Boolean).join(' ')}>
+    <div ref={box} className={['ai-status', !live && tone, open && 'open', quiet && 'quiet', nowList && 'with-now'].filter(Boolean).join(' ')}>
       {sr}
       {canOpen ? (
         <button type="button" className="ai-status-line" aria-expanded={open} aria-haspopup="dialog" title={t('ai.tasks.openList')} onClick={() => onOpen(!open)}>
           {mark}{text}<span className="ai-status-chev"><Icon.Right size={12} /></span>
         </button>
       ) : steps ? (
-        <button type="button" className="ai-status-line now" aria-expanded={steps.open} aria-controls={steps.open && steps.list ? 'turn-now' : undefined} aria-description={t('ai.tasks.nowTitle')} onClick={steps.toggle}>
+        <button type="button" className="ai-status-line now" aria-expanded={steps.open} aria-controls={nowList ? nowId : undefined} aria-description={t('ai.tasks.nowTitle')} onClick={steps.toggle}>
           {mark}{text}<span className="ai-status-chev"><Icon.Chevron open={steps.open} size={12} /></span>
         </button>
       ) : <div className="ai-status-line static" role={live && !waiting ? undefined : 'status'}>{mark}{text}</div>}
       {doneOnly && <IconButton className="sm" label={t('ai.tasks.dismiss')} onClick={() => { for (const x of view.done) dismissed.add(x.id); onOpen?.(false); bump((n) => n + 1); }}><Icon.Close size={12} /></IconButton>}
       {stop}
+      {/* 지금 하는 일 목록: 줄 바로 아래. 길면 이 안에서 넘기고 새 일이 늘 아래 끝에 보여요(column-reverse) */}
+      {nowList && <div className="ai-status-now" id={nowId} ref={steps.slot} />}
       {open && canOpen && (
         <Leave kind="menu" className="ai-status-pop" role="dialog" aria-label={t('ai.tasks.title')}>
           <TaskList view={view} now={now} canStop={canStop} onStop={onStop} hasTurn={hasTurn} onGoTurn={onGoTurn} onDetail={onDetail} resetAt={resetAt} onDismiss={(id) => { dismissed.add(id); bump((n) => n + 1); }} />

@@ -925,8 +925,6 @@ export default {
     empty: 'No activity.',
     cut: 'Left out earlier items',
     showInChat: 'Show in chat',
-    say: 'Message this sub-agent',
-    sayFailed: 'Couldn’t send it.',
     cutCount: (p, h) => h.plural(p.n, { one: 'Left out # earlier item', other: 'Left out # earlier items' }),
   },
   // The file pane on the right (FilePane.jsx)

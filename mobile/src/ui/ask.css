@@ -71,13 +71,27 @@ html.kb-fit .ak-form { padding-bottom: 8px; } /* 키보드가 홈 막대 자리�
 .ak-screen > .bar { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; } /* 머리줄은 따뜻한 바탕이 그대로 비쳐요 */
 .ak-handoff { width: 100%; min-height: 160px; padding: 12px 12px; border-radius: var(--r-md); background: var(--field); color: var(--ink); font-size: var(--fs-base); line-height: var(--lh-body); resize: none; }
 
-/* 대신 해 주기 카드(Ask.jsx Cards): Mac 의 카드(.ak-card)와 같은 여백·테두리, 폰에서는 누를 수 없는 보기용 */
+/* 대신 해 주기 카드(Ask.jsx Card): Mac 의 카드(app/src/ask.css .ak-card)와 같은 여백·테두리·단추 자리·끝난 줄. 이름이 없는 옛 Mac 의 카드(.static)만 누를 수 없어요 */
 .ak-cards { display: flex; flex-direction: column; gap: 8px; }
 .ak-card { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
 .ak-card.static { pointer-events: none; }
 .ak-card-kind { font-size: var(--fs-sm); font-weight: 600; color: var(--accent-ink); }
 .ak-a p.ak-card-sum { color: var(--ink); }
-.ak-a p.ak-card-note { color: var(--sub); font-size: var(--fs-md); }
+.ak-card-acts { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; min-height: var(--h-chip); }
+.ak-card-res { font-size: var(--fs-md); color: var(--sub); }
+.ak-card.over { padding: 4px 8px 4px 16px; }
+.ak-card-line { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.ak-card-line > details { flex: 1; min-width: 0; }
+.ak-card-line > .btn { flex: none; }
+.ak-card-line summary { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--tap); list-style: none; font-size: var(--fs-md); color: var(--sub); }
+.ak-card-line summary::-webkit-details-marker { display: none; }
+.ak-card-line summary > svg { flex: none; color: var(--muted); transition: transform var(--dur-fast); }
+.ak-card-line [open] > summary > svg { transform: rotate(90deg); }
+.ak-card-line summary > b { flex: none; font-weight: 500; color: var(--ink); }
+.ak-card-brief { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ak-card-line [open] > summary > .ak-card-brief { display: none; }
+.ak-card-line .ak-card-sum { margin: 0 0 8px 21px; }
+.ak-a p.ak-card-err { color: var(--danger); font-size: var(--fs-md); }
 
 /* 2026-12 다듬기(DP-24): 채널·에이전트 화면과 같은 자리. 내 말은 오른쪽 말풍선, 답은 카드 없이 본문 폭 */
 .ak-body { gap: 20px; }

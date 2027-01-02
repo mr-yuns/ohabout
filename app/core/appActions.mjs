@@ -98,7 +98,7 @@ export const APP_ACTIONS = [
     undo: undoPatch,
   },
   {
-    id: 'appearance.mode', mode: 'D', area: 'appearance', feature: { area: '7', name: '밝게·어둡게 바꾸기' }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+    id: 'appearance.mode', mode: 'D', area: 'appearance', account: true, feature: { area: '7', name: '밝게·어둡게 바꾸기' }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
     about: '화면 밝기를 바꿔요', // hangul-ok: AI-facing(list_actions 결과), 화면에 보이지 않음
     clean: (args) => (isObject(args) && THEME_MODES.includes(args.mode) ? { mode: args.mode } : null),
     summary: (args) => t(args.mode === 'dark' ? 'ai.card.modeDark' : args.mode === 'light' ? 'ai.card.modeLight' : 'ai.card.modeSystem'),
@@ -106,7 +106,7 @@ export const APP_ACTIONS = [
     undo: undoPatch,
   },
   {
-    id: 'appearance.accent', mode: 'D', area: 'appearance', feature: { area: '7', name: '강조색 바꾸기' }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+    id: 'appearance.accent', mode: 'D', area: 'appearance', account: true, feature: { area: '7', name: '강조색 바꾸기' }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
     about: '강조색을 바꿔요', // hangul-ok: AI-facing(list_actions 결과), 화면에 보이지 않음
     clean: (args) => (isObject(args) && THEME_ACCENTS.includes(args.accent) && args.accent !== 'custom' ? { accent: args.accent } : null),
     summary: (args) => t('ai.card.accentTo', { color: ACCENT_LABEL[args.accent] }),
@@ -116,6 +116,25 @@ export const APP_ACTIONS = [
 ];
 
 export const actionById = (id) => APP_ACTIONS.find((a) => a.id === id) || null;
+
+const changed = () => new Error(t('ai.card.changed'));
+/**
+ * 카드(D·C) 실행: 카드에 적힌 값 그대로만, 다시 정리해 같을 때만 실행해요. ctx = { getPrefs, setPrefs }(setPrefs 는 저장에 실패하면 던져요).
+ * Mac 화면의 카드(src/lib/askCards.js)와 폰의 원격 카드(main.mjs remoteAsk.card)가 이 함수 하나를 써요.
+ * account: 계정 설정(서버에 맞추는 theme)을 바꾸는 일이라 폰은 자기 계정 설정 길로, 그 밖의 일(이 Mac 의 알림 설정)은 Mac 이 바꿔요.
+ */
+export async function applyCard(card, ctx) {
+  const clean = cleanProposal(card?.action, card?.args);
+  if (!clean || JSON.stringify(clean.args) !== JSON.stringify(card.args)) throw changed();
+  return actionById(card.action).run(clean.args, ctx);
+}
+
+/** [되돌리기]. 적용 뒤에 그 설정이 바뀌었으면 건드리지 않고 'changed'. */
+export async function undoCard(card, record, ctx) {
+  const action = actionById(card?.action);
+  if (!action) throw changed();
+  return action.undo(record, ctx);
+}
 
 /** 제안 하나를 카드 모양으로 정리해요. 모르는 일이거나 값이 틀리면 null. */
 export function cleanProposal(id, args, known = {}) {

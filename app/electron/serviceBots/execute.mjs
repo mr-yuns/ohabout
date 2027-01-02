@@ -154,7 +154,7 @@ const friendly = (message, code) => Object.assign(new Error(message), { friendly
  * @param {(platform:string) => Promise<{ ready:string }>} [o.acpReady] ACP 안전 모드에 쓸 수 있는지(orchestrator.askReady, 'ok' 만 실행)
  * @param {(platform:string) => void} [o.onAcpTools] 묻지 않고 도구를 쓴 ACP 에이전트를 막아요(안전 실행 상태 markTools)
  * @returns {(a: { platform:string, mode:'owner'|'safe', permission:string, cwd:string, readDirs?:string[], prompt:string, system:string, model?:string, effort?:string,
- *   askApproval:Function, onProgress?:Function, signal?:AbortSignal }) => Promise<{ text:string, usage:object }>}
+ *   askApproval:Function, onProgress?:Function, signal?:AbortSignal }) => Promise<{ text:string, usage:object, parts:object[], answer:string }>}
  * @param {string} [o.codexHomeDir] 봇 전용 CODEX_HOME 을 둘 곳(앱 폴더 안). 없으면 평소 홈
  * @param {(dir:string) => string|null} [o.codexHome] 봇 홈 준비(시험에서 바꿈)
  * @param {(text:string) => void} [o.warn]
@@ -279,6 +279,7 @@ export function createExecute({ runners, models: modelsOf = async () => [], owne
     } else {
       throw friendly(t('main.execute.botCantUsePlatform'), 'platform_unavailable');
     }
-    return { text: String(r?.text || '').trim(), usage: usageOf(r?.usage, now() - started) };
+    // parts·answer: 실행부가 모은 한 일(조각)과 그 차례의 날것 답 글. 실행기가 실행 기록에 남겨요(runParts.mjs, WP4b)
+    return { text: String(r?.text || '').trim(), usage: usageOf(r?.usage, now() - started), parts: Array.isArray(r?.parts) ? r.parts : [], answer: String(r?.text || '') };
   };
 }
