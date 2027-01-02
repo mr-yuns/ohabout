@@ -12,12 +12,12 @@ export const releases = [
             {
               "name": "iPhone에서도 에이전트 작업을 그대로",
               "app": "iPhone",
-              "text": "작업 공간, 에이전트, 서비스 봇, 채널 봇 대화에서 일의 자세한 내용과 파일, 그림, 첨부를 Mac과 같은 모양으로 보고, 에이전트가 다룬 파일도 바로 열어요. (#51)"
+              "text": "작업 공간, 에이전트, 서비스 봇, 채널 봇에서 일의 자세한 내용과 파일, 그림, 첨부를 Mac과 같은 모양으로 보고, 에이전트가 다룬 파일도 바로 열어요. (#51)"
             },
             {
               "name": "iPhone에서 할 수 있는 일이 늘었어요",
               "app": "iPhone",
-              "text": "바뀐 파일 검토와 되돌리기, 서비스 봇 설정과 자동 실행, 에이전트 질문에 답하기, 이전 메시지로 되돌리기, Mac에서 하던 세션 가져오기를 폰에서도 할 수 있어요. (#51)"
+              "text": "바뀐 파일 검토와 되돌리기, 서비스 봇 설정과 자동 실행, 에이전트 질문에 답하기, 이전 메시지로 되돌리기, Mac에서 하던 작업 가져오기를 폰에서도 할 수 있어요. (#51)"
             },
             {
               "name": "사진과 파일을 더 빠르게",
@@ -63,7 +63,7 @@ export const releases = [
             {
               "name": "More you can do on iPhone",
               "app": "iPhone",
-              "text": "(phone) Review and revert changed files, change service bot settings and automatic runs, answer agent questions, go back to an earlier message and pick up a session from your Mac. (#51)"
+              "text": "(phone) Review and revert changed files, change service bot settings and automatic runs, answer agent questions, go back to an earlier message and pick up work you started on your Mac. (#51)"
             },
             {
               "name": "Faster photos and files",
