@@ -103,6 +103,9 @@ test('앱마다: (mac)·(phone) 을 단 것은 그 앱에서만 보이고, 남�
   const shown = (app) => notesForApp(releaseHistory(md), app).map((r) => [r.id, r.features.map((f) => f.name), r.fixes]);
   assert.deepEqual(shown('mac'), [['1.0.2', ['메뉴 막대'], false], ['1.0.1', ['예약 전송'], false]], '폰에만 있는 고침은 Mac 의 "버그 수정" 줄을 켜지 않음');
   assert.deepEqual(shown('phone'), [['1.0.1', ['예약 전송', '밀어서 답장'], true]]);
+  // 다른 언어 줄에 따라 적은 표시는 글에 남지 않아요
+  const echoed = releaseHistory(note('1.0.1', intro, '### 주요 변경\n- **밀어서 답장.** (phone) 설명.\n  - en **Swipe.** (phone) Reply.', '### 수정\n- (mac) 고쳤어요.\n  - en (mac) Fixed.'))[0];
+  assert.deepEqual([echoed.features[0].only, echoed.features[0].words.en, echoed.fixed[0].words.en], ['phone', { name: 'Swipe', text: 'Reply.' }, { text: 'Fixed.' }]);
 });
 
 test('저장소의 노트 파일은 작성 규칙에 맞고, 규칙에 맞는 구획은 모두 앱에 보인다. 맨 아래는 첫 정식 버전 1.0.0', () => {

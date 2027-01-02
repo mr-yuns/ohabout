@@ -36,6 +36,7 @@ const FEATURE = /^- \*\*([^*]+)\.\*\*(?: \((mac|phone)\))? (.+)$/;
 const ITEM = /^- (?!\*\*)(?:\((mac|phone)\) )?(.+)$/;
 const WORDS = /^\s+- ([a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*) (.+)$/; // 들여쓴 줄만: 다른 언어의 글
 const NAMED = /^\*\*([^*]+)\.\*\* (.+)$/;
+const APP_MARK = /^\((?:mac|phone)\) /;
 const FIRST = '1.0.0'; // 첫 정식 버전. 번호를 새로 시작하기 전의 1.0.97 까지는 노트에 쓰지 않아요
 // 구역와 제목. 차례도 이대로예요. 첫 정식 버전은 바뀐 것이 아니라 있는 것을 알리므로 "주요 기능"이라고 써요
 const GROUPS = [
@@ -80,7 +81,7 @@ function readSection(section) {
       else if (code === NOTE_LOCALE || last.words?.[code]) missing.push(`${id}: "${nameOf(last)}" 의 ${code} 글이 두 번 있어요.`); // hangul-ok: release-note validator text for maintainers and the GitHub release body (Korean data)
       else if (!isLocale(code)) missing.push(`${id}: "${nameOf(last)}" 의 ${code} 는 없는 언어 코드예요.`); // hangul-ok: release-note validator text for maintainers and the GitHub release body (Korean data)
       else {
-        const text = (named ? named[2] : words[2]).trim();
+        const text = (named ? named[2] : words[2]).trim().replace(APP_MARK, ''); // 다른 언어 줄에 따라 적은 (mac)·(phone) 은 첫 줄의 표시로 이미 알아요
         tooLong(last, code, text);
         last.words = { ...last.words, [code]: named ? { name: named[1].trim(), text } : { text } };
       }
