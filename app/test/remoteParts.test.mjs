@@ -12,7 +12,7 @@ const tool = (i, extra = {}) => ({ id: `t${i}`, kind: 'tool', tool: 'Bash', grou
 // 입력·출력을 뺀 조각(크기 셈용)
 const noIO = (list) => list.map(({ input, output, ...rest }) => rest);
 
-test('조각 줄이기: 이름·대상·상태·+/− 만 남기고 diff 본문·생각 글은 뺌(그림은 참조만, 폰도 낸 일 아래 제자리에). 입력·출력은 명령 단계만 앞뒤를 남겨 실음', () => {
+test('조각 줄이기: 이름·대상·상태·+/− 만 남기고 생각 글·큰 diff 는 빼고 more 만(그림은 참조만, 폰도 낸 일 아래 제자리에). 입력·출력은 명령 단계만 앞뒤를 남겨 실음', () => {
   const ref = `${'a'.repeat(64)}.png`;
   const input = [
     { id: 'th', kind: 'thinking', text: '**파일 먼저 보기**\n비밀스러운 긴 생각 글', done: true, ms: 4200 },
@@ -28,17 +28,18 @@ test('조각 줄이기: 이름·대상·상태·+/− 만 남기고 diff 본문�
   ];
   const { parts } = slimTurnParts({ id: 'e', type: 'ai', text: '끝', parts: input });
   assert.deepEqual(parts.map((p) => p.kind), ['thinking', 'text', 'tool', 'tool', 'diff', 'todo', 'question', 'notice', 'approval']);
-  assert.deepEqual(parts[0], { id: 'p1', kind: 'thinking', done: true, title: '파일 먼저 보기', ms: 4200 });
+  assert.deepEqual(parts[0], { id: 'p1', kind: 'thinking', done: true, title: '파일 먼저 보기', ms: 4200, more: true }, '생각 글은 폰이 펼칠 때 turn.part 로');
   // 명령 단계: 명령(2KB 까지)과 출력(앞뒤만)
   assert.deepEqual(parts[2], { id: 'p3', kind: 'tool', tool: 'Bash', label: '명령 실행', target: 'npm test -- case-1', status: 'done', group: 'command', ref: 't1', images: [ref, ref], exit: 0, ms: 1201, // ref: 작업판의 명령 줄과 이음
-    input: clipStepText('x'.repeat(5000), { lines: 20, bytes: STEP_IN_BYTES }), output: 'SECRET-OUT'.repeat(500) });
+    input: clipStepText('x'.repeat(5000), { lines: 20, bytes: STEP_IN_BYTES }), output: 'SECRET-OUT'.repeat(500), more: true }); // 명령이 잘려 나머지가 Mac 에 있음
   assert.ok(Buffer.byteLength(parts[2].input) <= STEP_IN_BYTES && parts[2].input.includes('…'), '긴 명령은 앞뒤만');
   // 다른 단계(파일 읽기)는 입력·출력을 싣지 않음
-  assert.deepEqual(parts[3], { id: 'p4', kind: 'tool', tool: 'Read', label: '읽기', target: 'a.js', status: 'done', group: 'read' });
-  assert.deepEqual(parts[4], { id: 'p5', kind: 'diff', file: 'a.js', added: 3, removed: 1, status: 'done', created: true });
+  assert.deepEqual(parts[3], { id: 'p4', kind: 'tool', tool: 'Read', label: '읽기', target: 'a.js', status: 'done', group: 'read', more: true });
+  // 작은 diff 는 바로(폰이 줄마다 그림). 경로는 싣지 않아요
+  assert.deepEqual(parts[4], { id: 'p5', kind: 'diff', file: 'a.js', added: 3, removed: 1, status: 'done', created: true, diff: '+SECRET-DIFF' });
   assert.deepEqual(parts[6], { id: 'p7', kind: 'question', ref: 'q', state: 'answered', title: '어느 쪽?' });
   const json = JSON.stringify(parts);
-  for (const secret of ['SECRET-READ', 'SECRET-DIFF', 'SECRET-DETAIL', '비밀스러운', '/abs/a.js', '../x.png']) assert.ok(!json.includes(secret), `${secret} 은 보내지 않음`);
+  for (const secret of ['SECRET-READ', 'SECRET-DETAIL', '비밀스러운', '/abs/a.js', '../x.png']) assert.ok(!json.includes(secret), `${secret} 은 보내지 않음`);
   assert.equal(parts.filter((p) => 'input' in p || 'output' in p).length, 1, '입력·출력은 명령 단계 하나에만');
 });
 
@@ -196,7 +197,7 @@ test('지금 진행: 조각 60개까지·시작 뒤 흐른 시간(elapsed)을 �
   assert.equal(v.startedAt, 1_000_000);
   assert.equal(v.parts.at(-1).parent, 'ag1');
   assert.equal(liveView({ streamId: 's', parts: [] }).elapsed, undefined, '시작을 모르면 elapsed 없음');
-  assert.deepEqual(slimPart({ id: 'th', kind: 'thinking', text: '**계획 세우기**\n긴 글', done: false }), { id: 'th', kind: 'thinking', done: false, title: '계획 세우기' });
+  assert.deepEqual(slimPart({ id: 'th', kind: 'thinking', text: '**계획 세우기**\n긴 글', done: false }), { id: 'th', kind: 'thinking', done: false, title: '계획 세우기', more: true });
 });
 
 test('지금 진행(watch 의 live): 명령 단계의 출력은 새 단계부터 24KB 까지, 넘는 오래된 단계는 출력 없이', () => {

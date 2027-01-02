@@ -95,7 +95,7 @@ test('every composer (channel, DM, thread, AI, workspace) shares one aligned con
 test('찾기 칸과 입력칸은 보이는 칸 어디를 눌러도 글쓰기를 시작해요: 테두리 칸이 그 글 칸의 이름표(label)이거나 빈 곳을 받아요(S2M-09)', async () => {
   const from = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
   // 테두리가 있는 찾기 칸은 모두 label(지우기 단추는 안에 있어도 따로 눌려요)
-  for (const [f, cls] of [['../src/ui/tabParts.jsx', 'search'], ['../src/ui/AgentDetail.jsx', 'work-say'], ['../../app/src/components/PeoplePicker.jsx', 'search-field'], ['../../app/src/components/TargetMenu.jsx', 'menu-search'],
+  for (const [f, cls] of [['../src/ui/tabParts.jsx', 'search'], ['../../app/src/components/PeoplePicker.jsx', 'search-field'], ['../../app/src/components/TargetMenu.jsx', 'menu-search'],
     ['../../app/src/components/InfoPanel.jsx', 'search-field'], ['../../app/src/components/WorkspacePanel.jsx', 'menu-search'], ['../../app/src/dialogs/ChatGroupDialog.jsx', 'search-field'], ['../../app/src/dialogs/RoomDialogs.jsx', 'search-field'], ['../../app/src/dialogs/Settings.jsx', 'search-field']]) {
     assert.match(from(f), new RegExp(`<label className="${cls}[ "]`), f);
     assert.doesNotMatch(from(f), new RegExp(`<div className="${cls}[ "]`), f);

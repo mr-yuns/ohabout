@@ -39,7 +39,7 @@ const FILES = [
 const LIST = { folders: [{ name: 'real-shop' }], git: true, branch: 'ai/deploy-check', head: 'abc1234', scope: 'uncommitted', files: FILES, added: 22, removed: 5, more: 0 };
 const DIFF = { path: 'src/cart.js', status: 'modified', parts: [{ part: 'unstaged', hunks: [{ header: '@@ -10,4 +10,5 @@ function total(items) {', lines: [' const rows = items;', '-  return rows.reduce((n, r) => n + r.price, 0);', '+  // 수량을 곱해요', '+  return rows.reduce((n, r) => n + r.price * r.qty, 0);', ' }'] }] }] };
 
-test('다리: remote.review.list·diff 는 범위(key | roomId)와 요청 값을 review.* 로 잠가 보내고, 쓰는 요청 이름은 없어요', async () => {
+test('다리: remote.review.list·diff·act 는 범위(key | roomId)와 요청 값을 review.* 로 잠가 보내요(diff 는 쪽으로 받기 paged)', async () => {
   const sent = [];
   const remote = new RemoteAi({ send: (m) => sent.push(m), me: () => ME });
   remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: true, lastSeen: '2026-11-22T01:00:00Z' }] });
@@ -47,8 +47,10 @@ test('다리: remote.review.list·diff 는 범위(key | roomId)와 요청 값을
   remote.review.list({ kind: 'solo', key: 'claude:k1' }, { folder: 0, scope: 'turn', turn: 'h2' }).catch(() => {});
   remote.review.diff({ kind: 'room', roomId: 12 }, { folder: 1, scope: 'branch', base: 'main', path: 'x/y.md' }).catch(() => {});
   assert.deepEqual(opened(sent[0]), { op: 'review.list', args: { key: 'claude:k1', folder: 0, scope: 'turn', turn: 'h2', ask: true } });
-  assert.deepEqual(opened(sent[1]), { op: 'review.diff', args: { roomId: 12, folder: 1, scope: 'branch', base: 'main', path: 'x/y.md' } });
-  assert.deepEqual(Object.keys(remote.review), ['list', 'diff'], '읽기 둘뿐');
+  assert.deepEqual(opened(sent[1]), { op: 'review.diff', args: { roomId: 12, folder: 1, scope: 'branch', base: 'main', path: 'x/y.md', paged: true } });
+  remote.review.act({ kind: 'solo', key: 'claude:k1' }, { folder: 0, scope: 'uncommitted', action: 'revertHunk', path: 'a.js', hunk: 2, hash: 'abcdabcdabcdabcd', confirm: '0123456789abcdef' }).catch(() => {});
+  assert.deepEqual(opened(sent[2]), { op: 'review.act', args: { key: 'claude:k1', folder: 0, scope: 'uncommitted', action: 'revertHunk', path: 'a.js', hunk: 2, hash: 'abcdabcdabcdabcd', confirm: '0123456789abcdef' } });
+  assert.deepEqual(Object.keys(remote.review), ['list', 'diff', 'act']);
 });
 
 test('파일 목록(ko·en): "N개"(제목이 이미 바뀐 파일)와 범위 단추 하나(누르면 범위 4개의 시트), 폴더·브랜치 한 줄, 파일 줄의 +/−·새 파일·삭제됨·담음, 하위 저장소는 눌리지 않는 보기 전용', async () => {
@@ -124,7 +126,7 @@ test('오류(ko·en): Mac 꺼짐·폰 다리의 코드 글·옛 Mac(bad_op)은 �
     assert.match(line('en', err('review_not_git', '한글 원문', { key: 'review.error.notGit' })), new RegExp(en('review.error.notGit')));
     // 홈 폴더 전체 세션·나간 방: Mac 이 번역 열쇠를 실어 보내 폰 언어로
     assert.match(line('en', err('review_protected', '한글 원문', { key: 'review.error.protected' })), /reviewed on the phone/);
-    assert.match(line('ko', err('review_gone', 'x', { key: 'review.error.gone' })), /더 이상 쓸 수 없어요/);
+    assert.match(line('ko', err('review_gone', 'x', { key: 'review.error.gone' })), /더 이상 사용할 수 없어요/);
     assert.match(line('ko', err('remote_off', 'Mac 설정에서 폰의 내 AI 사용을 껐어요.')), /Mac 설정에서/);
   });
 });
@@ -138,8 +140,8 @@ test('파일 diff(ko·en): 줄 번호 하나, +/− 줄, 줄마다 누르는 칸
     assert.match(plain, /rv-row del[\s\S]*aria-label="src\/cart\.js 11번째 줄 의견"[\s\S]*<span class="rv-mark" aria-hidden="true">−<\/span>/);
     assert.match(plain, /rv-row add[\s\S]*<span class="rv-mark" aria-hidden="true">\+<\/span><span class="rv-text">\s*\/\/ 수량을 곱해요/);
     assert.doesNotMatch(plain, /rv-quiet/);
-    // 누르기 안내는 처음 한 번만: 줄을 한 번 누르면 이 폰에서 다시 보이지 않아요
-    assert.match(read('src/ui/Review.jsx'), /\{hint \? <p className="rv-hint rv-first">\{t\('mobile\.review\.lineHint'\)\}<\/p> : null\}/);
+    // 누르기 안내는 처음 한 번만: 줄을 한 번 누르면 이 폰에서 다시 보이지 않아요(이번 차례 조각이 여럿이면 첫 조각에만, lead)
+    assert.match(read('src/ui/Review.jsx'), /\{hint && lead \? <p className="rv-hint rv-first">\{t\('mobile\.review\.lineHint'\)\}<\/p> : null\}/);
     assert.match(read('src/ui/Review.jsx'), /if \(hint\) \{ setHint\(false\); try \{ localStorage\.setItem\(HINT_KEY, '1'\); \}/);
     assert.match(plain, /function total\(items\)/, '묶음 머리 글');
     const withNote = draw('ko', h(ui.FileDiff, { ...base, state: { res: DIFF }, comments: [{ id: 'c1', folder: 0, path: 'src/cart.js', line: 12, side: 'new', text: '수량이 0일 때도 확인해 주세요' }], drafts: [{ folder: 0, folderName: '', path: 'src/cart.js', line: 13, side: 'new', text: '' }] }));
@@ -335,14 +337,19 @@ test('바뀐 파일 카드의 [되돌리기](ko·en): 기록 줄이 알려 준 M
   });
 });
 
-test('연결: 바뀐 파일 줄과 ⋯ 메뉴가 시트를 열고, git 에 쓰는 길(스테이지·줄 되돌리기)은 폰 소스 어디에도 없어요', () => {
+test('연결: 바뀐 파일 줄과 ⋯ 메뉴가 시트를 열고, 담기·되돌리기는 그것을 아는 Mac(info.reviewAct)에서만 Mac 과 같은 길(review.act)로', () => {
   const parts = read('src/ui/AiParts.jsx');
   // 차례 사이 편집은 이 줄에 합쳐요(설계 agent-activity D2): 그 묶음의 되돌리기는 Mac 에서
   // 이미 이 답의 수에 든 파일 이름(Mac 이 실어 보낸 changedNames)은 빼요(Mac ChangedFiles 의 bgSummary except 와 같은 셈)
   assert.match(parts, /<ChangedCard e=\{e\} between=\{e\.bgEdits \? bgSummary\(e\.bgEdits, Array\.isArray\(e\.changedNames\) \? e\.changedNames : \[\]\)\.n : 0\} more=\{e\.bgEdits \? <BgEditList items=\{e\.bgEdits\} \/> : null\} \/>/);
   assert.match(parts, /<ReviewSheet req=\{review\}/);
   assert.match(parts, /<SheetAction icon="Doc" onClick=\{\(\) => openReview\(\{ scope: 'uncommitted' \}\)\}>\{t\('review\.open'\)\}<\/SheetAction>/);
-  for (const f of ['src/ui/Review.jsx', 'src/bridge/remote.js']) assert.doesNotMatch(read(f), /reviewAct|review\.act|stageHunk|revertHunk|stageAll|revertAll/, f);
+  const sheet = read('src/ui/Review.jsx');
+  assert.match(sheet, /const canAct = useMacFlag\(remote, 'reviewAct'\);\n  const canRevert = useMacFlag\(remote, 'reviewRevert'\);[^\n]*\n  const can = useMemo\(\(\) => \(canAct && REVIEW_CAN\[sc\] \? \{ \.\.\.REVIEW_CAN\[sc\], revert: !!\(REVIEW_CAN\[sc\]\.revert && canRevert\) \} : NO_ACT\), \[canAct, canRevert, sc\]\);/, '옛 Mac 이면 단추 없음, 범위마다 할 수 있는 일은 Mac 과 같은 REVIEW_CAN, 되돌리기는 폰 승인이 켜진 Mac(info.reviewRevert)만');
+  assert.match(sheet, /remote\.review\.act\(scope, reqOf\(/, '폴더 번호·범위·이번 차례 번호는 목록과 같은 요청에서');
+  assert.match(sheet, /if \(r\?\.confirm\) \{ setAsk\(\{ body, q: r\.confirm \}\); return; \}/, '되돌리기는 Mac 이 돌려준 물음으로 묻고');
+  assert.match(sheet, /act\(a\.body, a\.q\.mark\)/, '승인하면 그 물음의 표를 실어 다시');
+  assert.match(read('src/bridge/remote.js'), /act: \(scope, req\) => v\.request\('review\.act', \{ \.\.\.reviewArgs\(scope\), \.\.\.req \}\)/);
   assert.match(read('src/main.jsx'), /import '\.\/ui\/review\.css'/);
 });
 
@@ -365,4 +372,81 @@ test('쓰던 의견의 [취소]: 시트를 갈아 끼우지 않고 그 자리에
   assert.match(box, /setAsking\(false\); setText\(e\.target\.value\)/, '이어 쓰면 물음이 걷힘');
   assert.equal(ko('review.comment.discardAsk'), '쓰던 의견을 버릴까요?');
   assert.equal(en('review.comment.discardAsk'), 'Discard comment?');
+});
+
+test('담기·빼기·되돌리기(ko·en, Mac ReviewPane 과 같은 자리·조건): 묶음 머리의 [되돌리기][담기]·[빼기], 파일 한 줄의 [담기]·⋯, 머리 줄의 ⋯(모두)', async () => {
+  await withUi(async ({ ui, draw, review }) => {
+    const H = (hash) => ({ header: '@@ -1,2 +1,2 @@', lines: [' a', '-b', '+c'], hash });
+    const res = { path: 'src/cart.js', status: 'modified', paged: true, parts: [{ part: 'staged', hunks: [H('1111111111111111')] }, { part: 'unstaged', hunks: [H('2222222222222222'), H('3333333333333333')] }] };
+    const base = { file: { path: 'src/cart.js' }, path: 'src/cart.js', folderName: '', folder: 0, comments: [], draft: null, setDraft() {}, commentKey: 'k', onRetry() {}, state: { res } };
+    const tools = (html) => [...html.matchAll(/<div class="rv-hunk-tools">(.*?)<\/div>/g)].map((m) => [...m[1].matchAll(/>([^<>]+)<\/button>/g)].map((x) => x[1]));
+    const ko = draw('ko', h(ui.FileDiff, { ...base, can: review.REVIEW_CAN.uncommitted, onHunk() {} }));
+    assert.deepEqual(tools(ko), [['빼기'], ['되돌리기', '담기'], ['되돌리기', '담기']], '담은 묶음은 빼기, 담지 않은 묶음은 되돌리기(빨강)·담기');
+    assert.match(ko, /class="link-btn rv-danger"[^>]*>되돌리기</);
+    assert.deepEqual(tools(draw('en', h(ui.FileDiff, { ...base, can: review.REVIEW_CAN.uncommitted, onHunk() {} }))), [['Unstage'], ['Revert', 'Stage'], ['Revert', 'Stage']]);
+    assert.deepEqual(tools(draw('ko', h(ui.FileDiff, { ...base, can: review.REVIEW_CAN.staged, onHunk() {} }))), [['빼기']], '커밋하려고 담은 것 범위는 빼기만');
+    assert.deepEqual(tools(draw('ko', h(ui.FileDiff, { ...base, can: review.REVIEW_CAN.branch, onHunk() {} }))), [], '브랜치와 비교는 보기만');
+    assert.deepEqual(tools(draw('ko', h(ui.FileDiff, base))), [], '옛 Mac(단추를 모름)은 없음');
+    assert.deepEqual(tools(draw('ko', h(ui.FileDiff, { ...base, state: { res: { ...res, whole: true } }, can: review.REVIEW_CAN.uncommitted, onHunk() {} }))), [], '필터를 거치는 파일은 파일 단위로만(Mac 과 같음)');
+    // 파일 한 줄: 첫 동작은 단추, 나머지(열기·되돌리기)는 ⋯ 시트
+    const f = { path: 'src/cart.js', status: 'modified', staged: false, unstaged: true };
+    const acts = draw('ko', h(ui.FileActs, { f, can: review.REVIEW_CAN.uncommitted, onAct() {}, onOpen() {} }));
+    assert.match(acts, /<div class="rv-fileacts"><button[^>]*class="btn sm"[^>]*>담기<\/button><button[^>]*aria-label="cart\.js 더 보기"/);
+    assert.equal(draw('ko', h(ui.FileActs, { f, can: {}, onAct() {}, onOpen: null })), '', '할 일이 없으면 줄도 없음');
+    assert.match(draw('ko', h(ui.FileActs, { f, can: {}, onAct() {}, onOpen() {} })), /aria-label="cart\.js 더 보기"/, '옛 Mac 이어도 보통 글 파일은 열 수 있어요(파일을 여는 Mac)');
+    // 머리 줄 ⋯(모두)
+    const bar = (acts) => draw('ko', h(ui.ScopeBar, { res: LIST, sc: 'uncommitted', onScope() {}, folders: [{ name: 'real-shop' }], folder: 0, onFolder() {}, bases: [], base: '', onBase() {}, acts, onAct() {} }));
+    assert.match(bar([{ action: 'stageAll', label: 'x' }]), /aria-label="더 보기"/);
+    assert.doesNotMatch(bar([]), /aria-label="더 보기"/);
+  });
+});
+
+test('되돌리기 확인 글은 Mac 확인 창(dialogText reviewRevertText)과 같은 글(ko·en): 묻는 한 줄·되돌릴 수 없어요·휴지통으로 옮기는 것', async () => {
+  await withUi(async ({ review, core }) => {
+    for (const lang of ['ko', 'en']) {
+      core.setLocale(lang);
+      try {
+        const t = core.t;
+        const file = review.revertAskText({ kind: 'file', name: 'src/deep/cart.js', away: [] }, t);
+        assert.deepEqual(file, { title: t('desktop.dialog.review.file', { name: 'deep/cart.js' }), note: t('desktop.dialog.review.cant'), trash: '', confirm: t('desktop.dialog.review.approve') });
+        assert.equal(review.revertAskText({ kind: 'hunk', name: 'a.js', away: [] }, t).title, t('desktop.dialog.review.hunk', { name: 'a.js' }));
+        const all = review.revertAskText({ kind: 'all', n: 3, away: ['new/a.md', 'b.md'], awayN: 5 }, t);
+        assert.equal(all.title, t('desktop.dialog.review.all', { n: 3 }));
+        assert.equal(all.trash, t('desktop.dialog.review.trash', { name: t('desktop.dialog.review.more', { name: 'new/a.md', n: 4 }) }), '다 싣지 못한 수(awayN)까지');
+      } finally { core.setLocale('ko'); }
+    }
+  });
+});
+
+test('너무 큰 diff: 쪽으로 받은 것(새 Mac, 400KB)은 Mac 과 같은 글, 옛 Mac(120KB)은 폰에서 볼 수 없다는 글', async () => {
+  await withUi(async ({ ui, draw }) => {
+    const base = { file: { path: 'a' }, path: 'a', folderName: '', folder: 0, comments: [], draft: null, setDraft() {}, commentKey: 'k', onRetry() {} };
+    assert.match(draw('ko', h(ui.FileDiff, { ...base, state: { res: { path: 'a', tooLarge: true, paged: true, parts: [] } } })), new RegExp(ko('review.tooLarge')));
+    assert.match(draw('ko', h(ui.FileDiff, { ...base, state: { res: { path: 'a', tooLarge: true, parts: [] } } })), new RegExp(ko('mobile.review.tooLargePhone')));
+  });
+});
+
+test('다리 ↔ Mac(실제 remoteAi.mjs): 큰 diff 는 쪽으로 받아 이어 붙이고(paged), 되돌리기는 물음 → 그 표를 실어 다시', async () => {
+  const { RemoteAi: MacRemote } = await import('../../app/electron/remoteAi.mjs');
+  const lines = Array.from({ length: 2500 }, (_, i) => `+${i} ${'한글 줄'.repeat(9)}`);
+  const acts = [];
+  let phone = null;
+  const mac = new MacRemote({
+    send: (x) => phone.onMessage({ ...x, fromSid: MAC1 }), me: () => ME, prefs: () => ({ remoteAi: true, remoteApprovals: true }), device: () => 'mac-dev', requireSigned: false, log: { info() {}, warn() {}, error() {} },
+    deps: {
+      info: async () => ({}),
+      review: async (kind, scope, req) => ({ path: req.path, status: 'modified', parts: [{ part: 'unstaged', hunks: [{ header: '@@ -1,0 +1,2500 @@', lines, hash: 'abcdabcdabcdabcd' }] }] }),
+      reviewAct: async (scope, req) => { acts.push(req); return req.confirm === '0123456789abcdef' ? { ok: true } : { confirm: { kind: 'hunk', name: req.path, away: [], mark: '0123456789abcdef' } }; },
+    },
+  });
+  phone = new RemoteAi({ me: () => ME, authorizeAi: () => true, timeoutMs: 10e3, send: (x) => { void mac.onMessage({ ...x, fromSid: 'a'.repeat(24) }); return true; } });
+  phone.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: true, lastSeen: new Date().toISOString() }] });
+  const scope = { kind: 'solo', key: 'claude:k1' };
+  const d = await phone.review.diff(scope, { folder: 0, scope: 'uncommitted', path: 'a.md' });
+  assert.deepEqual([d.paged, d.tooLarge, d.parts[0].hunks[0].lines.length, d.parts[0].hunks[0].hash], [true, undefined, 2500, 'abcdabcdabcdabcd']);
+  const body = { folder: 0, scope: 'uncommitted', action: 'revertHunk', path: 'a.md', hunk: 0, hash: d.parts[0].hunks[0].hash };
+  const ask = await phone.review.act(scope, body);
+  assert.equal(ask.confirm.mark, '0123456789abcdef');
+  assert.deepEqual(await phone.review.act(scope, { ...body, confirm: ask.confirm.mark }), { ok: true });
+  assert.deepEqual(acts.map((r) => r.confirm || ''), ['', '0123456789abcdef']);
 });

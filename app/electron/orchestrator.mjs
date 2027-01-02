@@ -256,7 +256,7 @@ function botHeadOf({ mode, snap, meRow, message, members, owner, canActivity, me
 // Codex 쪽 연결(runAskAssist 의 Codex 분기, codex.mjs 의 askMcp)은 그대로 두었어요.
 const CODEX_ASK_ASSIST = false;
 
-function hasChannelWork(room) {
+export function hasChannelWork(room) {
   return room?.kind === 'feature' && !room.dm && [room.description,
     room.aiGuideLocked ? '' : room.aiGuide, room.linkLocked ? '' : room.link,
   ].some(value => typeof value === 'string' && value.trim());
@@ -1743,7 +1743,10 @@ export class Orchestrator extends EventEmitter {
     // 흐름 작업의 시작 줄(할 일 도착·확인 카드·도는 작업·결과 확인, core/flowStart.mjs flowStartRow 가 읽는 칸만)
     const f = this.flow.state(roomId);
     base.flow = { auto: !!f.auto, autoIdle: !!f.autoIdle, incoming: f.incoming, confirming: f.confirming, confirmingTitle: f.confirmingTitle, running: f.running, runningTitle: f.runningTitle, queued: f.queued, byRepeats: f.byRepeats, lineHeld: f.lineHeld, noted: f.noted, notedTask: f.notedTask,
-      results: (f.results || []).map((r) => ({ id: r.id, taskId: r.taskId, title: r.title, outcome: r.outcome, publishPending: !!r.publishPending, stageId: r.stageId })) }; // stageId: 폰의 blocksStart 가 Mac 과 같은 판정(4차)
+      results: (f.results || []).map((r) => ({ id: r.id, taskId: r.taskId, title: r.title, outcome: r.outcome, publishPending: !!r.publishPending, stageId: r.stageId })), // stageId: 폰의 blocksStart 가 Mac 과 같은 판정(4차)
+      // 폰 작업 공간 기록의 기준 문서 카드([맞아요]·[고쳐 주세요]가 보일 지금 요약)와 보류 제안 카드([조건에 답하기])가 Mac 과 같게. 단계 이름은 이 Mac 이 아는 단계에서
+      brief: f.brief ? { id: f.brief.id, confirm: f.brief.confirm, solo: !!f.brief.solo, draft: f.brief.draft?.rows || null, diff: Array.isArray(f.brief.diff) ? f.brief.diff : null, stages: this.flow.dirs?.get(roomId)?.room?.stages || [] } : null,
+      deferredId: f.deferredPlan?.id || null };
     if (!this.workspaces) return { has: false, available: false, ...base };
     const ws = this.workspaces.get(roomId);
     if (!ws) return { has: false, available: true, ...base, platforms: this.workspacePlatforms(roomId) };
@@ -2382,14 +2385,14 @@ export class Orchestrator extends EventEmitter {
   }
 
   /** 옛 "작업 맡기기" 기록 줄의 [작업 공간에서 이어 하기](3b, 6절): 그 요청·결과를 넘긴 항목으로 넣고 같은 길로 돌려요. 이미 넘긴 항목은 받지 않아요(F10). */
-  async carryTask(roomId, entryId, { carry = null, confirmTakeover = null, confirmRepeats = null } = {}) {
+  async carryTask(roomId, entryId, { carry = null, confirmTakeover = null, confirmRepeats = null, pickFolder = null } = {}) {
     const row = this.logs.readLog(roomId).find((e) => e.id === entryId && e.type === 'aitask');
     if (!row) throw Object.assign(friendly(t('notes.local.orch.noResumeEntry')), { code: 'no_entry' });
     if (row.carried) throw keyedFriendly((tr) => handoffText(tr).carriedAlready, { code: 'carried' });
     const live = this.running.get(roomId)?.taskEntry === entryId || (this.waiting.get(roomId) || []).some((it) => it.taskEntry === entryId && !it.cancelled);
     if (live) throw Object.assign(friendly(t('notes.local.orch.stillRunning')), { code: 'busy' });
     return this.runHandoff(roomId, `task:${roomId}:${entryId}`, {
-      carry, confirmTakeover, confirmRepeats,
+      carry, confirmTakeover, confirmRepeats, pickFolder, // pickFolder: 폰이 고른 폴더(없으면 no_folder 로 물어요)
       build: { entry: async (snap) => taskHandoffEntry(row, { meId: this.me.id, shared: this.othersEver(roomId, snap) }) },
       commit: async () => this.markTaskCarried(roomId, entryId),
     });
@@ -4689,7 +4692,7 @@ export class Orchestrator extends EventEmitter {
       if (partId) {
         // 중지·로그아웃으로 끝난 것(abort)은 'stopped'(사람이 거절한 것이 아님). 옛 기록의 'timeout' 은 화면이 그대로 읽어요.
         const undo = req.undoFor?.(answer) || null; // 되돌릴 수 있는 [항상 승인]이면 그 줄에 [되돌리기]
-        const token = undo ? this.approvalUndo?.add(Number(partId.slice(1)), undo) : '';
+        const token = undo ? this.approvalUndo?.add(Number(partId.slice(1)), undo, scope) : '';
         this.live.patch(scope, streamId, partId, { state: answer === 'deny' && how === 'abort' ? 'stopped' : answer, ...(asked ? { summary: asked } : {}), ...(token ? { undo: token } : {}), ...(plan ? { ...planKeep(plan.detail), ...planStarted(plan, answer) } : req.refine && req.planText ? { plan: true, ...planKeep(req.planText) } : {}) });
         const cur = this.running.get(scope);
         if (cur) cur.awaiting = Math.max(0, (cur.awaiting || 0) - 1);
@@ -6224,12 +6227,14 @@ export class Orchestrator extends EventEmitter {
       if (!(await this.agentThreadOk(scope, ai, thread))) return none();
       // 가벼운 확인 먼저(thread/read 차례 없이: updatedAt·status). 지난번과 같고 화면이 그 판을 가졌으면 차례 전체를 다시 받지 않아요(10초마다는 다시).
       const info = await Promise.resolve(this.sessionApi.codexThread?.(thread)).catch(() => null);
-      const stamp = info && info.updatedAt ? `${info.updatedAt}|${JSON.stringify(info.status || null)}` : '';
+      // 도는 중인지는 작업판 줄·대화 상태(active)·지금 진행 조각의 그 보조 에이전트 줄로 봐요. 기록의 마지막 차례만 보면 도는 중에도 '멈춤'이에요.
+      const running = live || info?.status?.type === 'active' || this.live.parts(scope).some((p) => p?.group === 'agent' && p.thread === thread && p.status === 'running');
+      const stamp = info && info.updatedAt ? `${info.updatedAt}|${JSON.stringify(info.status || null)}|${running ? 1 : 0}` : '';
       this.agentStamps ||= new Map();
       const seen = this.agentStamps.get(thread);
       if (known && stamp && seen && seen.stamp === stamp && seen.rev === known && Date.now() - seen.at < AGENT_CODEX_FULL_MS) return { same: true, rev: known };
       const res = await Promise.resolve(this.sessionApi.codexTurns(thread, { limit: 15 })).catch(() => null);
-      const out = res ? done(codexAgentFromTurns(res.turns, { cwd }), 'codex') : none();
+      const out = res ? done(codexAgentFromTurns(res.turns, { cwd, live: running }), 'codex') : none();
       if (res && stamp && out.rev) {
         this.agentStamps.delete(thread);
         this.agentStamps.set(thread, { stamp, rev: out.rev, at: Date.now() });

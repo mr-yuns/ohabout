@@ -293,7 +293,8 @@ test('사람이 앞에 없는 길(폰·예약)과 셸 명령은 서버를 묻지
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   const part = (from) => main.slice(main.indexOf(from)).split('\n}')[0];
   assert.match(main, /const c = await orchestrator\.solo\.prepare\(key, \{ servers: false \}\);/);
-  assert.match(part("handle('solo:shell'"), /solo\.prepare\(key, \{ servers: false \}\)/);
+  assert.match(part("handle('solo:shell'"), /return soloShellRun\(soloNo\(rawKey\), /, 'Mac 입력칸과 폰(turn.shell)이 같은 soloShellRun');
+  assert.match(part('async function soloShellRun('), /solo\.prepare\(key, \{ servers: false \}\)/);
   assert.equal(part('async function remoteSoloStart(').match(/solo\.create\([^\n]*remote: true/g).length, 2);
   const chat = part("handle('ai:chat'");
   const [files, ask, send] = ["t('chat.attachUi.postUnavailable')", 'await orchestrator.confirmServers(roomId);\n  still();', 'orchestrator.chatAsked('].map((x) => chat.indexOf(x));
@@ -364,8 +365,8 @@ test('확인 창이 떠 있는 동안 바뀐 서버는 승인한 것으로 적�
   assert.deepEqual(s.solo.folderServers(s.shop), { ok: [], ask: ['db'] });
   write('npx');
   assert.deepEqual(s.solo.folderServers(s.shop), { ok: ['db'], ask: [] });
-  // main.mjs 의 확인 창 넷(작업 가져오기는 둘: 그냥 가져오기·끝내고 가져오기)도 창을 띄울 때 읽은 내용으로 적음
+  // main.mjs 의 확인 창 넷(작업 가져오기는 둘: 그냥 가져오기·끝내고 가져오기)과 폰에서 작업 가져오기도 물을 때 읽은 내용으로 적음
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   assert.equal([...main.matchAll(/markServers\([\w.]+, servers\)/g)].length, 0);
-  assert.equal([...main.matchAll(/markServers\([\w.]+, servers, true, has\)/g)].length, 4);
+  assert.equal([...main.matchAll(/markServers\([\w.]+, servers, true, has\)/g)].length, 5);
 });

@@ -40,3 +40,17 @@ export function useStops(key, read) {
   const mine = got.key === key && !!got.done;
   return { stops: (mine && got.stops) || null, wait: key !== null && !mine };
 }
+
+/** 지금 Mac 이 info 에 알린 기능인지(예: redraft·svcRetry). 읽기 전·옛 Mac·끊김이면 false 라, 옛 Mac 에서는 단추를 보이지 않아요 */
+export function useMacFlag(remote, flag) {
+  const sid = remote?.mac?.sid || '';
+  const gen = remote?.macGen;
+  const [got, setGot] = useState(null); // { sid, on }
+  useEffect(() => {
+    if (!sid || typeof remote?.info !== 'function') return undefined;
+    let live = true;
+    readMacOnce(remote, 'info', () => remote.info()).then((v) => { if (live) setGot({ sid, on: v?.[flag] === true }); }, () => {});
+    return () => { live = false; };
+  }, [remote, sid, gen, flag]);
+  return got?.sid === sid && got.on === true;
+}

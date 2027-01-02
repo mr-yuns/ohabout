@@ -12,7 +12,8 @@ import { freshParts, heldRows, heldSteps, nowList, nowSteps, sawParts, saysState
 import { useSecond } from '@app/lib/useSecond.js';
 import { Busy, Icon, Sheet, errorText, haptic } from './parts.jsx';
 import { AgentOpen, StepOpen } from './agentOpen.js';
-import { AgentSteps, AskLines, Board, StepsOpen, diffLabel, hasAsks, imageCount, toolInput, toolOutput } from './AiSteps.jsx';
+import { AgentSteps, AllOutput, AskLines, Board, DiffBody, StepsOpen, ToolBody, diffLabel, hasAsks, hasDiffBody, imageCount, isCommand, outputOf, toolInput, toolOutput } from './AiSteps.jsx';
+import { StepSrc, canFetch, useStepData } from './stepData.js';
 import { stepLabel } from '../../../app/electron/ai/toolSteps.mjs';
 import { shownStatus } from '../../../app/electron/ai/denyText.mjs';
 import { Elapsed, StepList, StopAll, TodoList } from './TurnProgress.jsx';
@@ -102,31 +103,35 @@ export function TaskPage({ x, remote = null, skew = 0, run = null }) {
 const Card = ({ title, tail = '', children }) => <section className="step-card"><header><b>{title}</b>{tail ? <span className="step-card-meta">{tail}</span> : null}</header>{children}</section>;
 
 /** 명령과 결과 카드(tail: "종료 1 · 3.2초") */
-function CommandCards({ input = '', output = '', tail = '' }) {
+function CommandCards({ input = '', output = '', tail = '', all = null }) {
   const { t } = useT();
   return (
     <>
       {input ? <Card title={t('ai.tasks.kind.shell')}><pre className="selectable">{input}</pre></Card> : null}
-      {output || tail ? <Card title={t('ai.parts.result')} tail={tail}>{output ? <pre className="selectable">{output}</pre> : null}</Card> : null}
+      {output || tail ? <Card title={t('ai.parts.result')} tail={tail}>{output ? <pre className="selectable">{output}</pre> : null}{all}</Card> : null}
     </>
   );
 }
 
 // 끝난 모습의 말(실패·거절함·막힘·멈춤). 이름과 견주지 않아요(이름에 "멈춤"이 들었을 수 있음): 제목이 이미 "거절함 · …"으로 시작할 때만 빼요
 const stateWordOf = (p, name) => (p.status === 'running' || saysState(name, p) ? '' : STATUS_LABEL[shownStatus(p)] || '');
-/** 명령이 아닌 한 일: 판의 제목(name)이 그 일의 이름이라 단계 줄을 되풀이하지 않고, 제목에 없는 것만 보여요(정함 166) */
+/** 명령이 아닌 한 일: 판의 제목(name)이 그 일의 이름이라 단계 줄을 되풀이하지 않고, 제목에 없는 것만 보여요(정함 166).
+ * 그 아래에 그 일의 입력·결과(도구)나 고친 내용(파일)을 Mac 과 같이 보여요. 바로 오지 않은 것은 Mac 에서 받아요(stepData.js) */
 function OneStep({ p, name }) {
   const { t } = useT();
-  const n = imageCount(p);
   const file = p.kind === 'diff';
+  const src = useContext(StepSrc);
+  const detail = file ? hasDiffBody(p, src) : p.kind === 'tool' && p.group !== 'agent' && !!(toolInput(p) || toolOutput(p) || p.url || canFetch(src, p));
+  const n = imageCount(p);
   const bits = [file ? diffLabel(p, t) : stepLabel(p), file ? `+${num(p.added || 0)} −${num(p.removed || 0)}` : '', n > 0 ? t('ai.parts.imageCount', { n }) : '', toolMeta(p)].filter((x) => x && !name.includes(x)).concat(stateWordOf(p, name) || []);
   const why = failNote(p) || p.note || '';
-  const line = bits.join(' · ') || (hasAsks(p) || why ? '' : t('ai.tasks.state.done')); // 더 보일 것이 없어도 판이 비지 않게
+  const line = bits.join(' · ') || (hasAsks(p) || why || detail ? '' : t('ai.tasks.state.done')); // 더 보일 것이 없어도 판이 비지 않게
   return (
     <>
       <AskLines p={p} />
       {why ? <p className="agent-detail-hint selectable">{why}</p> : null}
       {line ? <p className="agent-detail-hint">{line}</p> : null}
+      {detail ? <div className="step-one-body">{file ? <DiffBody p={p} /> : <ToolBody p={p} />}</div> : null}
     </>
   );
 }
@@ -135,15 +140,19 @@ function OneStep({ p, name }) {
 function StepPage({ step, parts, me }) {
   const { t } = useT();
   const tools = parts.filter((p) => p.kind === 'tool');
-  const one = tools.length === 1 && parts.every((p) => p === tools[0] || p.kind === 'text') && (toolInput(tools[0]) || typeof tools[0].output === 'string') ? tools[0] : null;
+  const src = useContext(StepSrc);
+  // 명령 하나: 명령과 결과 카드. 받은 출력이 잘렸으면(more) 나머지를 Mac 에서 받아 그 카드에 채워요
+  const one = tools.length === 1 && isCommand(tools[0]) && parts.every((p) => p === tools[0] || p.kind === 'text') && (toolInput(tools[0]) || typeof tools[0].output === 'string' || canFetch(src, tools[0])) ? tools[0] : null;
+  const got = useStepData(one, !!one);
   if (parts.length === 1 && parts[0].kind === 'todo') return <TodoList items={parts[0].items} />;
   const work = parts.filter((p) => (p.kind === 'tool' || p.kind === 'diff') && !p.parent);
   const named = String(step?.id || '').startsWith('w:');
   if (!one && named && parts.length === 1 && work.length === 1) return <OneStep p={work[0]} name={String(step.name || '')} />;
-  // 말에 딸린 하나뿐인 일이면 어떻게 승인했는지까지 바로 보이게 펼친 채로
-  if (!one) return <StepsOpen.Provider value={work.length === 1 && hasAsks(work[0])}><AgentSteps parts={parts} me={me} /></StepsOpen.Provider>;
-  const input = toolInput(one);
-  const output = toolOutput(one);
+  // 말에 딸린 하나뿐인 일이면 어떻게 승인했는지와 그 일의 입력·결과나 고친 내용까지 바로 보이게 펼친 채로.
+  // 아직 도는 일·보조 에이전트는 접은 채(Mac TurnProgress StepBody 의 AskShown 'open' 과 같은 규칙)
+  if (!one) return <StepsOpen.Provider value={work.length === 1 && !step?.running && step?.kind !== 'agent'}><AgentSteps parts={parts} me={me} /></StepsOpen.Provider>;
+  const input = typeof got.data?.input === 'string' ? got.data.input.trim() : toolInput(one);
+  const output = outputOf(got.data, one);
   const said = parts.filter((p) => p !== one);
   // "종료 1 · 3.2초". 멈춘 명령은 멈췄다고도(Mac 과 같게), 종료 코드가 말해 주는 실패는 되풀이하지 않아요
   const tail = [Number.isInteger(one.exit) && one.status === 'error' ? '' : stateWordOf(one, named ? step.name : ''), toolMeta(one)].filter(Boolean).join(' · ');
@@ -151,8 +160,9 @@ function StepPage({ step, parts, me }) {
     <>
       {said.length ? <AgentSteps parts={said} me={me} /> : null}
       <AskLines p={one} />
-      <CommandCards input={input} output={output} tail={tail} />
-      {typeof one.output === 'string' || ['running', 'denied'].includes(one.status) ? null : <p className="agent-detail-hint">{t('mobile.aiParts.outputOnMac')}</p>}
+      <CommandCards input={input} output={output} tail={tail} all={got.data?.hasFull ? <AllOutput p={one} /> : null} />
+      {got.busy ? <p className="agent-detail-hint">{t('mobile.notices.loading')}</p> : null}
+      {typeof one.output === 'string' || typeof got.data?.output === 'string' || got.busy || ['running', 'denied'].includes(one.status) ? null : <p className="agent-detail-hint">{t('mobile.aiParts.outputOnMac')}</p>}
     </>
   );
 }
@@ -245,10 +255,10 @@ export function WorkSheet({ ctl, remote, scope, snap, me = null, toast }) {
   const render = (v, active) => {
     if (v.list) return <NowPage rows={last.current.shown || { live: [], bg: [], done: [] }} steps={last.current.steps?.over ? fresh(last.current.steps.shown) : last.current.steps?.shown} remote={remote} onOpen={openRow} onStop={stopIds} />;
     if (v.agent) return <AgentPage id={`${v.agent.taskId || v.agent.toolUseId || v.key}`} remote={remote} scope={scope} agentRef={v.agent} active={active && open} snap={snap} me={me} toast={toast}
-      onHead={(h) => setHeads((cur) => ({ ...cur, [v.key]: h }))} onFile={(f) => push(f)} onFiles={() => push({ files: true, title: t('review.title') })} />;
+      onHead={(h) => setHeads((cur) => ({ ...cur, [v.key]: h }))} onFile={(f) => push(f)} onFiles={() => push({ files: true, title: t('review.title') })} onShow={snap.goTurn ? (ref) => { close(); snap.goTurn(ref); } : null} />;
     if (v.task) return <TaskPage x={taskOf(v.task)} remote={remote} skew={snap.skew} run={taskCommand(taskOf(v.task), { entries: snap.entries, live: snap.parts })} />;
     if (v.file || v.files) return <><AskLines p={{ asked: askedOnce((v.step?.parts || []).filter((p) => p.kind === 'diff').flatMap((p) => p.asked || [])) }} /><ReviewBody req={{ scope: v.turn ? 'turn' : 'uncommitted', turn: v.turn, only: v.file ? { file: v.file, path: v.path || '', root: v.root || 0 } : null }} remote={remote} scope={scope} send={snap.send} checking={snap.checking} ready={snap.ready} toast={toast} onClose={close} /></>;
-    return <StepPage step={v.step} parts={fresh(v.step.parts)} me={me} />;
+    return <StepSrc.Provider value={v.src || null}><StepPage step={v.step} parts={fresh(v.step.parts)} me={me} /></StepSrc.Provider>;
   };
   const headOf = heads[top?.key];
   const task = top?.task ? taskOf(top.task) : null;

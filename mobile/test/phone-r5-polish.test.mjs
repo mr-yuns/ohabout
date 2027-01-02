@@ -169,3 +169,7 @@ test('기기·차단 목록 줄 사이 선은 이름 글 자리부터, 검색 �
   const src = read('../src/ui/RoomMessageSearch.jsx');
   assert.match(src, /const glueAt = \(part\) => part\.replace\(\/@\(\?=\\S\)\/g, '@\\u2060'\);/);
 });
+
+test('에이전트 답변 문단은 줄 길이를 맞추느라 오른쪽을 비우지 않아요', () => {
+  assert.match(css, /\.ai-card \.msg-body p \{ text-wrap: wrap; \}/);
+});

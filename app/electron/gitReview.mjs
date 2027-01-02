@@ -52,7 +52,7 @@ const LIST_BYTES = 4 * 1024 * 1024;
 const DIFF_CONFIG = [['diff.noprefix', 'false'], ['diff.mnemonicPrefix', 'false'], ['diff.suppressBlankEmpty', 'false'], ['diff.relative', 'false'], ['core.quotePath', 'false'], ['apply.whitespace', 'nowarn']];
 const DIFF = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all', '-M', '-U3', '--src-prefix=a/', '--dst-prefix=b/'];
 
-const bad = (key, code = 'review_input') => localError(t(`review.error.${key}`), { code });
+const bad = (key, code = 'review_input') => localError(t(`review.error.${key}`), { code, key: `review.error.${key}` }); // key: 다른 언어의 폰이 다시 그려요(원격 review.*)
 const noOriginal = (paths) => localError(t('review.error.noOriginal', { name: namesShown(paths) }), { code: 'review_no_original' });
 
 /** 보호 환경에 설정 몇 개를 더 붙입니다(guardEnv 가 쓴 GIT_CONFIG_COUNT 뒤에 이어서). */
@@ -920,7 +920,7 @@ async function actOn(repo, req, { run, confirm, trash }) {
           return plan;
         };
         const first = await next();
-        await ask({ kind: 'all', n: todo.length, ...trashed(first) });
+        await ask({ kind: 'all', n: todo.length, paths: todo.map((f) => f.path), ...trashed(first) }); // paths: 폰 확인 표시(mark)가 되돌릴 파일까지 담게(remoteReview askOf)
         await revertFiles(repo, run, asked(await next(), first), trash);
         if (left.size) return { ok: true, notice: t('review.revertedSome', { n: todo.length, name: namesShown([...left]) }) };
         break;

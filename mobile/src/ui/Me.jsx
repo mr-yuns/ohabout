@@ -48,6 +48,10 @@ import { macWhy } from './macWhy.js';
 import { cleanLanguage } from '@core/i18n/locale.mjs';
 import { useT, languageChoices, languageName } from '@app/lib/i18n.jsx';
 import { ColorWell } from '@app/components/ColorWell.jsx';
+import { AppMark } from '@app/ui/AppMark.jsx';
+import { useAppIcon } from '@app/lib/appIcon.js';
+import { APP_ICON_IDS } from '@core/appIcon.mjs';
+import { pickAppIcon } from '../bridge/appIcon.js';
 import { ACCENT_PRESETS, DEFAULT_CUSTOM_ACCENT, applyAccent, hexOf, isHexColor } from '@core/accent.mjs';
 
 // 상태 → 사전 이름(언어를 바꾸면 그리는 때 다시 읽어요)
@@ -81,7 +85,7 @@ export function Page({ title, onBack, children, right, onPull, guard, dirty = fa
 // 봇 설정(Mac 설정 › 봇과 같은 내용·같은 값): 별칭(서버 personal_bots), 다른 사람이 내 봇 부르기의 기본값(계정 설정 bot, Mac 과 공유),
 // 사용 기록(다른 사람이 부른 횟수, 서버 bot_calls). 대화마다 따로 정하는 것은 대화 정보에서 해요.
 // 기본 플랫폼은 Mac 처럼 설정 › 에이전트 › 기본값으로 옮겼어요(DefaultPlatformSection, PH-028).
-export function BotPage({ room, user, toast, onBack, onMemory, onAlias, active = true }) {
+export function BotPage({ room, user, toast, onBack, onMemory, onMyStyle, onAlias, active = true }) {
   const { t } = useT();
   const supported = user?.features?.personalBot === true; // 옛 서버는 별칭·사용 기록 경로가 없어요(별칭 자리에 안내만 보임)
   const [bot, setBot] = useState(null); // { alias, defaultName, name }
@@ -126,6 +130,7 @@ export function BotPage({ room, user, toast, onBack, onMemory, onAlias, active =
   useEffect(() => { if (active) void load(); }, [load, active]);
   const defaultName = defaultBotName(botOwnerName(user), t);
   const memory = user?.features?.sealed === true && !!onMemory;
+  const myStyle = user?.features?.sealed === true && !!onMyStyle; // 내 방식도 나만 읽는 잠긴 값(style:mine)이라 같은 서버 기능이 있어야 해요
   const isoOrder = useRef([]); // 줄 차례는 처음 보인 그대로(Mac 이 확인하는 동안 상태가 바뀌어도 줄이 오르내리지 않게, Mac 의 표와 같음)
   if (!isoOrder.current.length && isolation?.platforms?.length) isoOrder.current = isolationRows(isolation.platforms).map((r) => r.id);
   const platforms = isolation && !isolation.error ? isolationRows(isolation.platforms, isoOrder.current) : [];
@@ -135,10 +140,11 @@ export function BotPage({ room, user, toast, onBack, onMemory, onAlias, active =
   return (
     <Page title={t('settings.nav.bot')} onBack={onBack} onPull={() => Promise.all([load(true), loadIso(true)])}>
       {/* 바꿀 수 있는 것 먼저(DP-103): 별칭은 줄 하나 → 고치는 화면(머리 [저장]), 봇 기억. 옛 서버는 별칭이 없어 줄을 두지 않아요 */}
-      {supported || memory ? (
+      {supported || memory || myStyle ? (
         <Section>
           {supported ? <NavRow icon="Edit" tone="mono" title={t('settings.bot.cAlias')} value={bot ? (bot.alias || defaultName) : ''} disabled={!bot} onClick={() => onAlias?.()} /> : null}
           {memory ? <NavRow icon="Bookmark" tone="mono" title={t('settings.bot.cMemory')} onClick={onMemory} /> : null}
+          {myStyle ? <NavRow icon="Sparkle" tone="mono" title={t('settings.myStyle.title')} onClick={onMyStyle} /> : null}
         </Section>
       ) : null}
       {supported ? (
@@ -307,8 +313,9 @@ const themeSummary = (t, theme, systemDark) => {
   return <>{now.mode === 'system' ? t('settings.mode.now', { now: mode }) : mode}<span className="nav-more"><span className="nav-sep"> · </span>{t(`settings.accent.${ACCENTS.includes(now.accent) ? now.accent : ACCENT_PRESETS[0].value}`)}</span></>;
 };
 
-export function DisplayPage({ theme, onTheme, onBack }) {
+export function DisplayPage({ theme, onTheme, toast, onBack }) {
   const { t } = useT();
+  const icon = useAppIcon();
   const now = cleanTheme(theme);
   const set = (patch) => onTheme({ ...now, ...patch });
   const [textSize, setTextSize] = useState(readTextSize);
@@ -416,6 +423,14 @@ export function DisplayPage({ theme, onTheme, onBack }) {
             })}
           </SlideGroup>
         </div>
+      </Section>
+      <Section title={t('settings.appIcon.label')}>
+        <SlideGroup className="icon-picker" variant="ring" item='.icon-choice[aria-checked="true"] .icon-seat' role="radiogroup" aria-label={t('settings.appIcon.label')}>
+          {APP_ICON_IDS.map((id) => (
+            <button key={id} type="button" role="radio" aria-checked={icon === id} className="icon-choice"
+              onClick={() => { if (icon !== id) { haptic('select'); pickAppIcon(id).catch(() => toast?.(t('settings.appIcon.failed'), 'bad')); } }}><span className="icon-seat"><AppMark size={56} icon={id} /></span><span>{t(`settings.appIcon.${id}`)}</span></button>
+          ))}
+        </SlideGroup>
       </Section>
     </Page>
   );

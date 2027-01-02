@@ -10,7 +10,7 @@ import { useKept } from '../lib/keptDraft.js';
 import { PickRoomMenu } from './ServiceBotStart.jsx';
 import { useScrollFollow } from '../lib/scrollFollow.js';
 import { askKindName, canRetryRun, runWhy, setupCardsOf, starterAsks, svcRunBlock, talkOrder } from '../lib/serviceBots.js';
-import { RunOutput, RunText } from './ServiceBotRuns.jsx';
+import { RunOutput, RunSteps, RunText } from './ServiceBotRuns.jsx';
 import { failText, hostMac, stopText, svcQueued, svcWaitText } from '../lib/svcText.js';
 import { useGithubBot } from './ServiceBotGithub.jsx';
 import { useGitlab } from './ServiceBotGitlab.jsx';
@@ -222,6 +222,7 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
                 <BotSays bot={bot} at={r.endedAt} copy={s?.text || ''}>
                   {r.state === 'failed' && <div className="svc-waitline bad selectable"><Icon.Close size={13} /><span>{failText(code)}{runWhy(r) && <small>{t('bots.homeTab.why', { why: runWhy(r) })}</small>}</span></div>}
                   {r.state === 'cancelled' && <div className="svc-waitline"><Icon.Pause size={13} />{stopText(r.error) || t('bots.svcChat.cancelled')}</div>}
+                  <RunSteps bot={bot} r={r} onToast={onToast} />
                   {s?.text && <RunText bot={bot} r={r} className="svc-txt msg-body selectable" />}
                   <RunOutput r={r} />
                   {(again || (r.id === lastId && r.state === 'failed' && FIX[code])) && (

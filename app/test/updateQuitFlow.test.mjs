@@ -291,7 +291,7 @@ test('끄기·업데이트 대기: 위쪽 알림 줄로 늘 보이고 [지금 �
 // ---------- 6. 기본 AI 고르기에서 폴더 확인을 거절해도 AI는 저장
 
 test('기본 폴더 확인 거절: 폴더만 빼고 저장하고 거절로 알림, 실패는 메인의 이유를 한 번만', () => {
-  const set = main.slice(main.indexOf("handle('prefs:set'"), main.indexOf("handle('room:applyDefaultFolder'"));
+  const set = main.slice(main.indexOf('async function setPrefsNow(patch)'), main.indexOf("handle('room:applyDefaultFolder'")); // prefs:set 과 폰의 묻기 카드가 함께 쓰는 저장
   assert.match(set, /if \(answer\.ok\) \{ personal\.defaultFolderApproval = \{ real: details\.real \}; orchestrator\.solo\.markServers\(details\.real, servers, true, has\); \}\n        else folderDeclined = true;/);
   assert.match(set, /if \(folderDeclined\) delete personal\.defaultFolder;/);
   assert.doesNotMatch(set, /if \(!answer\.ok\) return prefsNow\(\);\n        if \(orchestrator\.epoch !== prefsEpoch[^\n]*\n        personal\.defaultFolderApproval/);

@@ -91,7 +91,9 @@ test('판정 카드: 무엇을 물었는지가 제목, 답은 한 번만, 세 �
     assert.match(done, /<p class="msg-title">배포해도 될까요\?<\/p>/);
     assert.equal(done.split('오늘은 괜찮아요').length - 1, 1, '답은 한 번만');
     const record = (byId) => render({ id: 96, roomId: 7, kind: 'decision', authorId: 2, authorName: '한지수', body: '', createdAt: '2026-12-19T10:00:00Z', reactions: [], meta: { questionId: 90, decisionKind: 'review', outcome: 'approve', title: '오늘은 괜찮아요', note: '오늘은 괜찮아요' } }, byId);
-    assert.ok(record(asked).includes(' · 배포해도 될까요?'));
+    // 판정 글은 Mac 과 같은 가운데 한 줄(agent-parity WP5): 제목은 무엇을 물었는지, 사유가 제목과 같으면 한 번만
+    assert.ok(record(asked).includes('‘배포해도 될까요?’'));
+    assert.match(record(asked), /class="msg-center"/);
     assert.equal(record(new Map()).split('오늘은 괜찮아요').length - 1, 1, '제목과 사유가 같으면 한 번만');
     const open = render(card(), asked);
     assert.ok(open.includes(ko('chat.msg.answerLine', { text: '오늘은 괜찮아요' })));

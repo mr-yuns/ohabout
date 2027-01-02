@@ -60,7 +60,7 @@ const ACTION_AREAS = ['notify', 'appearance'];
 const READ_DEPS = ['index', 'screen', 'aiConsents', 'rooms', 'roomInfo', 'botAliases', 'people', 'blocked', 'prefs', 'bots', 'bot', 'triggers', 'user'];
 const AREA_KEYS = Object.freeze({
   notify: ['notifications', 'dnd', 'notifyHours', 'notifyKeywords', 'dockBadge', 'dockBounce'],
-  appearance: ['theme', 'linkPreview', 'compactChat'],
+  appearance: ['theme', 'appIcon', 'linkPreview', 'compactChat'],
   ask: ['askAi'],
   agents: ['defaultAi'],
   bot: ['bot'],

@@ -145,7 +145,7 @@ test('기다림·한도 상태: 시간 앞에 상태를 주의 색으로, O 고�
   }
 });
 
-test('도는 보조 에이전트가 메시지를 받을 수 있으면(자료의 say) 바닥에 메시지 칸, ACP 처럼 멈추는 길만 준 조각도 [멈추기]', async () => {
+test('보조 에이전트에게 말 걸기 칸은 없음(어느 플랫폼도 받지 않음), ACP 처럼 멈추는 길만 준 조각도 [멈추기]', async () => {
   const { AgentPane, I18nProvider } = await load();
   const { default: React } = await import('react');
   const { renderToStaticMarkup } = await import('react-dom/server');
@@ -155,7 +155,7 @@ test('도는 보조 에이전트가 메시지를 받을 수 있으면(자료의 
   assert.match(draw({ id: 'a1', state: 'running', stop: true }), /aria-label="멈추기"/);
   assert.doesNotMatch(draw({ id: 'a1', state: 'running' }), /aria-label="멈추기"/, '멈추는 길이 없으면 단추도 없음');
   const code = readFileSync(new URL('../src/components/AgentPane.jsx', import.meta.url), 'utf8');
-  assert.match(code, /\{view\.live && view\.say && api\?\.agentSay && <AgentSay /);
+  assert.doesNotMatch(code, /AgentSay|agentSay|agent-say/, '받는 플랫폼이 없는 메시지 칸은 Mac·폰 모두에서 뺐어요');
 });
 
 test('작업판을 주지 않는 플랫폼(ACP·읽기 전의 Codex): 홈이 실제로 넘기는 판으로도 도는 보조 에이전트는 "돌고 있음"과 [멈추기]', async () => {

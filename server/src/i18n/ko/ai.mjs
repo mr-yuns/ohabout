@@ -930,8 +930,6 @@ export default {
     empty: '한 일이 없어요.',
     cut: '앞의 것은 빼고 보여요',
     showInChat: '대화에서 보기',
-    say: '이 보조 에이전트에게 메시지',
-    sayFailed: '보내지 못했어요.',
     cutCount: (p, h) => `앞의 ${h.number(p.n)}개는 빼고 보여요`,
   },
   // 오른쪽 파일 칸(FilePane.jsx)

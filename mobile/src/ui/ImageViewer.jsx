@@ -79,6 +79,7 @@ export default function ImageViewer({ src, alt, title, subtitle, loadFull = null
   const boxes = useRef(new Map()); // 장의 이름표 → 그 장의 칸
   const view = useRef({ s: 1, t: { x: 0, y: 0 } });
   const box = useRef({ W: 0, H: 0, fit: NONE });
+  const center = useRef(null);
   const pointers = useRef(new Map());
   const gesture = useRef(null);
   const lastTap = useRef(null);
@@ -147,6 +148,20 @@ export default function ImageViewer({ src, alt, title, subtitle, loadFull = null
     el.style.transition = animate ? 'transform var(--iv-dur, .22s) var(--ease, ease)' : 'none';
     el.style.transform = `translate(-50%, -50%) translate(${pan.x}px, ${pan.y}px) scale(${s})`;
   }, [img]);
+  // 두 손가락에서 번갈아 오는 좌표는 모두 계산하되 그림은 프레임마다 한 번만 옮겨요.
+  const paint = useRef(null);
+  const cancelPaint = useCallback(() => {
+    if (paint.current !== null) cancelAnimationFrame(paint.current);
+    paint.current = null;
+  }, []);
+  useLayoutEffect(() => cancelPaint, [key, cancelPaint]);
+  const paintView = () => {
+    if (paint.current !== null) return;
+    paint.current = requestAnimationFrame(() => {
+      paint.current = null;
+      apply(false);
+    });
+  };
   const low = useRef(0); // 아래로 끌린 만큼
   // 아래로 끈 만큼 장을 내리고 바탕을 흐리게. 동영상도 함께 내려가게 그림이 아니라 장의 칸을 옮겨요
   const lift = useCallback((y, animate = false) => {
@@ -233,6 +248,7 @@ export default function ImageViewer({ src, alt, title, subtitle, loadFull = null
     const st = stage.current;
     const el = img();
     if (!st) return;
+    center.current = null;
     const W = st.clientWidth;
     const H = st.clientHeight;
     const f = el?.naturalWidth ? fitSize(W, H, el.naturalWidth, el.naturalHeight) : NONE;
@@ -337,8 +353,11 @@ export default function ImageViewer({ src, alt, title, subtitle, loadFull = null
 
   // 칸 가운데 기준 좌표
   const at = (e) => {
-    const r = stage.current.getBoundingClientRect();
-    return { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 };
+    if (!center.current) {
+      const r = stage.current.getBoundingClientRect();
+      center.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+    return { x: e.clientX - center.current.x, y: e.clientY - center.current.y };
   };
   const two = () => {
     const [a, b] = [...pointers.current.values()];
@@ -359,8 +378,10 @@ export default function ImageViewer({ src, alt, title, subtitle, loadFull = null
     const film = on && e.target.closest('video');
     if (film && e.clientY > film.getBoundingClientRect().bottom - PLAY_BAR) return;
     if (!on) { e.preventDefault(); grab(e); } // 얹은 것 위에서는 끌기로 정해진 뒤에 잡아요(먼저 잡으면 단추가 눌리지 않음)
-    pointers.current.set(e.pointerId, at(e));
-    if (pointers.current.size === 1) startPan(at(e));
+    if (!pointers.current.size) center.current = null;
+    const point = at(e);
+    pointers.current.set(e.pointerId, point);
+    if (pointers.current.size === 1) startPan(point);
     else if (pointers.current.size === 2 && !/side|down/.test(gesture.current?.mode) && zooms()) {
       const { d, m } = two();
       gesture.current = { kind: 'pinch', start: { d, m, s: view.current.s, t: { ...view.current.t } } };
@@ -378,7 +399,7 @@ export default function ImageViewer({ src, alt, title, subtitle, loadFull = null
     if (g.kind === 'pinch' && pointers.current.size >= 2) {
       const next = pinch(g.start, two(), f, W, H);
       view.current = next;
-      apply(false);
+      paintView();
       return;
     }
     if (g.kind !== 'pan' || pointers.current.size > 1) return;
@@ -406,7 +427,7 @@ export default function ImageViewer({ src, alt, title, subtitle, loadFull = null
       lift(g.dragY);
     } else if (g.zoomed) {
       view.current.t = clampPan({ x: g.t0.x + dx, y: g.t0.y + dy }, view.current.s, f, W, H);
-      apply(false);
+      paintView();
     }
   };
 
@@ -414,6 +435,7 @@ export default function ImageViewer({ src, alt, title, subtitle, loadFull = null
     if (!pointers.current.has(e.pointerId)) return;
     if (e.type === 'lostpointercapture' && e.target !== e.currentTarget) return; // 동영상·단추에서 시작한 손가락을 이 칸이 넘겨받음
     const p = pointers.current.get(e.pointerId);
+    if (paint.current !== null) { cancelPaint(); apply(false); }
     pointers.current.delete(e.pointerId);
     const g = gesture.current;
     const { W, H, fit: f } = box.current;

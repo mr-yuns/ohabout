@@ -53,7 +53,7 @@ test('PH-018 새 작업 시트: 입력창 카드 아랫줄에 [그림 붙이기]
   const home = read('../src/ui/HomeAi.jsx');
   const box = home.slice(home.indexOf('function StartBox('), home.indexOf('/** 홈 대화 하나 */'));
   assert.match(box, /<AiAttachButton ask=\{picking\} disabled=\{busy\}[^\n]*\n\s*\{mode\.on \? <StartModeChip ai=\{kind\} mode=\{mode\.shown\}[^\n]*\n\s*<span className="grow" \/>/, '왼쪽 [＋]·승인 방식, 가운데 빈 칸, 오른쪽 모델 칩');
-  assert.match(box, /<div className="composer-card" \{\.\.\.writeArea\}>\n\s*<AiFileTiles files=\{attach\.files\} busy=\{busy\} onRemove=\{attach\.remove\} \/>\n\s*<AiImageChip image=\{image\} onRemove=\{\(\) => setImage\(null\)\} \/>/, '새 Mac 은 파일 타일, 옛 Mac 은 그림 칩: 입력창 카드 맨 위(작업 화면과 같은 자리)');
+  assert.match(box, /<div className="composer-card" \{\.\.\.writeArea\}>\n\s*<AiFileTiles files=\{attach\.files\} busy=\{busy\} filing=\{filing\} onRemove=\{attach\.remove\} \/>\n\s*<AiImageChip image=\{image\} onRemove=\{\(\) => setImage\(null\)\} \/>/, '새 Mac 은 파일 타일, 옛 Mac 은 그림 칩: 입력창 카드 맨 위(작업 화면과 같은 자리)');
   assert.match(box, /if \(!fileLimits\) return image \? \{ image: \{ name: image\.name, bytes: image\.bytes, placeOk: image\.placeOk \} \} : undefined;/, '옛 Mac 은 그림 한 장 그대로');
   assert.match(box, /files: attached, c: \{ body, typed: text, list: attach\.files, img: image \}/);
   assert.match(readFileSync(new URL('../src/ui/startTask.js', import.meta.url), 'utf8'), /\(askId\) => remote\.solo\.send\(key, c\.body, \{ \.\.\.files\(key\), askId \}\)/, '다시 눌러도 같은 번호(send-once.test.mjs)');
@@ -214,7 +214,9 @@ test('PH-018 여러 파일(순수): 새 Mac 이 알려 준 한도로 첨부, 큰
   const home = read('../src/ui/HomeAi.jsx');
   const box = home.slice(home.indexOf('function StartBox('), home.indexOf('/** 홈 대화 하나 */'));
   assert.match(box, /<AiAttachButton ask=\{picking\} disabled=\{busy\} \{\.\.\.\(fileLimits \? \{ onFiles:/, '새 Mac 은 여러 파일 고르개');
-  assert.match(box, /\{filing \? <p className="sheet-note" role="status">\{t\('mobile\.aiParts\.fileSending', filing\)\}<\/p> : null\}/, '진행 안내');
+  assert.match(box, /<AiFileTiles files=\{attach\.files\} busy=\{busy\} filing=\{filing\} onRemove=\{attach\.remove\} \/>/, '진행은 타일의 고리로');
+  assert.match(box, /\{busy && !attach\.files\.length \? <Spinner small \/> : <Icon\.Up/, '파일을 보낼 때는 단추가 돌지 않음(타일 고리 하나)');
+  assert.doesNotMatch(box, /fileSending/);
   assert.match(box, /e\?\.file \? t\('mobile\.aiParts\.fileSendFailed', \{ name: e\.file, reason: errorText\(e\) \}\)/, '실패한 파일 이름');
   // 다시 시도(감사 P2-4): 그 작업에 Mac 이 받아 준 번호를 파일마다 기억해 다시 올리지 않고, 묶음 번호는 작업이 바뀌거나 시트를 새로 열면 새로
   assert.match(box, /if \(uploaded\.current\?\.key !== key\) uploaded\.current = \{ key, batch: newBatch\(\), ids: new Map\(\) \};/);
@@ -225,5 +227,5 @@ test('PH-018 여러 파일(순수): 새 Mac 이 알려 준 한도로 첨부, 큰
   assert.match(parts, /<PhotoSheet open=\{open\}[^\n]*onPhotos=\{onFiles\} onFiles=\{onFiles\}/, '사진 판의 사진도 파일도 여러 개');
   assert.match(read('../src/ui/PhotoSheet.jsx'), /<input ref=\{files\} type="file" multiple hidden/, '종류를 가리지 않고 여러 개');
   assert.match(parts, /<ul className="composer-files">/, '채널 입력칸과 같은 타일');
-  for (const d of [ko, en]) for (const k of ['mobile.aiParts.attachFiles', 'mobile.aiParts.fileTooBig', 'mobile.aiParts.fileSending', 'mobile.aiParts.fileSendFailed', 'composer.consent.facts.title.files', 'composer.consent.scope.files']) assert.notEqual(d(k), k);
+  for (const d of [ko, en]) for (const k of ['mobile.aiParts.attachFiles', 'mobile.aiParts.fileTooBig', 'mobile.aiParts.fileSendFailed', 'composer.consent.facts.title.files', 'composer.consent.scope.files']) assert.notEqual(d(k), k);
 });

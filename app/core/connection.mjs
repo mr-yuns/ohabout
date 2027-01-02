@@ -307,12 +307,20 @@ export class Connection extends Emitter {
     return this.download(`/api/feedback/${feedbackId}/files/${fileId}`);
   }
 
+  // 폰이 내 Mac 에 넘긴 에이전트 첨부(잠긴 바이트, docs/remote-ai.md '서버로 보내기'). 주소가 /api/me/drops 로 고정된 전용 통로이고,
+  // 푸는 열쇠는 원격 메시지(내 공개 열쇠로 잠김)에만 있어요. 받은 뒤 지우기는 api('DELETE', …)로.
+  // max: 받을 잠긴 바이트의 상한(폰이 알린 크기 + 28). 서버가 알린 길이가 넘거나 없으면 본문을 읽지 않고 끊어요(서버를 믿지 않아도 메모리를 채우지 못하게)
+  dropDownload(id, max) {
+    if (typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id)) return Promise.reject(keyed(400, 'bad_request', 'core.conn.downloadFailed'));
+    return this.#reread((left) => this.#download(`/api/me/drops/${id}`, left, max), { timeout: 5 * 60e3 });
+  }
+
   // 첨부 파일 받기(잠긴 채로). 읽기라서 붙어 있는데 실패하면 스스로 다시 받아요.
   download(path) {
     return this.#reread((left) => this.#download(path, left), { timeout: 5 * 60e3 }); // 다시 받기까지 모두 합쳐 정한 시간 안에서
   }
 
-  async #download(path, timeout) {
+  async #download(path, timeout, max = 0) {
     let res;
     try {
       res = await this.#fetch(this.serverUrl + path, { headers: { 'Accept-Language': getLocale(), 'Content-Language': getLocale(), Authorization: `Bearer ${this.token}` }, signal: AbortSignal.timeout(timeout) });
@@ -322,6 +330,10 @@ export class Connection extends Emitter {
     if (!res.ok) {
       const json = await res.json().catch(() => null);
       throw json?.error?.message ? new ApiError(res.status, json.error.code || 'download_failed', json.error.message) : keyed(res.status, json?.error?.code || 'download_failed', 'core.conn.downloadFailed');
+    }
+    if (max && !(Number(res.headers.get('content-length')) <= max)) {
+      try { await res.body?.cancel(); } catch { /* 이미 닫힘 */ }
+      throw keyed(413, 'too_big', 'core.conn.downloadFailed');
     }
     // 받은 것은 잠긴 바이트입니다. messageId: 이 파일이 붙은 글(그 글을 풀어야 파일의 열쇠·이름·종류를 압니다).
     return { bytes: new Uint8Array(await res.arrayBuffer()), messageId: Number(res.headers.get('x-message-id')) || null };

@@ -30,6 +30,7 @@ const ToolDetail = later(() => import('./Tools.jsx'), 'ToolDetail');
 const Ask = later(() => import('./Ask.jsx'), 'default');
 const [BotMemoryPage, BotMemoryRoomsPage] = ['BotMemoryPage', 'BotMemoryRoomsPage'].map((name) => later(() => import('./BotMemory.jsx'), name));
 const AgentConnectionsPage = later(() => import('./AgentConnections.jsx'), 'AgentConnectionsPage');
+const MyStylePage = later(() => import('./MyStyle.jsx'), 'MyStylePage');
 const [MacGuidePage, MacHowPage] = ['default', 'MacHowPage'].map((name) => later(() => import('./SetupMac.jsx'), name));
 import { FeedbackPage, WhatsNewPage } from './SettingsApp.jsx';
 import { SoloChat } from './HomeAi.jsx';
@@ -107,13 +108,15 @@ export const ROUTES = {
   'settings.password': (p, c) => <PasswordPage room={c.room} toast={c.toast} onBack={c.back} />,
   'settings.push': (p, c) => <PushPage room={c.room} push={c.push} toast={c.toast} onBack={c.back} />,
   'settings.aiPermissions': (p, c) => <AiPermissionsPage room={c.room} user={c.user} rooms={c.rooms} more={c.roomsMore} spaces={c.spaces} spaceId={c.space?.id} toast={c.toast} onBack={c.back} onMacGuide={() => c.go('settings.mac')} />,
-  'settings.bot': (p, c) => <BotPage room={c.room} user={c.user} toast={c.toast} onBack={c.back} onMemory={() => c.go('settings.botMemory')} onAlias={() => c.go('settings.botAlias')} active={p.active} />,
+  'settings.bot': (p, c) => <BotPage room={c.room} user={c.user} toast={c.toast} onBack={c.back} onMemory={() => c.go('settings.botMemory')} onMyStyle={() => c.go('settings.myStyle')} onAlias={() => c.go('settings.botAlias')} active={p.active} />,
+  // 내 방식(Mac 설정 › 봇 › 내 방식과 같은 값, app/core/myStyleStore.mjs)
+  'settings.myStyle': (p, c) => <MyStylePage room={c.room} toast={c.toast} onBack={c.back} />,
   'settings.botAlias': (p, c) => <BotAliasPage room={c.room} user={c.user} toast={c.toast} onBack={c.back} />,
   // 봇 기억(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): 기억이 있는 채널·다이렉트 메시지 목록 → 한 곳의 기억(정보 화면에서도 바로 들어옴)
   'settings.botMemory': (p, c) => <BotMemoryRoomsPage room={c.room} rooms={c.rooms} onBack={c.back} onOpen={(roomId) => c.go('settings.botMemory.room', { roomId })} />,
   'botMemory.room': (p, c) => <BotMemoryPage room={c.room} roomId={p.roomId} title={c.rooms.find((r) => r.id === p.roomId)?.title || ''} place={c.rooms.find((r) => r.id === p.roomId) || null} toast={c.toast} onBack={c.back} />,
   'settings.botMemory.room': (p, c) => ROUTES['botMemory.room'](p, c), // 설정에서 들어온 같은 화면(아래 탭 막대가 남아요, PA7-24)
-  'settings.display': (p, c) => <DisplayPage theme={c.shared?.theme} onTheme={(t) => c.setShared('theme', t)} onBack={c.back} />,
+  'settings.display': (p, c) => <DisplayPage theme={c.shared?.theme} onTheme={(t) => c.setShared('theme', t)} toast={c.toast} onBack={c.back} />,
   'settings.language': (p, c) => <LanguagePage language={c.shared?.language} onLanguage={(l) => c.setShared('language', l)} onBack={c.back} />,
   'settings.devices': (p, c) => <DevicesPage room={c.room} toast={c.toast} onBack={c.back} />,
   'settings.about': (p, c) => <AboutPage prefs={c.room.prefs} onBack={c.back} onWhatsNew={() => c.go('settings.whatsNew')} />,
@@ -128,11 +131,11 @@ export const ROUTES = {
   'settings.blocked': (p, c) => <BlocksPage room={c.room} onBack={c.back} toast={c.toast} />,
   // 설정 › 에이전트 연결: 내 Mac 에서 연결한 에이전트(보기만).
   'settings.agents': (p, c) => <AgentConnectionsPage room={c.room} user={c.user} shared={c.shared} toast={c.toast} onBack={c.back} onConsent={() => c.go('settings.aiPermissions')} />,
-  'homeAi.chat': (p, c) => <SoloChat room={c.room} active={p.active} sKey={p.key} ai={p.ai} name={p.name} cwd={p.cwd} mac={p.mac} fromPush={!!p.push} tasks={c.alertTasks} me={c.me} toast={c.toast} onBack={c.back} onOpen={(r) => c.go(...taskPlace(r))} onTasks={() => c.showTab('ai')} />,
+  'homeAi.chat': (p, c) => <SoloChat room={c.room} active={p.active} sKey={p.key} ai={p.ai} name={p.name} cwd={p.cwd} mac={p.mac} fromPush={!!p.push} tasks={c.alertTasks} me={c.me} rooms={c.rooms} spaces={c.spaces} toast={c.toast} onBack={c.back} onOpen={(r) => c.go(...taskPlace(r))} onTasks={() => c.showTab('ai')} />,
   // 서비스 봇 하나(에이전트 탭의 서비스 봇 쪽·알림에서): 대화·실행 기록·승인(D-38). 만들기와 설정은 Mac 에서
-  'svcBot.chat': (p, c) => <SvcBotChat key={p.botId} room={c.room} botId={p.botId} name={p.name} from={p.push} active={p.active} me={c.me} rooms={c.rooms} toast={c.toast} onBack={c.back} />,
+  'svcBot.chat': (p, c) => <SvcBotChat key={p.botId} room={c.room} botId={p.botId} name={p.name} from={p.push} active={p.active} me={c.me} rooms={c.rooms} toast={c.toast} onBack={c.back} onOpenRoom={c.openRoom} />,
   'channelAi.room': (p, c) => (
-    <WorkspaceScreen room={c.room} roomId={p.roomId} decisionId={p.decisionId} active={p.active} onViewMessage={(id) => c.openRoom(p.roomId, { focusId: id })} roomTitle={c.rooms.find((r) => r.id === p.roomId)?.title || ''} place={c.rooms.find((r) => r.id === p.roomId) || null} me={c.user} toast={c.toast} onBack={c.back} />
+    <WorkspaceScreen room={c.room} roomId={p.roomId} decisionId={p.decisionId} active={p.active} onViewMessage={(id, threadId = null) => c.openRoom(p.roomId, threadId ? { threadId, focusId: id } : { focusId: id })} onFlowOpen={() => c.openRoom(p.roomId, { stage: true })} onMemory={c.user?.features?.sealed === true ? () => c.go('botMemory.room', { roomId: p.roomId }) : null} roomTitle={c.rooms.find((r) => r.id === p.roomId)?.title || ''} place={c.rooms.find((r) => r.id === p.roomId) || null} me={c.user} toast={c.toast} onBack={c.back} />
   ),
 };
 

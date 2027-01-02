@@ -1394,10 +1394,13 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
 
   if (m.kind === 'decision') {
     const label = outcomeLabel(kind, m.meta?.outcome, m.meta?.choice);
+    // 제목은 무엇을 물었는지(질문의 첫 줄), 사유가 답의 첫 줄(제목)과 같으면 한 번만(폰 DecisionLine 과 같은 규칙, DM-99)
+    const asked = m.meta?.questionId ? askedLine(ctx.getMsg?.(m.meta.questionId), t) : '';
+    const note = !asked && sameAnswer(m.meta?.title, m.meta?.note) ? '' : plainPreview(m.meta?.note);
     return (
       <>
         <EventLine id={m.id} flash={flash}>
-          {tSlots(t, m.meta?.choice === 'reply' ? 'chat.msg.decidedReply' : 'chat.msg.decided', { who: <Who m={m} ctx={ctx} />, label: <b>{label}</b> }, { title: plainPreview(m.meta?.title), labelText: label, note: plainPreview(m.meta?.note) })}
+          {tSlots(t, m.meta?.choice === 'reply' ? 'chat.msg.decidedReply' : 'chat.msg.decided', { who: <Who m={m} ctx={ctx} />, label: <b>{label}</b> }, { title: asked || plainPreview(m.meta?.title), labelText: label, note })}
         </EventLine>
         {ctx.onDecisionWork && m.targetUserId === user.id && m.meta?.requestId && !['closed', 'superseded'].includes(m.meta.outcome) &&
           <div className="event-thread"><button type="button" className="link-btn" onClick={() => ctx.onDecisionWork(m.meta.requestId)}>{t('chat.shareBox.resumeInWork')}</button></div>}

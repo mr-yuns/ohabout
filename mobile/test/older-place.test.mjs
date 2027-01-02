@@ -171,3 +171,14 @@ test('적은 옛 글이 붙은 바로 뒤 손을 대고 아래로 끌어도 튀�
     assert.ok(Math.abs(el.scrollTop - to) <= 1, `${ms}ms: ${to} → ${el.scrollTop}`);
   }
 });
+
+for (const [name, open] of [['채널', (t) => openRoom(t, { total: 40 })], ['AI 대화', chat]]) {
+  test(`${name}에서 맨 아래로 단추만 나타날 때 지난 글들의 날짜를 다시 비교하지 않음`, async (t) => {
+    const p = await open(t);
+    const calls = t.mock.method(Date.prototype, 'toDateString');
+    await p.scroll(1400);
+    assert.ok(p.s.all('.to-bottom').length);
+    assert.ok(p.n() >= 30);
+    assert.ok(calls.mock.callCount() < p.n(), `날짜 확인 ${calls.mock.callCount()}회, 글 ${p.n()}개`);
+  });
+}

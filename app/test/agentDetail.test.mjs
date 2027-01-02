@@ -199,3 +199,14 @@ test('보조 에이전트 흐름: 만든 그림만 그 일 바로 아래 제자�
   assert.deepEqual(kinds([{ id: 'x1', kind: 'text', text: '봐요' }, shot('s1', 'a.png'), shot('s2', 'b.png'), read, { id: 'x2', kind: 'text', text: '끝' }]), ['text', 'steps', 'text']);
   assert.deepEqual(kinds([shot('m1', 'a.png', 'imageGen'), shot('m2', 'b.png', 'imageGen'), read]), ['steps', ['a.png', 'b.png'], 'part']);
 });
+
+test('대화의 보조 에이전트 줄이 도는 중이면 읽은 기록이 멈춤이어도 도는 중(작업판 줄이 있으면 그 줄이 먼저)', () => {
+  const part = { id: 'agent:T1', kind: 'tool', tool: 'agent', group: 'agent', thread: 'T1', status: 'running' };
+  const hit = { part, parts: [part] };
+  const log = { id: 'T1', source: 'codex', state: 'stopped', items: [], rev: 'r' };
+  const v = agentView({ log, hit });
+  assert.deepEqual([v.state, v.live], ['running', true]);
+  assert.equal(agentView({ log, hit: { part: { ...part, status: 'stopped' }, parts: [] } }).state, 'stopped', '줄도 멈췄으면 멈춤');
+  assert.equal(agentView({ log, hit, row: { id: 'T1', state: 'stopped' } }).state, 'stopped', '작업판 줄이 있으면 기록 → 줄 순서 그대로');
+  assert.equal(agentView({ log: { ...log, state: 'failed' }, hit }).state, 'failed', '실패는 그대로');
+});

@@ -13,8 +13,10 @@ import java.util.Locale;
 final class PreviewText implements PreviewMessage.Text {
     private static final List<String> SUPPORTED = Arrays.asList("en", "ko");
     private final Resources resources;
+    private final Context context;
 
     PreviewText(Context context, String locale) {
+        this.context = context;
         if (locale == null || locale.isEmpty()) {
             resources = context.getResources();
         } else {
@@ -34,6 +36,19 @@ final class PreviewText implements PreviewMessage.Text {
     }
     @Override public String count(boolean images, int n) {
         return resources.getQuantityString(images ? R.plurals.preview_photos : R.plurals.preview_attachments, n, n);
+    }
+    @Override public String files(String lang, int n) {
+        if (lang == null) return resources.getQuantityString(R.plurals.preview_files_count, n, n);
+        if (!SUPPORTED.contains(lang)) return null;
+        Configuration configuration = new Configuration(context.getResources().getConfiguration());
+        configuration.setLocale(Locale.forLanguageTag(lang));
+        return context.createConfigurationContext(configuration).getResources().getQuantityString(R.plurals.preview_files_count, n, n);
+    }
+    @Override public String failedHead(String lang) {
+        if (!SUPPORTED.contains(lang)) return null;
+        Configuration configuration = new Configuration(context.getResources().getConfiguration());
+        configuration.setLocale(Locale.forLanguageTag(lang));
+        return context.createConfigurationContext(configuration).getResources().getString(R.string.preview_card_failed_head);
     }
     @Override public String botOf(String name) { return resources.getString(R.string.preview_bot_of, name); }
     @Override public String botNameless() { return resources.getString(R.string.preview_bot_nameless); }

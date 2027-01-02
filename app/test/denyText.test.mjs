@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blockedBy, shownOutput, shownStatus, isDenial, DENY_MESSAGE, TIMEOUT_MESSAGE, PLAN_EDIT_MESSAGE, PLAN_KEEP_MESSAGE, RULE_MESSAGES, loopLimitMessage } from '../electron/ai/denyText.mjs';
 import { claudeResultStatus, denyMessage, judgeTool, planReply } from '../electron/ai/claude.mjs';
-import { commandIO } from '../electron/remoteAi.mjs';
+import { stepIO } from '../electron/remoteAi.mjs';
 import { partMatches } from '../src/lib/chatFind.js';
 import { taskCommand } from '../src/lib/aiParts.js';
 import { agentView } from '../src/lib/agentDetail.js';
@@ -74,7 +74,7 @@ test('앱이 도구를 막으며 돌려주는 글은 모두 여기 있어서 가
 
 test('찾기·폰으로 보내는 명령 출력·백그라운드 명령·보조 에이전트의 까닭도 같은 글을 봐요', () => {
   const p = { id: 't1', kind: 'tool', tool: 'Bash', group: 'command', input: 'rm -rf dist', target: '묶음 지우기', status: 'denied', output: DENY_MESSAGE };
-  assert.deepEqual(commandIO(p), { input: 'rm -rf dist', output: '' });
+  assert.deepEqual(stepIO(p), { input: 'rm -rf dist', output: '' });
   assert.equal(partMatches(p, '담당자'), false);
   assert.equal(partMatches(p, 'dist'), true);
   assert.deepEqual(taskCommand({ id: 'b1', kind: 'shell', toolUseId: 't1' }, { live: [p] }), { input: 'rm -rf dist', output: '' });

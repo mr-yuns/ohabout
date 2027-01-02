@@ -2,8 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { BusyButton, Confirm, ErrorLine, Icon, PickBox } from '../ui.jsx';
 import { SvcRoomChip, TriggerIcon, useBusy } from './ServiceBotParts.jsx';
 import HookReceipt from './ServiceBotHook.jsx';
-import { firstLine, myOtherBotIn, scheduleText, settingsPatch, setupCard, widensPermission } from '../lib/serviceBots.js';
-import { ruleEvents, setupDone } from '../../core/serviceBotSetup.mjs';
+import { myOtherBotIn, settingsPatch, setupCard, setupLine, widensPermission } from '../lib/serviceBots.js';
+import { applySetupWith, setupDone } from '../../core/serviceBotSetup.mjs';
 import { useProviderBot } from './ServiceBotGitlab.jsx';
 import { SERVICE_DOES, ServiceLogo, serviceName } from './SvcServices.jsx';
 import SvcConnect, { connKeep } from './SvcConnect.jsx';
@@ -53,32 +53,10 @@ export function usePlacedPeople(bot, need) {
 /** 승인 방식·플랫폼을 바꾸는 제안의 값 */
 const settingsOf = (s, bot) => (s.type === 'permission' ? { permission: s.permission } : settingsPatch(s, bot.settings));
 const wasOf = (s, bot) => (s.type === 'permission' ? { permission: bot.settings?.permission || 'ask' } : { platform: bot.settings?.platform || '' });
-/** 결과를 올릴 채널에 봇이 아직 없으면 먼저 넣어요(자동 실행 폼과 같은 약속: 카드에 "켜면 이 봇을 넣어요") */
-async function placeFirst(room, bot) {
-  if (room && !(bot.places || []).some((p) => p.roomId === room)) await window.room.api('PUT', `/api/rooms/${room}/svc-bots/mine`, { botId: bot.id });
-}
 /** 이 제안이 자동 실행을 켜면 그 자동 실행(보내기 허용을 물을 것), 아니면 null */
 const autoOf = (s) => (ROOM_TYPES.includes(s.type) ? { kind: s.type === 'rule' ? s.provider : s.type, action: s.action, targetRoom: s.room ?? null } : null);
-/** 단추 하나로 끝나는 제안을 적용해요(설정은 부른 쪽이 모아 한 번에 저장). → 끝난 표시에 남길 값 { trigger?, hook? } */
-async function applySetup(s, { bot, state }) {
-  const api = window.room.api;
-  if (ROOM_TYPES.includes(s.type)) {
-    await placeFirst(s.room, bot);
-    const body = s.type === 'schedule' ? { kind: 'schedule', schedule: s.schedule, targetRoom: s.room ?? null }
-      : s.type === 'webhook' ? { kind: 'webhook', preset: s.preset, action: s.action, targetRoom: s.room ?? null }
-        : { kind: s.provider, action: s.action, targetRoom: s.room ?? null, replySource: s.replySource, events: ruleEvents(s) };
-    const r = await api('POST', `/api/svc-bots/${bot.id}/triggers`, body);
-    if (s.instructions) await window.room.svcBotSaveTriggerText(bot.id, r.trigger.id, s.instructions, r.trigger.rev);
-    return { trigger: r.trigger.id, hook: r.hook || null };
-  }
-  if (s.type === 'mention') {
-    const mention = (state.triggers || []).find((x) => x.kind === 'mention');
-    if (mention) await api('PATCH', `/api/svc-bots/${bot.id}/triggers/${mention.id}`, { state: 'on' });
-    else await api('POST', `/api/svc-bots/${bot.id}/triggers`, { kind: 'mention' });
-  } else if (s.type === 'place') await api('PUT', `/api/rooms/${s.room}/svc-bots/mine`, { botId: bot.id });
-  else if (s.type === 'who') await api('PATCH', `/api/svc-bots/${bot.id}`, { whoCanAsk: s.whoCanAsk, ...(s.whoCanAsk === 'list' ? { askList: s.people } : {}) });
-  return {};
-}
+/** 단추 하나로 끝나는 제안을 적용해요(설정은 부른 쪽이 모아 한 번에 저장, 폰이 부탁한 적용과 같은 core applySetupWith). → 끝난 표시에 남길 값 { trigger?, hook? } */
+const applySetup = (s, { bot, state }) => applySetupWith(s, { bot, state, api: window.room.api, saveTriggerText: window.room.svcBotSaveTriggerText });
 
 const connectorOn = (state, provider) => (state.connectors || []).some((c) => c.provider === provider && c.state === 'on');
 /** 켜기 전에 Google 에 답장 초안을 더 허락받아야 하는지(lib/svcConn.js draftNeed) */
@@ -267,21 +245,6 @@ function SetupCard({ s, card, bot, svc, roomTitle, onTab, onToast, onMessageAdmi
       {widen && <Confirm title={t(`bots.st.widen.${s.permission}`)} confirmLabel={t('bots.setup.action.change')} danger={s.permission === 'bypass'} onClose={() => setWiden(false)} onConfirm={async () => { setWiden(false); await apply(); }} />}
     </div>
   );
-}
-
-/** 모은 카드의 한 줄 글 → { title, sub, warn } */
-export function setupLine(s, { card, t, roomTitle, bot }) {
-  const where = s.room ? t('bots.homeTab.toRoom', { room: roomTitle(s.room) }) : t('bots.homeTab.hereOnly');
-  if (s.type === 'schedule') return { title: firstLine(s.instructions, 70) || s.title || card.title, sub: `${scheduleText(s.schedule)} · ${where}` };
-  if (s.type === 'webhook' || s.type === 'rule') return { title: card.title, sub: where };
-  if (s.type === 'place') return { title: t('bots.setup.line.place', { room: roomTitle(s.room) }), sub: '' };
-  if (s.type === 'who') return { title: card.title, sub: '' };
-  if (s.type === 'permission') {
-    const widens = widensPermission(bot.settings?.permission, s.permission);
-    return { title: `${t('bots.st.permMode')} · ${card.title}`, sub: widens ? t(`bots.setup.line.${s.permission}`) : '', warn: widens };
-  }
-  if (s.type === 'settings') return { title: t('bots.setup.line.settings'), sub: card.rows.map(([k, v]) => `${k} ${v}`).join(' · ') };
-  return { title: card.title, sub: '' };
 }
 
 /** 여러 제안을 한 카드에: 체크하고 [모두 켜기]. 승인 방식을 넓히는 줄은 처음에 꺼 둬요. */

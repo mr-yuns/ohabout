@@ -883,6 +883,260 @@ test('여러 파일: 동의(개인 요청·이미지·파일) 뒤 조각을 차�
   assert.equal(sent.filter((m) => opened(m).op === 'solo.file').length, 3, '128KB 조각: 문서 2조각 + 그림 1조각');
 });
 
+test('여러 파일: 조각을 차례와 상관없이 받는 Mac(info.attach.window)에는 0번 조각 뒤 그 수만큼 답을 기다리지 않고 쉬지 않고 보내고, 서버가 잦다고 거절하면 하나씩 쉬며 보내요', async () => {
+  const { REMOTE_FILE_PART } = await import('@core/remote.mjs');
+  const { createHash } = await import('node:crypto');
+  const sent = [];
+  const remote = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, filePaceMs: 400, retryMs: 1, authorizeAi: async () => true });
+  remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: true, lastSeen: '2026-11-22T01:00:00Z' }] });
+  const opened = (m) => openFromSelf(m.body, ME, { id: m.id, dir: 'p2m' }).value;
+  const reply = (m, body) => { m.answered = true; const s = sealToSelf({ t: 'result', re: m.id, ...body }, ME, { dir: 'm2p', from: 'mac-dev' }); remote.onMessage({ type: 'remote', id: s.id, fromSid: MAC1, body: s.body }); };
+  const info = remote.request('info');
+  await tick();
+  reply(sent[0], { ok: true, value: { attach: { size: 20e6, count: 100, part: REMOTE_FILE_PART, window: 9 } } });
+  await info;
+  const doc = new Uint8Array(REMOTE_FILE_PART * 6 + 5);
+  for (let i = 0; i < doc.length; i += 1) doc[i] = i % 253;
+  const p = remote.solo.send('claude:k1', '봐 줘', { files: [{ name: 'a.bin', blob: new Blob([doc]), image: false }] });
+  const open = () => sent.filter((m) => !m.answered);
+  const files = () => open().filter((m) => opened(m).op === 'solo.file');
+  for (let i = 0; i < 30 && !files().length; i += 1) { await tick(); const c = open().find((m) => opened(m).op === 'consent.preflight'); if (c) reply(c, { ok: true, value: { provider: 'claude' } }); }
+  assert.deepEqual(files().map((m) => opened(m).args.part), [0], '0번 조각은 따로');
+  const chunks = new Map();
+  const take = (m) => { const { args } = opened(m); chunks.set(args.part, Buffer.from(args.data, 'base64url')); return args; };
+  take(files()[0]); reply(files()[0], { ok: true, value: { received: 1 } });
+  for (let i = 0; i < 20 && files().length < 4; i += 1) await tick();
+  assert.deepEqual(files().map((m) => opened(m).args.part), [1, 2, 3, 4], 'Mac 이 받는 수와 상한(4) 가운데 작은 만큼, 쉬는 시간(0.4초) 없이');
+  // 답이 차례와 다르게 와요: 3번이 먼저 → 5번이 나감
+  const three = files().find((m) => opened(m).args.part === 3);
+  take(three); reply(three, { ok: true, value: { received: 3 } });
+  for (let i = 0; i < 20 && !files().some((m) => opened(m).args.part === 5); i += 1) await tick();
+  assert.deepEqual(files().map((m) => opened(m).args.part).sort(), [1, 2, 4, 5]);
+  // 서버가 잦다고 거절(옛 서버의 한도): 남은 조각은 하나씩, 쉬는 시간을 두고
+  const one = files().find((m) => opened(m).args.part === 1);
+  reply(one, { ok: false, error: { code: 'rate_limited', message: '잦아요' } });
+  for (const m of files()) if (opened(m).args.part !== 1) { take(m); reply(m, { ok: true, value: { received: 0 } }); }
+  for (let i = 0; i < 100 && !files().length; i += 1) await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(files().map((m) => opened(m).args.part), [1], '거절된 조각을 다시(이제부터 쉬는 시간을 두고)');
+  take(files()[0]); reply(files()[0], { ok: true, value: { received: 6 } });
+  for (let i = 0; i < 20; i += 1) await tick();
+  assert.equal(files().length, 0, '남은 6번 조각은 쉬는 시간(0.4초)을 기다려요');
+  for (let i = 0; i < 100 && !files().length; i += 1) await new Promise((r) => setTimeout(r, 20));
+  const last = take(files()[0]);
+  assert.equal(last.part, 6);
+  assert.equal(last.hash, createHash('sha256').update(doc).digest('hex'), '답이 오는 차례가 바뀌어도 해시는 내용 차례로');
+  assert.deepEqual(Buffer.concat([...chunks.keys()].sort((a, b) => a - b).map((k) => chunks.get(k))), Buffer.from(doc));
+  reply(files()[0], { ok: true, value: { id: 'id-1', name: 'a.bin', size: doc.length, image: false } });
+  for (let i = 0; i < 20 && !open().some((m) => opened(m).op === 'solo.send'); i += 1) await tick();
+  reply(open().find((m) => opened(m).op === 'solo.send'), { ok: true, value: { queued: true } });
+  assert.deepEqual(await p, { queued: true });
+});
+
+// 카톡처럼: 서버로 받는 Mac(info.attach.drop)에는 파일을 잠가 서버에 한 번에 올리고 번호·열쇠만 보내요
+async function dropKit({ put, attach = {}, ready = () => true } = {}) {
+  const { REMOTE_FILE_PART } = await import('@core/remote.mjs');
+  const sent = [];
+  const puts = [];
+  const removed = [];
+  const drop = {
+    ready,
+    put: async (sealed, onSent, stopped) => { puts.push(sealed); return put ? put(sealed, onSent, stopped) : (onSent(sealed.length / 2), onSent(sealed.length), { drop: { id: String(puts.length).padStart(32, '0'), size: sealed.length } }); },
+    remove: async (id) => { removed.push(id); },
+  };
+  const remote = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, filePaceMs: 1, retryMs: 1, authorizeAi: async () => true, drop });
+  remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: true, lastSeen: '2026-11-22T01:00:00Z' }] });
+  const opened = (m) => openFromSelf(m.body, ME, { id: m.id, dir: 'p2m' }).value;
+  const reply = (m, body) => { m.answered = true; const s = sealToSelf({ t: 'result', re: m.id, ...body }, ME, { dir: 'm2p', from: 'mac-dev' }); remote.onMessage({ type: 'remote', id: s.id, fromSid: MAC1, body: s.body }); };
+  const info = remote.request('info');
+  await tick();
+  reply(sent[0], { ok: true, value: { attach: { size: 20e6, count: 100, part: REMOTE_FILE_PART, window: 3, drop: true, ...attach } } });
+  await info;
+  const open = () => sent.filter((m) => !m.answered);
+  const files = () => open().filter((m) => opened(m).op === 'solo.file');
+  const start = async (list, opts = {}) => {
+    const p = remote.solo.send('claude:k1', '봐 줘', { files: list, ...opts });
+    p.catch(() => {}); // 실패를 보는 시험은 아래에서 따로 받아요
+    for (let i = 0; i < 60 && !files().length; i += 1) { await tick(); const c = open().find((m) => opened(m).op === 'consent.preflight'); if (c) reply(c, { ok: true, value: { provider: 'claude' } }); }
+    return [p]; // 약속을 그대로 돌려주면 async 가 끝날 때까지 기다려요
+  };
+  const finish = async (p) => {
+    for (let i = 0; i < 40 && !open().some((m) => opened(m).op === 'solo.send'); i += 1) await tick();
+    reply(open().find((m) => opened(m).op === 'solo.send'), { ok: true, value: { queued: true } });
+    return p;
+  };
+  return { remote, sent, puts, removed, opened, reply, open, files, start, finish, REMOTE_FILE_PART };
+}
+
+test('서버로 받는 Mac: 파일을 새 열쇠로 잠가 서버에 한 번에 올리고, Mac 에는 번호·열쇠·SHA-256 만 보내요(조각 없음). 진행은 올라간 만큼', async () => {
+  const { openDrop } = await import('@core/remote.mjs');
+  const k = await dropKit();
+  const doc = new Uint8Array(k.REMOTE_FILE_PART * 5 + 9).map((_, i) => (i * 3) % 256);
+  const seen = [];
+  const [p] = await k.start([{ name: '영상.mov', blob: new Blob([doc]), image: false }], { batch: 'b'.repeat(20), onProgress: (x) => seen.push(x.sent) });
+  assert.equal(k.files().length, 1, '원격 메시지는 하나');
+  const { args } = k.opened(k.files()[0]);
+  assert.equal(args.part, undefined);
+  assert.equal(args.data, undefined, '내용은 원격으로 보내지 않음');
+  assert.equal(args.name, '영상.mov');
+  assert.equal(args.size, doc.length);
+  assert.equal(args.batch, 'b'.repeat(20));
+  assert.equal(args.hash, createHash('sha256').update(doc).digest('hex'));
+  assert.equal(args.drop.id, '0'.repeat(31) + '1');
+  assert.deepEqual(await openDrop(args.drop.key, k.puts[0]), doc, '서버에 올린 것은 그 열쇠로만 풀림');
+  assert.ok(!Buffer.from(k.puts[0]).includes(Buffer.from(doc.subarray(0, 64))), '서버에는 잠긴 바이트만');
+  assert.ok(seen.some((n) => n > 0 && n < doc.length), '올라가는 동안 진행을 알림');
+  assert.ok(Math.max(...seen) < doc.length, 'Mac 이 받아 두기 전에는 끝까지 채우지 않음');
+  k.reply(k.files()[0], { ok: true, value: { id: 'id-1', name: '영상.mov', size: doc.length, image: false } });
+  assert.deepEqual(await k.finish(p), { queued: true });
+  assert.equal(seen.at(-1), doc.length);
+  const send = k.sent.map(k.opened).find((v) => v.op === 'solo.send');
+  assert.deepEqual(send.args.files, ['id-1']);
+  assert.deepEqual(k.removed, [], '다 받은 것은 Mac 이 지움');
+});
+
+test('서버로 받는 Mac: 서버에 못 올리거나(옛 서버 404·한도·연결) Mac 이 서버에서 못 받으면(drop_failed) 그 파일은 조각으로 다시 보내요. 옛 서버면 한동안 서버 길을 쓰지 않아요', async () => {
+  let mode = 'old';
+  const k = await dropKit({ put: async () => { if (mode === 'old') throw Object.assign(new Error('not found'), { status: 404 }); if (mode === 'limit') throw Object.assign(new Error('x'), { status: 429 }); return { drop: { id: 'f'.repeat(32) } }; } });
+  const small = new Uint8Array(100).fill(9);
+  const relayOne = async (p, id) => {
+    for (let i = 0; i < 40 && !k.files().length; i += 1) await tick();
+    const m = k.files()[0];
+    const { args } = k.opened(m);
+    assert.equal(args.part, 0, '조각으로');
+    assert.equal(args.drop, undefined);
+    k.reply(m, { ok: true, value: { id, name: 'a', size: 100, image: false } });
+    return k.finish(p);
+  };
+  assert.deepEqual(await relayOne((await k.start([{ name: 'a', blob: new Blob([small]), image: false }]))[0], 'id-a'), { queued: true });
+  assert.equal(k.puts.length, 1);
+  mode = 'ok';
+  await relayOne((await k.start([{ name: 'a', blob: new Blob([small]), image: false }]))[0], 'id-b');
+  assert.equal(k.puts.length, 1, '옛 서버라고 안 뒤에는 한동안 올려 보지도 않음');
+  // 한도(429)는 그 파일만 조각으로(서버 길은 그대로)
+  const k2 = await dropKit({ put: async () => { throw Object.assign(new Error('x'), { status: 429 }); } });
+  const [p2] = await k2.start([{ name: 'a', blob: new Blob([small]), image: false }]);
+  for (let i = 0; i < 40 && !k2.files().length; i += 1) await tick();
+  assert.equal(k2.opened(k2.files()[0]).args.part, 0);
+  k2.reply(k2.files()[0], { ok: true, value: { id: 'id-c', name: 'a', size: 100, image: false } });
+  await k2.finish(p2);
+  // Mac 이 서버에서 받지 못함 → 서버의 것을 지우고 같은 파일을 조각으로
+  const k3 = await dropKit();
+  const [p3] = await k3.start([{ name: 'a', blob: new Blob([small]), image: false }]);
+  const first = k3.files()[0];
+  assert.ok(k3.opened(first).args.drop);
+  k3.reply(first, { ok: false, error: { code: 'drop_failed', message: '손상' } });
+  for (let i = 0; i < 40 && !k3.files().length; i += 1) await tick();
+  const again = k3.opened(k3.files()[0]).args;
+  assert.equal(again.part, 0);
+  assert.equal(again.upload, k3.opened(first).args.upload, '같은 올리기 번호로');
+  assert.deepEqual(k3.removed, ['0'.repeat(31) + '1']);
+  k3.reply(k3.files()[0], { ok: true, value: { id: 'id-d', name: 'a', size: 100, image: false } });
+  assert.deepEqual(await k3.finish(p3), { queued: true });
+});
+
+test('서버로 받는 Mac: 답을 못 받거나 바쁘면 같은 것을 다시 보내고(Mac 은 한 번만 받음), 한도 거절은 어느 파일인지 알리고 서버의 것을 지워요', async () => {
+  const k = await dropKit();
+  const small = new Uint8Array(100).fill(1);
+  const [p] = await k.start([{ name: 'a', blob: new Blob([small]), image: false }]);
+  const first = k.files()[0];
+  k.reply(first, { ok: false, error: { code: 'busy', message: '바빠요' } });
+  for (let i = 0; i < 40 && !k.files().length; i += 1) await tick();
+  assert.deepEqual(k.opened(k.files()[0]).args, k.opened(first).args, '같은 내용(같은 upload·drop)으로 다시');
+  assert.equal(k.puts.length, 1, '서버에 다시 올리지 않음');
+  k.reply(k.files()[0], { ok: true, value: { id: 'id-1', name: 'a', size: 100, image: false } });
+  assert.deepEqual(await k.finish(p), { queued: true });
+  const k2 = await dropKit();
+  const [p2b] = await k2.start([{ name: '큰.mov', blob: new Blob([small]), image: false }]);
+  k2.reply(k2.files()[0], { ok: false, error: { code: 'too_big', message: '커요' } });
+  const e = await p2b.catch((x) => x);
+  assert.equal(e.code, 'too_big');
+  assert.equal(e.file, '큰.mov');
+  assert.deepEqual(k2.removed, ['0'.repeat(31) + '1']);
+});
+
+test('서버로 받지 않는 Mac(옛 Mac)·이 길을 알리지 않은 서버(/api/health 의 drops 없음)에는 예전처럼 조각으로만 보내요', async () => {
+  for (const opts of [{ attach: { drop: undefined } }, { ready: () => false }]) {
+    const k = await dropKit(opts);
+    const [p] = await k.start([{ name: 'a', blob: new Blob([new Uint8Array(10)]), image: false }]);
+    assert.equal(k.opened(k.files()[0]).args.part, 0);
+    assert.equal(k.puts.length, 0, '서버에 올려 보지도 않음');
+    k.reply(k.files()[0], { ok: true, value: { id: 'id-1', name: 'a', size: 10, image: false } });
+    await k.finish(p);
+  }
+});
+
+test('서버로 받는 Mac: 1MB 넘는 파일은 올리기 전에 Mac 에 받을 수 있는지 먼저 묻고, 거절되면 올리지 않고 어느 파일인지 알려요', async () => {
+  const big = new Uint8Array(1024 * 1024 + 1).fill(3);
+  const k = await dropKit();
+  const [p] = await k.start([{ name: '큰.mov', blob: new Blob([big]), image: false }], { batch: 'c'.repeat(20) });
+  const ask = k.opened(k.files()[0]).args;
+  assert.deepEqual(ask.drop, { check: true });
+  assert.equal(ask.size, big.length);
+  assert.equal(ask.batch, 'c'.repeat(20));
+  assert.equal(ask.hash, undefined);
+  assert.equal(k.puts.length, 0, '묻는 동안은 올리지 않음');
+  k.reply(k.files()[0], { ok: true, value: { ready: true } });
+  for (let i = 0; i < 40 && !k.files().length; i += 1) await tick();
+  assert.equal(k.puts.length, 1);
+  assert.equal(k.opened(k.files()[0]).args.drop.id.length, 32);
+  k.reply(k.files()[0], { ok: true, value: { id: 'id-1', name: '큰.mov', size: big.length, image: false } });
+  assert.deepEqual(await k.finish(p), { queued: true });
+  const k2 = await dropKit();
+  const [p2] = await k2.start([{ name: '큰.mov', blob: new Blob([big]), image: false }]);
+  k2.reply(k2.files()[0], { ok: false, error: { code: 'bad_request', message: '작업이 없어요' } });
+  const e = await p2.catch((x) => x);
+  assert.equal(e.code, 'bad_request');
+  assert.equal(e.file, '큰.mov');
+  assert.equal(k2.puts.length, 0, '거절되면 헛되이 올리지 않음');
+});
+
+test('서버로 받는 Mac: 올리는 중에 Mac 이 꺼지는 등 그만두면 올리기를 끊고(stopped) 조각으로 가지 않고 끝나요', async () => {
+  let stopFn = null;
+  let hang;
+  const k = await dropKit({ put: (sealed, onSent, stopped) => { stopFn = stopped; return new Promise((_, rej) => { hang = rej; }); } });
+  const [p] = await k.start([{ name: 'a', blob: new Blob([new Uint8Array(100)]), image: false }]);
+  for (let i = 0; i < 40 && !stopFn; i += 1) await tick();
+  assert.equal(stopFn(), false);
+  k.remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: false, lastSeen: '2026-11-22T01:00:00Z' }] });
+  assert.equal(stopFn(), true, '올리는 쪽이 살펴 끊을 수 있음');
+  hang(Object.assign(new Error('cancelled'), { status: 0, code: 'cancelled' }));
+  const e = await p.catch((x) => x);
+  assert.equal(e.code, 'consent_changed');
+  assert.equal(k.files().length, 0, '조각으로 보내지 않음');
+});
+
+test('여러 파일: 한꺼번에 보낸 조각 가운데 마지막 조각이 아닌 것으로 다 채워져 그 답을 놓치면, 마지막 조각을 다시 보내 결과를 받아요', async () => {
+  const { REMOTE_FILE_PART } = await import('@core/remote.mjs');
+  const { createHash } = await import('node:crypto');
+  const sent = [];
+  const remote = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, filePaceMs: 60e3, retryMs: 1, authorizeAi: async () => true }); // 한꺼번에 보내는 Mac 에는 쉬는 시간을 두지 않아요
+  remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: true, lastSeen: '2026-11-22T01:00:00Z' }] });
+  const opened = (m) => openFromSelf(m.body, ME, { id: m.id, dir: 'p2m' }).value;
+  const reply = (m, body) => { m.answered = true; const s = sealToSelf({ t: 'result', re: m.id, ...body }, ME, { dir: 'm2p', from: 'mac-dev' }); remote.onMessage({ type: 'remote', id: s.id, fromSid: MAC1, body: s.body }); };
+  const info = remote.request('info');
+  await tick();
+  reply(sent[0], { ok: true, value: { attach: { size: 20e6, count: 100, part: REMOTE_FILE_PART, window: 4 } } });
+  await info;
+  const doc = new Uint8Array(REMOTE_FILE_PART * 2 + 1).fill(7);
+  const want = createHash('sha256').update(doc).digest('hex');
+  const p = remote.solo.send('claude:k1', '봐 줘', { files: [{ name: 'a.bin', blob: new Blob([doc]), image: false }] });
+  const open = () => sent.filter((m) => !m.answered);
+  const lastParts = [];
+  for (let i = 0; i < 80; i += 1) {
+    await tick();
+    for (const m of open()) {
+      const { op, args } = opened(m);
+      if (op === 'consent.preflight') reply(m, { ok: true, value: { provider: 'claude' } });
+      else if (op === 'solo.file' && args.part === 0) reply(m, { ok: true, value: { received: 1 } });
+      else if (op === 'solo.file' && args.part === 2) { lastParts.push(args.hash); reply(m, lastParts.length === 1 ? { ok: true, value: { received: 2 } } : { ok: true, value: { id: 'id-1', name: 'a.bin', size: doc.length, image: false } }); }
+      else if (op === 'solo.file' && args.part === 1 && lastParts.length) reply(m, { ok: true, value: { received: 3 } }); // 이 조각으로 다 찼지만 결과 대신 받았다고만(답을 놓친 셈)
+      else if (op === 'solo.send') { assert.deepEqual(args.files, ['id-1']); reply(m, { ok: true, value: { queued: true } }); }
+    }
+  }
+  assert.deepEqual(await p, { queued: true });
+  assert.deepEqual(lastParts, [want, want], '다시 보낸 마지막 조각도 같은 해시');
+});
+
 test('여러 파일: 파일 동의를 거절하면 내용을 하나도 보내지 않고, Mac 이 조각을 거절하면 어느 파일인지 알려요', async () => {
   const sent = [];
   const remote = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, filePaceMs: 0, authorizeAi: async (g) => g.scope !== 'files' });
@@ -1040,4 +1294,27 @@ test('서비스 봇 열기: 확인할 것이 한 번에 다 오지 않으면 이
   t.answer(t.sent.at(-1), { todo: { asks: [], missed: [], memory: { lines: [], mark: 'm' }, answers: false } });
   assert.deepEqual((await got).todo, { asks: [{ id: 'a' }, { id: 'b' }], missed: [{ id: 'i' }], memory: { lines: [], mark: 'm' }, answers: false });
   assert.equal(t.sent.length, 3);
+});
+
+test('서비스 봇 [다시 하기]: Mac 이 그 실행마다 정한 허용으로 물어요(Mac approveRetry 와 같음). 그대로 올리는 자동 실행이면 묻지 않고 보내요', async () => {
+  const seen = [];
+  const t = setup({ authorizeAi: async (grant) => { seen.push(grant); return true; } });
+  const flush = () => new Promise((r) => { setTimeout(r, 0); });
+  // 채널의 자동 실행: 그 채널 것 + 자동 실행 표시
+  const auto = t.remote.svcBots.retryRun(4, 7);
+  assert.deepEqual(t.opened(t.sent[0]), { op: 'consent.preflight', args: { op: 'svcBots.retryRun', botId: 4, runId: 7 } });
+  t.answer(t.sent[0], { provider: 'claude', roomId: 7, auto: true });
+  await flush();
+  assert.deepEqual(seen, [{ provider: 'claude', scope: 'service', roomId: 7, auto: true }]);
+  assert.deepEqual(t.opened(t.sent[1]), { op: 'svcBots.retryRun', args: { botId: 4, runId: 7, consentProvider: 'claude' } });
+  t.answer(t.sent[1], { runId: 20 });
+  assert.deepEqual(await auto, { runId: 20 });
+  // 그대로 올리는 자동 실행: 묻지 않고 동의 없이
+  const raw = t.remote.svcBots.retryRun(4, 8);
+  t.answer(t.sent[2], { none: true });
+  await flush();
+  assert.deepEqual(t.opened(t.sent[3]), { op: 'svcBots.retryRun', args: { botId: 4, runId: 8 } });
+  t.answer(t.sent[3], { runId: 21 });
+  assert.deepEqual(await raw, { runId: 21 });
+  assert.equal(seen.length, 1);
 });

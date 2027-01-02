@@ -260,7 +260,7 @@ test('파일 스테이지·스테이지 취소·되돌리기: 새 파일은 휴�
   assert.equal(g(dir, 'diff', '--cached', '--name-only'), '');
   asked.length = 0;
   await reviewAct(dir, { scope: 'uncommitted', action: 'revertAll' }, { confirm, trash });
-  assert.deepEqual(asked, [{ kind: 'all', n: 2, fresh: true, away: ['z.txt'] }]);
+  assert.deepEqual(asked, [{ kind: 'all', n: 2, paths: ['a.txt', 'z.txt'], fresh: true, away: ['z.txt'] }]);
   assert.equal(g(dir, 'status', '--porcelain'), '');
   // 보기만 하는 범위
   await assert.rejects(reviewAct(dir, { scope: 'branch', action: 'stageAll' }), (e) => e.code === 'review_read_only');

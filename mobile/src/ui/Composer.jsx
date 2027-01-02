@@ -57,6 +57,7 @@ import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { BigImage, draftPic, useMacs } from './AiParts.jsx';
 import { macWhy } from './macWhy.js';
 import { REWRITE_STYLES, rewriteDropReason, rewriteSourceMatches } from '@app/lib/rewrite.js';
+import { atOnce, UPLOADS_AT_ONCE } from './atOnce.js';
 
 /** 모든 대화 입력칸(채널·1:1·스레드·질문에 답하기)의 안내 글 */
 
@@ -227,15 +228,16 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
     }, (ids) => (full ? [] : room.drafts.askPlaces(ids, { attaching: true }).catch(() => []))); // 찍은 위치가 남은 것은 한 번에 묻고, 붙이지 않겠다고 한 것만 빼요. 묻는 사이에 로그아웃했으면 아래에서 끝나요
     if (room.epoch !== epoch) return;
     for (const f of no) change(f.key, null);
-    for (const f of kept) {
+    // 여러 개면 함께 올려요(atOnce.js). 그사이 로그아웃했으면 남은 것은 시작하지 않아요
+    await atOnce(kept, UPLOADS_AT_ONCE, async (f) => {
       if (room.epoch !== epoch) return;
-      if (!here(f.key)) continue;
+      if (!here(f.key)) return;
       try {
         const bytes = await readBlob(f.blob);
         if (room.epoch !== epoch) return;
         const up = await room.uploadFile(roomId, bytes, { name: f.name, mime: f.mime, look: videoAttachment(f.blob) ? readLook(f.key, f.blob) : null, seal: f.seal || null, placeOk: f.placeOk });
         if (room.epoch !== epoch) return;
-        if (!here(f.key)) { room.content?.forgetUpload?.(roomId, up.id); continue; }
+        if (!here(f.key)) { room.content?.forgetUpload?.(roomId, up.id); return; }
         // 방금 올린 사진은 대화에서 다시 받지 않고 바로 그려요(보내는 중 줄부터 진짜 글까지 같은 그림)
         if (f.preview) keepPicture(up.id, f.preview);
         renameLook(f.key, up.id);
@@ -244,12 +246,12 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
       } catch (e) {
         if (room.epoch !== epoch) return;
         // 연결이 끊긴 것뿐이면 그대로 붙여 두고 보낼 때 올려요. 올릴 수 없는 파일이면 빼고 까닭을 알려요.
-        if (!failReason({ code: e?.code, error: e?.message })) { change(f.key, { pending: false }); continue; }
+        if (!failReason({ code: e?.code, error: e?.message })) { change(f.key, { pending: false }); return; }
         change(f.key, null);
         draft.forgetFiles([f]);
         if (!e.place) toast(errorText(e), 'bad'); // 그대로 보내지 않겠다고 한 것은 말없이 뺌
       }
-    }
+    });
   };
   const removeFile = (key) => {
     const f = draft.snapshot().files.find((x) => x.key === key);

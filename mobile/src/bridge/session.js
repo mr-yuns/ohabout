@@ -43,7 +43,9 @@ import { DRAFT_KEEP_MS, DraftStore, isDraftRow } from './draftStore.js';
 import { cleanPlace } from './placeWork.js';
 import { FileKeep } from './fileKeep.js';
 import { RemoteAi } from './remote.js';
+import { dropUpload } from './dropUpload.js';
 import { BotMemoryStore } from '@core/botMemoryStore.mjs';
+import { MyStyleStore, STYLE_POSITIONS, STYLE_SETTING_OPS } from '@core/myStyleStore.mjs';
 import { createRetry, mayWorkLater } from '@core/settingsWriter.mjs';
 import { DeviceApproval } from '@core/deviceApproval.mjs';
 import { DeviceAsk } from '@core/deviceAsk.mjs';
@@ -177,6 +179,12 @@ export class MobileRoom extends Emitter {
       checkPlace: async (bytes, o) => { if (!this.content) throw err('cancelled', ''); return this.content.checkPlace(bytes, o); }, // 찍은 위치가 남은 파일인지(붙일 때 이미 물은 것은 다시 묻지 않음)
       confirmRepeats: (n, jobs, what, more) => this.askStopRepeats?.({ n, jobs, what, more }) ?? false, // 화면이 붙인 물음(RepeatsPrompt.jsx)
       confirmUse: (q) => this.askUse?.(q) ?? false, // 처음 쓰는 폴더 등을 Mac 대신 물음(UsePrompt.jsx)
+      // 에이전트 첨부를 서버에 한 번에 올리는 길(카톡처럼): 잠근 파일을 내 계정으로 올리고, 못 쓰게 되면 지워요(Mac 이 받아 가면 Mac 이 지움)
+      drop: {
+        ready: () => this.conn.health?.drops === true, // 이 길을 아는 서버(옛 서버에 헛되이 다 올리지 않게)
+        put: (sealed, onSent, stopped) => dropUpload(this.conn, sealed, onSent, stopped),
+        remove: (id) => this.conn.api('DELETE', `/api/me/drops/${id}`),
+      },
       // 열린 소켓으로 실제로 보냈는지 돌려줘요. 다시 붙는 중이면 conn.send 가 소리 없이 버리므로, 요청이 30초를 헛되이 기다리지 않게 알려요.
       send: (msg) => {
         if (this.conn.ws?.readyState !== 1) return false;
@@ -223,6 +231,16 @@ export class MobileRoom extends Emitter {
       onChange: (roomId, doc) => this.emit('botMemory', { roomId, lines: liveLines(doc) }),
       // 서버가 예전 판으로 돌아가 이 폰의 기억으로 다시 맞추다가 사라진 줄이 있을 때만 말해요(다리는 방 종류를 몰라 "봇 기억")
       onRestored: (_roomId, { lost }) => { if (lost) this.emit('notice', botMemoryRestored(null, tNow)); },
+    });
+    // 내 방식(설정 › 봇 › 내 방식): Mac 과 같은 저장소(app/core/myStyleStore.mjs)로 나만 읽는 잠긴 값(style:mine)을 읽고 고쳐요. 사본은 방 기억처럼 prefs 에(내 열쇠로 잠금).
+    this.myStyleStore = new MyStyleStore({
+      api: (m, p, b) => this.api(m, p, b),
+      me: () => (this.vault.unlocked && this.vault.me ? { userId: this.vault.me.userId, publicKey: this.vault.me.publicKey, privateKey: this.vault.me.privateKey } : null),
+      storage: {
+        read: () => JSON.parse(this.prefs.get(this.#botMemKey('style')) || 'null'),
+        write: (data) => this.prefs.set(this.#botMemKey('style'), JSON.stringify(data)),
+      },
+      onChange: (doc) => this.emit('myStyle', this.myStyleStore.view(doc)),
     });
     // 새 기기 로그인 승인(core/deviceApproval.mjs, Mac 과 같은 규칙): 화면에 보인 요청만 승인하고, 내 메모·봇 기억·지난 글의 열쇠를 새 기기로 함께 옮겨요.
     this.deviceApproval = new DeviceApproval({
@@ -1142,6 +1160,7 @@ export class MobileRoom extends Emitter {
     this.deviceAsk.clear();
     this.deviceApproval.reset();
     this.botMem.reset();
+    this.myStyleStore.reset();
     this.vault.lock();
     this.content?.forget();
     this.content = null;
@@ -1520,6 +1539,23 @@ export class MobileRoom extends Emitter {
     return { lines: liveLines(r.doc), rev: r.rev, offline: !!r.offline, pending: !!r.pending };
   }
 
+  /** 내 방식(설정 › 봇 › 내 방식, Mac MyStyleSettings 와 같은 값): { items, mutedCount, learn, offline? } */
+  myStyle() {
+    return this.myStyleStore.get();
+  }
+
+  /** 내 방식 고치기(Mac main.mjs myStyle:edit 과 같은 검사): op 'edit'(id, fields)·'remove'·'restore'(id)·'removeAll'·'unmuteAll'·'learn'(on) */
+  async myStyleEdit(req = {}) {
+    const op = STYLE_SETTING_OPS.includes(req?.op) ? req.op : null;
+    const text = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+    const f = req?.fields;
+    if (!op || (op === 'edit' && (!f || typeof f !== 'object' || Array.isArray(f)))) throw err('bad_input', tNow('mobile.bridge.processFailed'));
+    const w = f?.when && typeof f.when === 'object' ? f.when : null;
+    if (w && w.position !== undefined && !STYLE_POSITIONS.includes(w.position)) throw err('bad_input', tNow('mobile.bridge.processFailed'));
+    const fields = op === 'edit' ? { ...(w ? { when: { stageRole: text(w.stageRole, 80), ...(w.position !== undefined ? { position: w.position } : {}) } } : {}), produceKind: text(f.produceKind, 80), deciderRole: text(f.deciderRole, 80), doneKind: text(f.doneKind, 80) } : undefined;
+    return this.myStyleStore.edit({ op, id: text(req.id, 60), ...(fields ? { fields } : {}), ...(op === 'learn' ? { on: req.on === true } : {}) });
+  }
+
   /** 방 기억이 있는 대화 목록(서버, 내용 없이) */
   botMemoryRooms() {
     return this.botMem.rooms();
@@ -1695,7 +1731,7 @@ export class MobileRoom extends Emitter {
     if (raw.type === 'key.replacement') void this.deviceApproval.onServerMessage(raw); // 승인한 뒤 옮길 것이 바뀌었으면 다시 맡겨요
     if (raw.type === 'bookmarks.changed') { this.bookmarks.heard(raw.items); return; } // 다른 기기에서 넣거나 뺀 북마크
     if (raw.type === 'hello' && this.user) void this.bookmarks.connected(); // 끊긴 사이 누른 것을 올리고 바뀐 것을 받아요
-    if (raw.type === 'sealed.changed') { this.botMem.changed(raw); return; } // 방 기억이 다른 기기에서 바뀜(내용 없이 키·판만)
+    if (raw.type === 'sealed.changed') { if (String(raw.key || '').startsWith('style:')) this.myStyleStore.changed(raw); else this.botMem.changed(raw); return; } // 내 방식·방 기억이 다른 기기에서 바뀜(내용 없이 키·판만)
     if (this.user && (raw.type === 'hello' || (raw.type === 'settings.changed' && raw.key === USAGE_SETTING))) this.#pullUsage();
     if (raw.type === 'org_pending') raw = { type: 'notify', kind: 'org_pending', count: Math.max(0, Number(raw.count) || 0), ...(typeof raw.name === 'string' ? { name: raw.name.slice(0, 60) } : {}) };
     // 다른 기기에서 읽음·새 알림·새 글이면 아이콘 배지를 다시 맞춥니다(모아서 한 번만 물음).

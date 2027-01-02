@@ -192,8 +192,10 @@ contextBridge.exposeInMainWorld('roomBridge', {
   shareInvite: (link) => call('invite:share', link),
   aiLog: (roomId) => call('ai:log', roomId),
   aiClearLog: (roomId) => call('ai:clearLog', roomId),
+  onAiLogCleared: (fn) => on('ai:logCleared', fn), // 폰에서 기록을 지움 { roomId, entries }(남은 줄)
   aiShare: (roomId, text, opts) => call('ai:share', roomId, text, opts),
   aiReviewEdit: (roomId, entryId, field, value) => call('ai:reviewEdit', roomId, entryId, field, value),
+  onAiReviewDraft: (fn) => on('ai:reviewDraft', fn), // 폰에서 고친 답 글 { roomId, entryId, draft }(주 창에만)
   aiReview: (roomId, entryId, action, edited) => call('ai:review', roomId, entryId, action, edited),
   aiRedraft: (roomId, requestId, questionId, note) => call('ai:redraft', roomId, requestId, questionId, note),
   // 옛 "작업 맡기기" 항목(3b 에서 새로 맡기기·다시 쓰기·보내기는 없앰): 남은 하는 중 항목의 그만두기, 옛 판정 초안의 고르기 저장·닫기·내 파일 올리기

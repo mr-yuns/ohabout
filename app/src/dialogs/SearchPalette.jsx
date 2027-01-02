@@ -1,4 +1,5 @@
 import { BRAND_NAME } from '../../core/brand.mjs';
+import { AppMark } from '../ui/AppMark.jsx';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useReread } from '../lib/useReread.js';
 import { Avatar, FailRow, Icon, Kbd, LoadFail, LoadingText, RoomTile, useEscape, useFocusTrap } from '../ui.jsx';
@@ -622,7 +623,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
         </div>
         {/* 아래 줄: ohabout 표시와 결과 수만(키보드 안내 글은 두지 않음, r7 소유자 결정) */}
         <div className="palette-foot" hidden={blank}>
-          <span className="palette-brand"><i className="palette-mark" aria-hidden="true" />{BRAND_NAME}</span>
+          <span className="palette-brand"><AppMark size={16} />{BRAND_NAME}</span>
           {text && hits.length > 0 && <span className="palette-count">{t(hits.length >= limit || (hits.length >= HIT_PAGE && (hitsFailed || searching)) ? 'nav.search.countMore' : 'nav.search.count', { n: hits.length })}</span>}
         </div>
       </div>

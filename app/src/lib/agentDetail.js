@@ -61,7 +61,8 @@ export function agentView({ log = null, hit = null, row = null, ref = {}, models
   const read = !!l && l.source && l.source !== 'none';
   // 조각의 상태는 대화의 줄·할 일 카드와 같은 판정(partTaskState)으로. 판의 줄은 row 가 먼저예요
   const partState = partTaskState(p, board && !row ? new Map() : null) || PART_STATE[p?.status] || '';
-  const state = l?.state || row?.state || partState || '';
+  // 대화의 그 줄이 아직 도는데 읽은 기록만 '멈춤'이면(도는 중인 Codex 대화는 끝나지 않은 차례가 중단으로 와요) 줄을 따라요
+  const state = (l?.state === 'stopped' && !row && LIVE_STATES.has(partState) ? partState : l?.state) || row?.state || partState || '';
   const live = LIVE_STATES.has(state);
   const own = read && Array.isArray(l.items) && (l.items.length || !kids.length) ? l.items : (Array.isArray(l?.parts) && l.parts.length ? l.parts : kids);
   // 기록에서 읽은 일에는 승인이 없어(이 앱이 물은 것이라) 대화의 같은 도구에서 옮겨 붙여요. 앞부분이 잘려 그 도구가 없으면 승인 줄로 맨 앞에
@@ -87,7 +88,6 @@ export function agentView({ log = null, hit = null, row = null, ref = {}, models
     note: live ? String(l?.note || row?.summary || p?.note || '') : '',
     prompt: String(l?.prompt || p?.input || '').trim(),
     promptCut: !!l?.promptCut,
-    say: !!l?.say, // 도는 보조 에이전트에게 바로 말할 수 있는지(그 플랫폼이 받는 길이 있을 때만 메인이 알림)
     items: items || [],
     result: live || trouble ? '' : answer || String(row?.result || '').trim() || partResult,
     error: trouble && rawError !== 'rate_limit' ? rawError : '',

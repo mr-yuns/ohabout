@@ -3,6 +3,7 @@
 import { watchDeletion } from '@app/lib/deletionWatch.js';
 import { BRAND_NAME } from '@core/brand.mjs';
 import { gather } from '@core/gather.mjs';
+import { throttle } from '@app/lib/unreadThreads.js';
 import { cardName } from '@core/myName.mjs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // CSS 순서: 예전에 Auth.jsx 를 읽던 자리와 같게 둬요(따로 받는 로그인 화면의 CSS 도 처음 CSS 의 원래 자리에, 모양이 같으려면 순서가 같아야 해요).
@@ -566,8 +567,10 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
       // 나를 앱 관리자·회사 관리자로 정하거나 해제함: 회사 정보와 내 정보를 다시 읽어요(Mac App.jsx 와 같음)
       if (m?.type === 'org_changed') { loadOrg(); room.api('GET', '/api/me').then((r) => setUser((u) => mergeMe(u, r?.user)), () => {}); }
     };
+    // 첫 알림은 바로 읽고, 알림이 몰릴 때는 내 차례 조회와 그에 따른 전체 화면 갱신만 초당 한 번으로 모아요.
+    const turnSoon = throttle(loadTurn, 1000);
     const onNotify = (m) => {
-      loadTurn();
+      turnSoon.run();
       // 보고 있는 방의 알림은 띄우지 않습니다.
       const top = stackRef.current.at(-1);
       if (m.roomId && top?.params?.roomId === Number(m.roomId)) return;
@@ -587,7 +590,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     room.on('event', onEvent);
     room.on('notify', onNotify);
     room.on('keys', onKeys);
-    return () => { listSoon.cancel(); missed.clear(); offRead(); offStale(); clearReadSent(); room.off('event', onEvent); room.off('notify', onNotify); room.off('keys', onKeys); };
+    return () => { listSoon.cancel(); turnSoon.cancel(); missed.clear(); offRead(); offStale(); clearReadSent(); room.off('event', onEvent); room.off('notify', onNotify); room.off('keys', onKeys); };
   }, [phase, room, refreshAll, loadList, loadTurn, loadOrg, toast, setRooms]);
 
   // 관리자에서 내려왔으면 열어 둔 관리 화면을 걷어요(Mac 설정의 관리 탭이 닫히는 것과 같음)
@@ -783,11 +786,13 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const live = roomsPage.partial ? roomFeed.current?.live(spaces.find((x) => x.isDefault)?.id) : null;
   const liveKey = live?.unread ? `${live.unread.channel}:${live.unread.dm}:${live.mentions ?? ''}` : '';
   const [botWaits, setBotWaits] = useState(0);
+  const [botRunning, setBotRunning] = useState(false);
+  // 서비스 봇 탭은 Mac 막대 배지와 같은 수(svcBots.js botWaitCount)와 점(봇이 일하는 중)
   const counts = useMemo(() => tabCounts({
-    rooms, tasks: waitingTotal(approvals.list), agentWaits: waitingTotal(taskAsks(approvals.list)), botWaits, decisions: turn.list.decisions.length, questions: turn.list.questions.length,
+    rooms, tasks: waitingTotal(approvals.list), agentWaits: waitingTotal(taskAsks(approvals.list)), botWaits, botRunning, decisions: turn.list.decisions.length, questions: turn.list.questions.length,
     threads: alertThreads?.length || 0, agents: alertAgents.length, asks: asks.length, devices: deviceAsks.asks.length,
     unread: waitingTotal(approvals.list.filter((a) => turnIsNew(approvalRow(a), askRead.seen))) + newAsks({ turn: alertTurn({ ...turn.list, asks }), askSeen: askRead.seen }).length, live: live?.unread ? live : null,
-  }), [rooms, turn, asks, approvals.list, alertThreads, alertAgents, deviceAsks.asks.length, askRead.seen, liveKey, botWaits]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [rooms, turn, asks, approvals.list, alertThreads, alertAgents, deviceAsks.asks.length, askRead.seen, liveKey, botWaits, botRunning]); // eslint-disable-line react-hooks/exhaustive-deps
   // 열쇠 맞추기를 멈춤(보안 검토 LOW-C, Mac 과 같음): 맨 위 띠, [다시 시도]는 다시 맞추기. '그래도 계속' 단추는 두지 않아요.
   useScreenFail(keysHeld ? tNow('core.e2ee.syncHeld') : '', () => room.keyResync?.());
   // 끊긴 동안 불러오지 못한 자리는 단추 대신 "연결되면 보여 드려요", 다시 붙으면 스스로 다시 읽어요(@app/lib/appNotice.js noteConn, Mac 과 같음).
@@ -842,7 +847,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
           <SideShell c={ctx} open={side && stack.length === 1} setOpen={setSide} root={stack.length === 1} covered={!!setupOpen || needHome}>
             <Nav stack={stack} parked={parkedLayers} onBack={back} covered={!!setupOpen || needHome} render={(e, active) => ROUTES[e.kind]({ ...e.params, active }, ctx)} />
             {/* 다른 작업의 승인·답은 여기 숫자로 알려요(2026-12-30 확정: 대화 위 띠 대신) */}
-            {svcOn(room) ? <BotWaits room={room} asks={approvals.list} onCount={setBotWaits} /> : null}
+            {svcOn(room) ? <BotWaits room={room} asks={approvals.list} onCount={setBotWaits} onRunning={setBotRunning} /> : null}
             <TabBar tab={shownTab(nav, isDm)} counts={counts} svc={svcOn(room)} hidden={!tabbed || !!setupOpen || needHome} onTab={onTab} />
           </SideShell>
           {/* 뒤에 남은 수: 승인 요청 화면과 같은 묶음(서비스 봇 요청도 함께)에서 세요. */}

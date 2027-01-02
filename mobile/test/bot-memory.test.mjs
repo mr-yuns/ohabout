@@ -105,3 +105,26 @@ test('PA7-17 끊긴 채 고친 기억은 화면을 열지 않아도 다시 이�
   for (let i = 0; i < 5; i += 1) await tick();
   assert.equal(prefs.map.get(waiting[0]) ?? null, null);
 });
+
+test('내 방식(설정 › 봇 › 내 방식): 폰이 Mac 과 같은 저장소로 읽고 고쳐 Mac 이 같은 값을 봐요. 모르는 고치기·위치는 거절', async () => {
+  const { MyStyleStore } = await import('../../app/core/myStyleStore.mjs');
+  const { addItems, liveItems } = await import('../../app/core/myStyle.mjs');
+  const { room, server } = await phone();
+  const me = room.vault.me;
+  const mac = new MyStyleStore({ api: (m, p, b) => room.api(m, p, b), me: () => ({ userId: me.userId, publicKey: me.publicKey, privateKey: me.privateKey }), storage: null });
+  await mac.update((doc) => addItems(doc, [{ when: { stageRole: '기획', position: 'any' }, produceKind: '기획안', deciderRole: '디자인', doneKind: '한 안 선택' }], { by: 'learned', now: Date.now() }).doc);
+  const seen = await room.myStyle();
+  assert.deepEqual([seen.items.map((x) => x.produceKind), seen.mutedCount, seen.learn], [['기획안'], 0, true]);
+  const id = seen.items[0].id;
+  const edited = await room.myStyleEdit({ op: 'edit', id, fields: { when: { stageRole: '기획', position: 'any' }, produceKind: '화면 시안', deciderRole: '디자인', doneKind: '' } });
+  assert.deepEqual(edited.items.map((x) => x.produceKind), ['화면 시안']);
+  assert.ok([...server.sealed.values()].every((row) => !row.body.includes('화면 시안')), '서버에는 잠긴 값만');
+  mac.state = null;
+  assert.deepEqual(liveItems((await mac.load()).doc).map((x) => x.produceKind), ['화면 시안']);
+  assert.deepEqual((await room.myStyleEdit({ op: 'remove', id })).items, []);
+  assert.deepEqual((await room.myStyleEdit({ op: 'restore', id })).items.map((x) => x.produceKind), ['화면 시안']);
+  assert.equal((await room.myStyleEdit({ op: 'learn', on: false })).learn, false);
+  await assert.rejects(room.myStyleEdit({ op: 'drop' }), (e) => e.code === 'bad_input');
+  await assert.rejects(room.myStyleEdit({ op: 'edit', id, fields: { when: { position: 'top' }, produceKind: 'a', deciderRole: 'b' } }), (e) => e.code === 'bad_input');
+  await assert.rejects(room.myStyleEdit({ op: 'edit', id }), (e) => e.code === 'bad_input');
+});

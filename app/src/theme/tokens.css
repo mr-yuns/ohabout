@@ -20,7 +20,8 @@
   --line-strong: rgba(20,28,48,.14);
   --ink: #15181e;
   --ink-2: #30343c;
-  --brand-edge: transparent;
+  --brand-edge: rgba(20,28,48,.14);
+  --brand-tile: #ffffff;
   --sub: #464b55;
   --muted: #5d626b;
   --hover: rgba(20,28,48,.045);
@@ -230,7 +231,8 @@
   --line-strong: rgba(238,240,243,.15);
   --ink: #eef0f3;
   --ink-2: #d5d9df;
-  --brand-edge: #606268;
+  --brand-edge: rgba(238,240,243,.22);
+  --brand-tile: #201f23;
   --sub: #c0c5cd;
   --muted: #a3a9b2;
   --hover: rgba(238,240,243,.06);

@@ -6,7 +6,7 @@
 //   AiChat         대화 화면(내 말 말풍선·AI 답 카드·접은 일 한 줄·실시간 단계 줄·입력칸 위 승인·할 일 칸·멈추기·지난 대화 위로 불러오기·작은 그림 첨부)
 //   (단계 줄·접은 일·승인 칸은 AiSteps.jsx)
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
-import { ImageOpener, Markdown, safeDataImage } from '@app/lib/markdown.jsx';
+import { ImageOpener, Markdown, safeDataImage, splitLineRef } from '@app/lib/markdown.jsx';
 import { activityLine, clock as clockOf, dayStarts, shortWhen } from '@app/lib/format.js';
 import { toWire } from '@app/lib/listInput.js';
 import { lineCells, picRef, picsOf, steerFits, turnEndKey } from '@app/lib/aiParts.js';
@@ -33,42 +33,50 @@ import { createI18n, packsVersion, t as tNow } from '@core/i18n/index.mjs';
 import { notificationLine } from '@core/notificationPreview.mjs';
 import { switchLine } from '@core/workspaceSwitch.mjs';
 import { writeArea } from './focusZoom.js';
-import { againText, replacesLink, resendStatus, retryAction, seatQuestions, aiName, attachArg, attachFor, attachInfoFor, fileProblems, fileRoom, IMAGE_MAX, imageProblem, uploadMemo } from './aiState.js';
+import { againText, editableMine, unansweredMine, replacesLink, resendStatus, retryAction, seatQuestions, aiName, attachArg, attachFor, attachInfoFor, fileProblems, fileRoom, filingOf, IMAGE_MAX, imageProblem, tilePart, uploadMemo } from './aiState.js';
 import { fullImage, imageKey, sentLook, sentVideo, smallImage, smallImageNow } from './aiImages.js';
 import { imageWithin } from './imagePreview.js';
-import { readMacOnce } from './macRead.js';
+import { readMacOnce, useMacFlag } from './macRead.js';
+import { ContextNote, FindBar, GoalLine, RewindConfirm, SentQuotes, ShareSheet, ShellAttach, SuggestChip, useAskUndoState, useChatFind } from './AiChatMore.jsx';
 import { shellStatus } from '../../../app/electron/ai/shellText.mjs';
 import { fileSize } from '@app/lib/format.js';
-import { ChangedCard, ReviewContext, ReviewSheet, UndoContext } from './Review.jsx';
+import { ChangedCard, ReviewContext, ReviewSheet, UndoContext, turnFilesOf } from './Review.jsx';
 import { usePlanReturn } from '@app/lib/planSight.js';
 import { chatPics, dataPicId, dataPics, findPic, picCell } from '@app/lib/agentPics.js';
 import { NO_ENDS, useShotTurn } from '@app/lib/useShotTurn.js';
 import { shownCell } from './ChatShots.jsx';
 import { ReadingSpot } from '@app/lib/turnHold.js';
-import { AiDock, DockProvider, LiveParts, LiveText, QueuedText, TaskBoard, TodoStrip, TurnParts, QuestionCard, useDock } from './AiSteps.jsx';
+import { AiDock, AskUndo, DockProvider, FindText, LiveParts, LiveText, QueuedText, TaskBoard, TodoStrip, TurnParts, QuestionCard, WholeLink, useDock } from './AiSteps.jsx';
+import { StepSrc, TurnData, useEntrySrc } from './stepData.js';
+import { sourceItems } from '@app/lib/sources.js';
+import { externalLinkProps } from '@app/lib/externalLink.js';
 import { LimitCard, StatusStrip, TasksOpen, dismissedOf, hasLimitCard } from './AiTasks.jsx';
+import { WORK_TYPES, WorkEntry } from './WorkCards.jsx';
 import { ProgressCard } from './TurnProgress.jsx';
 import { WorkSheet, listTitle } from './WorkSheet.jsx';
 import { stopTasks as stopEach } from '@app/lib/stopTasks.js';
 import { carriedParts, joinAuto, keepCard, liveCarry, nowList, nowSteps, progressCard, waitingParts } from '@app/lib/turnProgress.js';
 import { autoNote, bgEntryText, bgSummary, foldBgEdits, isEndedNote, limitLine, spent, withoutRetried } from '@app/lib/aiTasks.js';
 import { foldOf, liveCards, liveSegments, placeSteers, segFold, withCards } from '@app/lib/steerOrder.js';
-import { ScopeFeed, feedBoard } from './aiFeed.js';
+import { ScopeFeed, feedBoard, shortSig, wholeKeys } from './aiFeed.js';
 import { useReviewComments } from '@app/lib/review.js';
 import { AiDraft, aiDraft, watchUnsure, withFailed } from './aiDraft.js';
 import { keepReviewNotes } from './reviewNotes.js';
 import { leftLogin } from '../bridge/sameLogin.js';
 import { askTogether } from '@core/placeAsk.mjs';
 import { lookAt } from './keptFile.js';
+import { canFit, fitFile, heldVideo, keepOriginal, letGo, needsFit, stopFit, useFit } from '../bridge/videoFit.js';
+import PartRing from '@app/components/PartRing.jsx';
 import QueueLine from './QueueLine.jsx';
 import PhotoSheet from './PhotoSheet.jsx';
 import { VideoFace } from './FileList.jsx';
 import { lookNow, readLook, useLook, videoAttachment, videoTime } from './videoLook.js';
 import FileViewer from './FileViewer.jsx';
+import { MacFiles, useFileView, useMacFileOpen } from './macFiles.jsx';
 import '@app/ui/shots.css';
 import { AgentOpen, PicStrip, StepOpen, scopeName as scopeKeyOf } from './agentOpen.js';
 import { agentRefOfTask } from '@app/lib/agentPane.js';
-import { autoNoteAgent } from '@app/lib/agentDetail.js';
+import { autoNoteAgent, findAgentPart } from '@app/lib/agentDetail.js';
 import { GRACE_MS } from './connNotice.js';
 import { LimitNote, UsageRing, useLimitsRefresh } from './AiLimits.jsx';
 import { useImagePaste } from './useImagePaste.js';
@@ -84,6 +92,7 @@ import './conversations.css'; // 첨부 타일의 미리보기(.up-preview), 새
 import { Shimmer } from '@app/ui/Shimmer.jsx';
 
 const TEXT_MAX = 20000;
+const SHELL_MAX = 4000; // "!" 명령의 글자 수(Mac 입력칸·turn.shell 과 같음)
 const QUEUE_NEWS_MS = 5000;
 const NO_TASKS = [];
 // 끝난 진행 요약(note): 폰이 만든 것은 noteBad 로 알리고, Mac 이 보낸 것(Mac 언어)은 꼬리 낱말로 알아봐요(ko·en 둘 다, 옛 패턴 포함).
@@ -247,9 +256,22 @@ export function useAiScope({ room, remote, scope, userId = 0, onAway = null }) {
   }, [feed, remote]);
   const drop = useCallback((id) => { const undo = draft.saved(id); feed.drop(id); draft.drop(id); return undo; }, [feed, draft]); // 돌려주는 함수로 되살림(되돌리기)
   const dropTag = useCallback((tag) => { feed.dropTag(tag); draft.dropTag(tag); }, [feed, draft]);
-  const entries = useMemo(() => withFailed(state.entries, failed, !!state.asked, state.skew), [state.entries, failed, state.asked, state.skew]);
-  return { ...state, entries, draft, checking, busy: state.live.on || !!state.activity, load: feed.load, reload, loadOlder: feed.loadOlder, send: feed.send, stop: feed.stopRun, drop, dropTag, cancelQueued: feed.cancelQueued, attachStore: feed.attach, stopTask: feed.stopTask, limitAction: feed.limitAction, steerQueued: feed.steerQueued, sendQueued: feed.sendQueued };
+  const entries = useMemo(() => withFailed(withWholes(state.entries, state.wholes), failed, !!state.asked, state.skew), [state.entries, state.wholes, failed, state.asked, state.skew]);
+  const macSid = feed.from || ''; // 받아 둔 조각은 그 Mac 의 것(다른 Mac 의 같은 번호와 섞지 않게)
+  const turnData = useMemo(() => ({ key: `${scopeKey}|${macSid}`, part: feed.partData, entry: feed.loadEntry }), [feed, scopeKey, macSid]);
+  return { ...state, entries, turnData, draft, checking, busy: state.live.on || !!state.activity, load: feed.load, reload, loadOlder: feed.loadOlder, send: feed.send, stop: feed.stopRun, drop, dropTag, cancelQueued: feed.cancelQueued, attachStore: feed.attach, stopTask: feed.stopTask, limitAction: feed.limitAction, steerQueued: feed.steerQueued, sendQueued: feed.sendQueued };
 }
+
+/** [전체 보기]로 받은 줄(wholes: 줄 번호 → { of, e })을 그 자리에 */
+// 줄인 칸(글·조각·잘림 표시)만 받은 줄의 것으로, 되돌리기·넘겨받은 요청처럼 뒤에 바뀌는 칸은 늘 지금 줄의 것으로 그려요.
+// 받은 뒤 그 줄이 바뀌었으면(shortSig 다름) 받은 줄은 쓰지 않아요(폰이 다시 [전체 보기]를 보임)
+export const withWholes = (entries, wholes) => (wholes?.size ? entries.map((e) => {
+  const got = wholes.get(String(e.id));
+  if (!got?.e || !e.more || got.of !== shortSig(e)) return e;
+  const out = { ...e, more: false };
+  for (const k of wholeKeys(e)) { if (got.e[k] === undefined) delete out[k]; else out[k] = got.e[k]; }
+  return out;
+}) : entries);
 
 // ---------- 기록 줄과 진행 칸
 
@@ -291,9 +313,20 @@ function BgEditsLine({ e }) {
 }
 
 const FileChip = ({ name }) => <span className="ai-file"><Icon.Clip size={12} /><FileName name={name} /></span>;
-function Files({ files }) {
-  if (!files?.length) return null;
-  return <span className="ai-files">{files.map((f, i) => <FileChip key={i} name={f.name} />)}</span>;
+/** 내가 보낸 그 밖의 파일(PDF·코드·문서): 이 폰에 있으면(blob) 그것을, 없으면 Mac 이 주는 것(doc, ai.sentFile)을 눌러 열어요. 둘 다 아니면(옛 Mac·지난 기록) 이름만 */
+function SentFile({ f, r, toast }) {
+  const remote = useAiRemote();
+  const view = useFileView(toast);
+  const mac = !!f.doc && !!remote?.ai?.sentFile;
+  if (!f.blob && !mac) return <FileChip name={f.name} />;
+  const open = () => view.open(f.blob ? async () => ({ blob: f.blob, name: f.name }) : (progress, signal) => remote.ai.sentFile(JSON.parse(r), progress, signal), f.name, f.size ?? f.blob?.size);
+  return <><button type="button" className="ai-file open" onClick={open}><Icon.Clip size={12} /><FileName name={f.name} /></button>{view.shown}</>;
+}
+/** 말풍선 안의 보낸 파일(사진·동영상은 말풍선 밖 SentPics). i: 그 말의 몇 번째 파일인지(Mac 에 청할 자리) */
+function Files({ e, where, toast }) {
+  const list = (e.files || []).map((f, i) => ({ f, i })).filter(({ f }) => !isSentShot(f));
+  if (!list.length) return null;
+  return <span className="ai-files">{list.map(({ f, i }) => <SentFile key={i} f={f} r={sentPic(where, e.id, i, f).r} toast={toast} />)}</span>;
 }
 /** 내가 보낸 사진(where: 'solo:<작업>'·'room:<번호>'): 이 폰에 있는 것(blob)이나 Mac 이 줄여 주는 것(pic)을 작은 사진으로(Mac 처럼 말풍선 밖). 옛 Mac 은 이름만 알려 줘 말풍선 안에 이름으로 둬요 */
 const isSentPic = (f) => !!f.image && !!(f.blob || f.pic);
@@ -375,8 +408,10 @@ function SentPic({ f, r, tile = false, onOpen }) {
 
 // 끝난 차례의 일: Mac 이 줄인 조각(e.parts)을 보내 줬으면 Mac 처럼 글은 모두, 한 일은 한 줄(자세히는 단계 줄)로, 옛 Mac·옛 기록(조각 없음)은 지금까지처럼 한 일 요약(note) 한 줄로 그립니다.
 // 일하는 중에 끼워 넣은 말로 나눈 차례(@app/lib/steerOrder.js)의 마지막 줄은 앞 묶음에서 일을 이미 그렸으면 요약 한 줄을 다시 두지 않아요.
+// 펼친 단계의 나머지는 그 줄의 자리(StepSrc)로 Mac 에서 받아요(stepData.js)
 function Work({ e, ai, me, mode }) {
-  if (e.parts?.length) return <TurnParts foldKey={foldOf(e)} parts={e.parts} mode={mode} dropped={e.partsDropped || 0} ai={ai} me={me} />;
+  const src = useEntrySrc(e);
+  if (e.parts?.length) return <StepSrc.Provider value={src}><TurnParts foldKey={foldOf(e)} parts={e.parts} mode={mode} dropped={e.partsDropped || 0} ai={ai} me={me} /></StepSrc.Provider>;
   if (!e.note || e.turnParts?.length) return null;
   return e.type === 'error' ? <p className="ai-note"><Icon.Tool size={13} /> {e.note}</p>
     : <p className="ai-note">{noteBad(e) ? <Icon.Info size={13} className="ai-tool-bad" /> : <Icon.Check size={13} className="ai-tool-ok" />} {e.note}</p>;
@@ -398,27 +433,70 @@ export const holdsOwn = (el) => !!el?.closest?.('button, a, summary, pre, input,
 
 async function copyAnswer(text, toast, t) { const ok = await copyText(text); toast?.(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); }
 
-/** 길게 누른 지난 답의 메뉴: [복사] · [글 골라 복사](같은 시트에서 그 답을 골라지는 글로 보여요) */
-function HeldAnswer({ held, onClose, me, toast }) {
+/**
+ * 길게 누른 줄의 메뉴. 지난 답: [복사] · [글 골라 복사](같은 시트에서 그 답을 골라지는 글로 보여요).
+ * 내 말(held.mine, Mac 의 말풍선 아래 줄과 같은 일): [복사] · [글 골라 복사] · [수정해서 보내기](canEdit(e)) · [여기서부터 다시](checkRewind(e) 가 된다고 한 때만, onRewind)
+ */
+function HeldAnswer({ held, onClose, me, toast, canEdit = null, onEdit = null, checkRewind = null, onRewind = null }) {
   const { t } = useT();
   const [pick, setPick] = useState(false);
+  const [check, setCheck] = useState(null); // { id, can, files, legacy, stops }
   const last = useRef(held);
   if (held) last.current = held; // 닫히는 동안은 마지막 내용 그대로
   useEffect(() => { if (held) setPick(false); }, [held]);
+  const mine = held?.mine || null;
+  useEffect(() => {
+    setCheck(null);
+    if (!mine || !checkRewind) return undefined;
+    let live = true;
+    checkRewind(mine).then((c) => { if (live && c) setCheck({ ...c, id: mine.id }); }, () => {}); // 되는지 모르면 두지 않아요
+    return () => { live = false; };
+  }, [mine]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = held || last.current;
+  const sm = shown?.mine || null;
   return (
     <Sheet open={!!held} onClose={onClose} title={pick ? t('mobile.aiParts.pickCopy') : shown?.when || t('mobile.parts.menu')}>
-      {pick ? <div className="held-pick selectable"><Fence where="ai-pick" id={shown.text}><Markdown html text={shown.text} names={[]} me={me?.name} /></Fence></div> : <>
-        <SheetAction icon="Copy" onClick={() => { onClose(); void copyAnswer(shown.text, toast, t); }}>{t('ai.task.copy')}</SheetAction>
-        <SheetAction icon="TextPick" onClick={() => setPick(true)}>{t('mobile.aiParts.pickCopy')}</SheetAction>
+      {pick ? <div className="held-pick selectable"><Fence where="ai-pick" id={shown.text}>{sm ? <p className="held-pick-text">{shown.text}</p> : <Markdown html conversation text={shown.text} names={[]} me={me?.name} />}</Fence></div> : <>
+        {shown?.text ? <SheetAction icon="Copy" onClick={() => { onClose(); void copyAnswer(shown.text, toast, t); }}>{t('ai.task.copy')}</SheetAction> : null}
+        {shown?.text ? <SheetAction icon="TextPick" onClick={() => setPick(true)}>{t('mobile.aiParts.pickCopy')}</SheetAction> : null}
+        {sm && onEdit && canEdit?.(sm) ? <SheetAction icon="Edit" onClick={() => { onClose(); onEdit(sm); }}>{t('ai.chat.editSend')}</SheetAction> : null}
+        {sm && onRewind && check?.id === sm.id && check.can ? <SheetAction icon="Refresh" sub={t('ai.chat.rewindTip')} onClick={() => { onClose(); onRewind(sm, check); }}>{t('ai.chat.rewindHere')}</SheetAction> : null}
       </>}
     </Sheet>
   );
 }
 
+// 답 아래의 참고 자료(Mac 의 Sources 와 같은 칩): 웹 주소는 눌러 열고, 파일은 그 대화의 폴더에서 폰으로 받아 열어요(파일을 여는 Mac 만, macFiles.jsx). 찾아본 말과 옛 Mac 의 파일은 글로만
+const REF_MARK = { url: Icon.Out, file: Icon.Doc, search: Icon.Search };
+const openRef = (u) => { haptic('tap'); window.room.openExternal?.(u); };
+function EntryRefs({ refs }) {
+  const { t } = useT();
+  const mac = useMacFileOpen();
+  const items = useMemo(() => (Array.isArray(refs) && refs.length ? sourceItems(refs) : []), [refs]);
+  if (!items.length) return null;
+  return (
+    <div className="ai-refs">
+      <span className="ai-refs-label">{t('ai.chat.sources')}</span>
+      {items.map((it) => {
+        const Mark = REF_MARK[it.kind];
+        const label = it.context ? t('misc.sources.context', it.context) : it.label;
+        const inner = <>{Mark ? <Mark size={12} /> : null}<span>{label}</span></>;
+        if (it.kind === 'url') return <a key={it.text} className="ai-ref" {...externalLinkProps(it.text, openRef)}>{inner}</a>;
+        if (it.kind === 'file' && mac) {
+          const { path, line, end } = splitLineRef(it.text); // a.js:12·a.js:3-9·#L12 는 그 줄로(Mac 과 같게)
+          return <button key={it.text} type="button" className="ai-ref" onClick={() => mac.open({ path }, path.split('/').pop() || path, line, end)}>{inner}</button>;
+        }
+        return <span key={it.text} className="ai-ref selectable" aria-label={it.kind === 'search' ? t('misc.sources.search', { text: it.text }) : undefined}>{inner}</span>;
+      })}
+    </div>
+  );
+}
+
 /** 기록 한 줄: 내 말은 오른쪽 말풍선, AI 답은 카드, 오류는 빨간 카드, 세션·셸 알림은 가운데 작은 줄, 대화 요약본은 접힌 구분 줄 */
-export const AiEntry = React.memo((props) => <Fence where="ai-entry" id={props.e.id}><EntryBody {...props} /></Fence>);
-function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = null, extra = null, note = null, toast = null, last = true, onHold = null, offline = false, limitCard = false }) {
+// 작업 공간 채널의 작업 카드 줄(제안·결과·기준 문서·답·조사·판정·옛 맡긴 일)은 WorkCards.jsx 가 Mac 과 같은 모양으로 그려요
+export const AiEntry = React.memo((props) => <Fence where="ai-entry" id={props.e.id}>{WORK_TYPES.has(props.e.type) ? <WorkEntry e={props.e} working={props.working} toast={props.toast} /> : <EntryBody {...props} />}</Fence>);
+// unanswered: "답을 받지 못했어요"(Mac entryFlags 와 같은 규칙, aiState.js unansweredMine) · onShare(text): 홈 대화 답의 [공유] · onOmitShell(id): 명령 결과를 다음 요청에서 빼기 · dm: 작업 공간이 다이렉트 메시지의 것인지(채널 정보 줄의 말)
+function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = null, onResearch = null, note = null, toast = null, last = true, onHold = null, offline = false, limitCard = false, unanswered = false, onShare = null, onOmitShell = null, dm = null, extra: given = null }) {
   const { t } = useT();
   // 알릴 내용 없이 끝난 Codex 자동화(quiet): Mac 이 보낸 글은 Mac 언어라, 이 폰 언어의 한 줄로 그려요(표시를 모르는 옛 폰은 그 글을 그대로 보임).
   const e = entry.type === 'ai' && entry.quiet ? { ...entry, text: t('agents.codex.quietRun') } : entry;
@@ -434,44 +512,57 @@ function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = nu
     {last && (when || took) ? <span className="ai-actions-time">{[when, took].filter(Boolean).join(' · ')}</span> : null}
     {more}
   </div> : null);
-  const answer = e.type === 'ai' ? e.text : e.said;
-  const hold = useLongPress(() => onHold({ text: answer, when }), { skip: holdsOwn });
+  // 내 말도 길게 누르면 메뉴(Mac 말풍선 아래의 [수정해서 보내기]·[여기서부터 다시]와 복사). 보내는 중·보내지 못한 줄은 제 표시(↻ | ✕)가 있어 두지 않아요
+  const mine = e.type === 'me';
+  const answer = mine || e.type === 'ai' ? e.text : e.said;
+  const holding = () => onHold(mine ? { text: answer || '', when, mine: e } : { text: answer, when });
+  const hold = useLongPress(holding, { skip: holdsOwn });
   const canHold = !last && !!onHold && !!answer;
   const held = canHold ? hold : {};
   const card = `ai-card${canHold ? ' hold' : ''}`;
-  const heldCopy = canHold ? <button type="button" className="sr-only" onClick={() => onHold({ text: answer, when })}>{t('mobile.aiParts.answerMenu')}</button> : null;
+  const heldCopy = canHold ? <button type="button" className="sr-only" onClick={holding}>{t('mobile.aiParts.answerMenu')}</button> : null;
+  const mineHold = mine && canHold && !e.local && !e.failed; // 내 말: 보내는 중·보내지 못한 줄은 제 표시(↻ | ✕)가 있어 두지 않아요
+  // 홈 대화 답의 [공유](Mac 답 아래 줄과 같음): 이 답으로 할 일(extra) 앞에 둬요
+  const shareBtn = onShare && e.type === 'ai' && e.text?.trim() ? <IconButton icon="Share" size={18} label={t('chat.soloShare.open')} onClick={() => onShare(e.text)} /> : null;
+  const extra = shareBtn ? (x) => <>{shareBtn}{given ? given(x) : null}</> : given;
   // 바뀐 파일 카드: 멈추거나 실패한 답에도(Mac 과 같음)
   const changedCard = e.changed || e.bgEdits ? <ChangedCard e={e} between={e.bgEdits ? bgSummary(e.bgEdits, Array.isArray(e.changedNames) ? e.changedNames : []).n : 0} more={e.bgEdits ? <BgEditList items={e.bgEdits} /> : null} /> : null;
   const mode = useAiView(); // 끝난 차례를 보이는 방식(간단히·자세히), 이 폰 하나에 한 값
+  const turnData = useContext(TurnData);
+  const whole = turnData && !e.local ? (x) => turnData.entry(String(x.id ?? '').replace(/~\d+$/, '')) : null; // [전체 보기]: Mac 이 더 가진 줄(more)을 온 줄로
   if (e.type === 'me' && e.compact) return <CompactEntry e={e} />;
-  if (e.type === 'me' && e.inCard) return null; // 질문 카드에 답으로 보여요(Mac 과 같음)
+  if (e.type === 'me' && e.inCard && !unanswered) return null; // 질문 카드에 답으로 보여요(Mac 과 같음, 답을 받지 못했으면 그 표시와 함께 남겨요)
   if (e.type === 'me') {
     const asking = !!e.back && !offline; // 답만 끊겨 갔는지 확인하는 중: 아직 실패가 아니라 보내는 중으로 보여요
     const failed = !!e.failed && !asking;
     const pictures = !!e.files?.length && e.files.every(isSentShot); // 사진·동영상만 보낸 말은 빈 말풍선을 두지 않아요
     const bubble = e.text || e.quotes > 0 || !pictures;
     return (
-      <div className={`ai-row me${failed ? ' failed' : ''}`}>
-        <div className="ai-mine">
-          {e.failed || (e.local && !e.sent) ? <SendState failed={failed} blocked={!onRetry || !!e.back} onRetry={() => onRetry?.(e)} onDiscard={onDrop ? () => dropped(toast, t, onDrop(e.id)) : null} /> : when ? <time className="ai-when">{when}</time> : null}
+      <div className={`ai-row me${failed ? ' failed' : ''}${mineHold ? ' hold' : ''}`}>
+        <div className="ai-mine" {...(mineHold ? hold : {})}>
+          {/* 파일을 붙인 말은 보내는 동안 입력칸 타일의 고리가 진행을 보여요: 말풍선 옆에는 같은 폭의 빈자리만(도는 표시가 둘 셋 겹치지 않게) */}
+          {e.local && !e.sent && !e.failed && !e.back && e.tiles ? <span className="send-state" aria-hidden="true" /> : e.failed || (e.local && !e.sent) ? <SendState failed={failed} blocked={!onRetry || !!e.back} onRetry={() => onRetry?.(e)} onDiscard={onDrop ? () => dropped(toast, t, onDrop(e.id)) : null} /> : when ? <time className="ai-when">{when}</time> : null}
           {bubble ? <div className="ai-bubble selectable">
-            <Files files={e.files?.filter((f) => !isSentShot(f))} />
-            {e.quotes > 0 ? <span className="ai-files"><span className="ai-file"><Icon.Reply size={12} />{t('misc.quote.selected', { n: e.quotes })}</span></span> : null}
+            <Files e={e} where={where} toast={toast} />
+            {e.quotes > 0 ? <SentQuotes e={e} more={e.more && whole ? <WholeLink load={() => whole(e)} /> : null} /> : null}
             {e.text ? <span className="ai-bubble-text"><SaidText text={e.text} ai={ai} /></span> : null}
             {e.cut ? <span className="ai-cut">{t('mobile.aiParts.cut')}</span> : null}
           </div> : <SentPics e={e} where={where} toast={toast} />}
         </div>
         {bubble ? <SentPics e={e} where={where} toast={toast} /> : null}
         {e.steered || e.scheduled ? <span className="ai-meta">{[e.steered && t('ai.chat.steered'), e.scheduled && t('ai.chat.scheduledRun')].filter(Boolean).join(' · ')}</span> : null}
+        {e.desk ? <span className="ai-me-note">{t('ai.chat.deskSent')}</span> : null}
+        {unanswered ? <span className="ai-me-note"><Icon.Info size={13} />{t('ai.chat.unanswered')}</span> : null}
         {failed ? <SendNote code={e.failedCode} error={e.failed} /> : null}
         {extra ? extra(e) : null}
+        {mineHold ? heldCopy : null}
       </div>
     );
   }
   // 일하는 중에 내 말을 끼워 넣은 차례에서 그 말 앞까지 한 일(Mac 과 같은 자리). 답·바뀐 파일은 차례의 마지막 줄에 그대로.
   // 첫 끼워 넣은 말의 자리가 앞에서 뺀 단계 안이면 일 없이 "앞의 N단계 생략" 한 줄만(말풍선 위에)
   if (e.type === 'aiSteps') {
-    return <div className="ai-row ai"><div className="ai-card">{e.parts?.length ? <Work e={e} ai={ai} me={me} mode={mode} /> : e.partsDropped > 0 ? <p className="ai-step-dropped">{t('mobile.aiParts.dropped', { n: e.partsDropped })}</p> : null}</div></div>;
+    return <div className="ai-row ai"><div className="ai-card">{e.parts?.length ? <Work e={e} ai={ai} me={me} mode={mode} /> : e.partsDropped > 0 ? <p className="ai-step-dropped">{t('mobile.aiParts.dropped', { n: e.partsDropped })}{e.more && whole ? <WholeLink load={() => whole(e)} /> : null}</p> : null}</div></div>;
   }
   if (e.type === 'ai') {
     return (
@@ -483,8 +574,10 @@ function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = nu
           {/* 물은 자리를 모르는 질문(옛 Mac·앞에서 뺀 단계)은 일과 답 사이에. 자리를 아는 것은 일 안에 그려요(seatQuestions) */}
           {(e.questions || []).map((q) => <QuestionCard key={q.id} p={q} />)}
           {/* shownText: 끼워 넣은 말로 나눈 차례에서 앞 묶음에 이미 보인 답을 뺀 글(@app/lib/steerOrder.js). 복사는 원래 글 */}
-          <Markdown html text={e.shownText ?? e.text} names={[]} me={me?.name} />
-          {e.cut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null}
+          <Markdown html conversation text={e.shownText ?? e.text} names={[]} me={me?.name} />
+          {e.cut ? <p className="ai-cut">{e.more && whole ? <WholeLink load={() => whole(e)} /> : t('mobile.aiParts.longCut')}</p> : null}
+          <EntryRefs refs={e.refs} />
+          {e.roomContext ? <ContextNote info={e.roomContext} dm={dm} /> : null}
           {e.stopped ? <p className="ai-tag-line">{t('ai.status.stopped')}</p> : e.partial ? <p className="ai-tag-line">{t('mobile.aiParts.partial')}</p> : null}
           {changedCard}
           {/* 도구 결과 그림은 낸 일 바로 아래 제자리에(TurnFlow·단계 줄). 여기는 흐름에 없는 것만: 옛 Mac(그림 수만 줌)과 앞에서 뺀 단계의 그림 */}
@@ -507,10 +600,12 @@ function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = nu
       <div className="ai-row me ai-shell">
         {e.command ? <div className="ai-shell-cmd selectable"><span className="shell-mark" aria-hidden="true">!</span><span className="mono">{e.command}</span></div> : null}
         {e.output ? <pre className="ai-step-pre ai-shell-out selectable">{e.output}</pre> : null}
+        {e.cut ? <p className="ai-cut">{e.more && whole ? <WholeLink load={() => whole(e)} /> : t('mobile.aiParts.longCut')}</p> : null}
         <span className="ai-meta">
           {running ? <Spinner small /> : bad ? <Icon.Info size={13} /> : <Icon.Check size={13} />}
           {[status, when].filter(Boolean).join(' · ')}
         </span>
+        {!running ? <ShellAttach e={e} onOmit={onOmitShell} /> : null}
       </div>
     );
   }
@@ -518,13 +613,13 @@ function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = nu
     // 내가 멈춘 것은 오류가 아니라 Mac 처럼 회색 안내로, 멈추기 전까지 쓴 답(said)과 한 일 요약(note)은 그대로 둡니다. 글이 조각에 있으면(새 Mac) 쓴 자리에 그대로 보이고, said 는 복사할 글로만 써요.
     // 오래된 줄은 조각의 글이 첫머리만 올 수 있어요(cut). 온 글(said)이 더 길면 그것을 그려요(끼워 넣은 말로 나눈 줄은 그대로)
     const wrote = (e.parts || []).filter((p) => p.kind === 'text' && !p.sub);
-    const whole = !!e.said && !e.turnParts && wrote.some((p) => p.cut) && e.said.length > wrote.reduce((n, p) => n + p.text.length + 2, 0);
+    const saidAll = !!e.said && !e.turnParts && wrote.some((p) => p.cut) && e.said.length > wrote.reduce((n, p) => n + p.text.length + 2, 0);
     return (
       <div className="ai-row ai">
         <div className={card} {...held}>
-          <Work e={whole ? { ...e, parts: e.parts.filter((p) => p.kind !== 'text' || p.sub) } : e} ai={ai} me={me} mode={mode} />
+          <Work e={saidAll ? { ...e, parts: e.parts.filter((p) => p.kind !== 'text' || p.sub) } : e} ai={ai} me={me} mode={mode} />
           {(e.questions || []).map((q) => <QuestionCard key={q.id} p={q} />)}
-          {e.said && (whole || !(e.turnParts || e.parts || []).some((p) => p.kind === 'text')) ? <Markdown html text={e.said} names={[]} me={me?.name} /> : null}
+          {e.said && (saidAll || !(e.turnParts || e.parts || []).some((p) => p.kind === 'text')) ? <Markdown html conversation text={e.said} names={[]} me={me?.name} /> : null}
           {changedCard}
           <p className="ai-stop-line"><Icon.Info size={13} /> {e.text || t('mobile.aiParts.stopDefault')}</p>
           {copyRow(e.said)}
@@ -546,7 +641,11 @@ function EntryBody({ e: entry, ai, me, where = '', onRetry, onDrop, onAgain = nu
     return (
       <>{asked}<div className="ai-row ai">
         <div className="ai-card danger" role="alert"><p className="ai-err"><Icon.Info size={15} />{e.login ? t('mobile.aiParts.loginOnMac', { name: aiName(e.login) }) : e.text || t('mobile.aiState.runFailed')}</p>
-          {onAgain ? <div className="ai-err-acts"><RetryButton onClick={onAgain}>{t('ai.chat.retry')}</RetryButton></div> : null}</div>
+          {/* 실패의 자세한 글(Mac 이 보낸 detail): Mac 의 오류 카드와 같이 접어 둔 [자세히] */}
+          {typeof e.detail === 'string' && e.detail.trim() ? <details className="ai-err-detail"><summary>{t('ai.chat.details')}</summary><pre className="ai-step-pre selectable">{e.detail}</pre></details> : null}
+          {/* 조사하지 못한 질문(마지막 줄): Mac 처럼 그 질문만 다시 조사해요(room.retryQuestion). 다른 요청을 다시 보내는 [다시 시도]는 두지 않아요 */}
+          {e.reresearch && onResearch ? <div className="ai-err-acts"><RetryButton onClick={() => onResearch(e.questionId)} onError={(err) => toast?.(errorText(err), 'bad')}>{t('ai.chat.reresearch')}</RetryButton></div>
+            : onAgain ? <div className="ai-err-acts"><RetryButton onClick={onAgain}>{t('ai.chat.retry')}</RetryButton></div> : null}</div>
       </div></>
     );
   }
@@ -572,8 +671,8 @@ const unplaced = (e) => {
   return (e.images || []).filter((r) => !placed.has(r));
 };
 /** 흐름·단계 줄·보조 에이전트 판의 그림 줄(PicStrip): 이 대화의 그림과 함께 넘겨 봐요. line: 접은 줄의 오른쪽 끝에 작게 몇 장만(넘치면 "+N") */
-const LINE_CELLS = 3;
-const FlowPics = ({ refs, line = false }) => <ToolImages refs={refs} flow line={line} />;
+const LINE_CELLS = 4; // Mac 과 같은 칸 수
+export const FlowPics = ({ refs, line = false }) => <ToolImages refs={refs} flow line={line} />; // 서비스 봇 화면의 한 일도 씀(SvcBots.jsx RunSteps)
 // 대화의 그림을 크게 여는 함수(AiChat 이 줌): (줄, 그림 번호, 대화의 차례에 없을 때 넘겨 볼 것 { start, list, box })
 const ChatPics = React.createContext(null);
 /** 작은 그림들. 누르면 이 대화의 그림을 차례대로 넘겨 봐요(대화 밖이면 여기 것끼리) */
@@ -709,7 +808,7 @@ export function LiveCard({ ai, scope = null, live, activity, me, steered = null,
     <>
     {segs.slice(0, -1).map((seg, k) => (
       <React.Fragment key={seg.me.id}>
-        {seg.parts.length || (k === 0 && dropped) ? <div className="ai-row ai live"><div className="ai-card">{k === 0 ? dropped : null}<LiveParts parts={seg.parts} on={false} ai={ai} scope={scope} me={me} awaiting={waiting} quiet={quiet} foldKey={segFold(live.streamId || 'live', seg.me)} /></div></div> : null}
+        {seg.parts.length || (k === 0 && dropped) ? <div className="ai-row ai live"><div className="ai-card">{k === 0 ? dropped : null}<LiveParts parts={seg.parts} on={false} ai={ai} scope={scope} me={me} awaiting={waiting} quiet={quiet} foldKey={segFold(live.streamId || 'live', seg.me)} stream={live.streamId || ''} /></div></div> : null}
         <AiEntry e={seg.me} ai={ai} me={me} where={scope ? scopeKeyOf(scope) : ''} toast={toast} />
       </React.Fragment>
     ))}
@@ -717,7 +816,7 @@ export function LiveCard({ ai, scope = null, live, activity, me, steered = null,
       <div className="ai-card">
         {segs.length === 1 ? dropped : null}
         {(carried?.questions || []).map((q) => <QuestionCard key={q.id} p={q} />)}
-        <LiveParts parts={tail} on={live.on} ai={ai} scope={scope} me={me} awaiting={waiting} quiet={quiet} foldKey={carried && segs.length === 1 ? foldOf(carried) : live.streamId || 'live'} now={now} />
+        <LiveParts parts={tail} on={live.on} ai={ai} scope={scope} me={me} awaiting={waiting} quiet={quiet} foldKey={carried && segs.length === 1 ? foldOf(carried) : live.streamId || 'live'} now={now} stream={live.streamId || ''} />
         {/* 진행 줄은 한 단계만 "~하는 중"(엔진이 알린 단계가 있으면 그것만, 없으면 요청 이름). 두 문장을 이어 붙이지 않아요(G4).
             승인을 기다리는 동안은 승인 칸이 곧 표시라 반짝 글씨를 두지 않아요(한 자리에 표시 하나). */}
         {activity && !strip && !runningTool && !thinking && !waiting ? <p className="ai-activity">{activity.slotWait ? <QueuedText /> : <Shimmer text={activityLine(activity)} />}</p> : null}
@@ -795,7 +894,7 @@ export function AiAttachButton({ ask = 0, disabled = false, onFile, onFiles = nu
     <>
       <button type="button" className="icon-btn composer-attach-tool" disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={() => { haptic('tap'); if (onFiles) setOpen(true); else picker.current?.click(); }} aria-label={t(onFiles ? 'mobile.aiParts.attachFiles' : 'mobile.aiParts.attach')} aria-haspopup={onFiles ? 'dialog' : undefined}><Icon.Plus size={22} /></button>
       {onFiles
-        ? <PhotoSheet open={open} onClose={() => setOpen(false)} limit={Math.max(0, limits.count - added.length)} limitText={t('main.app.filesAtOnce', { max: limits.count })} max={limits.size} added={added} onRemove={onRemove} onPhotos={onFiles} onFiles={onFiles} toast={toast} />
+        ? <PhotoSheet open={open} onClose={() => setOpen(false)} limit={Math.max(0, limits.count - added.length)} limitText={t('main.app.filesAtOnce', { max: limits.count })} max={limits.size} fit added={added} onRemove={onRemove} onPhotos={onFiles} onFiles={onFiles} toast={toast} />
         : <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onFile(f); }} />}
     </>
   );
@@ -804,29 +903,65 @@ export function AiAttachButton({ ask = 0, disabled = false, onFile, onFiles = nu
 /**
  * 새 작업에 첨부할 여러 파일(PH-018 후속): Mac 이 알려 준 한도(limits = info.attach)로 고르고, 그림인지는 내용 앞머리로 봐요.
  * 붙이면 기기에도 남겨요(keptFile.js). onProblem: 첨부하지 못한 까닭.
- * → { files: [{ key, name, blob, size, image, url, … }], add(list), remove(key), clear() }
+ * 20MB(Mac 의 파일 하나 한도) 이하는 원본 그대로, 넘는 동영상·사진·파일은 채널 입력칸과 같게 폰에서 줄여 붙여요(bridge/videoFit.js).
+ * 줄이는 동안의 타일은 fitting 이고 진행 고리를 보여요. 기기에는 다 줄인 뒤에 남기고, 그동안은 보낼 수 없어요(AiComposer canSend).
+ * → { files: [{ key, name, blob, size, image, url, fitting?, … }], add(list), remove(key), clear() }
  */
 export function useAiFiles(limits, onProblem, draft = null) {
   const d = useDraft(draft);
   const { files } = useSyncExternalStore(d.subscribe, d.snapshot, d.snapshot);
   const setFiles = (v) => d.set('files', v); // 뺀 파일의 미리보기 주소는 d 가 풀어요
   useEffect(() => { void d.load(onProblem); }, [d]); // 앱을 껐다 켠 뒤: 남아 있던 파일의 미리보기
+  const tile = async (blob, more = {}) => {
+    const look = await lookAt(blob).catch(() => ({ name: blob.name, mime: blob.type || 'application/octet-stream', size: blob.size, image: false })); // 읽지 못하면 파일로
+    let url = '';
+    const image = look.image && !/^image\/hei/.test(look.preview.type); // HEIC 는 Mac 이 그림이 아니라 파일로 다뤄요
+    if (image) { try { url = URL.createObjectURL(blob); } catch { /* 미리보기 없이 */ } }
+    return { key: crypto.randomUUID(), ...more, blob, url, ...look, image, name: blob.name || 'file' };
+  };
+  const here = (key) => d.snapshot().files.some((f) => f.key === key);
+  const shrink = async (f) => {
+    try {
+      const small = await fitFile(f.blob, f.key);
+      if (!here(f.key)) return; // 줄이는 사이에 뺐어요
+      const next = await tile(small, { key: f.key });
+      if (!here(f.key)) { if (next.url) URL.revokeObjectURL(next.url); return; }
+      setFiles((cur) => cur.map((x) => (x.key === f.key ? next : x)));
+      await keepAll(d, [next], (x) => remove(x.key), onProblem);
+    } catch (e) {
+      if (!here(f.key) || e?.code === 'cancelled') return;
+      setFiles((cur) => cur.filter((x) => x.key !== f.key));
+      onProblem(errorText(e));
+    }
+  };
   const add = async (list) => {
-    const { add: ok, problem } = fileProblems(list, files.length, limits, files.reduce((n, f) => n + f.size, 0));
-    if (problem) onProblem(problem);
+    keepOriginal(list); // 한도 안이면 원본 그대로(에이전트는 원본을 봐요). 넘는 것만 줄여요
+    const big = list.filter(needsFit);
+    const able = big.length ? await Promise.all(big.map((b) => canFit(b).catch(() => false))) : [];
+    const fits = new Set(big.filter((_, i) => able[i]));
+    const cannot = big.filter((_, i) => !able[i]); // 너무 긴 동영상처럼 줄여도 한도를 넘는 것
+    for (const b of cannot) letGo(b);
+    const now = d.snapshot().files;
+    const { add: ok, problem } = fileProblems(list.filter((b) => !cannot.includes(b)), now.length, limits, now.reduce((n, f) => n + (f.fitting ? limits.size : f.size), 0), (b) => fits.has(b));
+    const why = cannot.length ? tNow('mobile.aiParts.fileTooBig', { mb: Math.floor(limits.size / 1024 / 1024), name: cannot.map((f) => f.name || '').join(', ') }) : problem;
+    if (why) onProblem(why);
+    for (const b of list) if (fits.has(b) && !ok.includes(b)) letGo(b);
     const next = [];
     for (const blob of ok) {
-      const look = await lookAt(blob).catch(() => ({ name: blob.name, mime: blob.type || 'application/octet-stream', size: blob.size, image: false })); // 읽지 못하면 파일로
-      let url = '';
-      const image = look.image && !/^image\/hei/.test(look.preview.type); // HEIC 는 Mac 이 그림이 아니라 파일로 다뤄요
-      if (image) { try { url = URL.createObjectURL(blob); } catch { /* 미리보기 없이 */ } }
-      next.push({ key: crypto.randomUUID(), blob, url, ...look, image, name: blob.name || 'file' });
+      next.push(fits.has(blob)
+        ? { key: crypto.randomUUID(), blob, url: '', name: blob.name || 'file', mime: blob.type || 'application/octet-stream', size: heldVideo(blob)?.size || blob.size, image: false, fitting: true }
+        : await tile(blob));
     }
     if (next.length) setFiles((cur) => [...cur, ...next].slice(0, limits.count));
-    await keepAll(d, next.filter((f) => d.snapshot().files.includes(f)), (f) => remove(f.key), onProblem);
+    const added = next.filter((f) => d.snapshot().files.includes(f));
+    for (const f of next) if (f.fitting && !added.includes(f)) letGo(f.blob);
+    for (const f of added) if (f.fitting) void shrink(f);
+    await keepAll(d, added.filter((f) => !f.fitting), (f) => remove(f.key), onProblem);
   };
-  const remove = (key) => setFiles((cur) => (cur.some((f) => f.key === key) ? cur.filter((f) => f.key !== key) : cur));
-  const clear = () => setFiles((cur) => (cur.length ? [] : cur));
+  // 줄이던 것을 빼면 줄이기를 그만두고 보관함에서 받아 둔 원본도 놓아요
+  const drop = (list) => { const fitting = list.filter((f) => f.fitting); if (fitting.length) stopFit(fitting.map((f) => f.key)); for (const f of fitting) letGo(f.blob); };
+  const remove = (key) => { drop(d.snapshot().files.filter((f) => f.key === key)); setFiles((cur) => (cur.some((f) => f.key === key) ? cur.filter((f) => f.key !== key) : cur)); };
+  const clear = () => { drop(d.snapshot().files); setFiles((cur) => (cur.length ? [] : cur)); };
   // 줄에서 취소한 지시의 파일(aiFeed.js cancelQueued)을 다시 붙여요
   const back = async ({ tag, files: list }) => {
     const { added, left } = d.giveBack(tag, list, limits.count);
@@ -836,8 +971,8 @@ export function useAiFiles(limits, onProblem, draft = null) {
   return { files, add, remove, clear, back };
 }
 
-/** 첨부한 파일 타일(채널 입력칸과 같은 정사각형 타일·같은 CSS): 그림은 미리보기, 그 밖은 아이콘·이름·크기, 오른쪽 위 [×]. 보내는 중에는 진행 표시를 겹치고 뺄 수 없어요 */
-export function AiFileTiles({ files, busy = false, onRemove }) {
+/** 첨부한 파일 타일(채널 입력칸과 같은 정사각형 타일·같은 CSS): 그림은 미리보기, 그 밖은 아이콘·이름·크기, 오른쪽 위 [×]. 보내는 중에는 어디까지 보냈는지 고리를 겹치고(filing, aiState.js filingOf) 뺄 수 없어요 */
+export function AiFileTiles({ files, busy = false, filing = null, onRemove }) {
   const { t } = useT();
   const pics = files.filter((f) => f.url && f.blob).map((f) => draftPic(f.key, f));
   const [start, setStart] = useState(null);
@@ -845,8 +980,8 @@ export function AiFileTiles({ files, busy = false, onRemove }) {
   return (
     <>
     <ul className="composer-files">
-      {files.map((f) => (
-        <li key={f.key} ref={fades} className={`up-tile${f.url ? ' is-image' : ' is-file'}${busy ? ' pending' : ''}`}>
+      {files.map((f) => { const part = busy ? tilePart(filing, f.key) : null; return (
+        <li key={f.key} ref={fades} className={`up-tile${f.url ? ' is-image' : ' is-file'}${busy || f.fitting ? ' pending' : ''}`}>
           <TileFace name={`${f.name} · ${fileSize(f.size)}`} pic={pics.find((x) => x.f.id === f.key)} onOpen={setStart}>
             {(() => {
               const plain = (
@@ -859,16 +994,24 @@ export function AiFileTiles({ files, busy = false, onRemove }) {
               return f.url ? <TileThumb blob={f.preview || f.blob} /> : f.blob && videoAttachment(f.blob) ? <VideoFace id={f.key} blob={f.blob}>{plain}</VideoFace> : plain;
             })()}
           </TileFace>
-          {busy ? <span className="up-busy" aria-hidden="true"><Spinner small /></span> : (
+          {f.fitting && !busy ? <FitRing id={f.key} /> : null}
+          {busy ? (part == null ? null : <SendRing part={part} now={!!filing && filing.keys?.[filing.n - 1] === f.key} label={f.name} />) : (
             <button type="button" className="up-x" onClick={() => onRemove(f.key)} aria-label={t('mobile.aiParts.removeImage', { name: f.name })}><Icon.Close size={12} sw={2} /></button>
           )}
         </li>
-      ))}
+      ); })}
     </ul>
     {start ? <BigImage start={start} list={pics} box={document.body} onClose={() => setStart(null)} /> : null}
     </>
   );
 }
+/** 보내는 중인 타일의 진행 고리(줄이는 고리와 같은 모양). 지금 보내는 파일의 고리만 화면 읽기에 그 파일 이름과 진행을 알려요 */
+function SendRing({ part, now, label }) {
+  const { t } = useT();
+  return <span className="up-busy" {...(now ? { role: 'progressbar', 'aria-label': `${t('chat.msg.pending.sending')} · ${label}`, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(part * 100) } : { 'aria-hidden': true })}><PartRing part={part} /></span>;
+}
+/** 줄이는 중인 타일의 진행 고리(채널 입력칸과 같은 모양) */
+const FitRing = ({ id }) => <span className="up-busy" aria-hidden="true"><PartRing part={useFit([id]) || 0} /></span>;
 /** 붙여 둔 사진 하나(크게 볼 때 같이 붙인 사진끼리 넘겨요) */
 export const draftPic = (id, { name, blob }) => ({ key: id, f: { id, name }, blob, note: fileSize(blob.size) });
 function TileFace({ name, pic, onOpen, children }) {
@@ -912,7 +1055,8 @@ function useAttachLimits(remote, mac, kind) {
   const shown = attachInfoFor(got, sid);
   const limits = useMemo(() => attachFor(shown.info, kind), [shown.info, kind]);
   // known: 이 Mac 의 정보를 받았는지(받기 전에는 파일을 받는지 아직 몰라요) · steer: 일하는 중 지금 보내기를 받는 Mac(info.steer). 옛 Mac 이면 일하는 중 보낸 말은 늘 대기열로
-  return { limits, sid: shown.sid, known: !!shown.info, steer: shown.info?.steer === true };
+  // files: 작업 폴더의 파일을 폰에서 여는 Mac(info.files, file.read). 옛 Mac 이면 답 속 경로는 글자로만
+  return { limits, sid: shown.sid, known: !!shown.info, steer: shown.info?.steer === true, files: shown.info?.files === true };
 }
 
 /**
@@ -924,8 +1068,10 @@ function useAttachLimits(remote, mac, kind) {
  * macKnown: 이 Mac 의 정보(파일을 받는지)를 받았는지. draft: 쓰던 글·첨부를 작업마다 두는 곳(aiDraft.js, 없으면 이 칸이 떠 있는 동안만).
  * slash: "/" 목록 { remote, place, ai, acts, ops }(SlashPicks.jsx useSlash). 없으면 목록 없이.
  * store: 이어 둔 내용·받은 번호의 보관(대화 화면이 실패 줄과 같은 수명의 ScopeFeed.attach 를 넘겨, 입력칸만 다시 그려져도 남게). 없으면 입력칸 안에.
+ * shell(command): "!" 명령을 받는 Mac(info.shell)이면 주는 실행. 빈 칸 맨 앞에 ! 를 치면 셸 모드(Mac 입력칸과 같음: 빈 칸에서 지우기를 누르면 나감, 붙인 파일은 다음 요청에 그대로)
+ * suggest: 빈 입력칸 위에 보일 다음 요청 제안(Claude, 누르면 칸에 채움)
  */
-export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, onStop, toast, foot = null, chip = null, limits = null, macSid = '', retryRef = null, onDropTag = null, store: given = null, macKnown = true, draft: keep = null, queueAction = null, queueItems = [], queueHeld = 0, onQueueSend = null, onQueueCancel = null, slash: slashIn = null, onFailText = (why) => toast(why, 'bad') }) {
+export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, onStop, toast, foot = null, chip = null, limits = null, macSid = '', retryRef = null, onDropTag = null, store: given = null, macKnown = true, draft: keep = null, queueAction = null, queueItems = [], queueHeld = 0, onQueueSend = null, onQueueCancel = null, slash: slashIn = null, onFailText = (why) => toast(why, 'bad'), shell = null, suggest = '' }) {
   const { t } = useT();
   // 쓰던 글·첨부는 작업마다 보관해요(aiDraft.js): 뒤로 갔다 오거나 다른 작업을 보고 와도, 화면을 나간 뒤 보내기가 실패해도 남아요.
   const draft = useDraft(keep);
@@ -944,10 +1090,13 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
   const setInput = useCallback((el) => { input.current = el; listRef(el); }, [listRef]);
   useAutoGrow(input, text, composerMax); // 대화방 입력칸과 같은 높이 한도
   const paste = useImagePaste(input, { owner: draft, onImages: (list) => { if (limits) attach.add(list); else pick(list[0]); }, onProblem: (why) => { haptic('bad'); toast(why, 'bad'); } });
-  const over = text.length > TEXT_MAX;
-  const bare = !text.trim() && (attach.files.length > 0 || !!image); // 글 없이 사진·파일만(Mac 입력칸처럼 그대로 보내요)
-  const oldMac = disabled || sending || !macKnown ? '' : (attach.files.length && !limits) || (bare && !limits?.noText) ? 'mobile.mac.needsUpdate' : ''; // 1.0.92 까지의 Mac 은 파일을, 1.0.97 까지는 글 없이 받지 못해요: 누르면 까닭을 알려요
-  const canSend = !disabled && !sending && !oldMac && (bare || !!text.trim()) && !over && (macKnown || !attach.files.length); // 남겨 둔 파일은 이 Mac 이 받는지 안 뒤에 함께 보내요(파일만 빠진 채 가지 않게)
+  const [shellMode, setShellMode] = useState(false);
+  const [shellBusy, setShellBusy] = useState(false);
+  const inShell = shellMode && !!shell; // 명령을 받지 않게 바뀐 Mac 이면 셸 모드를 두지 않아요
+  const over = text.length > (inShell ? SHELL_MAX : TEXT_MAX);
+  const bare = !inShell && !text.trim() && (attach.files.length > 0 || !!image); // 글 없이 사진·파일만(Mac 입력칸처럼 그대로 보내요)
+  const oldMac = inShell || disabled || sending || !macKnown ? '' : (attach.files.length && !limits) || (bare && !limits?.noText) ? 'mobile.mac.needsUpdate' : ''; // 1.0.92 까지의 Mac 은 파일을, 1.0.97 까지는 글 없이 받지 못해요: 누르면 까닭을 알려요
+  const canSend = inShell ? !disabled && !shellBusy && !!text.trim() && !over : !disabled && !sending && !oldMac && (bare || !!text.trim()) && !over && (macKnown || !attach.files.length) && !attach.files.some((f) => f.fitting); // 줄이는 중인 파일은 다 줄인 뒤에 함께 // 남겨 둔 파일은 이 Mac 이 받는지 안 뒤에 함께 보내요(파일만 빠진 채 가지 않게)
   // 보내기 하나(칸으로 보내기·실패 줄 다시 보내기가 같이 씀). c: { body, typed, list, img }
   // tag: 이 보내기의 표(asking). 실패 줄과 이어 둔 내용을 이어요
   const note = (c) => draft.asking({ ...c, mac: macSid });
@@ -964,8 +1113,11 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
         note({ ...c, tag });
       }
       const memo = c.list.length ? (store.memo = uploadMemo(store.memo, draft.macOf(tag) || macSid)) : null;
-      const onProgress = ({ file, files, sent, total }) => setFiling({ n: file + 1, total: files, pct: total ? Math.floor((sent * 100) / total) : 100 });
-      await onSend(c.body, attachArg({ list: c.list, img: c.img, memo, onProgress }), tag);
+      const onProgress = (p) => setFiling(filingOf(p, c.list));
+      if (c.list.length) setFiling(filingOf({ file: 0, files: c.list.length, sent: 0, total: 1 }, c.list)); // 어느 타일의 것인지 처음부터(다시 보내기면 입력칸 타일에는 고리가 없음)
+      // 입력칸 타일로 보내면 타일의 고리가 진행을 보이고, 실패 줄의 ↻ 로 다시 보내면(타일 없음) 말풍선 옆이 돌아요
+      const tiles = c.list.length > 0 && c.list.every((f) => attach.files.some((x) => x.key === f.key));
+      await onSend(c.body, attachArg({ list: c.list, img: c.img, memo, onProgress, tiles }), tag);
       draft.received(tag);
       store.memo = null; // 이 범위로 보낸 것이 성공하면 Mac 이 받아 둔 파일을 지우므로(첨부 없는 보내기도) 번호를 잊어요
       for (const f of c.list) attach.remove(f.key); // 보내는 동안 진행을 보이던 타일. 그사이 새로 쓴 글은 둬요
@@ -994,6 +1146,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
     }
   };
   const submit = async () => {
+    if (inShell) { await runShell(); return; }
     if (oldMac) { haptic('bad'); toast(t(oldMac), 'note'); return; }
     if (!canSend) return;
     const c = { body: toWire(text).trim(), typed: text, list: attach.files, img: image }; // 글머리표 "• " 는 마크다운 "- " 로
@@ -1006,6 +1159,21 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
     setText('');
     setImage(null);
     await run(c, tag);
+  };
+  // 셸 모드의 보내기: 명령만 보내요(붙인 파일은 다음 요청에 그대로). 보내지 못하면 명령을 칸에 되돌려요
+  const runShell = async () => {
+    const command = text.trim();
+    if (!command || disabled || shellBusy || over) return;
+    haptic('tap');
+    setShellBusy(true);
+    setShellMode(false);
+    setText('');
+    try { await shell(command); } catch (e) {
+      haptic('bad');
+      if (e?.code !== 'cancelled') toast(errorText(e), 'bad'); // Mac 처럼 알림으로, 명령은 칸에 되돌려요(returnAiAsks)
+      setShellMode(true);
+      setText((now) => now || command);
+    } finally { setShellBusy(false); }
   };
   // 실패 줄의 [다시 보내기]: 그 줄과 이어 둔 내용(글·그림·파일)을 그대로 다시 보내요. 'send' 보냄 · 'busy' 보내는 중(줄은 그대로) · 'none' 이어 둔 내용 없음(resendStatus)
   const resend = (tag) => {
@@ -1048,25 +1216,36 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
   };
   const { card, rest } = useRest(!!text || attach.files.length > 0 || !!image);
   const typed = !!text.trim() || (bare && !sending); // 보낼 것이 있음(글 없이 붙인 것만도). 보내는 동안 남은 타일은 치지 않아요
+  // 글이 바뀜: 빈 칸 맨 앞에 ! 를 치거나 ! 로 시작하는 글을 붙이면 셸 모드로(! 는 표시로 바뀜). 셸 모드에서는 "/" 목록을 띄우지 않아요
+  const change = (el) => {
+    if (shell && !inShell && !text && el.value.startsWith('!')) { setShellMode(true); setText(el.value.slice(1)); return; }
+    slash.change(el);
+  };
+  const keyDown = (e) => {
+    if (inShell && !text && (e.key === 'Backspace' || e.key === 'Escape') && !e.nativeEvent?.isComposing) { e.preventDefault(); setShellMode(false); return; }
+    if (!inShell) slash.field.onKeyDown?.(e);
+  };
+  const shownSuggest = !disabled && !busy && !text && !inShell && !attach.files.length && !image ? suggest : '';
   return (
     <div className={`composer ai-composer${disabled ? ' off' : ''}`}>
       {/* queueAction(새 Mac 이 지금 끼워 넣을 수 있을 때): 첫 대기 요청을 지금 보내는 글자 단추 { label, run } (Mac 입력칸의 ⌘Enter) */}
       <QueueLine lineRef={fades} queued={queued} held={queueHeld} items={queueItems} action={queueAction} onSend={onQueueSend} onCancel={onQueueCancel ? cancelQueued : null} disabled={disabled} />
-      {filing ? <p ref={fades} className="ai-queued" role="status">{t('mobile.aiParts.fileSending', filing)}</p> : null}
       {/* 그림 칩은 옛 Mac 의 그림 한 장(새 Mac 이면 [파일 첨부]로 붙여 타일로 보여요. Mac 정보를 받기 전에 붙인 그림은 그대로 함께 보내요) */}
       <AiImageChip image={image} onRemove={() => setImage(null)} />
-      {slash.list}
+      {inShell ? null : slash.list}
+      <SuggestChip text={shownSuggest} onPick={(v) => { setText(v); requestAnimationFrame(() => { const el = input.current; if (el) { el.focus(); el.setSelectionRange(v.length, v.length); } }); }} />
       {/* Mac 작업 화면 입력칸과 같은 카드: 위에 (첨부한 파일 타일, 채널 입력칸과 같은 자리) 글 칸, 아래 도구 줄 [첨부] · (승인 방식 칩, foot) ……… (플랫폼 칩, chip) · 보내기/멈추기(ui/composer.css) */}
       <div ref={card} className={`composer-card${rest ? ' rest' : ''}`} {...writeArea}>
-        <AiFileTiles files={attach.files} busy={sending} onRemove={attach.remove} />
+        <AiFileTiles files={attach.files} busy={sending} filing={filing} onRemove={attach.remove} />
         <div className={`composer-text ${slash.className}`}>{slash.layer}
         <textarea
-          ref={setInput} className="composer-input" rows={1} disabled={disabled} placeholder={placeholder}
-          aria-label={placeholder} enterKeyHint="enter" maxLength={TEXT_MAX + 1} onChange={(e) => slash.change(e.target)} {...slash.field}
+          ref={setInput} className={inShell ? 'composer-input shell' : 'composer-input'} rows={1} disabled={disabled} placeholder={inShell ? t('ai.chat.shellPlaceholder') : placeholder}
+          aria-label={inShell ? t('ai.chat.shellInput') : placeholder} enterKeyHint="enter" maxLength={(inShell ? SHELL_MAX : TEXT_MAX) + 1} onChange={(e) => change(e.target)} {...slash.field} onKeyDown={keyDown}
           onPaste={(e) => { const pasted = e.clipboardData?.getData('text/plain') || ''; if (pasted && pasteWillCut(e.currentTarget, pasted, TEXT_MAX)) { haptic('bad'); toast(t('mobile.composer.pasteCut', { max: TEXT_MAX }), 'bad'); } paste.onPaste(e); }} onFocus={paste.onFocus} onBlur={paste.onBlur}
         />
         </div>
         <div className="composer-tools">
+          {inShell ? <span className="shell-note">{t('ai.chat.shellMode')}</span> : null}
           <AiAttachButton disabled={disabled || (!!limits && sending)} {...(limits ? { onFiles: attach.add, limits, added: attach.files, onRemove: attach.remove, toast } : { onFile: pick })} />
           {foot}
           <span className="grow" />
@@ -1080,14 +1259,14 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
               </button>
             ) : null}
             {busy && !typed ? null : (
-              <button type="button" className={`composer-send${canSend ? ' ready' : ''}`} disabled={!canSend && !oldMac} onMouseDown={(e) => e.preventDefault()} onClick={submit} aria-label={t('composer.send')}>
-                {sending ? <Spinner small /> : <Icon.Up size={17} sw={2.4} />}
+              <button type="button" className={`composer-send${canSend ? ' ready' : ''}`} disabled={!canSend && !oldMac} onMouseDown={(e) => e.preventDefault()} onClick={submit} aria-label={inShell ? t('ai.chat.runCommand') : t('composer.send')}>
+                <Icon.Up size={17} sw={2.4} />
               </button>
             )}
           </span>
         </div>
       </div>
-      {over ? <p className="inline-error">{t('mobile.aiParts.tooLong', { n: TEXT_MAX })}</p> : null}
+      {over ? <p className="inline-error">{t('mobile.aiParts.tooLong', { n: inShell ? SHELL_MAX : TEXT_MAX })}</p> : null}
     </div>
   );
 }
@@ -1107,7 +1286,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
 // entryNote(e): 답 글 바로 아래 한 줄(말로 바꾼 내 할 일, TaskChangeNote.jsx)
 // slashActs: "/" 목록에서 고르면 폰에서 바로 하는 앱 명령 { act: 할 일 }(aiCommands.mjs APP_COMMANDS 의 act). 작업 정보·지금 하는 일은 이 화면이 더해요
 // onRefresh: 당길 때 기록과 함께 다시 읽을 것(작업 공간 정보 등, 실패하면 던짐)
-export function AiChat({ room, remote = room.remote, active = true, scope, ai = '', title, sub, intro, placeholder, me, toast, onBack, head = null, composer = null, composeReady = true, entryExtra = null, entryNote = null, entryExtraReady = true, info = null, infoTitle = '', onInfo = null, canReview = true, composerFoot = null, onModeLater = null, composerChip = null, infoActions = null, onRefresh = null, onAgent = null, problem: sideProblem = '', onReload = null, note = '', slashActs = null }) {
+export function AiChat({ room, remote = room.remote, active = true, scope, ai = '', title, sub, intro, placeholder, me, toast, onBack, head = null, composer = null, composeReady = true, entryExtra = null, entryNote = null, entryExtraReady = true, info = null, infoTitle = '', onInfo = null, canReview = true, composerFoot = null, onModeLater = null, composerChip = null, infoActions = null, onRefresh = null, onAgent = null, problem: sideProblem = '', onReload = null, note = '', slashActs = null, share = null, dm = null }) {
   const { t } = useT();
   const [infoOpen, setInfoOpen] = useState(false);
   const [review, setReview] = useState(null); // 변경 사항 시트 열림 { scope, paths, n }(Review.jsx)
@@ -1120,6 +1299,12 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
   const composerRetry = useRef(null); // 입력칸이 이어 둔 실패 줄을 다시 보내는 함수(AiComposer resend)
   const { data: limits, refresh: refreshLimits } = useLimitsRefresh(room, picked.mac?.sid || '', active && !!picked.mac && !picked.off); // 머리의 고리와 경고 줄에 쓰는 사용 한도(보고 있는 동안만 받아요)
   const s = useAiScope({ room, remote, scope, userId: me?.id, onAway: (sid) => toast(t('mobile.aiParts.sentTo', { mac: remote.macs.find((m) => m.sid === sid)?.device || 'Mac' })) });
+  // 이 Mac 이 아는 일(옛 Mac 은 단추를 두지 않아요): 여기서부터 다시 · "!" 명령(폰에서도 승인 받기를 켠 Mac) · Codex 목표 · 승인 되돌리기
+  const rewindOn = useMacFlag(remote, 'rewind');
+  const shellOn = useMacFlag(remote, 'shell');
+  const goalOn = useMacFlag(remote, 'goal');
+  const askUndoOn = useMacFlag(remote, 'askUndo');
+  const editFilesOn = useMacFlag(remote, 'editFiles') && !!attach.limits && !!remote?.turn?.editFiles; // 고쳐 보내기·되감기가 그 말의 파일도 다시 붙임(옛 Mac 은 글만 있는 말에만)
   // 그릴 기록: 차례 사이 편집 줄은 다음 답의 바뀐 파일 줄에 합치거나 회색 한 줄로 묶어요(설계 agent-activity D2, 저장은 그대로)
   // 일하는 중에 끼워 넣은 내 말은 보낸 자리(그때까지 한 일 다음)에(@app/lib/steerOrder.js, Mac 과 같음). 도는 차례의 것은 진행 칸 사이에(steered).
   const liveSid = s.live.on ? s.live.streamId || null : null;
@@ -1131,6 +1316,8 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
   const carry = quiet && liveSid ? liveCarry(joined, s.live.auto) : null;
   const rows = useMemo(() => (carry ? joined.slice(0, -1) : joined), [joined, carry]);
   const lastAnswer = useMemo(() => (s.live.on ? null : rows.findLast((e) => e.type === 'ai' || e.type === 'error')?.id), [rows, s.live.on]); // 복사 줄을 보일 마지막 답
+  const unanswered = useMemo(() => unansweredMine(rows, s.busy || s.live.on), [rows, s.busy, s.live.on]); // "답을 받지 못했어요"(Mac 과 같은 규칙)
+  const editId = useMemo(() => editableMine(s.entries, { files: editFilesOn }), [s.entries, editFilesOn]); // [수정해서 보내기]를 둘 내 말
   // 진행 판(WorkSheet.jsx): 상태 줄·할 일 카드·지난 일·바뀐 파일의 줄이 열어요. 대화 안 "‘X’ 끝남" 줄은 "지금 하는 일"로
   const work = useRef(null);
   const openStep = useCallback((view) => work.current?.open(view), []);
@@ -1140,6 +1327,7 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
   const modeLater = s.extra.modeLater === true;
   useEffect(() => { onModeLater?.(modeLater); }, [modeLater, onModeLater]); // 입력칸 아래 승인 방식 칩이 보여요(AiTaskMeter.jsx)
   const lastMeAt = useMemo(() => { for (let i = s.entries.length - 1; i >= 0; i--) if (s.entries[i].type === 'me' && !s.entries[i].compact) return Date.parse(s.entries[i].at || '') || 0; return 0; }, [s.entries]); // 대화 요약본은 내 요청이 아님
+  const reviewTurn = useMemo(() => (review ? turnFilesOf(s.entries, s.live, review.turn) : null), [review, s.entries, s.live]); // git 이 아닌 폴더에서 시트가 보일 이번 차례 파일
   const approvals = useContext(ApprovalContext);
   // 계획 카드의 [더 다듬기]: 카드에 바로 답하지 않고 입력칸으로 가서 고칠 점을 기다려요(보내면 그 말이 카드의 답, Mac 과 같음)
   const [refining, setRefining] = useState(null); // 고칠 점을 기다리는 카드 번호
@@ -1305,6 +1493,9 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
   // 끝내지 못한 놓친 내용 요약: 같은 곳부터 다시 요약해요(Mac 의 실패 줄 [다시 시도]와 같음)
   const summaryAfter = scope.kind === 'room' && lastRow?.type === 'error' && Number.isSafeInteger(lastRow.summaryAfter) ? lastRow.summaryAfter : null;
   const againOn = !offline && !s.busy && !s.live.on && (summaryAfter !== null || (composeReady && !!redo));
+  // 조사하지 못한 질문의 [다시 조사](Mac AiChat 오류 줄과 같음): 채널 작업 공간의 마지막 줄이고 일하는 중이 아닐 때
+  const researchOn = !offline && !s.busy && !s.live.on && scope.kind === 'room' && !!remote?.room?.retryQuestion;
+  const research = useCallback((qid) => remote.room.retryQuestion(scope.roomId, qid), [remote, scope.roomId]);
   const again = useRef(null);
   again.current = () => (summaryAfter !== null ? askSummary(room, { roomId: scope.roomId, afterId: summaryAfter, remote }).catch((err) => toast(errorText(err), 'bad')) : composerRetry.current ? composerRetry.current.again(redo) : send(redo).catch((err) => { if (err?.code !== 'cancelled') toast(errorText(err), 'bad'); })); // 입력칸이 아직 없으면(작업 공간 열기 전) 글만
   const runAgain = useCallback(() => again.current(), []);
@@ -1347,9 +1538,100 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
   const nowRows = useMemo(() => nowList(s.live.parts, { board, boardKnown: !!board, dismissed: gone }), [s.live.parts, board, gone, closed]);
   const hasSteps = useMemo(() => quiet && s.live.on && nowSteps(s.live.parts).length > 0, [quiet, s.live.on, s.live.parts]); // 하는 중 줄을 누르면 보일 이 차례의 일
   const hasNow = hasSteps || nowRows.live.length + nowRows.bg.length + nowRows.done.length > 0;
-  const days = dayStarts(rows); // 날이 바뀌는 줄 위의 날짜(채널·봇 대화와 같은 구분)
+  // 답이 이어지는 동안에도 지난 대화 줄은 그대로 둬요. 날짜와 언어가 바뀌면 날짜 줄도 갱신해요.
+  const today = new Date().toDateString();
+  const where = scopeKeyOf(scope);
+  const { drop } = s;
+  const canRetry = composeReady && !offline && !otherComposer; // otherComposer 는 그릴 때마다 새 JSX 일 수 있어 참·거짓만 메모에 넣어요
+  // 입력칸에 글을 넣어요: 쓰던 글이 있으면 그 뒤에 이어 붙여요(쓰던 글을 지우지도, 가져온 말을 버리지도 않게, Mac 과 같음)
+  const putDraft = useRef(null);
+  putDraft.current = (text) => { s.draft.set('text', (now) => (now.trim() ? `${now}\n\n${text}` : text)); requestAnimationFrame(() => composerRetry.current?.focus?.()); };
+  // [수정해서 보내기]: 마지막 내 말의 글을 입력칸으로(Mac 의 말풍선 아래 줄과 같음)
+  const canEdit = useCallback((e) => canRetry && e.id === editId, [canRetry, editId]);
+  // 그 말의 파일은 Mac 이 보낸 사본을 다시 붙여 준 번호로 입력칸에(Mac filesBack 과 같음, 다시 올리지 않음). 찾지 못한 파일은 Mac 과 같은 알림
+  const filesBack = async (got) => {
+    const list = Array.isArray(got?.files) ? got.files : [];
+    if (list.length && attach.limits) {
+      const { added, left } = s.draft.giveBack('', list, attach.limits.count);
+      if (left) toast(t('main.app.filesAtOnce', { max: attach.limits.count }), 'bad');
+      await keepAll(s.draft, added, (f) => s.draft.set('files', (cur) => cur.filter((x) => x !== f)), (why) => toast(why, 'bad'));
+    }
+    if (got?.missing) toast(t('main.aiFiles.couldntFindFileRecord'), 'bad');
+  };
+  const filesRef = useRef(filesBack);
+  filesRef.current = filesBack;
+  const editMine = useCallback((e) => {
+    if (e.text) putDraft.current(e.text);
+    if (e.files?.length && editFilesOn) remote.turn.editFiles(scope, e.id).then((got) => filesRef.current(got), (err) => toast(errorText(err), 'bad'));
+  }, [editFilesOn, remote, where, toast]); // eslint-disable-line react-hooks/exhaustive-deps
+  // [여기서부터 다시](Mac 과 같은 확인·같은 길): 되는지는 Mac 이 그 줄을 보고 알려 줘요(지금 세션의 말·일하지 않음·ACP 아님). 일하는 중에는 두지 않아요
+  const canRewind = rewindOn && !offline && !s.busy && !s.live.on && !!remote?.turn?.rewind;
+  const checkRewind = canRewind ? (e) => (e.aside || e.handoff ? Promise.resolve(null) : remote.turn.rewind(scope, e.id, { check: true })) : null;
+  const [rewindAsk, setRewindAsk] = useState(null); // { e, files, legacy, stops, conflict }
+  const askRewind = (e, c) => setRewindAsk({ e, files: c.files || 0, legacy: !!c.legacy, stops: c.stops || null });
+  const doRewind = async (files) => {
+    const { e } = rewindAsk;
+    try {
+      const r = await remote.turn.rewind(scope, e.id, { files, attach: editFilesOn && !!e.files?.length });
+      setRewindAsk(null);
+      if (r?.text) putDraft.current(r.text);
+      if (r?.attach) void filesBack({ files: r.attach, missing: r.missing });
+      if (r?.failed) toast(t('ai.chat.rewoundSome', { n: r.files, failed: r.failed }), 'bad');
+      else if (r?.files) toast(t('ai.chat.undoDone', { n: r.files })); // 기록만 되감았으면 입력칸에 글이 돌아온 것으로 알 수 있어요
+    } catch (err) {
+      if (files && ['undo_conflict', 'undo_missing'].includes(err?.code)) setRewindAsk({ e, files: 0, conflict: errorText(err) }); // 파일은 두고 기록만 되감을지 다시 물어요
+      else { setRewindAsk(null); toast(errorText(err), 'bad'); }
+    }
+  };
+  // 명령 결과를 다음 요청에서 빼기(그 줄의 붙임 표시를 보내는 새 Mac 만 단추가 보여요)
+  const omitShell = useCallback((id) => remote.turn.omitShell(scope, id).catch((err) => toast(errorText(err), 'bad')), [remote, where, toast]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onOmitShell = offline || !remote?.turn?.omitShell ? null : omitShell;
+  // 홈 대화 답의 [공유](Mac SoloShareDialog): 보낼 채널 목록을 받은 화면만
+  const [shareText, setShareText] = useState(null);
+  const onShare = share && scope.kind === 'solo' ? setShareText : null;
+  const historyRows = useMemo(() => {
+    const days = dayStarts(rows);
+    return rows.map((e, i) => (
+      <div key={e.id} className="ai-eid" data-eid={e.id}>
+        {days.has(i) ? <div className="day" role="separator"><span>{days.get(i)}</span></div> : null}
+        <AiEntry e={e} ai={ai} me={me} where={where} onRetry={canRetry ? retry : null}
+          onDrop={drop} onAgain={againOn && e === lastRow ? runAgain : null} onResearch={researchOn && e === lastRow ? research : null} extra={entryExtra} note={entryNote} toast={toast}
+          last={e.id === lastAnswer} onHold={setHeldAnswer} offline={offline} limitCard={limitCard && e === lastRow} working={WORK_TYPES.has(e.type) && s.busy}
+          unanswered={unanswered.has(e.id)} onShare={onShare} onOmitShell={onOmitShell} dm={dm} />
+      </div>
+    ));
+  }, [rows, today, t, ai, me, where, canRetry, offline, retry, drop, againOn, researchOn, research, lastRow, runAgain, entryExtra, entryNote, toast, lastAnswer, limitCard, s.busy, unanswered, onShare, onOmitShell, dm]);
+  // 보조 에이전트 판의 [대화에서 보기]: 판을 닫고 그 줄로(Mac goTurn 과 같음). 도는 차례의 것이면 맨 아래로
+  const goTurn = useCallback((ref) => {
+    const el = scroller.current;
+    if (!el) return;
+    const row = rows.findLast((e) => Array.isArray(e.parts) && findAgentPart([e.parts], ref));
+    const box = row && el.querySelector(`[data-eid="${CSS.escape(row.id)}"]`);
+    nearBottom.current = !box;
+    if (!box) { glideEnd(el); return; }
+    box.querySelector('.ai-row, .msg-system')?.scrollIntoView({ block: 'center' });
+    box.classList.add('flash');
+    setTimeout(() => box.classList.remove('flash'), 2400);
+  }, [rows]);
+  // Codex 목표 줄: 열 때와 일이 끝날 때 Mac 에 지금 목표를 물어요(답은 범위 상태 extra.goal 로 와요, Mac 과 같음)
+  const goal = ai === 'codex' && goalOn ? s.extra.goal || null : null;
+  useEffect(() => {
+    if (ai !== 'codex' || !goalOn || offline || s.busy || !remote?.turn?.goal) return;
+    remote.turn.goal(scope, 'get').catch(() => {});
+  }, [ai, goalOn, offline, s.busy, where]); // eslint-disable-line react-hooks/exhaustive-deps
+  const goalReady = !offline && composeReady && !otherComposer;
+  const sendGoal = (objective) => (composerRetry.current ? composerRetry.current.again(`/goal ${objective}`) : send(`/goal ${objective}`).catch((err) => { if (err?.code !== 'cancelled') toast(errorText(err), 'bad'); }));
+  const clearGoal = () => remote.turn.goal(scope, 'clear').catch((err) => toast(errorText(err), 'bad'));
+  // 대화 안 찾기(⋯ 의 [작업에서 검색]): 찾은 자리로 옮기면 맨 아래 따라가기를 멈춰요
+  const finder = useChatFind(scroller, [rows, s.live.parts], () => { nearBottom.current = false; });
+  useEffect(() => { finder.close(); }, [where]); // eslint-disable-line react-hooks/exhaustive-deps
+  const askUndo = useAskUndoState(remote, askUndoOn && !offline, toast, scope);
+  // "!" 명령(info.shell): Mac 입력칸의 셸 모드와 같은 실행. 일하는 중이면 끝난 뒤 실행해요(Mac 이 줄을 세움)
+  const runShell = useCallback((command) => { nearBottom.current = true; return remote.turn.shell(scope, command); }, [remote, where]); // eslint-disable-line react-hooks/exhaustive-deps
   const openInfo = () => { onInfo?.(); setInfoOpen(true); };
-  const slash = { remote, ai, place: scope.kind === 'room' ? { roomId: scope.roomId } : { key: scope.key }, ops: SLASH_OPS, acts: { ...slashActs, ...(onlyReview && !canReview ? {} : { status: openInfo }), ...(hasNow ? { tasks: openNow } : {}) } };
+  // /goal(Codex, info.goal): 입력칸에 "/goal "을 채워 목표 글을 이어 쓰게(보내면 Mac 이 목표로 받아요, aiCommands.mjs typedOp)
+  const goalAct = ai === 'codex' && goalOn ? { goal: () => { s.draft.set('text', (now) => `/goal ${now.trimStart()}`); requestAnimationFrame(() => composerRetry.current?.focus?.()); } } : {};
+  const slash = { remote, ai, place: scope.kind === 'room' ? { roomId: scope.roomId } : { key: scope.key }, ops: SLASH_OPS, acts: { ...slashActs, ...goalAct, ...(onlyReview && !canReview ? {} : { status: openInfo }), ...(hasNow ? { tasks: openNow } : {}) } };
   // 크게 보는 그림: 이 대화의 그림(보낸 사진·답 속 그림·도구 결과)을 보이는 차례대로 넘겨요. 줄이 바뀌어도 보던 그림은 그대로예요(@app/lib/agentPics.js)
   const [pic, setPic] = useState(null); // { row, id, own }
   const openPic = useCallback((row, id, own) => setPic({ row, id, own }), []);
@@ -1360,19 +1642,20 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
     const words = segs.map((x, i) => [...(carry && !i ? carriedParts(carry, x.parts) : []), ...x.parts].filter((p) => p.kind === 'text' || p.kind === 'thinking' || picsOf(p).length > 0));
     return segs.flatMap((x, i) => [{ id: `${s.live.streamId}~${i}`, type: 'aiSteps', parts: words[i] }, ...(x.me ? [x.me] : [])]);
   };
-  const where = scopeKeyOf(scope);
   const pics = useMemo(() => (pic ? chatPics([...rows, ...liveRows()], (p, e) => (p.kind === 'tool' ? toolPic(p.ref)
     : p.kind === 'data' ? safeDataImage(p.src) && { f: { id: dataPicId(p.src), name: p.name || t('chat.markdown.image'), src: p.src } }
       : p.kind === 'sent' && !p.staged && isSentPic(p.f) ? sentPic(where, e.id, p.i, p.f) : null)) : []), [!pic, rows, s.live.parts, steered, where, t]); // eslint-disable-line react-hooks/exhaustive-deps
   const picStart = pic && findPic(pics, pic.row, pic.id);
   const liveNote = useLiveNote(scopeKeyOf(scope), s.live.on, s.loading, rows.findLast?.((e) => e.type === 'ai' || e.type === 'error') || null);
   return (
-    <AiRemote.Provider value={remote}>
+    <AiRemote.Provider value={remote}><TurnData.Provider value={s.turnData}><MacFiles remote={remote} scope={scope} toast={toast} on={attach.files}>
     <ChatPics.Provider value={openPic}><PicStrip.Provider value={FlowPics}>
     <ImageOpener.Provider value={openTextPic}>
     <DockProvider value={dock.ctx}>
     <ReviewContext.Provider value={openReview}>
     <UndoContext.Provider value={undo}>
+    <AskUndo.Provider value={askUndo}>
+    <FindText.Provider value={finder.find?.query?.trim() ? finder.find.query : ''}>
     <TaskBoard tasks={board} skew={s.skew} heardAt={s.heardAt} offAt={cut}>
     <TasksOpen.Provider value={openTasks}>
     <AgentOpen.Provider value={openAgent}>
@@ -1381,7 +1664,7 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
     <div className="screen ai-screen">
       <Header title={title} sub={sub} onBack={onBack} right={<>
         <UsageRing room={room} data={limits} ai={ai} onRefresh={refreshLimits} />
-        {onlyReview && !canReview && !manyMacs ? null : <IconButton icon="More" label={infoTitle || t('session.info.title')} onClick={openInfo} />}
+        {onlyReview && !canReview && !manyMacs && !s.entries.length ? null : <IconButton icon="More" label={infoTitle || t('session.info.title')} onClick={openInfo} />}
       </>} />
       <Sheet open={infoOpen} onClose={() => setInfoOpen(false)} title={infoTitle || t('session.info.title')}>
         {/* 위: 이 작업이 무엇인지(카드로 묶은 사실), 아래: 할 수 있는 일. 사실 줄이 동작 줄 밑에 구분 없이 붙어 있던 것(2026-12-14 소유자 지적) */}
@@ -1390,17 +1673,22 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
         {manyMacs ? <Section className="task-facts"><NavRow icon="Laptop" tone="mono" title={t('mobile.aiParts.runMac')} value={macPicked(t, { remote, macs, mac })} onClick={() => { haptic('tap'); setInfoOpen(false); setMacOpen(true); }} /></Section> : null}
         {/* 변경 사항 검토는 문서 아이콘(이름 바꾸기의 연필과 겹치지 않게) */}
         <SheetAction icon="Doc" onClick={() => openReview({ scope: 'uncommitted' })}>{t('review.open')}</SheetAction>
-        {infoActions ? <><hr className="sheet-sep" />{infoActions(() => setInfoOpen(false), infoOpen)}</> : null}
+        {s.entries.length ? <SheetAction icon="Search" onClick={() => { setInfoOpen(false); finder.open(); }}>{t('ai.chat.find')}</SheetAction> : null}
+        {infoActions ? <><hr className="sheet-sep" />{infoActions(() => setInfoOpen(false), infoOpen, s)}</> : null}
       </Sheet>
-      <ReviewSheet req={review} onClose={() => setReview(null)} remote={remote} scope={scope} send={sendReview} checking={s.checking} ready={!offline} toast={toast} />
+      <ReviewSheet req={review} onClose={() => setReview(null)} remote={remote} scope={scope} send={sendReview} checking={s.checking} ready={!offline} toast={toast} turnFiles={reviewTurn} />
       <WorkSheet ctl={work} remote={remote} scope={scope} me={me} toast={toast}
-        snap={{ entries: s.entries, parts: s.live.parts, steps: quiet, board, skew: s.skew, dismissed: gone, stopTask: canStopTask ? s.stopTask : null, send: sendReview, checking: s.checking, ready: !offline }} />
-      <HeldAnswer held={heldAnswer} onClose={closeHeld} me={me} toast={toast} />
+        snap={{ entries: s.entries, parts: s.live.parts, steps: quiet, board, skew: s.skew, dismissed: gone, stopTask: canStopTask ? s.stopTask : null, send: sendReview, checking: s.checking, ready: !offline, goTurn }} />
+      <HeldAnswer held={heldAnswer} onClose={closeHeld} me={me} toast={toast} canEdit={canEdit} onEdit={editMine} checkRewind={checkRewind} onRewind={askRewind} />
+      <RewindConfirm ask={rewindAsk} onRun={doRewind} onClose={() => setRewindAsk(null)} />
+      {share ? <ShareSheet text={shareText} rooms={share.rooms} spaces={share.spaces} api={room.api} userId={me?.id} onClose={() => setShareText(null)} toast={toast} /> : null}
       <MacSheet open={macOpen} remote={remote} macs={macs} onClose={() => setMacOpen(false)} />
       <MacBanner remote={remote} macs={macs} mac={mac} off={off} />
       {/* 경고 구간은 머리의 고리 색으로 알리고, 줄은 다 썼을 때만(2026-12-30) */}
       <LimitNote warnOnly data={limits} ai={ai} ringed className="ai-limit" onRefresh={refreshLimits} />
       {typeof head === 'function' ? head({ hasLog: s.entries.length > 0 }) : head}
+      <GoalLine goal={goal} ready={goalReady} working={s.busy} onResume={() => sendGoal(goal.objective)} onEdit={() => { s.draft.set('text', `/goal ${goal.objective}`); requestAnimationFrame(() => composerRetry.current?.focus?.()); }} onClear={clearGoal} />
+      <FindBar f={finder} />
       <div className="msg-area">
         <p className="sr-only" aria-live="polite">{liveNote}</p>
         <div className="scroll messages ai-thread" ref={scroller} onScroll={onScroll} onClickCapture={onOpenInPlace} {...pull.bind}>
@@ -1408,7 +1696,7 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
           {s.cursor ? <div className="older" aria-live="polite"><LoadingLine active={older} text={t('mobile.aiParts.older')} idle={<button type="button" className="link-btn" onClick={loadOlder}>{t('mobile.aiParts.olderIdle')}</button>} /></div> : null}
           {problem && !s.entries.length ? <LoadFail className="whole" text={problem} onRetry={readAgain} /> : null}
           {empty ? <div className="ai-intro">{intro}</div> : null}
-          {rows.map((e, i) => <React.Fragment key={e.id}>{days.has(i) ? <div className="day" role="separator"><span>{days.get(i)}</span></div> : null}<AiEntry e={e} ai={ai} me={me} where={scopeKeyOf(scope)} onRetry={composeReady && !offline && !otherComposer ? retry : null} onDrop={s.drop} onAgain={againOn && e === lastRow ? runAgain : null} extra={entryExtra} note={entryNote} toast={toast} last={e.id === lastAnswer} onHold={setHeldAnswer} offline={offline} limitCard={limitCard && e === lastRow} /></React.Fragment>)}
+          {historyRows}
           <Fence where="ai-live" id={s.live.streamId}><LiveCard ai={ai} scope={scope} live={s.live} activity={cut ? null : s.activity} me={me} steered={steered} strip={liveShown} waiting={liveWaiting} toast={toast} carried={carry} now={hasSteps && liveShown && !liveWaiting && !cut} /></Fence>
           <ReadingSpot list={scroller} turn={quiet ? liveTurn(s.live) : ''} reading={isReading} live=".ai-row.ai.live" past=".ai-row.ai:not(.live)"
             done={(turn) => s.entries.some((e) => (e.type === 'ai' || e.type === 'error') && e.turn === turn)} />
@@ -1429,19 +1717,23 @@ export function AiChat({ room, remote = room.remote, active = true, scope, ai = 
         skew={s.skew} since={lastMeAt} scope={scopeKeyOf(scope)} onOpen={hasNow ? openNow : null} off={!!cut} offName={listTitle(nowRows, t)} />
       {/* note: 보내기 전에 알아야 할 한 줄(플랫폼 연결이 끊김) */}
       {note && !offline ? <p className="ai-conn-note" role="status">{note}</p> : null}
-      {otherComposer || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} queueAction={queueAction} queueItems={s.queueItems} queueHeld={s.queueHeld} onQueueSend={sendHeld} onQueueCancel={s.queueId ? s.cancelQueued : null} placeholder={shownPlaceholder} onSend={composerSend} onFailText={failText} onStop={s.stop} toast={toast} foot={composerFoot} chip={composerChip} slash={slash} limits={attach.limits} macSid={attach.sid} macKnown={attach.known} retryRef={composerRetry} onDropTag={s.dropTag} store={s.attachStore} draft={s.draft} />}
+      {otherComposer || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} queueAction={queueAction} queueItems={s.queueItems} queueHeld={s.queueHeld} onQueueSend={sendHeld} onQueueCancel={s.queueId ? s.cancelQueued : null} placeholder={shownPlaceholder} onSend={composerSend} onFailText={failText} onStop={s.stop} toast={toast} foot={composerFoot} chip={composerChip} slash={slash}
+        shell={shellOn && !offline && remote?.turn?.shell ? runShell : null} suggest={typeof s.extra.suggestion === 'string' ? s.extra.suggestion : ''}
+        limits={attach.limits} macSid={attach.sid} macKnown={attach.known} retryRef={composerRetry} onDropTag={s.dropTag} store={s.attachStore} draft={s.draft} />}
     </div>
     </BoardList.Provider>
     </StepOpen.Provider>
     </AgentOpen.Provider>
     </TasksOpen.Provider>
     </TaskBoard>
+    </FindText.Provider>
+    </AskUndo.Provider>
     </UndoContext.Provider>
     </ReviewContext.Provider>
     </DockProvider>
     {pic ? <PicView key={`${pic.row}|${pic.id}`} start={picStart} list={pics} own={pic.own} whole={!s.cursor} box={scroller.current} onClose={() => setPic(null)} /> : null}
     </ImageOpener.Provider>
     </PicStrip.Provider></ChatPics.Provider>
-    </AiRemote.Provider>
+    </MacFiles></TurnData.Provider></AiRemote.Provider>
   );
 }

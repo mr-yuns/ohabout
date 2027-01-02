@@ -1,13 +1,21 @@
 // 방의 진행 단계: 방마다 순서 있는 { id, label, roles } 목록을 갖고, 현재 단계(room.stage)는 그 목록의 id 입니다.
 // 개수·길이·중복 규칙은 서버(server/src/stages.js)와 같습니다. 서버가 다시 검사하고, 화면은 보내기 전에 먼저 알려 줍니다.
 // roles 는 그 단계의 담당 역할입니다. 담당 역할과 단계 담당자를 구하는 규칙은 서버·메인 프로세스와 같은 파일(electron/stageRoles.mjs)을 씁니다.
-import { FEATURE_STAGES, cleanStageRoles, copyStages, stageLabel as stageLabelOf } from '../../electron/stageRoles.mjs';
+import { FEATURE_STAGES, cleanStageRoles, copyStages, roleLabel, stageLabel as stageLabelOf } from '../../electron/stageRoles.mjs';
 import { t } from '../../core/i18n/index.mjs';
 
 export { FEATURE_STAGES, ISSUE_STAGES, copyStages, flowBasis, STAGE_ROLES_MAX, STAGE_ROLE_MAX, roleKey, roleText, defaultStageRoles, cleanStageRoles, stageRoles, withStageRoles, stageOwnerId, stageAssignees, stageUnassigned, stageOpen, stageClosing, stageMode, stageResponders, stageResponded, stageClaims, claimOf, stageCovered, taskCreator, advanceState, advanceTurn, flowAble, flowOnline, oldApp, planTurn, ADVANCE_WAIT_MS, canActOnStage, stageMovedText } from '../../electron/stageRoles.mjs';
 // 화면에 보일 이름(기본 단계·역할은 보는 사람의 언어로, 직접 쓴 이름은 그대로). 단계 이름 다듬기(아래 stageLabel)와 이름이 겹쳐 stageLabelOf 로 씁니다.
 export { ROLE_IDS, STAGE_IDS, roleIdOf, roleLabel, stageIdOf, stageLabel as stageLabelOf } from '../../electron/stageRoles.mjs';
 export const STAGES_MIN = 2;
+
+/** 방향 줄의 정할 사람 글: 사람(이름)·역할(보는 사람 언어)·빈 자리. solo(혼자인 채널)면 빈 자리 대신 그 한 사람(나)이에요(Mac 방향 카드·폰 작업 카드) */
+export function deciderText(decider, members, tr, solo = false) {
+  const alone = (members || []).filter((m) => m && !m.disabled);
+  const vacant = solo && alone.length === 1 && alone[0].name ? alone[0].name : tr('flow.direction.emptySeat');
+  if (Number.isSafeInteger(decider?.userId)) return (members || []).find((m) => m.userId === decider.userId)?.name || vacant;
+  return decider?.role ? roleLabel(decider.role, tr) : vacant;
+}
 export const STAGES_MAX = 12;
 export const STAGE_LABEL_MAX = 20;
 

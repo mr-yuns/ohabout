@@ -124,7 +124,7 @@ test('다리: now 는 줄 때만 실어 보내고(옛 화면·첨부 보내기�
 
 test('화면: Mac 의 info.steer 이고 일하는 중일 때만 지금 끼워 넣고(사진·파일을 붙인 말도, 계획 카드의 고칠 점은 글만), 끼워 넣을 수 없으면 안내 글이 "끝난 뒤 보내요"', () => {
   const ui = read('src/ui/AiParts.jsx');
-  assert.match(ui, /return \{ limits, sid: shown\.sid, known: !!shown\.info, steer: shown\.info\?\.steer === true \};/);
+  assert.match(ui, /return \{ limits, sid: shown\.sid, known: !!shown\.info, steer: shown\.info\?\.steer === true[,} ]/); // 뒤에 files(파일을 여는 Mac, mac-files.test.mjs)
   assert.match(ui, /const steerMode = attach\.steer && s\.busy \? s\.extra\.steer \|\| '' : '';/);
   assert.match(ui, /const now = !!steerMode && \(!att \|\| steerMode === 'now'\);/);
   assert.match(ui, /send\(text, now \? \{ \.\.\.\(att\?\.bytes \? \{ image: att \} : att \|\| \{\}\), now: true \} : att, tag\)/);

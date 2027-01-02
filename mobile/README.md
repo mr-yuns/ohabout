@@ -60,7 +60,7 @@ mobile/
   test/                 node --test 시험(다리·보관소·푸시 등록·CSP·HTML 넣기 금지·탭·에이전트 화면과 승인 시트(ai.test.mjs, 가짜 remote))
   ios/ android/         Capacitor 가 만든 네이티브 프로젝트
   scripts/android-services.mjs   Android 빌드 전에 google-services.json 을 복사
-  scripts/icons.mjs     시차 심볼로 iOS·Android 앱 아이콘과 시작 화면, 상태 표시줄 아이콘을 만듦
+  scripts/icons.mjs     앱 아이콘(app/core/appIcon.mjs)으로 iOS·Android 앱 아이콘 여덟 가지와 시작 화면, 상태 표시줄 아이콘을 만듦
 ```
 
 ## 화면
@@ -70,7 +70,7 @@ mobile/
 - **에이전트 작업·작업 공간:** 실행은 내 Mac 이 합니다(`room.remote`). 에이전트 탭은 Mac 에 연결한 Claude Code·Codex·ACP 에이전트의 작업을 보여 주고, 새 작업 시트에서 에이전트·모델·폴더를 고릅니다. 연결 가능한 Mac이 없으면 연결 안내를 보여 주며, Mac 이 여러 대면 에이전트 탭의 "연결된 기기"에서 고릅니다. 입력칸에서 `/` 를 치면 글 가운데서도 명령·스킬·MCP 목록이 뜹니다. 일하는 동안에는 할 일과 보조 에이전트의 진행을 카드로 보여 줍니다. 작업 화면은 Mac 이 보내는 진행 조각을 이어 붙여 실시간으로 보여 주고, 놓친 조각이 있으면(`'stale'`) 다시 watch, 앱이 앞에 오거나 Mac 이 다시 켜지면 다시 구독합니다.
 - **승인:** Mac AI 의 승인 요청은 어느 화면에서든 아래 시트로 뜹니다(명령·바뀌는 내용 전문, 길면 접기). 폰에서는 [이번만 승인]·[거절]·계획 승인·되묻는 질문 답하기만 하고, 항상 승인과 다시 묻지 않기는 Mac 에서만 고릅니다. Mac 설정에서 폰 승인을 껐거나 폰에서 다 보일 수 없는 요청이면 Mac 에서 승인하라는 안내와 까닭만 보입니다. 시트를 닫으면 에이전트 탭에서 다시 열 수 있습니다.
 - **디자인:** 색·둥글기·그림자는 Mac 앱(`app/src/styles.css`)의 값을 그대로 쓰고 어두운 화면도 같은 값입니다. 글꼴은 시스템 글꼴, 크기는 rem 이라 기기의 큰 글씨를 따르고, 누르는 칸은 44pt 이상, 입력칸 글자는 16px 이상입니다. 안전 영역(노치·홈 막대)은 `env(safe-area-inset-*)` 로 비우고, 화면 키보드가 떠 있으면 입력칸이 키보드에 바로 붙습니다. 눌림 반응은 `@capacitor/haptics`(폰에서만).
-- **아이콘:** 앱 아이콘(iOS 밝게·어둡게·색 입힘, Android 옛 아이콘·적응형·테마 아이콘)과 시작 화면은 승인된 시차 심볼(`server/src/ohabout-site/mark.svg`)에서 `node scripts/icons.mjs`로 만듭니다(`brew install librsvg` 필요).
+- **아이콘:** 앱 아이콘(iOS 밝게·어둡게·색 입힘, Android 옛 아이콘·적응형·테마 아이콘)과 시작 화면은 `app/core/appIcon.mjs` 의 그림과 색에서 `node scripts/icons.mjs`로 만듭니다(`brew install librsvg` 필요). 설정 › 화면에서 여덟 가지 색 중 하나를 고르며, 고른 값은 기기마다 따로입니다(`src/bridge/appIcon.js`). 색을 더하거나 빼면 iOS 의 `OhaboutAppIconPlugin`·빌드 설정과 Android 의 `OhaboutAppIconPlugin`·`activity-alias` 도 함께 고칩니다.
 
 ## 개발과 시험
 

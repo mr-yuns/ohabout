@@ -61,6 +61,7 @@ import { replyBack, replyText, shouldReply } from './connectTools.mjs';
 import { CARD_TEXT_MAX, FAIL_TEXT, cardNote, noteText, prBody, prTitle, resultParams, screen as screenDefault, summaryL10n } from './post.mjs';
 import { sharedText } from '../../core/l10n.mjs';
 import { addUsage } from './execute.mjs';
+import { RUN_PARTS_MAX, roundParts, runLogParts } from './runParts.mjs';
 import { foldBlanks } from '../../core/askParts.mjs';
 import { CHAT_PLATFORM_IDS, isAcpPlatform, platformName } from '../agentPlatforms.mjs';
 import { SETUP_HELD, setupRules, takeSetups } from '../../core/serviceBotSetup.mjs';
@@ -689,6 +690,7 @@ export class SvcRunner extends EventEmitter {
     const job = {
       item, leaseToken, ac: new AbortController(), startedAt: this.now(), leaseUntil: this.now() + leaseMs, steps: [], step: '', waiting: 0, held: false, begun: ASKED_KINDS.includes(item.kind), idle: true, rereads: 0, heldAt: 0, need: '', ready: false, told: false, nudged: 0, nudge: null, leasing: null, card: null, cardChain: Promise.resolve(), cardAt: 0, cardTimer: null,
       lost: false, releasing: false, cancelled: false, usage: {}, botName: '', platform: '', mode: '', roomId: item.roomId ?? null, prev: prev?.done, saved: null,
+      parts: [], partRounds: 0, partBox: { images: 0, fulls: 0 }, // 한 일(조각): 실행 기록에 남겨 Mac·폰이 에이전트 답처럼 그려요(runParts.mjs)
     };
     this.jobs.set(item.id, job);
     this.#changed();
@@ -807,6 +809,7 @@ export class SvcRunner extends EventEmitter {
       this.home.writeRunLog(item.botId, item.runId, {
         runId: item.runId, botId: item.botId, inboxId: item.id, kind: item.kind, source: item.source, mode: job.mode, platform: job.platform, startedAt: new Date(job.startedAt).toISOString(),
         endedAt: new Date(this.now()).toISOString(), steps: job.steps.slice(), result: outcome.result, error: outcome.error || '', text: outcome.text || '', note: noteText(outcome), pr: outcome.pr || null, branch: outcome.branch || '', usage: body.usage,
+        ...(job.parts?.length ? { parts: runLogParts(job.parts) } : {}),
       });
     } catch (e) { this.log.warn('svc', '실행 기록을 남기지 못했어요', e); } // hangul-ok: 이 Mac 의 기록(log)
     this.emit('ended', { runId: item.runId, botId: item.botId, result: outcome.result, error: outcome.error || '' });
@@ -1148,6 +1151,7 @@ export class SvcRunner extends EventEmitter {
     } finally {
       this.home.verify(snap, { foreign: false });
     }
+    this.#keepParts(job, r, false);
     job.usage = addUsage(job.usage, r.usage);
     job.ac.signal.throwIfAborted();
     const p = parseLook(r.text);
@@ -1189,6 +1193,7 @@ export class SvcRunner extends EventEmitter {
         askApproval: async () => 'deny', onProgress: (label, info) => this.#step(job, progressStep(label, info)), signal: job.ac.signal, forceAsk: forcedApproval,
         toolless: true, // 읽을 것은 모두 프롬프트에 있고(메일·링크 같은 밖의 글도), ACP 는 도구를 쓰지 않게 해요(보안 검토 2)
       });
+      this.#keepParts(job, r, false);
       job.usage = addUsage(job.usage, r.usage);
       job.ac.signal.throwIfAborted();
       // 정리한 글이 맞지 않거나 그사이 주인이 기억을 고쳤으면 쓰지 않고 기억을 그대로 둬요(다음 밤에 다시 해요). 까닭은 기록에만 남겨요.
@@ -1582,6 +1587,7 @@ export class SvcRunner extends EventEmitter {
           forceAsk: forcedApproval, ...(procs ? { procs } : {}),
         });
         job.sending = null;
+        this.#keepParts(job, r, mode === 'owner' && !foreign); // 남의 글이 실리는 실행은 그림·긴 출력을 디스크에 두지 않아요
         job.usage = addUsage(job.usage, r.usage);
         job.ac.signal.throwIfAborted(); // 멈추면 하던 말까지만 담긴 답이 올 수 있어요: 결과로 올리거나 커밋·PR 로 이어 가지 않아요
         // 설정 제안 블록은 주인이 연 봇 대화에서만 받고, 다른 실행에서는 글에서 빼고 버려요(결정 33).
@@ -1852,6 +1858,14 @@ export class SvcRunner extends EventEmitter {
     job.cardTimer = setTimeout(() => { job.cardTimer = null; void send(); }, this.cardEveryMs - (this.now() - job.cardAt));
     job.cardTimer.unref?.();
     return Promise.resolve();
+  }
+
+  /** 차례 하나가 한 일(조각)을 이어 붙여요. keep: 그림·긴 출력 전체를 디스크 보관소로(주인이 시킨 주인 방식 실행만, runParts.mjs) */
+  #keepParts(job, r, keep) {
+    try {
+      const add = roundParts(r?.parts, r?.answer ?? r?.text, { round: job.partRounds++, keep, box: job.partBox });
+      if (add.length) job.parts = [...job.parts, ...add].slice(-RUN_PARTS_MAX);
+    } catch (e) { this.log.warn('svc', '실행이 한 일을 남기지 못했어요', e); } // hangul-ok: 이 Mac 의 기록(log)
   }
 
   #step(job, label) {

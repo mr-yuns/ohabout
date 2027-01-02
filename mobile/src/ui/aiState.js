@@ -56,6 +56,8 @@ export function scopeApi(remote, scope) {
       steerQueued: (id) => remote.queue.steer(scope, id),
       sendQueued: (id) => remote.queue.send(scope, id),
       cancelQueued: (id) => remote.queue.cancel(scope, id),
+      part: (at, id, o) => remote.turn.part(scope, at, id, o),
+      entry: (id, cursor) => remote.turn.entry(scope, id, cursor),
     };
   }
   const roomId = Number(scope.roomId);
@@ -70,6 +72,8 @@ export function scopeApi(remote, scope) {
     steerQueued: (id) => remote.queue.steer(scope, id),
     sendQueued: (id) => remote.queue.send(scope, id),
     cancelQueued: (id) => remote.queue.cancel(scope, id),
+    part: (at, id, o) => remote.turn.part(scope, at, id, o), // 기록 줄·진행 조각 하나의 전체(Mac turn.part). at: { entry, cursor } | { stream }
+    entry: (id) => remote.turn.entry(scope, id), // 기록 줄 하나 전체(Mac turn.entry)
   };
 }
 
@@ -87,7 +91,31 @@ export function againText(entries, lastRow, room = false) {
   return me.text || '';
 }
 
-const SHOWN = new Set(['me', 'ai', 'error', 'session', 'shell']);
+/**
+ * [수정해서 보내기]를 둘 내 말(Mac entryFlags 의 lastMe 와 같은 자리): 끼워 넣은 말·예약 실행·대화 요약본을 뺀 마지막 내 말.
+ * 그 말이 넘겨받은 요청·따로 맡긴 일(aside)·보내는 중·잘린 글이거나 고른 글을 붙였으면(폰 입력칸이 되살리지 못함) 두지 않아요. 없으면 ''
+ * files: 그 말의 파일을 Mac 이 다시 붙여 주는지(info.editFiles, turn.editFiles). 아니면(옛 Mac) 파일을 붙인 말에도 두지 않아요
+ */
+export function editableMine(entries, { files = false } = {}) {
+  const me = entries.findLast((e) => e.type === 'me' && !e.compact && !e.steered && !e.scheduled);
+  if (!me || me.local || me.failed || me.aside || me.handoff || me.cut || (!files && me.files?.length) || me.quotes || (!me.text && !me.files?.length)) return ''; // 파일만 보낸 말도(Mac 과 같음)
+  return me.id;
+}
+
+/** "답을 받지 못했어요"를 붙일 내 말 번호들(Mac entryFlags 의 unanswered 와 같은 규칙). 일하는 중이면 없어요 */
+export function unansweredMine(entries, working = false) {
+  const out = new Set();
+  if (working) return out;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i];
+    if (e.type === 'ai' || e.type === 'error' || e.type === 'bgEdits') return out;
+    if (e.type === 'me' && !e.compact && !e.handoff && !e.aside && !e.local && !e.failed) out.add(e.id);
+  }
+  return out;
+}
+
+// 작업 공간 채널의 작업 카드 줄(WorkCards.jsx WORK_TYPES)도 Mac 기록 그대로 받아요(옛 Mac 은 보내지 않음)
+const SHOWN = new Set(['me', 'ai', 'error', 'session', 'shell', 'aitask', 'plan', 'result', 'brief', 'task', 'decision', 'answer']);
 const okEntry = (e) => e && typeof e === 'object' && typeof e.id === 'string' && e.id && SHOWN.has(e.type);
 
 /**
@@ -235,28 +263,48 @@ export function imageProblem(file) {
 /**
  * 새 작업에 첨부할 파일 고르기(순수, PH-018 후속): Mac 이 알려 준 한도(info.attach: 파일 하나 size 바이트, 한 번에 count 개, Mac 새 작업 화면과 같음)로
  * 지금 첨부한 수(have)·크기 합(haveBytes)에 더할 파일과 화면에 보일 까닭을 정해요. 큰 파일·모두 합친 크기(limits.total)를 넘기는 파일은 빼고 까닭을 알리고, 개수를 넘는 뒤쪽 파일은 빼요.
+ * fitting(f): 줄여서 보낼 파일(bridge/videoFit.js canFit 이 줄일 수 있다고 한 것). 한도를 넘거나 내용이 아직 기기 보관함에 있어 크기가 0이어도 받고, 합친 크기에는 한도만큼으로 셈해요.
  * → { add: File[], problem: '' | 까닭 }
  */
-export function fileProblems(picked, have, limits, haveBytes = 0) {
+export function fileProblems(picked, have, limits, haveBytes = 0, fitting = () => false) {
   const add = [];
   let problem = '';
   const mb = Math.floor(limits.size / 1024 / 1024);
-  const big = picked.filter((f) => f?.size > limits.size);
+  const big = picked.filter((f) => f?.size > limits.size && !fitting(f));
   if (big.length) problem = tNow('mobile.aiParts.fileTooBig', { mb, name: big.map((f) => f.name || '').join(', ') });
   let bytes = haveBytes;
   for (const f of picked) {
-    if (!f || f.size > limits.size) continue;
-    if (!f.size) continue; // 빈 파일은 Mac 이 받지 않아요
+    const fit = !!f && fitting(f);
+    if (!f || (f.size > limits.size && !fit)) continue;
+    if (!f.size && !fit) continue; // 빈 파일은 Mac 이 받지 않아요
     if (have + add.length >= limits.count) { problem ||= tNow('main.app.filesAtOnce', { max: limits.count }); break; }
     // 모두 합친 크기(Mac 이 받아 두는 상한 info.attach.total, 감사 P2-5): 넘는 파일은 빼고 Mac 과 같은 글로 알려요
-    if (limits.total && bytes + f.size > limits.total) { problem ||= tNow('main.remoteAi.filesTotalTooBig', { mb: Math.floor(limits.total / 1024 / 1024) }); continue; }
-    bytes += f.size;
+    const size = fit ? limits.size : f.size; // 줄인 뒤의 크기는 아직 몰라요: 한도만큼으로
+    if (limits.total && bytes + size > limits.total) { problem ||= tNow('main.remoteAi.filesTotalTooBig', { mb: Math.floor(limits.total / 1024 / 1024) }); continue; }
+    bytes += size;
     add.push(f);
   }
   return { add, problem };
 }
 
 /** Mac 이 알려 준 첨부 한도(info.attach): 파일 하나 size, 한 번에 count 개, 받아 두는 전체 total. 옛 Mac(없음)이면 null(그림 한 장) */
+/**
+ * 파일 보내기 진행({ file, files, sent, total }, remote.js #upload)을 타일마다 보일 값으로: list 는 보내는 파일들({ key, size }, 같은 차례).
+ * part 는 지금 파일(n 번째) 안에서 어디까지(0~1), 앞 파일은 다 보냈고(1) 뒤 파일은 아직(0)이에요(tilePart). keys 로 어느 타일의 것인지 맞춰요.
+ */
+export function filingOf({ file, files, sent, total }, list = []) {
+  const sizes = list.map((f) => Number(f?.size) || 0);
+  const before = sizes.slice(0, file).reduce((n, s) => n + s, 0);
+  const size = sizes[file] || 0;
+  return { n: file + 1, total: files, pct: total ? Math.floor((sent * 100) / total) : 100, part: size ? Math.min(1, Math.max(0, (sent - before) / size)) : 1, keys: list.map((f) => f?.key) };
+}
+/** 그 타일(key)의 보내기 고리 값(filingOf). 지금 보내는 것이 아니면 null(다시 보내기로 다른 파일을 보내는 중), 진행을 아직 받지 못했으면 0 */
+export function tilePart(filing, key) {
+  if (!filing) return 0;
+  const i = filing.keys ? filing.keys.indexOf(key) : -1;
+  return i < 0 ? null : i < filing.n - 1 ? 1 : i === filing.n - 1 ? filing.part ?? 0 : 0;
+}
+
 export function attachLimits(info) {
   const a = info?.attach;
   if (!(a && Number.isSafeInteger(a.size) && a.size > 0 && Number.isSafeInteger(a.count) && a.count > 0)) return null;
@@ -299,13 +347,13 @@ export const uploadMemo = (memo, sid) => (memo && memo.sid === sid ? memo : { si
  * 보낼 첨부 인자(입력칸으로 보내기·실패 줄의 [다시 보내기]가 같이 씀). list: 입력칸 파일 타일 [{ key, name, blob, image }], img: 그림 한 장 { name, bytes }.
  * 파일이 없으면 옛 모양의 그림 한 장(또는 null). 파일은 Mac 이 이미 받은 번호를 id 로 실어 다시 올리지 않고, 같은 묶음 번호를 써요. 새로 받은 번호는 memo 에 적어요.
  */
-export function attachArg({ list = [], img = null, memo = null, onProgress } = {}) {
+export function attachArg({ list = [], img = null, memo = null, onProgress, tiles = false } = {}) {
   const picture = img ? { name: img.name, bytes: img.bytes, placeOk: img.placeOk } : null;
   if (!list.length) return picture;
   const onUploaded = (i, id) => { if (list[i]) memo.ids.set(list[i].key, id); };
   return {
     files: list.map((x) => ({ name: x.name, blob: x.blob, image: x.image, placeOk: x.placeOk, ...(memo.ids.has(x.key) || x.onMac ? { id: memo.ids.get(x.key) || x.onMac, ...(x.blob ? {} : { size: x.size }) } : {}) })),
-    ...(onProgress ? { onProgress } : {}), onUploaded, batch: memo.batch, ...(picture ? { image: picture } : {}),
+    ...(onProgress ? { onProgress } : {}), onUploaded, batch: memo.batch, ...(picture ? { image: picture } : {}), ...(tiles ? { tiles: true } : {}), // tiles: 입력칸 타일이 진행을 보임(말풍선 옆은 돌지 않음)
   };
 }
 

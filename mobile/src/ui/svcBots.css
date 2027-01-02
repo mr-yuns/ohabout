@@ -14,7 +14,22 @@
 .svcb-when { display: flex; padding: 0; }
 .svcb-screen .ai-card > .pm-more { display: flex; min-height: var(--tap); margin: 0 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2)); }
 .svcb-out { margin-top: 8px; white-space: pre-line; overflow-wrap: anywhere; }
-.svcb-fold { max-height: 13rem; margin-inline: -8px; padding-inline: 8px; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent); mask-image: linear-gradient(to bottom, #000 72%, transparent); }
+/* 둘러보기 제안(Mac .svc-suggest)·한 일(Mac RunDetail 의 "한 일 N개", 접어 둠)·답 아래 단추 */
+.svcb-suggest { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-md); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.svcb-suggest b { color: var(--ink); font-weight: 600; margin-right: 6px; }
+.svcb-suggest p { margin: 2px 0 0; color: var(--sub); white-space: pre-wrap; }
+.svcb-did > .pm-more { display: flex; min-height: var(--tap); margin: 0 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2)); }
+.svcb-did ol { margin: 0 0 4px; padding-left: 18px; color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); }
+.ai-card > .svcb-diff { margin-top: 6px; }
+.ai-card > .svcb-acts { justify-content: flex-end; }
+/* 승인 카드는 그 실행의 칸 안에(Mac 봇 대화의 확인 카드 자리): 입력칸 위 칸의 테두리·높이 제한을 풀고, 단추는 카드 끝에 두어 글을 지나야 닿아요 */
+.svcb-ask { margin: 4px 0; }
+.ai-card.svcb-ask { margin: 0; }
+.svcb-ask .ai-dock, .svcb-ask .ai-dock:has(> .pm-card) { display: block; max-height: none; min-height: 0; overflow: visible; padding: 0; border-top: 0; background: none; }
+html.kb-fit .svcb-ask .ai-dock { max-height: none; }
+.svcb-ask .ai-dock .ap-card { margin-top: 0; }
+.svcb-ask .ai-dock > .pm-card, .svcb-ask .ai-dock > .pm-card > :is(.pm-card-body, .ap-ask, .ap-card-sum, .ap-card-mac) { overflow: visible; }
+.svcb-ask .ai-dock > .pm-card > .ap-btns, .svcb-ask .ai-dock > .pm-card.ask > .ap-ask > .ap-btns { position: static; }
 .svcb-intro { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px var(--gut); color: var(--sub); font-size: var(--fs-base); text-align: center; }
 .svcb-intro p { margin: 0; }
 
@@ -42,3 +57,51 @@
 .svcb-diff > .add { background: var(--ok-bg); color: var(--ok-ink); }
 .svcb-diff > .del { background: var(--danger-bg); color: var(--danger-ink); text-decoration: line-through; }
 .svcb-diff > small { display: block; padding: 4px 10px; }
+
+/* 봇이 낸 설정 제안 카드(SvcSetups.jsx, Mac serviceBots.css .svc-setup 와 같은 모양) */
+.svcb-setups { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.svc-setup { border: 1px solid var(--line-strong, var(--line)); border-radius: var(--r-card); background: var(--surface); padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
+.svc-setup.ended { padding: 10px 14px; }
+.svc-setup-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.svc-setup-h b { font-size: var(--fs-base); font-weight: 600; overflow-wrap: anywhere; }
+.svc-setup-kind { height: 22px; padding: 0 8px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-caption); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.svc-setup-rows { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; font-size: var(--fs-md); color: var(--ink-2, var(--ink)); }
+.svc-setup-rows dt { color: var(--sub); font-size: var(--fs-sm); padding-top: 1px; }
+.svc-setup-rows dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.svc-setup-text summary { display: flex; align-items: center; min-height: var(--tap); margin: -12px 0; list-style: none; font-size: var(--fs-sm); color: var(--sub); }
+.svc-setup-text summary::-webkit-details-marker { display: none; }
+.svc-setup-text p { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--ink-2, var(--ink)); white-space: pre-wrap; overflow-wrap: anywhere; }
+.svc-setup-f { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.svc-setup-f > .grow { flex: 1; }
+.svc-setup-done { color: var(--ok-ink); font-size: var(--fs-sm); display: inline-flex; align-items: center; gap: 5px; overflow-wrap: anywhere; }
+.svc-setup .svc-mut { color: var(--sub); font-size: var(--fs-sm); }
+.svc-setup-error { margin: 0; font-size: var(--fs-sm); color: var(--danger-ink); }
+.svc-q-note { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-body); color: var(--sub); }
+.svc-q-note.warn { color: var(--warn-ink); }
+.svc-reach { border: 1px dashed var(--warn); background: var(--warn-bg); border-radius: var(--r-ctl); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); color: var(--ink-2, var(--ink)); }
+.svc-reach b { color: var(--warn-ink); display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-md); }
+.svc-reach p { margin: 0; }
+.svc-setup-group > ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.svc-setup-group > ul > li { display: flex; flex-direction: column; gap: 6px; min-height: var(--tap); padding: 6px 0; }
+.svc-setup-group > ul > li + li { border-top: .5px solid var(--sep); }
+.svc-check { display: flex; align-items: flex-start; gap: 10px; min-height: var(--tap); }
+.svc-check > input[type="checkbox"] { flex: none; width: 20px; min-height: 0; height: 20px; margin: 2px 0 0; padding: 0; accent-color: var(--accent); }
+.svc-setup-line { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
+.svc-setup-line b { font-weight: 500; color: var(--ink); }
+.svc-setup-line small { color: var(--sub); font-size: var(--fs-sm); }
+.svc-setup-line small.warn { color: var(--warn-ink); }
+
+/* 빈 대화의 시작 제안(Mac .svc-starters 와 같은 넷): 누르면 그 글로 시켜요 */
+.svcb-starters { display: flex; flex-direction: column; gap: var(--sp-2); width: 100%; max-width: 360px; }
+.svcb-starter { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: var(--sp-2) var(--sp-3); border: .5px solid var(--sep); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font-size: var(--fs-md); line-height: var(--lh-body); text-align: left; }
+.svcb-starter > svg { flex: none; color: var(--sub); }
+.svcb-starter:active { background: var(--press); }
+/* 원본에 보낸 답(보내지 못했으면 [다시 보내기])·기다리는 PR */
+.svcb-reply { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.svcb-reply.bad { color: var(--danger-ink); }
+.svcb-prs { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-md); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.svcb-prs li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-2); }
+.svcb-prs li > small { flex-basis: 100%; margin: 0; }
+/* 기억 보기(읽기만) */
+.svcb-mem { padding: var(--sp-3) var(--sp-4); font-size: var(--fs-md); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.svcb-mem-sub { margin: 0; padding: var(--sp-2) var(--sp-4) 0; color: var(--sub); font-size: var(--fs-sm); }

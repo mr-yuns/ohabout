@@ -149,6 +149,24 @@ export function fileActions(f, can, canOpen) {
   return out;
 }
 
+// 확인 창의 파일 이름: 위 폴더 한 단계까지, 길면 줄여요(electron/dialogText.mjs fileShown 과 같음)
+const shownName = (path) => {
+  const clean = (v) => String(v || '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  return clean(String(path || '').split('/').filter(Boolean).slice(-2).join('/')) || clean(path);
+};
+/**
+ * 폰의 되돌리기 확인(Mac 확인 창 electron/dialogText.mjs reviewRevertText 와 같은 글).
+ * ask: 원격 review.act 가 돌려준 물음 { kind: 'file'|'hunk'|'all', name?, n?, away(휴지통으로 가는 이름들), awayN?(다 싣지 못했을 때 모두의 수) }
+ * → { title(질문), note('되돌릴 수 없어요.'), trash(휴지통으로 옮기는 것이 있으면 그 한 줄), confirm(단추) }
+ */
+export function revertAskText(ask, t) {
+  const title = ask?.kind === 'all' ? t('desktop.dialog.review.all', { n: Number(ask.n) || 0 }) : t(ask?.kind === 'hunk' ? 'desktop.dialog.review.hunk' : 'desktop.dialog.review.file', { name: shownName(ask?.name) });
+  const away = Array.isArray(ask?.away) ? ask.away : [];
+  const n = Math.max(away.length, Number(ask?.awayN) || 0);
+  const names = !away.length ? '' : n > 1 ? t('desktop.dialog.review.more', { name: shownName(away[0]), n: n - 1 }) : shownName(away[0]);
+  return { title, note: t('desktop.dialog.review.cant'), trash: names ? t('desktop.dialog.review.trash', { name: names }) : '', confirm: t('desktop.dialog.review.approve') };
+}
+
 /** 파일 상태 표시(새 파일·삭제됨·이름 바뀜·바이너리) 키. 하위 저장소·묶인 폴더·이름을 읽을 수 없는 파일은 그 표시 하나(보기만) */
 export function fileBadges(f) {
   const out = [];

@@ -114,6 +114,11 @@ test('배지: 채널은 나를 부른 글이 빨간 숫자·새 글만 있으면
   assert.deepEqual(waits.slice(2), [ko('mobile.tabs.taskCount', { name: '에이전트', n: 2 }), ko('mobile.tabs.taskCount', { name: '서비스 봇', n: 1 })]);
   assert.deepEqual(s.all('.tab-badge').map((x) => x.textContent), ['2', '1']);
   assert.deepEqual([tabMark('ai', {}), tabMark('svc', {}), tabMark('dm', {})], [null, null, null]);
+  // 서비스 봇이 일하는 중이면 Mac 막대처럼 점(확인할 것이 있으면 숫자가 앞서요)
+  const working = await names(tabCounts({ rooms: [], botRunning: true }));
+  assert.equal(working[3], ko('nav.rail.working', { label: '서비스 봇' }));
+  assert.equal(s.all('.tab-dot').length, 1);
+  assert.deepEqual(tabMark('svc', tabCounts({ rooms: [], botWaits: 2, botRunning: true })), { kind: 'count', what: 'tasks', n: 2 });
   await names({ mentions: 120 });
   assert.deepEqual(s.all('.tab-badge').map((x) => x.textContent), ['99+']);
 });

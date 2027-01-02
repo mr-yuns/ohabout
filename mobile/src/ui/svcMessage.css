@@ -22,6 +22,8 @@
 .svc-card-h { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--sub); font-size: var(--fs-md); }
 .svc-card-h b { color: var(--ink); font-weight: 600; }
 .svc-card-stop { flex: none; margin: -8px -8px -8px auto; }
+.svc-card-aside { flex: none; margin-left: auto; color: var(--sub); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.svc-card-aside + .svc-card-stop { margin-left: -8px; }
 .svc-card-h.acc svg, .svc-card-h.acc b { color: var(--accent-ink); }
 .svc-card-h.warn { color: var(--warn-ink); }
 .svc-card-h.warn b { color: var(--warn-ink); }

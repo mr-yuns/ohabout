@@ -1,18 +1,20 @@
 // AI에게 묻기 답 화면(폰): 질문 → 제공자별 동의 확인 → 만드는 중 → 답(참고한 곳·[채널에 공유]·[작업으로 맡기기]) 또는 실패. 아래 입력칸으로 이어서 물으면 같은 화면에 쌓여요.
 // 답은 같은 사람의 Mac 의 에이전트가 이 Mac 에 받아 둔 내가 볼 수 있는 대화만 읽고 만들어요(원격 ask.*, Mac 의 electron/askRun.mjs). 폰은 질문·워크스페이스·앞선 질문과 답·보고 있는 채널만 보내고
-// (Mac 이 참여 여부를 다시 확인해요), 읽을 방·글은 폰이 정하지 못해요. 대신 해 주기 카드는 요약만 보여 주고 누를 수 없어요(Mac 의 상단 막대에서 물어야 해요). 서버는 잠긴 덩어리를 중계만 하고, 창을 닫으면 답은 사라져요.
+// (Mac 이 참여 여부를 다시 확인해요), 읽을 방·글은 폰이 정하지 못해요. 대신 해 주기 카드는 Mac 과 같은 단추·끝난 상태이고 누른 뒤에만 실행돼요(아래 Card). 서버는 잠긴 덩어리를 중계만 하고, 창을 닫으면 답은 사라져요.
 // 이 Mac 에서 처음 묻는 것이면 Mac 과 같은 안내를 먼저 보여 주고, [물어보기]를 눌렀을 때만 Mac 에 저장(ask.notice)하고 그 질문을 물어요. 닫으면 아무것도 묻지 않아요.
 // 보내기 동의(내 계정의 기록, aiConsent.js)도 아직이면 한 장에 함께 물어 두 번 묻지 않아요. 기록은 따로 남겨요.
 // 순서와 문구는 Mac 의 답 창(app/src/dialogs/AskPanel.jsx)과 같고, [채널에 공유]는 폰의 기존 글 보내기 길(방 글 올리기)로 올리기 전에 한 번 확인해요.
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import LoadingText from '@app/components/LoadingText.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
+import { applyCard, undoCard } from '@app/lib/askCards.js';
 import { askNoticeFacts, askNoticeSum } from '@app/lib/askNotice.js';
 import { copyText } from '@app/lib/copy.js';
 import { num, shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { Markdown } from '@app/lib/markdown.jsx';
+import { usePressGuard } from '@app/lib/pressGuard.js';
 import { authorLabelOf } from '@core/botName.mjs';
 import { plainPreview } from '@core/notificationPreview.mjs';
 import { TabUsage } from './TabUsage.jsx';
@@ -22,48 +24,99 @@ import { roomsInSpace } from './workspace.js';
 import { byRecent } from './navLists.js';
 import { aiDraft, takeHandoff } from './aiDraft.js';
 import { startTask } from './startTask.js';
-import { ASK_WAIT_MS, askConsentMissing, askProgressKey, askErrorText, focusNotice, handoffText, markMore, needsNotice, noticeKeyOf, saveAskConsent, shareText, showFold, showLatest } from './ask.js';
+import { ASK_WAIT_MS, askConsentMissing, askProgressKey, askErrorText, cardWhere, focusNotice, guideScreen, handoffText, markMore, needsNotice, noticeKeyOf, phoneScreen, saveAskConsent, shareText, showFold, showLatest } from './ask.js';
 import { Fence } from './Fence.jsx';
 import './ask.css';
 
-// 폰의 카드는 보기만 해요(단추 없음): 이 일은 Mac 의 상단 막대에서 물어야 해요.
+// 대신 해 주기 카드: Mac 의 카드(app/src/dialogs/AskPanel.jsx Card)와 같은 단추·끝난 상태. 누른 뒤에만 실행돼요.
+//   B [열기]: 폰의 같은 화면(ask.js phoneScreen) · D [적용]·C [승인]: 어디서 실행하는지는 ask.js cardWhere · [되돌리기]도 같은 길 · C [수정]은 아래 입력칸으로, [버리기]는 이 화면에서만
+//   끝난 카드는 결과 한 줄로 접고(눌러 펼치면 하려던 일), 접힐 때 다음 카드의 단추가 손 밑으로 올라오니 이어 누른 것은 받지 않아요(usePressGuard). 이름이 없는 카드(옛 Mac)는 보기만 해요.
 const CARD_KINDS = ['B', 'C', 'D'];
-function Cards({ cards }) {
+const CARD_OVER = { opened: 'ai.card.opened', done: 'ai.card.done', undone: 'ai.card.undone', kept: 'ai.card.undoChanged', dropped: 'ai.card.dropped' };
+function Card({ card, on, onOver }) {
   const { t } = useT();
-  if (!cards?.length) return null;
+  const [st, setSt] = useState('idle'); // idle | done | undone | kept | dropped | opened
+  const [busy, setBusy] = useState(false);
+  const [record, setRecord] = useState(null);
+  const [why, setWhy] = useState('');
+  const pending = useRef(false); // 누른 동작이 끝나기 전의 두 번째 누름은 무시해요
+  const over = CARD_OVER[st];
+  const where = cardWhere(card);
+  useLayoutEffect(() => { if (over) onOver(card.id); }, [over]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 실패하면 누르기 전 상태(back)로 돌아가요. 되돌리기가 실패해도 적용은 그대로니 'done'(과 record)을 지켜요.
+  async function go(back, fn) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true); setWhy('');
+    try { await fn(); } catch (e) { haptic('bad'); setSt(back); setWhy(errorText(e, t('ai.card.failed'))); } finally { pending.current = false; setBusy(false); }
+  }
+  const open = () => { haptic('tap'); if (on.open(card)) setSt('opened'); else setWhy(t('ai.card.cantOpen')); };
+  const apply = () => { haptic('tap'); void go('idle', async () => { setRecord(await on.apply(card)); setSt('done'); haptic('success'); }); };
+  const undo = () => { haptic('tap'); void go('done', async () => { setSt((await on.undo(card, record)) === 'undone' ? 'undone' : 'kept'); }); };
+  const failed = why && <p className="ak-card-err" role="alert">{why}</p>;
+  const kind = <span className="ak-card-kind">{CARD_KINDS.includes(card.kind) ? t(`ai.card.kind.${card.kind}`) : t('ai.card.kind.other')}</span>;
+  if (!where) return <div className="ak-card static" data-kind={card.kind}>{kind}<p className="ak-card-sum">{card.summary}</p></div>;
+  if (over) return (
+    <div className="ak-card over" data-kind={card.kind}>
+      <div className="ak-card-line">
+        <details><summary><Icon.Right size={13} /><b role="status">{t(over)}</b><span className="ak-card-brief">{card.summary}</span></summary><p className="ak-card-sum">{card.summary}</p></details>
+        {card.kind === 'D' && st === 'done' && <button type="button" className="btn sm text" disabled={busy} onClick={undo}>{t('ai.card.undo')}</button>}
+      </div>
+      {failed}
+    </div>
+  );
   return (
-    <div className="ak-cards">
-      {cards.map((c) => (
-        <div key={c.id} className="ak-card static" data-kind={c.kind}>
-          <span className="ak-card-kind">{CARD_KINDS.includes(c.kind) ? t(`ai.card.kind.${c.kind}`) : t('ai.card.kind.other')}</span>
-          <p className="ak-card-sum">{c.summary}</p>
-        </div>
-      ))}
-      <p className="ak-card-note">{t('mobile.ask.macOnlyCards')}</p>
+    <div className="ak-card" data-kind={card.kind}>
+      {kind}
+      <p className="ak-card-sum">{card.summary}</p>
+      <div className="ak-card-acts">
+        {busy ? <span className="ak-card-res">{t('ai.card.wait')}</span> : <>
+          {card.kind === 'B' && <button type="button" className="btn sm" onClick={open}>{t('ai.card.open')}</button>}
+          {card.kind === 'D' && <button type="button" className="btn sm primary" onClick={apply}>{t('ai.card.apply')}</button>}
+          {card.kind === 'C' && <><button type="button" className="btn sm text" onClick={() => { haptic('tap'); setSt('dropped'); }}>{t('ai.card.drop')}</button>
+            <button type="button" className="btn sm" onClick={() => { haptic('tap'); on.fix(); }}>{t('ai.card.fix')}</button>
+            <button type="button" className="btn sm primary" onClick={apply}>{t('ai.card.approve')}</button></>}
+        </>}
+      </div>
+      {failed}
     </div>
   );
 }
+function Cards({ cards, on }) {
+  const [over, setOver] = useState([]);
+  const { bind, said } = usePressGuard((cards || []).map((c) => c.id).filter((id) => !over.includes(id)));
+  if (!cards?.length) return null;
+  return <div className="ak-cards" {...bind}>{cards.map((c) => <Card key={c.id} card={c} on={on} onOver={(id) => setOver((list) => (list.includes(id) ? list : [...list, id]))} />)}{said}</div>;
+}
 
-function Answer({ turn, agent, onOpen, onCopy, onShare, onTask }) {
+function Answer({ turn, agent, org, onOpen, onCopy, onShare, onTask, onCard }) {
   const { t } = useT();
   return (
     <div className="ak-a">
       <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={16} /></span><b>{agent.name}</b><small>{t('ai.ask.justNow')}</small></div>
       <Markdown text={turn.text} names={[]} />
-      <Cards cards={turn.cards} />
+      <Cards cards={turn.cards} on={onCard(turn)} />
       {turn.refs.length > 0 && (
         <>
           <div className="ak-sh">{t('ai.ask.sources')}<span>{num(turn.refs.length)}</span></div>
           <div className="ak-srcs">
             {turn.refs.map((r) => (r.kind === 'guide' ? (
-              // 사용 안내 줄: 폰에서는 설정 화면을 열지 않아 누를 수 없는 줄이에요.
-              <div key={`g:${r.id}`} className="ak-src static">
-                <span className="ak-sic"><Icon.Info size={15} /></span>
-                <span className="grow"><b>{t('ai.ask.guideRef', { title: r.title })}</b></span>
-              </div>
+              // 사용 안내 줄: Mac 처럼 여는 설정 탭이 있으면 눌러서 폰의 그 설정 화면을 열어요(ask.js guideScreen), 없으면 누를 수 없는 줄.
+              guideScreen(r.open, org) ? (
+                <button key={`g:${r.id}`} type="button" className="ak-src" onClick={() => { haptic('tap'); onOpen(r); }}>
+                  <span className="ak-sic"><Icon.Info size={15} /></span>
+                  <span className="grow"><b>{t('ai.ask.guideRef', { title: r.title })}</b><small>{t('ai.ask.openInSettings')}</small></span>
+                  <Icon.Right size={14} />
+                </button>
+              ) : (
+                <div key={`g:${r.id}`} className="ak-src static">
+                  <span className="ak-sic"><Icon.Info size={15} /></span>
+                  <span className="grow"><b>{t('ai.ask.guideRef', { title: r.title })}</b></span>
+                </div>
+              )
             ) : (
               <button key={`${r.roomId}:${r.id}`} type="button" className="ak-src" onClick={() => { haptic('tap'); onOpen(r); }}>
-                <Avatar id={r.roomId} name={r.roomTitle} channel size="sm" />
+                {r.threadId ? <span className="ak-sic"><Icon.Chat size={15} /></span> : <Avatar id={r.roomId} name={r.roomTitle} channel size="sm" />}{/* 스레드 글은 Mac 처럼 말풍선 */}
                 <span className="grow"><b>{r.roomTitle}</b><small>{[r.authorName && authorLabelOf(r, { botAlias: r.authorBotAlias }, t), shortWhen(r.createdAt), plainPreview(r.preview).trim()].filter(Boolean).join(' · ')}</small></span>
                 <Icon.Right size={14} />
               </button>
@@ -135,13 +188,15 @@ export default function Ask({ c, active = true, question, spaceId, status }) {
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; showTask(null); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const body = useRef(null);
+  const input = useRef(null); // 이어 묻기 칸(C 카드 [수정]이 여기로)
   const notice = useRef(null); // 떠 있는 안내와 그 자리(showLatest 가 돌려준 값)
   const change = (fn) => { turnsRef.current = fn(turnsRef.current); setTurns(fn); }; // 더하고 뺀 질문은 그리기 전에도 open() 이 알게 바로 적어 둬요
   const apply = (key, patch) => setTurns((list) => list.map((tn) => (tn.key === key ? { ...tn, ...patch } : tn)));
   const done = (key) => { const r = runs.current.get(key); if (r) { clearTimeout(r.timer); runs.current.delete(key); } };
   const settle = (key, ev) => {
+    const mac = runs.current.get(key)?.mac || ''; // 답을 준 Mac: 카드는 그 Mac 에만 보내요
     done(key);
-    if (ev.state === 'answer') apply(key, { st: 'answer', text: ev.text || '', refs: Array.isArray(ev.refs) ? ev.refs : [], cards: Array.isArray(ev.cards) ? ev.cards : [] });
+    if (ev.state === 'answer') apply(key, { st: 'answer', text: ev.text || '', refs: Array.isArray(ev.refs) ? ev.refs : [], cards: Array.isArray(ev.cards) ? ev.cards : [], mac, run: ev.id });
     else apply(key, { st: 'error', why: ev.code === 'timeout' ? ev.message || '' : ev.message || '' });
   };
   // 진행 번호가 같은 이벤트만 그 질문 칸에 반영해요(여러 번 물어도 섞이지 않음).
@@ -229,11 +284,15 @@ export default function Ask({ c, active = true, question, spaceId, status }) {
 
   async function run(key, q) {
     apply(key, { st: 'loading', why: '' });
-    const past = turnsRef.current.filter((tn) => tn.key !== key && tn.st === 'answer').map((tn) => ({ q: tn.q, a: tn.text }));
-    const slot = { id: '', timer: setTimeout(() => { done(key); apply(key, { st: 'error', why: '' }); if (slot.id) remote.ask.stop(slot.id).catch(() => {}); }, ASK_WAIT_MS) };
+    const answered = turnsRef.current.filter((tn) => tn.key !== key && tn.st === 'answer');
+    const past = answered.map((tn) => ({ q: tn.q, a: tn.text }));
+    // 앞선 카드·확인된 번호(Mac 화면의 prior 와 같음): 번호만 보내고 내용은 Mac 이 이 폰에 보낸 기록으로 다시 만들어요. 지금 Mac 이 준 답의 것만
+    const same = answered.filter((tn) => tn.mac && tn.mac === (remote.mac?.sid || ''));
+    const prior = { cards: same.flatMap((tn) => (tn.cards || []).map((cd) => cd.id)).slice(-8), runs: same.map((tn) => tn.run).filter(Boolean).slice(-4) };
+    const slot = { id: '', mac: remote.mac?.sid || '', timer: setTimeout(() => { done(key); apply(key, { st: 'error', why: '' }); if (slot.id) remote.ask.stop(slot.id).catch(() => {}); }, ASK_WAIT_MS) };
     runs.current.set(key, slot);
     try {
-      const r = await remote.ask.start({ question: q, spaceId, turns: past, context: c.askContext(), expectedProvider: agent.id, active: () => runs.current.get(key) === slot });
+      const r = await remote.ask.start({ question: q, spaceId, turns: past, context: c.askContext(), prior: prior.cards.length || prior.runs.length ? prior : null, expectedProvider: agent.id, active: () => runs.current.get(key) === slot });
       if (runs.current.get(key) !== slot) { remote.ask.stop(r.id).catch(() => {}); return; } // 그사이 그만뒀어요
       slot.id = r.id;
       const ev = early.current.get(r.id);
@@ -266,6 +325,7 @@ export default function Ask({ c, active = true, question, spaceId, status }) {
     drop(key);
   }
   function openSource(r) {
+    if (r.kind === 'guide') { const to = guideScreen(r.open, c.org); if (to) c.go(to); return; } // 사용 안내: Mac 과 같은 탭의 폰 설정 화면
     // 참고한 곳은 Mac 이 넘긴 글만이에요. 폰 안의 그 채널·글로 이어요(댓글이면 그 글의 스레드).
     c.openRoom(r.roomId, r.threadId ? { threadId: r.threadId, focusId: r.id } : { focusId: r.id });
   }
@@ -313,7 +373,27 @@ export default function Ask({ c, active = true, question, spaceId, status }) {
     if (here.current) setTasking(draft ? { turn, draft } : null);
   }
   const closeTask = () => { const draft = shown.current; if (draft && !draft.state.sending) draft.set('text', ''); showTask(null); }; // 보내는 중에 닫으면 실패해도 글이 남아요
-  const copyAnswer = async (turn) => { const ok = await copyText(turn.text); c.toast(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); };
+  // [복사]: Mac 과 같은 답 글 그대로, 같은 알림(ai.task.copied·copyFailed)
+  const copyAnswer = async (turn) => { const ok = await copyText(turn.text); c.toast(ok ? t('ai.task.copied') : t('ai.task.copyFailed'), ok ? '' : 'bad'); };
+  // 카드 실행(Card 의 on): [열기]는 폰의 같은 화면, 밝기·강조색은 폰의 계정 설정 길(설정 › 화면과 같은 setShared, 계정 값이라 Mac 에도 같이),
+  // 이 Mac 의 알림 설정은 답을 준 Mac 에 카드 번호로(원격 ask.card, 값과 되돌릴 값은 Mac 에 있음). 실행·되돌리기는 Mac 화면과 같은 applyCard·undoCard.
+  const latest = useRef(c);
+  latest.current = c;
+  const accountCtx = {
+    getPrefs: async () => ({ ...latest.current.shared }),
+    setPrefs: async (patch) => { for (const [k, v] of Object.entries(patch)) await latest.current.setShared(k, v); return { ...latest.current.shared, ...patch }; },
+  };
+  const onCard = (turn) => ({
+    open: (card) => {
+      const to = phoneScreen(card, { user: c.user, org: c.org });
+      if (!to || (to.run === 'replay' && !c.replaySetup)) return false;
+      if (to.tab) c.showTab(to.tab); else if (to.run === 'task') c.newTask(); else if (to.run === 'replay') c.replaySetup(); else c.go(to.go);
+      return true;
+    },
+    apply: async (card) => (cardWhere(card) === 'phone' ? applyCard(card, accountCtx) : remote.ask.card(card.id, 'apply', turn.mac).then(() => 'mac')),
+    undo: async (card, record) => (cardWhere(card) === 'phone' ? undoCard(card, record, accountCtx) : (await remote.ask.card(card.id, 'undo', turn.mac)).state),
+    fix: () => input.current?.focus(),
+  });
   // 공유할 채널: 참여한 채널 전부(최근 순). 8개로 자르면 나머지 채널에는 닿을 길이 없었어요(Mac 은 공유 창에서 모든 채널로 바꿀 수 있음, C-006). 많으면 시트가 스크롤돼요.
   const rooms = shareRooms(c.rooms, c.space);
   // 무엇을 보내는지 자세히: 묻기 전 안내와 답 아래에서 같은 목록을 그 자리에 펼쳐요
@@ -347,21 +427,21 @@ export default function Ask({ c, active = true, question, spaceId, status }) {
               <div className="ak-a ak-err" role="alert">
                 <div className="ak-ah"><span className="ak-eic"><Icon.Warn size={16} /></span><b>{t('ai.ask.failedTitle')}</b></div>
                 <p>{tn.why || askErrorText({})}</p>
-                <div className="ak-acts"><RetryButton className="btn sm primary" onClick={() => begin(tn.key, tn.q)}>{t('ai.ask.retry')}</RetryButton><button type="button" className="btn sm" onClick={() => c.toast(t('mobile.ask.checkToast'), 'info')}>{t('mobile.search.checkHow')}</button></div>
+                <div className="ak-acts"><RetryButton className="btn sm primary" onClick={() => begin(tn.key, tn.q)}>{t('ai.ask.retry')}</RetryButton><button type="button" className="btn sm" onClick={() => { haptic('tap'); c.go('settings.agents'); }}>{t('ai.ask.checkAgents')}</button></div>{/* Mac 과 같게 에이전트 연결 설정으로 */}
               </div>
             )}
-            {tn.st === 'answer' && <Fence where="ask" id={tn.key}><Answer turn={tn} agent={agent} onOpen={openSource} onCopy={copyAnswer} onShare={setSharing} onTask={showTask} /></Fence>}
+            {tn.st === 'answer' && <Fence where="ask" id={tn.key}><Answer turn={tn} agent={agent} org={c.org} onOpen={openSource} onCopy={copyAnswer} onShare={setSharing} onTask={showTask} onCard={onCard} /></Fence>}
           </React.Fragment>
         ))}
         {asking ? null : more(false)}
       </div>
       <div className="ak-foot" hidden={asking}>{/* 안내에 답하기 전에는 쓸 수 없어 접어 두고, 그만큼 안내와 단추를 보여요 */}
-        {turns.length ? null : <p className="ak-cap"><Icon.Info size={13} /><span>{t('ai.ask.cap')}</span></p>}{/* 첫 질문 전에만: 답이 있는 동안에는 자리를 답에 내줘요 */}
+        {spaceId === null ? <p className="ak-cap ak-scope"><Icon.Info size={13} /><span>{t('ai.ask.allSpaces')}</span></p> : null}{/* Mac 과 같게: 기본 워크스페이스에서 물으면 모든 워크스페이스에서 찾아요(ask.js askSpaceId) */}
         <form className="ak-form" onSubmit={submit}>
           {/* 방 입력칸과 같은 카드(ui/composer.css): 위에 글 칸, 아래 줄 오른쪽에 보내기. 긴 질문은 줄이 늘어나요(키보드 위 남는 높이의 30%까지). 줄바꿈 키는 보내기입니다. */}
           <div className="composer-card" {...writeArea}>
             <div className="composer-text">
-              <AutoTextarea className="composer-input" rows={1} max={fieldMax(0.3, 120)} placeholder={t('ai.ask.followUp')} aria-label={t('ai.ask.followUp')} autoComplete="off" enterKeyHint="send" maxLength={500} value={value}
+              <AutoTextarea className="composer-input" rows={1} max={fieldMax(0.3, 120)} ref={input} placeholder={t('ai.ask.followUp')} aria-label={t('ai.ask.followUp')} autoComplete="off" enterKeyHint="send" maxLength={500} value={value}
                 onChange={(e) => setValue(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }} />
             </div>

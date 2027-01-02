@@ -30,6 +30,31 @@
   - en Notifications no longer arrive late after the connection drops. (#15)
 -->
 
+## 1.0.5 · 2027-01-02
+
+iPhone에서도 에이전트가 한 일을 Mac과 똑같이 보고 다룰 수 있고, 사진과 파일이 더 빨리 올라가며, 앱 아이콘 색을 고를 수 있어요.
+  - en On iPhone you can see and handle an agent's work just as on Mac, photos and files upload faster, and you can pick an app icon color.
+
+### 주요 변경
+- **iPhone에서도 에이전트 작업을 그대로.** (phone) 작업 공간, 에이전트, 서비스 봇, 채널 봇에서 일의 자세한 내용과 파일, 그림, 첨부를 Mac과 같은 모양으로 보고, 에이전트가 다룬 파일도 바로 열어요. (#51)
+  - en **Agent work in full on iPhone.** (phone) In workspaces, agents, service bots and channel bots, step details, files, pictures and attachments look the same as on Mac, and files an agent worked on open right away. (#51)
+- **iPhone에서 할 수 있는 일이 늘었어요.** (phone) 바뀐 파일 검토와 되돌리기, 서비스 봇 설정과 자동 실행, 에이전트 질문에 답하기, 이전 메시지로 되돌리기, Mac에서 하던 작업 가져오기를 폰에서도 할 수 있어요. (#51)
+  - en **More you can do on iPhone.** (phone) Review and revert changed files, change service bot settings and automatic runs, answer agent questions, go back to an earlier message and pick up work you started on your Mac. (#51)
+- **사진과 파일을 더 빠르게.** 에이전트에게 보내는 첨부는 서버에 한 번에 올라가고, 채널과 다이렉트 메시지에서는 여러 파일을 함께 올려요. (#51)
+  - en **Faster photos and files.** Attachments for an agent upload to the server in one go, and channels and direct messages upload several files at once. (#51)
+- **앱 아이콘 색 고르기.** 설정 › 화면에서 여덟 가지 색 중 하나를 고르고, 처음에는 바다로 보여요. (#50)
+  - en **Choose an app icon color.** Pick one of eight colors in Settings › Appearance, with Ocean as the starting color. (#50)
+
+### 개선
+- 에이전트에게 20MB가 넘는 동영상을 보내면 알맞게 줄여서 보내요. (#51)
+  - en Videos over 20 MB sent to an agent are made smaller before sending. (#51)
+- 서비스 봇 실행 기록에서도 일의 자세한 내용과 만든 파일을 볼 수 있어요. (#51)
+  - en Service bot run history also shows step details and the files a run made. (#51)
+- (mac) 하는 중 줄을 누르면 지금 하는 일이 그 줄 바로 아래에 펼쳐져요. (#51)
+  - en Selecting the working line opens what the agent is doing right below it. (#51)
+- 앱 안의 로고와 첫 사용법 영상을 새 디자인으로 바꿨어요. (#50)
+  - en The in-app logo and the getting-started video use the new design. (#50)
+
 ## 1.0.4 · 2027-01-01
 
 비공개 프로필을 스위치 하나로 켜고 끄면 이미 보낸 메시지의 이름까지 함께 바뀌고, 에이전트 작업에서 사진과 동영상을 그 자리에서 볼 수 있어요.

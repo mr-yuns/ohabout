@@ -68,7 +68,7 @@ export default {
     itemOld: '- {path}:{line}(지운 줄) — {text}',
   },
   error: {
-    gone: '이 작업 공간은 더 이상 쓸 수 없어요.',
+    gone: '이 작업 공간은 더 이상 사용할 수 없어요.',
     protected: '홈 폴더 전체를 쓰는 작업은 폰에서 변경 사항을 볼 수 없어요.',
     inert: '이 항목은 여기서 바꿀 수 없어요.',
     noOriginal: '받아 둔 원본이 없어 되돌릴 수 없어요: {name}',

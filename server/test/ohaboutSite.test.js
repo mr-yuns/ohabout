@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRoomServer } from '../src/server.js';
@@ -328,4 +328,12 @@ test('the site separates the complete in-app and terminal catalogs, and never ad
     assert.doesNotMatch(html, /<video[^>]*\ssrc=|service-setup|orbit-service-bot/);
     for (const id of clipIds) assert.ok(html.includes(`data-scene="${id}"`));
   }
+});
+
+test('사이트 표지는 앱 아이콘과 같은 그림과 기본 색을 쓴다', async () => {
+  const { MARK_PATHS, appIcon } = await import('../../app/core/appIcon.mjs');
+  const { tile } = await import('../src/ohabout-site/brand.mjs');
+  assert.deepEqual(Array.from(tile.matchAll(/<path [^>]*d="([^"]+)"/g), ([, d]) => d), [...MARK_PATHS]);
+  const tokens = await readFile(new URL('../src/ohabout-site/tokens.css', import.meta.url), 'utf8');
+  for (let i = 0; i < 4; i++) assert.equal(tokens.toLowerCase().split(`--mk-${i + 1}: ${appIcon().light[i].toLowerCase()};`).length, 5, '네 밝기 묶음 모두');
 });

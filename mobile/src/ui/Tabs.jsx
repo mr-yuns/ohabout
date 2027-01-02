@@ -13,18 +13,19 @@ export const TABS = [
   { id: 'svc', label: 'nav.lists.svcbot', icon: 'ServiceBot' },
 ];
 
-// 빨간 숫자 = 나를 부름·나에게 온 글·내 답 대기, 점 = 채널의 새 글·새 답변만
+// 빨간 숫자 = 나를 부름·나에게 온 글·내 답 대기, 점 = 채널의 새 글·새 답변·일하는 서비스 봇(Mac 막대와 같음)
 export function tabMark(id, counts = {}) {
   if (id === 'channel') return counts.mentions ? { kind: 'count', what: 'mentions', n: counts.mentions } : counts.channels ? { kind: 'dot' } : null;
   if (id === 'dm') return counts.dms ? { kind: 'count', what: 'unread', n: counts.dms } : null; // 모두 나에게 온 글이라 목록 줄처럼 수로
   if (id === 'ai') return counts.agentWaits ? { kind: 'count', what: 'tasks', n: counts.agentWaits } : counts.agentNews ? { kind: 'dot', what: 'answer' } : null;
-  if (id === 'svc') return counts.botWaits ? { kind: 'count', what: 'tasks', n: counts.botWaits } : null;
+  if (id === 'svc') return counts.botWaits ? { kind: 'count', what: 'tasks', n: counts.botWaits } : counts.botRunning ? { kind: 'dot', what: 'working' } : null;
   return null;
 }
 
 // 화면 읽기 이름은 보이는 배지(tabMark)와 같은 것을 말해요: 숫자면 무엇의 수인지(채널 = 나를 멘션한 메시지, 다이렉트 메시지 = 안 읽은 메시지, 에이전트·서비스 봇 = 답을 기다리는 작업), 점이면 새 메시지
 export function tabAria(t, name, mark) {
   if (mark?.kind === 'count') return t({ tasks: 'mobile.tabs.taskCount', unread: 'mobile.tabs.unreadCount' }[mark.what] || 'mobile.tabs.mentionCount', { name, n: mark.n });
+  if (mark?.kind === 'dot' && mark.what === 'working') return t('nav.rail.working', { label: name }); // Mac 막대와 같은 말
   if (mark?.kind === 'dot') return t(mark.what === 'answer' ? 'mobile.tabs.newAnswer' : 'mobile.tabs.newDot', { name });
   return name;
 }

@@ -51,6 +51,7 @@ async function screen(tt, element) {
   const make = m.doc.createElement;
   m.doc.createElement = (tag) => Object.assign(make(tag), { style: { setProperty() {} }, closest: () => null, matches: () => false, scrollTo() {}, scrollIntoView() {}, setPointerCapture() {}, offsetHeight: 0, scrollTop: 0, getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }) });
   Object.assign(m.doc.body, { closest: () => null, focus() {} });
+  if (typeof m.doc.documentElement?.style?.getPropertyValue !== 'function') m.doc.documentElement.style = { ...m.doc.documentElement.style, getPropertyValue: () => '', setProperty() {} }; // 확인 카드의 늘어나는 글 상자(AutoTextarea)가 키보드 높이를 읽어요
   Object.assign(m.view, { matchMedia: reduced, room: globalThis.window.room || {} });
   tt.after(() => ui.clearPlanDrafts());
   const all = (sel) => [...m.doc.body.querySelectorAll(sel)];
@@ -86,9 +87,12 @@ async function flow(tt, { tasks = [], assignment = { ownerId: 1, revision: 1, mo
     else if (url.endsWith('/tasks')) s.snap.tasks = [...s.snap.tasks, ...body.items.map((x, i) => task(90 + i, x))];
     return { tasks: s.snap.tasks };
   };
+  // ws.checks: 확인 카드가 있는 Mac(info.flowChecks)의 흐름 상태 재료, ws.fail(op): 그 요청이 던질 오류
+  const mac = (op, ...a) => { s.calls.push([op, ...a]); const e = ws.fail?.(op, ...a); if (e) throw e; return { ok: true }; };
   const remote = ws ? {
-    mac: { id: 'mac1' }, on() {}, off() {},
-    ws: { on: () => () => {}, info: async () => ws.info, flowStart: async (...a) => { s.calls.push(['flowStart', ...a]); return ws.start?.() ?? { workspace: ws.info }; }, flowUnqueue: async (...a) => { s.calls.push(['flowUnqueue', ...a]); return { workspace: ws.info }; }, flowAuto: async (...a) => { s.calls.push(['flowAuto', ...a]); if (ws.autoFail) throw new Error(ws.autoFail); return { ...ws.info, flow: { ...ws.info.flow, auto: a[1] } }; } },
+    mac: { id: 'mac1', ...(ws.checks ? { sid: 'mac1' } : {}) }, on() {}, off() {}, info: async () => ({ flowChecks: !!ws.checks }),
+    room: { answerReview: async (...a) => mac('answerReview', ...a) },
+    ws: { on: () => () => {}, info: async () => ws.info, flowChecks: async () => ws.checks, ...Object.fromEntries(['flowPlan', 'flowResult', 'flowAssigned', 'flowAnswerPlan', 'flowReplan'].map((op) => [op, async (...a) => mac(op, ...a)])), flowStart: async (...a) => { s.calls.push(['flowStart', ...a]); return ws.start?.() ?? { workspace: ws.info }; }, flowUnqueue: async (...a) => { s.calls.push(['flowUnqueue', ...a]); return { workspace: ws.info }; }, flowAuto: async (...a) => { s.calls.push(['flowAuto', ...a]); if (ws.autoFail) throw new Error(ws.autoFail); return { ...ws.info, flow: { ...ws.info.flow, auto: a[1] } }; } },
   } : { mac: null, macs: [{ sid: 'mac1', device: 'MacBook', online: false }], on() {}, off() {}, ws: { on: () => () => {} } };
   let draw = () => {};
   const patch = (x) => { s.snap = { ...s.snap, ...x }; draw(); };
@@ -474,4 +478,113 @@ test('놓을 자리: 끈 거리만큼 위아래로, 끝을 넘으면 끝에(높�
   assert.deepEqual(ui.dropSpot(rows, 0, 999), { to: 3, offset: 180 });
   assert.deepEqual(ui.dropSpot(rows, 3, -999), { to: 0, offset: -180 });
   assert.deepEqual(ui.dropSpot(rows, 2, 10), { to: 2, offset: 0 });
+});
+
+// ---------- 확인할 것(WP8, Mac FlowChecks 와 같은 카드): 같은 요청(ws.flowPlan·ws.flowResult·ws.flowAssigned·room.answerReview)으로 보내요
+const CHECKS = (more = {}) => ({ plans: [], results: [], answers: [], assigned: [], deferredPlan: null, consults: [], brief: null, planFailed: '', planFailedWhy: '', ...more });
+const PLAN = {
+  id: 'p1', stageId: 'b', stageLabel: '화면 그림', cards: true, reason: '', memo: '', held: [], notes: [], waits: [], questions: [],
+  sources: [{ id: 'S1', kind: 'link', title: '기획서', url: 'https://example.com/spec' }],
+  items: [
+    { title: '환불 화면 그리기', note: '', why: '기획서에 있어요', done: '', ownerId: null, ownerName: '', certainty: 'doc', evidence: [{ sourceId: 'S1', quote: '환불은 7일 안에' }], sourceQuote: '', sourceUrl: '' },
+    { title: '결제 오류 문구', note: '', why: '', done: '', ownerId: null, ownerName: '', certainty: 'missing', evidence: [], sourceQuote: '', sourceUrl: '' },
+  ],
+};
+
+test('확인할 것: 옛 Mac(확인 카드 없음)에서는 보이지 않아요', async (tt) => {
+  const w = await flow(tt, { tasks: [task(1)], ws: { info: INFO() } });
+  await pause();
+  assert.ok(!w.text().includes(t('flow.panel.checks.title')));
+});
+
+test('확인할 것 · 할 일 제안: 자료가 모자란 줄은 골라 두지 않고, 근거를 누르면 따온 말과 출처 주소, [n개 승인]은 고른 줄만 보내요', async (tt) => {
+  const w = await flow(tt, { tasks: [task(1)], ws: { info: INFO(), checks: CHECKS({ plans: [PLAN] }) } });
+  await pause();
+  assert.ok(w.text().includes(t('flow.panel.checks.title')));
+  const picks = () => w.all('.fc-pick').map((b) => b.getAttribute('aria-checked'));
+  assert.deepEqual(picks(), ['true', 'false']);
+  await w.press(w.all('.wc-cite').find((b) => b.textContent === '기획서'));
+  assert.ok(w.text().includes('환불은 7일 안에'));
+  assert.ok(w.all('.wc-link').some((b) => b.textContent.includes('example.com/spec')), '출처 주소(Mac RoomReferenceLink 와 같음)');
+  await w.press(t('flow.panel.addApproved', { n: 1 }));
+  assert.ok(w.text().includes(t('flow.panel.leaveRest', { n: 1, rest: 1 }).split('\n')[0].slice(0, 8)), '고르지 않은 줄이 있으면 한 번 물어요');
+  await w.press(t('flow.panel.leaveRestGo', { n: 1 }));
+  assert.deepEqual(w.s.calls.find((c) => c[0] === 'flowPlan'), ['flowPlan', 7, 'p1', 'approve', { items: [{ title: '환불 화면 그리기', note: '' }], questions: [] }]);
+});
+
+test('확인할 것 · 할 일 제안: ⋯ 의 [수정]으로 고쳐 보내고, [할 일 없음]은 고친 글이 있으면 한 번 묻고 거절해요', async (tt) => {
+  const w = await flow(tt, { tasks: [task(1)], ws: { info: INFO(), checks: CHECKS({ plans: [{ ...PLAN, items: [PLAN.items[0]] }] }) } });
+  await pause();
+  await w.press(t('flow.panel.itemMore', { title: '환불 화면 그리기' }));
+  await w.press(t('flow.panel.edit'));
+  await w.type(w.all('.fc-title-field')[0], '환불 화면 다시 그리기');
+  await w.press(t('flow.panel.markNone'));
+  await w.press(t('flow.panel.discard'));
+  assert.deepEqual(w.s.calls.filter((c) => c[0] === 'flowPlan'), [['flowPlan', 7, 'p1', 'decline', null]]);
+});
+
+test('확인할 것 · 결과: 고친 글로 공유하고, 물은 것에 답하면 이어 할 할 일이 있다고 함께 보내요(Mac 과 같은 동의)', async (tt) => {
+  const results = [
+    { id: 'r1', taskId: 1, stageId: 'b', title: '할 일 1', outcome: 'done', share: '다 했어요', handoff: '', reason: '', memo: '', evidence: '', notes: [], questions: [] },
+    { id: 'r2', taskId: 2, stageId: 'b', title: '할 일 2', outcome: 'ask', share: '어느 쪽으로 할까요', handoff: '', reason: '', memo: '', evidence: '', notes: [], questions: [{ to: 1, toName: '나미래', text: 'A와 B 중에?' }] },
+  ];
+  const w = await flow(tt, { tasks: [task(1), task(2)], ws: { info: INFO({ results }), checks: CHECKS({ results }) } });
+  await pause();
+  const areas = () => w.all('textarea');
+  await w.type(areas()[0], '다 했어요. 시험도 돌렸어요');
+  await w.press(w.all('button').find((b) => b.textContent === t('flow.panel.approveShare')));
+  assert.deepEqual(w.s.calls.find((c) => c[0] === 'flowResult'), ['flowResult', 7, 'r1', 'share', { share: '다 했어요. 시험도 돌렸어요', handoff: '' }]);
+  await w.type(w.all('textarea').find((x) => props(x).placeholder === t('flow.panel.result.answerPh')), 'A로 해 주세요');
+  await w.press(t('flow.panel.result.answerContinue'));
+  assert.deepEqual(w.s.calls.filter((c) => c[0] === 'flowResult').at(-1), ['flowResult', 7, 'r2', 'answer', { answer: 'A로 해 주세요', task: true }]);
+});
+
+test('확인할 것 · 결과가 둘 이상이면 [모두 승인], 할 일 줄의 [확인하기]는 작업 공간으로 가지 않고 이 화면의 카드로', async (tt) => {
+  const done = (id, taskId) => ({ id, taskId, stageId: 'b', title: `할 일 ${taskId}`, outcome: 'done', share: `결과 ${taskId}`, handoff: '', reason: '', memo: '', evidence: '', notes: [], questions: [] });
+  const results = [done('r1', 1), done('r2', 2)];
+  const w = await flow(tt, { tasks: [task(1, { byAi: true }), task(2, { byAi: true })], ws: { info: INFO({ results }), checks: CHECKS({ results }) } });
+  await pause();
+  await w.press(w.all('.sf-go')[0]);
+  assert.equal(w.s.opened, 0, '작업 공간 화면으로 가지 않아요');
+  await w.press(t('flow.panel.checks.approveAll', { n: 2 }));
+  assert.deepEqual(w.s.calls.filter((c) => c[0] === 'flowResult').map((c) => [c[2], c[4].share]), [['r1', '결과 1'], ['r2', '결과 2']]);
+});
+
+test('확인할 것 · 맡긴 할 일: 처음 본 판으로 승인하고, 그사이 바뀌었으면 바뀌었다고 알려요', async (tt) => {
+  const assigned = [{ id: 5, stageId: 'b', title: '문구 고치기', note: '', fromName: '이동료', revision: 3 }];
+  let changed = true;
+  const w = await flow(tt, { tasks: [task(1)], ws: { info: INFO(), checks: CHECKS({ assigned }), fail: (op) => (op === 'flowAssigned' && changed ? Object.assign(new Error('바뀌었어요'), { code: 'changed' }) : null) } });
+  await pause();
+  await w.press(t('flow.panel.approve'));
+  assert.deepEqual(w.s.calls.find((c) => c[0] === 'flowAssigned'), ['flowAssigned', 7, 5, 'approve', { title: '문구 고치기', note: '', expectedRevision: 3 }]);
+  assert.ok(w.text().includes(t('flow.panel.assigned.changed')));
+  changed = false;
+  await w.press(t('flow.panel.decline'));
+  assert.deepEqual(w.s.calls.filter((c) => c[0] === 'flowAssigned').at(-1), ['flowAssigned', 7, 5, 'decline', { expectedRevision: 3 }]);
+});
+
+test('확인할 것 · 남의 질문에 쓴 답: 고친 글과 받은 표(base)로 공유해요', async (tt) => {
+  const answers = [{ id: 'a1', title: '환불 기간?', share: '7일이에요', reason: '', memo: '', base: 'abcd1234' }];
+  const w = await flow(tt, { tasks: [task(1)], ws: { info: INFO(), checks: CHECKS({ answers }) } });
+  await pause();
+  await w.type(w.all('textarea')[0], '7일 안이에요');
+  await w.press(t('flow.panel.approveShare'));
+  assert.deepEqual(w.s.calls.find((c) => c[0] === 'answerReview'), ['answerReview', 7, 'a1', 'share', { share: '7일 안이에요', edited: true, base: 'abcd1234' }]);
+});
+
+test('지금 단계의 내 조건: 답을 보내고 [조건 다시 확인], 판단하지 못했으면 [다시]', async (tt) => {
+  const deferredPlan = { id: 'p9', stageId: 'b', held: ['디자인 시안이 오면'], conditionAnswers: [] };
+  const w = await flow(tt, { tasks: [task(1)], ws: { info: INFO(), checks: CHECKS({ deferredPlan }) } });
+  await pause();
+  assert.ok(w.text().includes(t('flow.panel.stage.myConditions')));
+  await w.type(w.all('textarea').find((x) => props(x).placeholder === t('flow.panel.cond.placeholder')), '어제 왔어요');
+  await w.press(t('flow.panel.cond.submit'));
+  assert.deepEqual(w.s.calls.find((c) => c[0] === 'flowAnswerPlan'), ['flowAnswerPlan', 7, 'p9', '디자인 시안이 오면', '어제 왔어요']);
+  await w.press(w.all('button').find((b) => b.textContent.includes(t('flow.panel.stage.recheck'))));
+  assert.deepEqual(w.s.calls.find((c) => c[0] === 'flowReplan'), ['flowReplan', 7, true]);
+  const f = await flow(tt, { tasks: [task(1)], ws: { info: INFO(), checks: CHECKS({ planFailed: 'b' }) } });
+  await pause();
+  assert.ok(f.text().includes(t('flow.panel.stage.judgeFailed')));
+  await f.press(f.all('button').find((b) => b.textContent.includes(t('flow.panel.stage.retry'))));
+  assert.deepEqual(f.s.calls.find((c) => c[0] === 'flowReplan'), ['flowReplan', 7, false]);
 });

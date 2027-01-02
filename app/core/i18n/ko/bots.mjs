@@ -1737,7 +1737,6 @@ export default {
     },
   },
   runs: {
-    more: '더 보기',
     cut: (p, h) => `앞 ${h.number(p.n)}자까지 보여요.`,
     all: '전체 보기',
     cutElsewhere: (p, h) => `앞 ${h.number(p.n)}자까지 보여요. 전체는 실행한 Mac에서 볼 수 있어요.`,

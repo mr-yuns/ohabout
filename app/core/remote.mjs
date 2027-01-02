@@ -10,7 +10,7 @@
 // 서명은 아래 sealSigned·openSigned 가 본문 안에 더합니다.
 // 모양: body = "r1.<방향>.<시각>.<잠긴 열쇠(v1.4조각)>.<잠긴 본문(v1.3조각)>" (점으로 나눈 10조각). 메시지 번호는 소켓 메시지의 id 에 따로 실립니다.
 // Electron·Node 전용 API 를 쓰지 않습니다(방 핵심의 규칙, app/test/core.test.mjs).
-import { E2eeError, decryptText, encryptText, newKey, openKey, randomBytes, sealKey, sha256Hex, sign, toBase64url, verify } from './e2ee.mjs';
+import { E2eeError, decryptBytesAsync, decryptText, encryptBytesAsync, encryptText, fromBase64url, newKey, openKey, randomBytes, sealKey, sha256Hex, sign, toBase64url, verify } from './e2ee.mjs';
 
 export const REMOTE_DIR = { toMac: 'p2m', toPhone: 'm2p' }; // 폰 → Mac, Mac → 폰
 export const REMOTE_BODY_MAX = 256 * 1024; // 서버가 받는 body 의 상한(글자 수)
@@ -19,6 +19,18 @@ export const REMOTE_PAGE_BYTES = Math.floor(REMOTE_BODY_MAX * 3 / 4) - 8192;
 export const REMOTE_SKEW_MS = 5 * 60e3; // 보낸 시각과 받은 시각의 차이 허용 범위
 // 폰이 새 작업에 붙인 파일을 Mac 에 나눠 보낼 때 한 조각(푼 바이트, solo.file). base64url 로 4/3배가 돼도 REMOTE_PAGE_BYTES 안에 들어요.
 export const REMOTE_FILE_PART = 128 * 1024;
+// 폰 → 내 Mac 에이전트 첨부를 서버에 한 번에 올리는 길(POST /api/me/drops, Mac 의 info.attach.drop): 파일마다 새 열쇠로 잠가 올리고,
+// 열쇠는 원격 메시지(내 공개 열쇠로 잠기고 서명됨)에만 실어요. 서버는 잠긴 바이트만 잠깐 둡니다.
+// 방에 붙는 첨부가 아니라 roomId 자리는 1로 두고 kind 로 가려요(열쇠가 파일마다 새것이라 다른 내용과 섞이지 않음).
+const DROP_ABOUT = { roomId: 1, kind: 'remote.drop', keyVersion: 1 };
+export const REMOTE_DROP_KEY = /^[A-Za-z0-9_-]{43}$/; // 32바이트 열쇠의 base64url
+export async function sealDrop(bytes) {
+  const key = newKey();
+  return { key: toBase64url(key), sealed: await encryptBytesAsync(key, bytes, DROP_ABOUT) };
+}
+export async function openDrop(key, sealed) {
+  return decryptBytesAsync(fromBase64url(key), sealed, DROP_ABOUT);
+}
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
 const DIRS = new Set(Object.values(REMOTE_DIR));
 
@@ -174,7 +186,10 @@ export function remoteAiScope(op, args) {
     case 'solo.send': return 'private';
     case 'svcBots.ask':
     case 'svcBots.retry':
+    case 'svcBots.retryRun':
     case 'svcBots.runNow': return 'service'; // 봇이 쓰는 에이전트로 보내요(대상은 botId, 결과는 봇 화면에만)
+    case 'svcBots.suggest': return args.action === 'asked' ? 'service' : null; // 둘러보기 제안 [시키기]만 봇 대화로 보내요([넘기기]는 표시만)
+    case 'svcBots.trigger': return args.state === 'on' ? 'service' : null; // 켜는 자동 실행은 Mac approveAuto 처럼 그 봇의 보내기 허용(자동 실행까지)을 봐요
     case 'room.rewrite': return 'rewrite';
     case 'wait.now':
     case 'wait.accept':
@@ -184,10 +199,19 @@ export function remoteAiScope(op, args) {
     case 'ws.open':
     case 'ws.continueChannelWork':
     case 'ws.reviewDecision':
+    case 'room.redraft': // 판정 카드의 [다시 조사 요청]: 작업 공간 에이전트가 답을 다시 써요
     case 'ws.flowStart':
     case 'ws.flowNote':
     case 'ws.handoff':
-    case 'ws.handoffRetry': return 'workspace';
+    case 'ws.handoffRetry':
+    case 'ws.taskCarry': // 옛 맡긴 일을 작업 공간에서 이어 해요(넘기기와 같은 길)
+    case 'ws.flowBrief': return 'workspace'; // 확인·고치기 모두 할 일 제안 조사가 이어서 돌아요
+    case 'room.answerReview': return args.action === 'retry' ? 'workspace' : null; // 다시 조사만 에이전트에 보내요(올리기·버리기는 보내지 않음)
+    // 진행 단계의 확인 카드·나에게 온 질문(WP8): Mac 화면의 SENDS 표와 같게(flow:answerPlan·flow:plan·ai:retry 는 보냄, flow:resolvePlan·resolveAssigned·consultReask·cancelQuestion 은 보내지 않음)
+    case 'ws.flowAnswerPlan':
+    case 'ws.flowReplan':
+    case 'room.retryQuestion': return 'workspace';
+    case 'ws.flowResult': return args.action === 'answer' && args.task !== false ? 'workspace' : null; // 할 일을 이어 하는 답만(Mac 이 기록의 taskId 로 다시 봐요)
     default: return null;
   }
 }

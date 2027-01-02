@@ -3,7 +3,7 @@
 // 날짜 줄, "여기부터 새 메시지" 줄, 같은 사람이 이어 쓴 글 묶기가 그 때문에 어긋나지 않아야 합니다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildItems, buildReplyItems, fillNext, fillRange, firstFill, lastPreview, lockRuns, previewFloor, quotable, shownMessages, startsLocked } from '../src/lib/roomItems.js';
+import { buildItems, buildReplyItems, fillNext, fillRange, firstFill, lastPreview, lockRuns, previewFloor, quotable, repeatsRequest, shownMessages, startsLocked } from '../src/lib/roomItems.js';
 import { LOCKED_LONG, LOCKED_SHORT, isGone, lockedRunText, lockedText, withoutGone } from '../src/lib/locked.js';
 import { turnLists } from '../src/lib/myTurn.js';
 
@@ -124,6 +124,11 @@ test('판정 요청 바로 아래의 판정 결과 줄은 생략(평소 규칙).
   assert.equal(shape(buildItems([request, decision, msg(3, 1)])), 'D1 m1 m3');
   assert.equal(shape(buildItems([{ ...request, locked: 'gone', body: '' }, decision, msg(3, 1)])), 'D1 m2 m3');
   assert.equal(shape(buildItems([{ ...request, locked: 'gone', body: '' }, { ...decision, locked: 'gone', body: '' }, msg(3, 1)])), 'D1 m3');
+  // 폰 방 화면도 같은 판단을 써요(mobile/src/ui/RoomScreen.jsx)
+  assert.equal(repeatsRequest(request, decision), true);
+  assert.equal(repeatsRequest(msg(3, 1), decision), false);
+  assert.equal(repeatsRequest(undefined, decision), false);
+  assert.equal(repeatsRequest(request, msg(4, 1, { parentId: 1 })), false, '판정 글만');
 });
 
 test('스레드 창: 없는 댓글은 빼고, 원글이 없는 글이면 원글 없이 댓글만(첫 댓글 앞에 날짜 줄 없음)', () => {

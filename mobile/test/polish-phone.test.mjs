@@ -153,7 +153,7 @@ test('P2 다듬기: 고정 색·화면 분절·안전 실행 상태·저장 까�
   assert.match(me, /const ISO_TONE = \{ ok: 'ok', stale: 'warn', failed: 'bad' \};/, 'PX-035');
   assert.match(me, /t\('settings\.isolation\.missingN'/, '설치하지 않은 에이전트는 한 줄로 접어요');
   assert.equal((me.match(/className="page-actions-hint"/g) || []).length, 0, 'PX-036 → B8: 바꾼 것이 없으면 단추만 흐리게(까닭 줄 없음)');
-  assert.match(read('src/ui/AiSteps.jsx'), /think-title">\{`· \$\{p\.title\}`\}/, 'PX-039');
+  assert.match(read('src/ui/AiSteps.jsx'), /const title = p\.title \? `· \$\{p\.title\}` : '';[\s\S]*targetClass="plain think-title"/, 'PX-039');
   const auth = read('src/ui/Auth.jsx');
   assert.doesNotMatch(read('src/ui/authm.css'), /\.m-center \.m-person \.avatar \{[^}]*var\(--r-card\)/, 'PX-041');
   assert.match(auth, /const total = needCode (\|\| step === 2 )?\? 2 : 1;/, 'PX-042 · U-066 가입은 정보 → 코드 두 단계');

@@ -2100,3 +2100,31 @@ test('새 기기 로그인 요청의 푸시는 방해 금지면 보내지 않고
   await new Promise((r) => setTimeout(r, 400));
   assert.equal(p.sent.length, 1);
 });
+
+test('판정 알림도 미리보기 기기에는 풀 수 있게(previewVersion) 보내요: Mac 알림처럼 제목·메모가 보이게', async () => {
+  const f = fakePush();
+  const t = await setup([['a', '가온'], ['b', '나래']], {push:f.senders});
+  try {
+    const phone = await t.phone('a', 'android');
+    await t.raw('POST', '/api/me/push', {platform:'android',token:ANDROID('a'),previewVersion:1}, phone);
+    await t.prefs(phone, {deferToMac:false});
+    const id = (await t.call('POST', '/api/rooms', { title: '판정', visibility: 'private', ai: 'claude', invite: [{ userId: t.P.b.id }] }, t.P.a.token)).room.id;
+    await t.call.syncAll();
+    await t.call('POST', `/api/rooms/${id}/join`, { role: '백엔드', ai: 'claude' }, t.P.b.token);
+    const asked = await post(t, id, t.P.a.token, '@나래 가능한가요?', { kind: 'question', targetUserId: t.P.b.id, asAi: true, meta: { needsDecision: true } });
+    assert.ok(asked.messages, JSON.stringify(asked).slice(0, 300));
+    const q = asked.messages[0];
+    const draft = await post(t, id, t.P.b.token, '가능해요.', { kind: 'ai_draft', asAi: true, parentId: q.id, meta: { title: '가능 여부' } });
+    assert.ok(draft.messages, JSON.stringify(draft).slice(0, 300));
+    const req = draft.messages.find((m) => m.kind === 'decision_request');
+    assert.ok(req, JSON.stringify(draft).slice(0, 300));
+    const dec = await t.call('POST', `/api/rooms/${id}/decisions`, { requestId: req.id, outcome: 'approve', note: '좋아요' }, t.P.b.token);
+    assert.ok(dec.message, JSON.stringify(dec).slice(0, 300));
+    await until(() => f.sent.some((m) => m.data.kind === 'decision'));
+    const sent = f.sent.find((m) => m.data.kind === 'decision');
+    assert.equal(sent.preview, true);
+    assert.equal(sent.data.previewVersion, 1);
+    assert.equal(sent.data.messageId, dec.message.id);
+    assert.ok(!JSON.stringify(f.sent).includes('좋아요'));
+  } finally {await t.stop();}
+});

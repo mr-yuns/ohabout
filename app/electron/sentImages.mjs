@@ -6,6 +6,7 @@
 import { remoteImages } from './remoteImage.mjs';
 import { videoFile } from './fileKinds.mjs';
 import { REMOTE_FILE_PART } from '../core/remote.mjs';
+import { fileMime as mimeOf } from './remoteFile.mjs';
 import { t } from '../core/i18n/index.mjs';
 
 export const SENT_EDGE_MAX = 12000;           // 내가 고른 사진이라 도구 결과(8000)보다 크게 받아요(아이폰 48MP 는 긴 변 8064)
@@ -19,7 +20,12 @@ export const sentPicture = isPic;
 /** 폰이 'ai.sentLook'(첫 장면)·'ai.sentVideo'(트는 내용) 로 청할 수 있는 동영상인지(remoteAi.mjs slimEntry 가 film 으로 알림). 첨부 폴더에 있는 것만 */
 export const sentFilm = (e, f) => !f?.image && !!(e?.batch && f?.file) && videoFile({ name: f.file, mime: f.mime });
 export const SENT_VIDEO_PARTS_MAX = 200; // 20MB ÷ 128KB = 160조각
+/** 폰이 'ai.sentFile' 로 청할 수 있는 그 밖의 파일(PDF·코드·문서)인지(remoteAi.mjs slimEntry 가 doc 으로 알림). 첨부 폴더에 있는 것만 */
+export const sentDoc = (e, f) => !!(e?.batch && f?.file) && !isPic(e, f) && !sentFilm(e, f);
 const LOOKS_MAX = 64;
+const MIME_OK = /^[\w.+-]+\/[\w.+-]+$/;
+/** 폰이 보일 종류: 적어 둔 것이 있으면 그것(그림·PDF·글 등), 없으면 이름과 첫 조각으로 */
+const fileMime = (name, head, given) => (MIME_OK.test(String(given || '')) && given !== 'application/octet-stream' ? given : mimeOf(name, head));
 
 /**
  * @param {(scope: string|number) => object[]} o.log 그 범위의 이번 실행 기록
@@ -60,6 +66,18 @@ export function sentImages({ log, read, sizeOf, decode, check = () => {}, look =
   };
   const partOf = readPart || ((scope, ref, at, length) => { const b = read(scope, ref); return { bytes: b.subarray(at, at + length), size: b.length }; });
   const films = new Map(); // 범위·말·차례 → 기억해 둔 ACP 사본의 { batch, file, name, mime }
+  const docs = new Map(); // 범위·말·차례 → 기억해 둔 ACP 사본의 그 밖의 파일 { batch, file, name, mime }
+  /** 그 말의 그 파일(사진·동영상이 아닌 것) → { scope, ref, name, mime }. 그 말에 실제로 붙은 첨부 폴더의 파일만 */
+  const docOf = (key) => {
+    const [scope, entryId, i] = JSON.parse(key);
+    const entry = (log(scope) || []).find((e) => e?.id === entryId && (e.type === 'me' || e.type === 'aitask'));
+    // 옛 맡긴 일(aitask)의 내 파일: 차례(rounds)마다 붙인 첨부를 Mac 맡긴 일 카드(taskFiles)와 같은 차례로 세어요(사진도 파일로 열어요)
+    const task = entry?.type === 'aitask' ? (Array.isArray(entry.rounds) ? entry.rounds : []).flatMap((r) => (r?.batch ? (r.files || []).map((f) => ({ batch: r.batch, file: f?.file, name: f?.name || f?.file, mime: f?.mime || '' })) : []))[i] : null;
+    const file = entry?.type === 'me' ? entry.files?.[i] : null;
+    const at = task?.file ? task : entry && file && sentDoc(entry, file) ? { batch: entry.batch, file: file.file, name: file.name || file.file, mime: file.mime || '' } : docs.get(key);
+    if (!at) throw new Error(t('main.app.fileNotFound'));
+    return { scope, ref: { batch: at.batch, file: at.file }, name: at.name, mime: at.mime };
+  };
   return {
     /** 폰에 보낸 지난 기록 한 쪽의 그림을 기억 */
     remember(scope, entries) {
@@ -68,6 +86,7 @@ export function sentImages({ log, read, sizeOf, decode, check = () => {}, look =
         (e.files || []).forEach((f, i) => {
           if (e.batch && isPic(e, f)) saved.set(refOf(scope, e.id, i), { batch: e.batch, file: f.file, mime: f.mime || '' });
           if (sentFilm(e, f)) films.set(refOf(scope, e.id, i), { batch: e.batch, file: f.file, name: f.name || f.file, mime: f.mime || '' });
+          if (sentDoc(e, f)) docs.set(refOf(scope, e.id, i), { batch: e.batch, file: f.file, name: f.name || f.file, mime: f.mime || '' });
           if (e.batch || !isPic(e, f) || f.src.length > SENT_KEEP_CHARS) return;
           const ref = refOf(scope, e.id, i);
           chars += f.src.length - (kept.get(ref)?.length || 0);
@@ -77,6 +96,7 @@ export function sentImages({ log, read, sizeOf, decode, check = () => {}, look =
       }
       for (const ref of saved.keys()) { if (saved.size <= SAVED_MAX) break; saved.delete(ref); }
       for (const ref of films.keys()) { if (films.size <= SAVED_MAX) break; films.delete(ref); }
+      for (const ref of docs.keys()) { if (docs.size <= SAVED_MAX) break; docs.delete(ref); }
       for (const [ref, src] of kept) { if (chars <= SENT_KEEP_CHARS) break; kept.delete(ref); chars -= src.length; }
     },
     thumb: (scope, entryId, i) => maker.thumb(refOf(scope, entryId, i)),
@@ -105,7 +125,17 @@ export function sentImages({ log, read, sizeOf, decode, check = () => {}, look =
       if (part >= parts || parts > SENT_VIDEO_PARTS_MAX) return null;
       return { data: Buffer.from(bytes).toString('base64'), part, parts, size, ...(part === 0 ? { mime: /^video\//.test(f.mime) ? f.mime : VIDEO_MIME[String(f.name).split('.').pop().toLowerCase()] || 'video/mp4' } : {}) };
     },
-    clear() { kept.clear(); saved.clear(); films.clear(); looks.clear(); chars = 0; maker.clear(); },
+    /** 그 말에 붙인 그 밖의 파일의 part 번째 조각 { data: base64, part, parts, size, name?, mime? }(name·mime 은 0번 조각에만). 없는 조각이면 null */
+    file(scope, entryId, i, part) {
+      check();
+      if (!Number.isSafeInteger(part) || part < 0 || part >= SENT_VIDEO_PARTS_MAX) return null;
+      const f = docOf(refOf(scope, entryId, i));
+      const { bytes, size } = partOf(f.scope, f.ref, part * REMOTE_FILE_PART, REMOTE_FILE_PART);
+      const parts = Math.max(1, Math.ceil(size / REMOTE_FILE_PART));
+      if (part >= parts || parts > SENT_VIDEO_PARTS_MAX) return null;
+      return { data: Buffer.from(bytes).toString('base64'), part, parts, size, ...(part === 0 ? { name: String(f.name).slice(0, 200), mime: fileMime(f.name, bytes, f.mime) } : {}) };
+    },
+    clear() { kept.clear(); saved.clear(); films.clear(); docs.clear(); looks.clear(); chars = 0; maker.clear(); },
     size: () => ({ kept: kept.size, chars }),
   };
 }

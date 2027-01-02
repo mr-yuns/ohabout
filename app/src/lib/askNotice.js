@@ -9,7 +9,7 @@ export const askNoticeSum = (t, agent, assist) => t('ai.ask.noticeSum', { name: 
 
 /**
  * '무엇을 보내는지 자세히'에 펼치는 목록: [제목, 줄들] 두 묶음.
- * phone: 폰은 잠긴 채 서버를 거쳐 내 Mac 으로 가고 카드는 보기만 해요. both: 보내기 동의(내 계정의 기록)도 함께 묻는 폰의 카드
+ * phone: 폰은 잠긴 채 서버를 거쳐 내 Mac 으로 가요(카드는 Mac 과 같이 내가 눌러야 실행돼요). both: 보내기 동의(내 계정의 기록)도 함께 묻는 폰의 카드
  */
 export function askNoticeFacts(t, { agent, spaceId, assist, phone = false, both = false }) {
   const { name } = agent, acp = agent.via === 'acp', at = phone ? 'mobile.ask' : 'ai.ask', wide = assist !== false;
@@ -20,14 +20,14 @@ export function askNoticeFacts(t, { agent, spaceId, assist, phone = false, both 
       t('ai.ask.factScope', { all: spaceId === null }),
       t('ai.ask.factViewing'),
       ...(wide ? [t('ai.ask.factMore')] : []),
-      ...(wide && !phone ? [t('ai.ask.factPrior')] : []), // 폰은 앞선 카드를 보내지 않아요
+      ...(wide ? [t('ai.ask.factPrior')] : []), // 폰도 이어 물을 때 앞선 카드를 보내요(번호만 보내고 Mac 이 그 폰에 보낸 기록으로 다시 만듦)
       t('ai.ask.factGuide'),
     ]],
     [t('ai.ask.factKnow'), [
       t(`${at}.factPath`, { name, acp, maker: agent.maker || '' }),
       t('ai.ask.factWeb'),
       ...(acp ? [t('ai.ask.noticeAcp', { name })] : []),
-      ...(wide ? [t(`${at}.factCards`)] : []),
+      ...(wide ? [t('ai.ask.factCards')] : []),
       ...(both ? [t(`${at}.factNext`, { name })] : []),
       t(`${at}.factOff`),
     ]],

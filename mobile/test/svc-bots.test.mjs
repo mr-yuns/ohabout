@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setLocale } from '@core/i18n/index.mjs';
-import { afterFail, botGone, botRow, botWaitCount, keepSends, lastRunId, mergeRuns, nowAgain, nowSeen, pendingSends, runItem, sendFail, settle, statusText, todoRows, triggerRows } from '../src/ui/svcBots.js';
+import { afterFail, autoRows, botGone, botRow, botSuggestions, botWaitCount, botsRunning, keepSends, lastRunId, mergeRuns, needsAi, nowAgain, nowSeen, pendingSends, runItem, sendFail, settle, statusText, todoRows, triggerRows } from '../src/ui/svcBots.js';
 import { talkOrder } from '@app/lib/serviceBots.js';
 import { ApprovalQueue } from '../src/ui/aiFeed.js';
 import { approvalQuestion, approvalWhere, approveLabel, asksOf, directAllow, macOnlyText, svcAsks, taskAsks, waitingTotal } from '../src/ui/aiState.js';
@@ -55,15 +55,18 @@ test('대화 한 칸: 내가 시킨 글은 답이 오기 전에도 보이고, �
   assert.match(runItem(held, { bot: bot({ thisMac: false }) }).live.text, /MacBook/, '다른 Mac 의 일이면 어느 Mac 인지');
 });
 
-test('대화 한 칸: 스스로 한 일은 까닭과 함께, 긴 결과는 마지막 것이 아니면 접어요. 끝나지 못한 일은 까닭을', () => {
+test('대화 한 칸: 스스로 한 일은 까닭과 함께, 긴 결과도 접지 않아요(Mac 과 같음). 끝나지 못한 일은 까닭을', () => {
   const long = run(5, { kind: 'schedule', triggerId: 3, summary: { text: Array.from({ length: 30 }, (_, i) => `줄 ${i}`).join('\n') } });
   const x = runItem(long, { bot: bot() });
-  assert.deepEqual([x.mine, x.icon, x.fold, runItem(long, { latest: true }).fold], ['', 'Clock', true, false]);
+  assert.deepEqual([x.mine, x.icon, 'fold' in x, x.text.split('\n').length], ['', 'Clock', false, 30]);
   assert.ok(x.cause);
+  const s = read('../src/ui/SvcBots.jsx');
+  assert.doesNotMatch(s, /svcb-fold|mobile\.svcBots\.more/, '답 글을 접는 칸이 없어요');
+  assert.doesNotMatch(read('../src/ui/svcBots.css'), /\.svcb-fold/);
   assert.ok(runItem(run(6, { state: 'failed', error: 'run_error', summary: null })).bad.text);
   assert.ok(runItem(run(6, { state: 'cancelled', summary: null })).gone);
   assert.equal(runItem(run(7, { summary: { text: 'x', pr: { url: 'javascript:alert(1)', number: 1 } } })).out.chips[0].url, '', 'http 주소만 링크로');
-  assert.equal(runItem(run(7, { summary: { text: 'x', look: { n: 2 }, setups: 1 } })).notes.length, 2, '제안·설정 바꾸기는 Mac 에서 본다고 알려요');
+  assert.equal(runItem(run(7, { summary: { text: 'x', look: { n: 2 }, setups: 1 } })).notes.length, 2, '제안 목록을 주지 않는 옛 Mac·설정 바꾸기는 Mac 에서 본다고 알려요');
 });
 
 test('끝낸 일이 어디 있는지: PR·바뀐 파일은 칩으로, 올리지 못한 까닭은 한 줄로(Mac 봇 화면과 같음, S2B-19)', () => {
@@ -104,7 +107,7 @@ test('대화 차례: 먼저 시작한 일이 아직 돌면 끝난 대화 아래�
   assert.deepEqual(ids([{ ...early, state: 'done', endedAt: ago(1) }, ...list.slice(1)]), [2, 3, 1, 4], '끝난 뒤 위로 튀지 않음');
   assert.deepEqual(ids([run(3), run(2), run(1)]), [1, 2, 3], '같은 때 끝났으면 번호대로');
   assert.deepEqual(list.map((r) => r.id), [1, 2, 3, 4], '받은 목록은 그대로(이전 것 받기는 번호로 해요)');
-  assert.match(read('../src/ui/SvcBots.jsx'), /const talk = useMemo\(\(\) => talkOrder\(runs\), \[runs\]\);\n  const items = useMemo\(\(\) => talk\.map\(/);
+  assert.match(read('../src/ui/SvcBots.jsx'), /const talk = useMemo\(\(\) => talkOrder\(runs\), \[runs\]\);\n  const recent = useMemo\(\(\) => \[\.\.\.runs\]\.reverse\(\), \[runs\]\);\n  const items = useMemo\(\(\) => talk\.map\(/);
   assert.match(read('../../app/src/components/ServiceBotChat.jsx'), /talkOrder\(runs\.filter\(/);
 });
 
@@ -144,15 +147,17 @@ test('받은 글: 글이 함께 오면 놓고, Mac 이 이미 받았다고 한 �
   assert.equal(lastRunId([run(3), run(7)], [{ runId: 9 }, {}]), 9);
 });
 
-test('일할 AI 가 없는 봇: 폰에서는 Mac 에서 고르라고 하고, 고르기 전에는 ↻ 를 두지 않아요(S2M-08)', () => {
-  assert.equal(sendFail({ code: 'no_platform' }, '일할 AI를 정하지 않았어요.'), 'Mac에서 일할 AI를 선택해 주세요.');
+test('일할 AI 가 없는 봇: Mac 과 같은 말에 [일할 AI 정하기](폰에서 고름, WP10), 고르기 전에는 ↻ 를 두지 않아요(S2M-08)', () => {
+  assert.equal(sendFail({ code: 'no_platform' }, '다른 글'), '일할 AI를 정하지 않았어요.');
   assert.equal(sendFail({ code: 'timeout' }, '응답이 없어요.'), '응답이 없어요.');
   const r = run(9, { state: 'failed', error: 'no_platform', summary: null });
-  assert.equal(runItem(r, {}).bad.text, 'Mac에서 일할 AI를 선택해 주세요.');
-  // 그 뒤에 AI 를 정한 봇: 선택하라고 하지 않고 그때 왜 못 했는지만 말해요(대화와 목록 줄)
-  assert.equal(runItem(r, { bot: bot({ platform: 'claude' }) }).bad.text, '일할 AI를 정하지 않았어요.');
+  assert.deepEqual([runItem(r, {}).bad.text, runItem(r, {}).bad.pickAi], ['일할 AI를 정하지 않았어요.', true]);
+  // 그 뒤에 AI 를 정한 봇: 고르라고 하지 않고 그때 왜 못 했는지만 말해요(대화와 목록 줄)
+  assert.deepEqual([runItem(r, { bot: bot({ platform: 'claude' }) }).bad.text, runItem(r, { bot: bot({ platform: 'claude' }) }).bad.pickAi], ['일할 AI를 정하지 않았어요.', false]);
   assert.equal(botRow(bot({ platform: 'claude', last: r }), { now: NOW }).line, '일할 AI를 정하지 않았어요.');
-  assert.equal(botRow(bot({ last: r }), { now: NOW }).line, 'Mac에서 일할 AI를 선택해 주세요.');
+  assert.equal(botRow(bot({ last: r }), { now: NOW }).line, '일할 AI를 정하지 않았어요.');
+  assert.deepEqual([needsAi('no_platform', bot()), needsAi('no_platform', bot({ platform: 'codex' })), needsAi('timeout', bot())], [true, false, false]);
+  assert.doesNotMatch(read('../src/ui/svcBots.js'), /mobile\.svcBots\.pickAi/, '"Mac에서 선택해 주세요" 글은 없어요');
   assert.match(read('../src/ui/SvcBots.jsx'), /onRetry=\{x\.code === 'no_platform' && !bot\?\.platform \? null : \(\) => \{ void deliver\(x\); \}\}/);
 });
 
@@ -187,7 +192,8 @@ test('보내지 못한 뒤: 동의 창에서 취소한 글은 입력칸으로, �
 test('봇 화면: 지운 봇이면 받아 둔 대화를 비우고 입력칸·↻ 를 꺼요(쓰던 글은 지우지 않음). [지금 하기] 번호는 초안에 두어요', () => {
   const s = read('../src/ui/SvcBots.jsx');
   assert.match(s, /if \(botGone\(e\)\) \{ for \(const k of \[\.\.\.opened\.keys\(\)\]\)[^\n]*opened\.delete\(k\); setGot\(null\); \}/);
-  assert.match(s, /<BotComposer draft=\{draft\} name=\{title\} disabled=\{offline \|\| old \|\| gone \|\| !data\}/);
+  assert.match(s, /const typeOff = offline \|\| old \|\| gone \|\| !data;/);
+  assert.match(s, /<BotComposer draft=\{draft\} name=\{title\} disabled=\{typeOff\}/);
   assert.match(s, /<SendState failed=\{x\.state === 'failed'\} blocked=\{offline \|\| gone\}/);
   assert.match(s, /problem && \(!bots \|\| botGone\(problem\)\)/);
   assert.match(s, /const now = nowAgain\(draft\.state\.note\?\.now\) \|\| \{ askId: remote\.svcBots\.newId\(\)/);
@@ -195,7 +201,7 @@ test('봇 화면: 지운 봇이면 받아 둔 대화를 비우고 입력칸·↻
 });
 
 test('로그아웃하면 봇 목록·대화·사진을 메모리에서 지워요. 늦게 온 사진도 다시 담지 않아요', () => {
-  assert.match(read('../src/ui/SvcBots.jsx'), /export function forgetSvcBots\(\) \{ lists\.clear\(\); opened\.clear\(\); going\.clear\(\); forgetSvcPhotos\(\); \}/);
+  assert.match(read('../src/ui/SvcBots.jsx'), /export function forgetSvcBots\(\) \{ lists\.clear\(\); opened\.clear\(\); going\.clear\(\); logs\.clear\(\); targets\.clear\(\); forgetSvcPhotos\(\); \}/);
   assert.match(read('../src/ui/SvcMessage.jsx'), /forgetSvcPhotos = \(\) => photos\.clear\(\)/);
   assert.match(read('../src/ui/SvcMessage.jsx'), /if \(photos\.has\(key\)\) photos\.set\(key, s\)/);
   assert.match(read('../src/ui/MobileApp.jsx'), /if \(u\) \{[\s\S]*?\n\s*return;\n\s*\}[\s\S]*?forgetSvcBots\(\);\n\s*forgetRoomDrafts\(room\);/);
@@ -237,6 +243,22 @@ test('서비스 봇 탭의 숫자: 목록에 "승인 기다림"으로 보이는 
   const asks = [svcAsk(1, 4), svcAsk(2, 99)];
   assert.equal(botWaitCount(all, asks), 0 + 1 + 2 + 1 + 1);
   for (const b of all) assert.equal(botRow(b, { asks: asks.filter((a) => a.svcBot.botId === b.id), now: NOW }).tail?.kind === 'wait', b !== idle, `목록 줄과 같은 판단: ${b.id}`);
+});
+
+test('서비스 봇 탭은 Mac 막대 배지와 같게: 승인 요청 + 기다리는 외부 요청(ext), 일하는 중이면 점', () => {
+  // Mac useServiceBots counts.asks: asks.length + 기다리는 외부 요청. 실행이 주인을 기다려도(needs_owner) 요청이 없으면 세지 않고, 기억 정리(bot.asks 에만 든 것)도 세지 않아요
+  const held = bot({ id: 2, live: [{ id: 9, state: 'needs_owner' }], ext: 0 });
+  const withExt = bot({ id: 3, asks: 3, ext: 2 });
+  assert.equal(botWaitCount([held, withExt], []), 2);
+  assert.equal(botWaitCount([held, withExt], [svcAsk(1, 2), svcAsk(2, 2), svcAsk(3, 99)]), 5);
+  assert.equal(botWaitCount([bot({ id: 1, ext: 0 })], []), 0);
+  assert.equal(botWaitCount([held, bot({ id: 3, asks: 2 })], []), 1 + 2, 'ext 를 모르는 옛 Mac 은 목록 줄로 세요');
+  // 점: 일하는 중이거나 주인을 기다리는 실행(Mac counts.running)
+  assert.equal(botsRunning([bot()]), false);
+  assert.equal(botsRunning([bot(), held]), true);
+  assert.equal(botsRunning([bot({ live: [{ id: 1, state: 'waiting_mac' }] })]), false);
+  assert.equal(botsRunning([bot({ active: [{ runId: 1, state: 'running' }] })]), true);
+  assert.equal(botsRunning(null), false);
 });
 
 test('승인 카드: 어느 봇이 어디서인지(채널 이름까지), 봇 이름은 한 번만', () => {
@@ -337,14 +359,15 @@ test('확인할 것: 하지 못한 일은 무슨 일이었는지와 [다시 보�
     memory: { lines: [{ t: '+', s: '- 금요일' }], added: 1, removed: 0, mark: 'mm' },
   }, { botName: '말벗', roomTitle: () => '배포 준비', now: NOW });
   assert.deepEqual(rows.map((r) => [r.title, r.notes, actsOf(r)]), [
-    ['Mac이 꺼져 있어 하지 못했어요', ['배포해 줘 · 배포 준비'], ['retry']], ['밖에서 온 글을 읽고 기억이 바뀌었어요', [], ['memoryOk']],
+    ['Mac이 꺼져 있어 하지 못했어요', ['배포해 줘 · 배포 준비'], ['retry']], ['밖에서 온 글을 읽고 기억이 바뀌었어요', [], ['memory', 'memoryOk']],
   ]);
   assert.equal(rows[1].mark, 'mm');
-  assert.deepEqual(todoRows({ memory: { lines: [], added: 0, removed: 0, mark: 'mm' } }, { answers: false })[0].acts, []);
+  assert.deepEqual(actsOf(todoRows({ memory: { lines: [], added: 0, removed: 0, mark: 'mm' } }, { answers: false })[0]), ['memory'], '[기억 보기]는 읽기만이라 남아요');
+  assert.deepEqual(todoRows({ memory: { lines: [], added: 0, removed: 0, mark: 'mm' } }, { answers: false, memoryRead: false })[0].acts, [], '기억 보기를 모르는 옛 Mac');
   const [cut] = todoRows({ memory: { lines: [{ t: '+', s: '- 앞' }], added: 900, removed: 0, mark: 'mm', cut: true } }, { now: NOW });
-  assert.deepEqual([cut.acts, /Mac에서 답해 주세요/.test(cut.notes.join())], [[], true], '바뀐 줄을 다 보지 못한 기억');
+  assert.deepEqual([actsOf(cut), /Mac에서 답해 주세요/.test(cut.notes.join())], [['memory'], true], '바뀐 줄을 다 보지 못한 기억');
   const [unread] = todoRows({ memory: { lines: [], added: 0, removed: 0, mark: '' } }, { now: NOW });
-  assert.deepEqual([unread.acts, /Mac에서 답해 주세요/.test(unread.notes.join())], [[], true], '무엇이 바뀌었는지 오지 않은 기억');
+  assert.deepEqual([actsOf(unread), /Mac에서 답해 주세요/.test(unread.notes.join())], [['memory'], true], '무엇이 바뀌었는지 오지 않은 기억');
   assert.deepEqual(todoRows(undefined), [], '이 묶음을 모르는 옛 Mac');
 });
 
@@ -361,4 +384,103 @@ test('남이 부른 일의 까닭: "멘션" 대신 그 사람이 쓴 글(도는 
   assert.equal(mention({ id: 9, state: 'running', summary: null }), '로그 봐 줘 · 배포 준비');
   assert.equal(mention({ state: 'waiting_mac', summary: null, said: { who: 'a', text: '@말벗 표' } }), '표 · 배포 준비');
   assert.equal(mention({}), '멘션 · 배포 준비');
+});
+
+test('둘러보기: 살펴본 곳과 제안을 Mac 봇 화면처럼 대화 칸에 그대로, 답한 제안에는 시킴·넘김 표시', () => {
+  const look = run(11, { kind: 'lookaround', summary: { text: '', look: { n: 2, checked: ['@repo', 'Gmail'], suggestions: [{ title: '테스트 늘리기', body: '실패한 곳부터' }, { title: '문서 고치기', body: '' }] } }, marks: { s1: 'skipped' } });
+  const x = runItem(look, { bot: bot() });
+  assert.deepEqual(x.look, { checked: ['코드 저장소', 'Gmail'], items: [{ title: '테스트 늘리기', body: '실패한 곳부터', mark: '' }, { title: '문서 고치기', body: '', mark: '넘김' }] });
+  assert.deepEqual(x.notes, [], '목록이 있으면 "Mac에서 볼 수 있어요"를 두지 않아요');
+  assert.equal(x.did, true, '스스로 한 일은 한 일을 실행 Mac 기록에서');
+  assert.equal(runItem(look, { bot: bot({ thisMac: false }) }).did, false, '다른 Mac 이 도는 봇은 읽지 않아요(Mac 과 같음)');
+  assert.equal(runItem(run(12)).did, true, '내가 시킨 일도 Mac 봇 홈처럼 한 일을(WP10)');
+  assert.equal(runItem(run(12, { state: 'running', summary: null })).did, false, '도는 일은 끝난 뒤에');
+});
+
+test('기억 정리: 바뀐 줄과 [되돌리기]는 가장 최근에 바꾼 정리 하나에만, 되돌린 뒤에는 되돌렸다고', () => {
+  const up = (id, o = {}) => run(id, { kind: 'upkeep', summary: { text: '', upkeep: { changed: true, summary: '겹친 줄을 합쳤어요', added: 1, removed: 2, lines: [{ t: '+', s: '새 줄' }, { t: '-', s: '옛 줄' }] } }, ...o });
+  const runs = [up(20), up(10)]; // 최근 것부터
+  const last = runItem(up(20), { bot: bot(), recent: runs });
+  assert.deepEqual([last.upkeep.revert, last.upkeep.added, last.upkeep.lines.length, last.upkeep.reverted], [true, 1, 2, false]);
+  assert.equal(runItem(up(10), { bot: bot(), recent: runs }).upkeep.revert, false, '앞의 정리는 되돌리지 않아요');
+  assert.equal(runItem(up(20), { bot: bot({ thisMac: false }), recent: runs }).upkeep.revert, false, '실행 Mac 에서만');
+  const back = runItem(up(20, { marks: { reverted: true } }), { bot: bot(), recent: [up(20, { marks: { reverted: true } })] });
+  assert.deepEqual([back.upkeep.revert, back.upkeep.reverted], [false, true]);
+});
+
+test('[다시 하기]: 실패·멈춘 마지막 일에만(Mac 봇 대화와 같은 canRetryRun), 서버가 again 으로 알려 주면 그대로', () => {
+  const failed = run(30, { state: 'failed', error: 'run_error', summary: null });
+  assert.equal(runItem(failed, { latest: true }).again, true);
+  assert.equal(runItem(failed).again, false, '마지막 일이 아니면 두지 않아요');
+  assert.equal(runItem({ ...failed, kind: 'schedule', again: false }, { latest: true }).again, false);
+  assert.equal(runItem({ ...failed, kind: 'schedule', again: true }, { latest: true }).again, true);
+  assert.equal(runItem(run(31), { latest: true }).again, false, '끝낸 일은 없어요');
+  const s = read('../src/ui/SvcBots.jsx');
+  assert.match(s, /await remote\.svcBots\.retryRun\(botId, runId\)/);
+  assert.match(s, /<RetryButton className="btn sm" off=\{!!blocked\} title=\{blocked \|\| undefined\} onClick=\{onRetry\}>\{t\('ai\.chat\.retry'\)\}<\/RetryButton>/, 'Mac 처럼 실행 Mac 이 없으면 누를 수 없고 까닭은 말풍선');
+});
+
+test('긴 답의 [전체 보기]: "Mac에서 보세요" 대신 실행 Mac 의 기록에서 쪽마다 받아 이어요(Mac RunText 와 같음)', () => {
+  const s = read('../src/ui/SvcBots.jsx');
+  assert.match(s, /\{t\('bots\.runs\.cut', \{ n \}\)\} <button type="button" className="link-btn"[^>]*onClick=\{open\}>/);
+  assert.match(s, /full === '' \|\| !log \? <p className="ai-tag-line">\{t\('bots\.runs\.cutElsewhere', \{ n \}\)\}<\/p>/, '기록이 없거나 다른 Mac 이 도는 봇이면 Mac 과 같은 말');
+  assert.match(s, /const readsLog = !offline && !!data && bot\?\.thisMac !== false;/);
+  assert.match(s, /logs\.clear\(\); targets\.clear\(\); forgetSvcPhotos\(\); \}/, '로그아웃하면 받은 기록·결과 올릴 곳도 비워요');
+});
+
+test('실행 기록 받기: 첫 쪽은 걸음만, 전문은 같은 Mac 에서 쪽마다 받아 이어요', async () => {
+  const src = read('../src/bridge/remote.js');
+  assert.match(src, /runLog: async \(botId, runId, \{ text = false \} = \{\}\) => \{/);
+  assert.match(src, /for \(let part = 1; part < first\.parts; part\+\+\) all \+= \(await this\.request\('svcBots\.runLog', \{ botId, runId, part \}, mac\)\)\.text \|\| '';/);
+  assert.match(src, /revertUpkeep: \(botId, runId, force = false\) => this\.request\('svcBots\.revertUpkeep', \{ botId, runId, \.\.\.\(force \? \{ force: true \} : \{\}\) \}\)/);
+});
+
+test('승인 카드: 입력칸 위가 아니라 그 실행의 칸 안에(Mac 봇 대화의 확인 카드 자리). 그 실행이 목록에 없으면 대화 끝에', () => {
+  const s = read('../src/ui/SvcBots.jsx');
+  assert.match(s, /ask=\{x\.id === askRun \? dockCard : null\}/);
+  assert.match(s, /\{dock\.current && !items\.some\(\(x\) => x\.id === askRun\) \? <div className="ai-row ai"><div className="ai-card svcb-ask">\{dockCard\}<\/div><\/div> : null\}/);
+  assert.doesNotMatch(s, /<AiDock dock=\{dock\} approvals=\{approvals\} \/>\n\s*<BotComposer/, '입력칸 위에는 두지 않아요');
+  const css = read('../src/ui/svcBots.css');
+  assert.match(css, /\.svcb-ask \.ai-dock > \.pm-card > \.ap-btns, \.svcb-ask \.ai-dock > \.pm-card\.ask > \.ap-ask > \.ap-btns \{ position: static; \}/, '단추는 카드 끝: 글을 지나야 닿아요');
+});
+
+// ---------- WP10: Mac 봇 홈과 같은 것(원본에 보낸 답·올린 글·기다리는 Mac 의 언제까지·둘러보기 제안·자동 실행 스위치)
+
+test('원본에 보낸 답은 그 줄로(보내지 못했으면 [다시 보내기] 자리), 결과를 올린 채널 글은 누르는 줄로', () => {
+  const x = runItem(run(8, { kind: 'webhook', roomId: 5, extReply: 'failed', ext: { provider: 'github', label: 'o/r#1', url: 'https://github.com/o/r/issues/1' }, summary: { text: '고쳤어요', resultMessageId: 77 } }), { bot: bot(), roomTitle: () => '배포 준비', now: NOW });
+  assert.equal(x.reply.state, 'failed');
+  assert.equal(x.reply.url, 'https://github.com/o/r/issues/1');
+  assert.ok(x.reply.text);
+  assert.deepEqual(x.posted, { roomId: 5, id: 77 });
+  assert.deepEqual(runItem(run(9, { state: 'running', roomId: 5, cardMessageId: 70, summary: null }), { bot: bot(), now: NOW }).posted, { roomId: 5, id: 70, live: true }, '도는 일의 카드는 [열기]');
+  const chat = runItem(run(10, { roomId: 5, summary: { text: '끝', ask: '글', resultMessageId: 80 } }), { bot: bot(), roomTitle: () => '배포 준비', now: NOW });
+  assert.deepEqual([chat.posted, chat.postedText, chat.notes], [{ roomId: 5, id: 80 }, '배포 준비에도 올렸어요', []], '같은 말을 누르는 줄로(두 번 쓰지 않아요)');
+  assert.equal(runItem(run(11, { ext: { url: 'javascript:x' }, extReply: 'sent' }), { now: NOW }).reply.url, '');
+});
+
+test('Mac 이 꺼져 기다리는 일은 언제까지 기다리는지(Mac 카드의 macOffUntil 과 같은 때)', () => {
+  const other = bot({ thisMac: false });
+  const x = runItem(run(8, { state: 'waiting_mac', until: new Date(NOW + 3 * 3600e3).toISOString(), summary: null }), { bot: other, now: NOW });
+  assert.equal(x.live.kind, 'queue');
+  assert.notEqual(x.live.text, runItem(run(8, { state: 'waiting_mac', summary: null }), { bot: other, now: NOW }).live.text, '언제까지가 붙어요');
+});
+
+test('둘러보기 제안: 답하지 않은 것만(Mac openSuggestions), 확인할 것에 [넘기기]·[시키기], 상태 글의 수에는 넣지 않아요', () => {
+  const look = (id, o = {}) => run(id, { kind: 'lookaround', endedAt: ago(5), summary: { text: '', look: { n: 2, suggestions: [{ title: '테스트 늘리기', body: '실패한 곳부터\n둘째 줄' }, { title: '문서 고치기' }] } }, ...o });
+  const open = botSuggestions([look(3, { marks: { s1: 'dismissed' } })], NOW);
+  assert.deepEqual(open.map((s) => [s.runId, s.index, s.title]), [[3, 0, '테스트 늘리기']]);
+  assert.deepEqual(botSuggestions([look(3, { endedAt: new Date(NOW - 8 * 864e5).toISOString() })], NOW), [], '일주일 지난 제안');
+  const [row] = todoRows(undefined, { suggestions: open, now: NOW });
+  assert.deepEqual([row.kind, row.title, row.said, actsOf(row)], ['sug', '테스트 늘리기', '실패한 곳부터', ['dismissed', 'asked']]);
+  assert.deepEqual(row.acts.map((a) => a.label), ['넘기기', '시키기']);
+});
+
+test('기억을 읽지 못함: 확인할 것에 그 말과 [기억 보기](괜찮아요 없음)', () => {
+  const [row] = todoRows({ memory: { lines: [], added: 0, removed: 0, mark: '', lost: true, review: false } }, { now: NOW });
+  assert.deepEqual([row.title, actsOf(row), row.notes], ['전에 적어 둔 기억을 열 수 없어 새로 시작했어요.', ['memory'], []]);
+});
+
+test('자동 실행 스위치: 둘러보기·기억 정리는 있으면 그 번호로, 없으면 종류로(Mac 이 처음 켤 때 만들어요). 자동 실행 시트의 줄은 시각이 망가졌는지도', () => {
+  assert.deepEqual(autoRows([{ id: 4, kind: 'lookaround', state: 'on' }]).map((x) => [x.id, x.which, x.on]), [['lookaround', { triggerId: 4 }, true], ['upkeep', { kind: 'upkeep' }, false]]);
+  assert.equal(triggerRows([{ id: 9, kind: 'schedule', state: 'paused', broken: true, action: 'ai', text: '요약' }], '말벗', NOW)[0].broken, true);
 });

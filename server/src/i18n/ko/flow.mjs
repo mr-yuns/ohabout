@@ -597,7 +597,6 @@ export default {
     memoryOk: '확인',
     memoryOnMac: '작업 기억은 Mac의 작업 공간 폴더에 있어요.',
     checkButton: '확인하기',
-    checkOnMac: 'Mac에서 확인할 수 있어요.',
     reviewHere: '결과를 확인해 주세요.',
     checkHere: '확인할 것이 있어요.',
     checkRow: '「{title}」 확인할 것이 있어요',

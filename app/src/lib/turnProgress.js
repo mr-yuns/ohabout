@@ -467,10 +467,19 @@ export function carriedParts(e, next = []) {
   // 도구 번호는 AI 가 준 것이라 그대로 두고(보조 에이전트 칸이 그 번호로 찾음), 폰의 짧은 번호(p1…)처럼 겹칠 때만 바꾸며 원래 번호는 ref 에 남겨요.
   const id = (p) => (['tool', 'diff'].includes(p.kind) && !taken.has(p.id) ? p.id : `${e.id}/${p.id}`);
   const now = new Map(list.filter(Boolean).map((p) => [p.id, id(p)]));
-  return list.filter(Boolean).map((p) => (now.get(p.id) === p.id && (!p.parent || !now.has(p.parent) || now.get(p.parent) === p.parent) ? p
-    : { ...p, id: now.get(p.id), ...(p.kind === 'tool' ? { ref: p.ref || p.id } : {}), ...(p.parent ? { parent: now.get(p.parent) || p.parent } : {}),
-      ...(p.call ? { call: now.get(p.call) || p.call } : {}), ...(p.calls ? { calls: p.calls.map((x) => now.get(x) || x) } : {}) }));
+  return list.filter(Boolean).map((p) => {
+    const from = carriedFrom.get(p) || (e.id != null && p.id !== 'said' ? { entry: String(e.id), id: String(p.id) } : null);
+    const out = now.get(p.id) === p.id && (!p.parent || !now.has(p.parent) || now.get(p.parent) === p.parent) ? p
+      : { ...p, id: now.get(p.id), ...(p.kind === 'tool' ? { ref: p.ref || p.id } : {}), ...(p.parent ? { parent: now.get(p.parent) || p.parent } : {}),
+        ...(p.call ? { call: now.get(p.call) || p.call } : {}), ...(p.calls ? { calls: p.calls.map((x) => now.get(x) || x) } : {}) };
+    if (from && !carriedFrom.has(out)) carriedFrom.set(out, from);
+    return out;
+  });
 }
+// 앞 답 줄에서 이어 온 조각이 원래 있던 줄과 번호 { entry, id }(폰이 펼칠 때 그 줄에서 나머지를 받아요, mobile/src/ui/stepData.js).
+// 조각 객체를 바꾸지 않게(같은 조각은 다시 그리지 않음) 옆에 둬요. 여러 번 이어도 처음 줄을 가리켜요
+const carriedFrom = new WeakMap();
+export const carriedOrigin = (p) => (p && typeof p === 'object' ? carriedFrom.get(p) || null : null);
 
 const joinedOf = new WeakMap(); // 마지막 줄 → 합친 줄(기록이 바뀌어도 같은 객체라 다시 그리지 않음)
 /**

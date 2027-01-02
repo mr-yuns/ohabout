@@ -92,7 +92,7 @@ test('화면 쪽: 움직임 줄이기에서는 옮겨 가는 움직임 없음, �
   const ui = new URL('../src/ui/', import.meta.url);
   const red = readdirSync(ui).filter((f) => /\.jsx?$/.test(f)).map((f) => [f, readFileSync(new URL(f, ui), 'utf8')])
     .filter(([, src]) => /icon: '\w+', tone: 'danger', label: /.test(src));
-  assert.deepEqual(red.map(([f]) => f), ['BotMemory.jsx']);
+  assert.deepEqual(red.map(([f]) => f), ['BotMemory.jsx', 'MyStyle.jsx']);
   for (const [f, src] of red) assert.match(src, /label: t\('[\w.]*undo'\), onClick:/, f);
   assert.match(css, /\.row-act\.neutral \{ background: var\(--chip\)/);
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /#[0-9a-f]{3,8}\b|rgba?\(/i, '색 값을 직접 쓰지 않음');

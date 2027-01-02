@@ -8,6 +8,7 @@ import { sameLogin } from '../bridge/sameLogin.js';
 import { lookAt, readFile, unreadable } from './keptFile.js';
 import { keepPicture, renamePicture, sendingPicture } from './pictureCache.js';
 import { readLook, renameLook, videoAttachment } from './videoLook.js';
+import { atOnce, UPLOADS_AT_ONCE } from './atOnce.js';
 
 /**
  * 보낼 줄에 붙는 파일들(uploads). up: 서버가 준 번호(올리기 전이면 null), shown: 줄에 그릴 첨부. 입력칸에서 이미 올린 파일(id)은 그 번호 그대로예요.
@@ -51,7 +52,8 @@ export function leaveOut(item, x) {
  * still(): 보내기를 누른 로그인인지(sameLogin.js). 아니면 멈춰요.
  */
 export async function uploadItem(item, { room, onUp = () => {}, again = false, still = sameLogin(room) }) {
-  for (const x of [...item.uploads]) {
+  // 여러 장이면 함께 올려요(atOnce.js). 하나가 실패하면 더 시작하지 않고 시작한 것이 끝난 뒤 그 오류를 던져요
+  await atOnce([...item.uploads], UPLOADS_AT_ONCE, async (x) => {
     still();
     if (x.up && x.seal) { await adopt(x, item.roomId, room, still); still(); }
     if (again || !x.up) {
@@ -59,15 +61,15 @@ export async function uploadItem(item, { room, onUp = () => {}, again = false, s
         if (!e.place || !leaveOut(item, x)) throw e;
         room.drafts?.files?.drop([x.key]);
         onUp(item.uploads.map((one) => one.shown));
-        continue;
+        return;
       }
     }
-    if (x.shown.id === x.up.id) continue;
+    if (x.shown.id === x.up.id) return;
     renamePicture(x.shown.id, x.up.id);
     renameLook(x.shown.id, x.up.id);
     x.shown = { ...x.shown, id: x.up.id };
     onUp(item.uploads.map((one) => one.shown));
-  }
+  });
   return { ...item, ...(item.also ? { also: { ...item.also, files: item.uploads.length } } : {}), body: { ...item.body, files: item.uploads.map((x) => x.up.id) } };
 }
 

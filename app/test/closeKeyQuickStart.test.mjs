@@ -104,7 +104,9 @@ test('새 작업 시작 화면: 보내기 전 새 탭만, 최근 폴더·바로 
   assert.match(chat, /\{blank && start && <div className="ai-start-slot">\{start\}<\/div>\}/, '입력칸 아래에 놓는 자리');
   // 입력칸 위 밖에는 작업 폴더 칩만, 플랫폼·모델·승인 방식은 입력칸 안의 칩(2026-12-15)
   assert.match(chat, /\{blank && startTop && <div className="ai-start-top">\{startTop\}<\/div>\}/, '입력칸 위의 폴더 칩 줄');
-  assert.doesNotMatch(chat, /createPortal|optsEl/);
+  assert.doesNotMatch(chat, /optsEl/);
+  // 칩을 입력칸 밖으로 옮기는 portal 은 없어요. portal 은 하는 중 줄 아래 자리로 지금 하는 일 목록을 보내는 것 하나뿐(대화 안 맥락을 그대로 쓰려고)
+  assert.deepEqual([(chat.match(/createPortal\(/g) || []).length, (chat.match(/createPortal\(<div className="turn-now">[^\n]*<\/div>, nowSlot\)/g) || []).length], [1, 1], '하는 중 목록 하나뿐');
 });
 
 test('바로 시작 판단: 쓸 수 있는 플랫폼은 그대로, 쓸 수 없으면 까닭을 알리고 첫 플랫폼으로 열어 고르기를 펼침, 하나도 없으면 열지 않음', () => {

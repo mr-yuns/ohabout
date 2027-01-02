@@ -97,6 +97,9 @@ test('남이 쓴 글을 그리는 부품은 모두 울타리 안이에요(새 �
     'AiParts.jsx': [['AiParts.jsx', 'where="ai-entry"'], ['AiParts.jsx', 'where="ai-live"'], ['AiParts.jsx', 'where="ai-pick"']], 'AiSteps.jsx': [['AiParts.jsx', 'where="ai-entry"'], ['AiParts.jsx', 'where="ai-live"'], ['AgentDetail.jsx', 'where="agent-log"']],
     'Ask.jsx': [['Ask.jsx', 'where="ask"']], 'SvcBots.jsx': [['SvcBots.jsx', 'where="svc-run"']], 'AgentDetail.jsx': [['AgentDetail.jsx', 'where="agent-log"']], 'Approvals.jsx': [['Approvals.jsx', 'where="approval"']],
     'QuestionText.jsx': [['Message.jsx', 'where="message"'], ['WorkspaceDecisionAction.jsx', 'where="decision-question"']], // 동료가 쓴 질문
+    'WorkCards.jsx': [['AiParts.jsx', 'where="ai-entry"']], // 작업 공간 기록의 작업 카드는 기록 줄(AiEntry) 안에서만 그려요
+    'FileViewer.jsx': [['FileViewer.jsx', 'where="file-doc"']], // Mac 폴더의 Markdown 파일을 문서로 볼 때(Mac 파일 칸의 [문서])
+    'FlowChecks.jsx': [['FlowChecks.jsx', 'where="flow-check"']], // 진행 단계의 확인할 것: 카드마다(메모·공유 글)
   };
   const draws = readdirSync(dir).filter((f) => f.endsWith('.jsx') && /<Markdown\b/.test(src(f)));
   assert.deepEqual(draws.sort(), Object.keys(PLACES).sort());

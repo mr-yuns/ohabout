@@ -318,8 +318,8 @@ test('요약은 접힌 채로도 보내는 자료와 받는 곳을 말하고, �
   assert.equal(askNoticeSum(en, AGENT, false), 'Sends your question, channel messages, etc. to OpenAI, and may search the web. Next time it sends right away.');
   assert.match(askNoticeSum(en, acp), / to the service OpenCode uses, and may search the web\. Next time it sends right away\.$/);
   const mac = askNoticeFacts(ko, { agent: acp, spaceId: 4 }), phone = askNoticeFacts(ko, { agent: acp, spaceId: 4, phone: true });
-  const prior = '앞서 답에 나온 카드의 내용'; // 폰은 앞선 카드를 보내지 않아요
-  assert.deepEqual(phone[0][1], mac[0][1].filter((x) => x !== prior), '나머지 보내는 것은 같음');
+  assert.ok(phone[0][1].includes('앞서 답에 나온 카드의 내용'), '폰도 이어 물을 때 앞선 카드를 보내요(Mac 이 그 폰에 보낸 기록으로)');
+  assert.deepEqual(phone[0][1], mac[0][1], '보내는 것은 Mac 과 같음');
   assert.deepEqual([mac[0][1].length, mac[1][1].length, phone[1][1].length], [7, 5, 5]);
   const plain = askNoticeFacts(ko, { agent: AGENT, spaceId: 4, assist: false });
   assert.deepEqual(plain.map(([, lines]) => lines.length), [5, 3]);
@@ -328,7 +328,8 @@ test('요약은 접힌 채로도 보내는 자료와 받는 곳을 말하고, �
   assert.deepEqual([mac[1][1][1], phone[1][1][1], plain[1][1][1]], Array(3).fill('웹을 찾을 때는 찾는 말과 여는 주소가 그 사이트로 가요.'));
   assert.match(mac[1][1][0], /OpenCode가 쓰는 서비스로 보내요\. Oh! About 서버로는 가지 않아요/);
   assert.match(phone[1][1][0], /OpenCode가 쓰는 서비스로 보내요\. 잠근 채로 Oh! About 서버를 거쳐요/);
-  assert.match(phone[1][1][3], /폰에서 보기만 하고, 설정은 Mac에서 내가 단추를 눌러야 바뀌어요/);
+  assert.equal(phone[1][1][3], mac[1][1][3], '카드는 폰에서도 Mac 과 같이 눌러서 실행해요(같은 글)');
+  assert.match(phone[1][1][3], /설정은 답에 나온 카드에서 내가 단추를 눌러야 바뀌어요/);
   for (const [rel, call, sum] of [['../../app/src/dialogs/AskPanel.jsx', 'askNoticeFacts(t, { agent, spaceId, assist: now.assist })', 'askNoticeSum(t, agent, now.assist)'], ['ui/Ask.jsx', 'askNoticeFacts(t, { agent, spaceId, assist: mac.assist, phone: true, both })', 'askNoticeSum(t, agent, mac.assist)']]) {
     const file = rel.startsWith('..') ? readFileSync(new URL(rel, import.meta.url), 'utf8') : source(rel);
     assert.ok(file.includes(call) && file.includes(sum), rel);

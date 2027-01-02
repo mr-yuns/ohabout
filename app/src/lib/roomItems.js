@@ -22,6 +22,8 @@ export const replyTargetId = (m) => Number.isSafeInteger(m?.meta?.aiMentionReply
 export const isChannelReply = m => m?.kind === 'chat' && !m.threadId && Number.isSafeInteger(replyTargetId(m)) && replyTargetId(m) > 0
   && (!m.authorIsAi || Number.isSafeInteger(m.meta?.aiMentionReplyTo))
   && !m.meta.direct && !m.meta.shared && !m.meta.outdatedQuestion && !m.locked && !m.deleted;
+/** 바로 앞 줄이 이 판정의 요청 카드라 결과가 이미 그 카드에 보이는 판정 글인지(Mac·폰 모두 그 판정 글은 한 번만 보여요). */
+export const repeatsRequest = (prev, m) => m?.kind === 'decision' && !!prev && prev.id === m.parentId;
 // 줄의 key: 내가 보낸 글은 보내는 중일 때 붙인 임시 식별자(cid)를 진짜 글이 된 뒤에도 그대로 써서, 같은 자리에서 깜빡이지 않고 바뀝니다(lib/outbox.js).
 const rowKey = (m) => (m.cid ? `c:${m.cid}` : m.id);
 
@@ -112,7 +114,7 @@ export function buildItems(messages, marker = null, { nestReplies = true } = {})
     }
     last = m;
     // 원래 순서에서 바로 앞 판정 카드에 이미 나온 결과는 한 번만 보입니다.
-    if (m.kind === 'decision' && segment.length && segment.at(-1).id === m.parentId) continue;
+    if (repeatsRequest(segment.at(-1), m)) continue;
     segment.push(m);
   }
   appendMessages(items, segment, nestReplies);
