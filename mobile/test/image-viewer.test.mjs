@@ -450,3 +450,30 @@ test('아래로 끌면 닫히고 옆으로는 넘어가지 않아요. 얹은 것
   await v.wait(400);
   assert.deepEqual(v.calls, [1, '닫음']);
 });
+
+test('두 손가락 확대 중에는 칸을 다시 재지 않고 한 프레임에 마지막 배율만 반영해요', async (t) => {
+  const v = await opened(t);
+  const stage = v.by('iv-stage')[0];
+  const rect = t.mock.method(stage, 'getBoundingClientRect');
+  const frames = new Map();
+  let id = 0;
+  t.mock.method(globalThis, 'requestAnimationFrame', (fn) => { frames.set(++id, fn); return id; });
+  t.mock.method(globalThis, 'cancelAnimationFrame', (n) => frames.delete(n));
+  await v.touch('onPointerDown', 150, 400);
+  await v.touch('onPointerDown', 250, 400, { pointerId: 2 });
+  const before = rect.mock.callCount();
+  for (let i = 1; i <= 50; i++) {
+    await v.touch('onPointerMove', 150 - i, 400);
+    await v.touch('onPointerMove', 250 + i, 400, { pointerId: 2 });
+  }
+  assert.equal(rect.mock.callCount() - before, 0);
+  assert.equal(frames.size, 1);
+  const [paint] = frames.values();
+  frames.clear();
+  paint();
+  assert.match(v.shift()[0], /scale\(2\)/);
+  await v.touch('onPointerMove', 350, 400, { pointerId: 2 });
+  await v.touch('onPointerUp', 350, 400, { pointerId: 2 });
+  assert.equal(frames.size, 0);
+  assert.match(v.shift()[0], /scale\(2.5\)/);
+});

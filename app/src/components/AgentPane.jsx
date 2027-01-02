@@ -4,7 +4,7 @@
 //   → 도는 중이면 O 고리와 지금 하는 일, 끝났으면 결과와 바뀐 파일 → 바닥의 메시지 칸(그 플랫폼이 받을 때만). 폰 AgentDetail 이 같은 차례·같은 문구예요.
 // 자료는 api.agentLog(ref)(electron/ai/agentLog.mjs), 없는 칸은 대화 조각·작업판 줄로 채워요(lib/agentDetail.js). 도는 동안 2초마다 다시 물어요(바뀐 것이 없으면 { same }).
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AutoTextarea, FailRow, IconButton, Leave, LoadFail, WorkSpin, useEscape, usePaneReturn } from '../ui.jsx';
+import { FailRow, IconButton, Leave, LoadFail, WorkSpin, useEscape, usePaneReturn } from '../ui.jsx';
 import { Icon } from '../lib/icons.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { span, spent, stateWord } from '../lib/aiTasks.js';
@@ -57,26 +57,6 @@ function AskCard({ prompt, meta, metaTip, onShow }) {
         {onShow && <button type="button" onClick={onShow}>{t('ai.agentLog.showInChat')}</button>}
       </footer>}
     </section>
-  );
-}
-
-/** 바닥의 메시지 칸: 이 보조 에이전트에게 바로 말해요(자료가 say 로 받을 수 있다고 알릴 때만) */
-function AgentSay({ onSend, onToast }) {
-  const { t } = useT();
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const send = async () => {
-    const said = text.trim();
-    if (!said || busy) return;
-    setBusy(true);
-    try { await onSend(said); setText(''); } catch (e) { onToast?.(e?.message || t('ai.agentLog.sayFailed'), null, 'error'); } finally { setBusy(false); }
-  };
-  return (
-    <form className="agent-say" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-      <AutoTextarea min={22} max={132} rows={1} value={text} placeholder={t('ai.agentLog.say')} aria-label={t('ai.agentLog.say')} onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
-      <button type="submit" className={`send${text.trim() ? ' ready' : ''}`} aria-label={t('composer.send')} disabled={!text.trim() || busy}><Icon.Up size={16} /></button>
-    </form>
   );
 }
 
@@ -216,7 +196,6 @@ export default function AgentPane({ api, scopeKey, request, entries, liveParts =
         {!view.live && <ReviewOpen.Provider value={reviewOpen}><ChangedFiles parts={view.items} changed={[]} sid={sid} /></ReviewOpen.Provider>}
       </div>
       </FileOpener.Provider>
-      {view.live && view.say && api?.agentSay && <AgentSay onSend={(text) => api.agentSay(view.id, text)} onToast={onToast} />}
     </Leave>
   );
 }

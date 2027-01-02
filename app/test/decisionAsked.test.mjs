@@ -156,3 +156,17 @@ test('[고칠 곳 알리기]: 다시 정리하지 못하면 적은 내용을 쌓
   assert.deepEqual(kim.disk.logs.readLog(1).find((e) => e.id === entry.id).corrections, []);
   assert.equal(kim.disk.store.room(1).brief.confirm, 'wait', '카드가 남아 다시 보낼 수 있음');
 });
+
+test('방의 판정 한 줄도 폰과 같은 규칙: 제목은 물은 것, 사유가 답 제목과 같으면 한 번만(WP5b)', async (t) => {
+  const { default: Message } = await bundle('../src/components/Message.jsx', 'message-line.mjs');
+  const draw = await mounted(t, Message);
+  const ctx = (q) => ({ user: { id: 1, name: '나' }, members: [{ userId: 1, name: '나' }, { userId: 2, name: '이동료' }], names: [], dupNames: new Set(), canPost: true, roomId: 1, getMsg: (id) => (q && id === q.id ? q : null), decisionOf: () => null });
+  const line = (meta, q = asked) => draw({ m: { id: 13, roomId: 1, kind: 'decision', authorId: 1, authorName: '나', targetUserId: 1, body: '', meta: { questionId: 10, requestId: 12, outcome: 'approve', decisionKind: 'tech', ...meta }, createdAt: '2026-12-01T03:00:00Z' }, ctx: ctx(q) });
+  const once = (all, part) => all.split(part).length - 1;
+  const same = (await line({ title: '정책상 7일이 맞아요', note: '정책상 7일이 맞아요' }, null)).text;
+  assert.equal(once(same, '정책상 7일이 맞아요'), 1, same);
+  const asks = (await line({ title: '정책상 7일이 맞아요', note: '정책상 7일이 맞아요' })).text;
+  assert.ok(asks.includes('환불 기한을 7일로 할까요?') && once(asks, '정책상 7일이 맞아요') === 1, asks);
+  const other = (await line({ title: '정책상 7일이 맞아요', note: '공지는 먼저' }, null)).text;
+  assert.ok(other.includes('정책상 7일이 맞아요') && other.includes('공지는 먼저'), other);
+});

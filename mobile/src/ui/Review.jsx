@@ -1,5 +1,7 @@
-// 변경 사항 시트(폰): 에이전트가 바꾼 파일을 보기만 하고 줄 의견을 보냅니다(Mac 의 ReviewPane 에서 스테이지·되돌리기만 뺀 것).
-// git 은 Mac 이 그 범위의 폴더에서만 읽고(remote.review.list·diff, docs/remote-ai.md), 폰은 요청한 결과만 그려요. 파일 하나의 diff 는 120KB 까지, 넘으면 Mac 에서 보라고 안내해요.
+// 변경 사항 시트(폰): Mac 의 ReviewPane 과 같게 에이전트가 바꾼 파일을 보고, 담기·빼기·되돌리기(모두·파일·묶음)를 하고, 줄 의견을 보냅니다.
+// git 은 Mac 이 그 범위의 폴더에서만 읽고 바꿔요(remote.review.list·diff·act, docs/remote-ai.md). 폰은 폴더 번호·범위·경로·묶음 번호·지문만 보내요.
+// 파일 하나의 diff 는 쪽으로 받아 Mac 화면과 같은 400KB 까지(옛 Mac 은 120KB, 넘으면 Mac 에서 보라고 안내). 되돌리기는 Mac 확인 창과 같은 글로 물어요(revertAskText).
+// 담기·되돌리기는 그것을 아는 Mac(info.reviewAct)에서만, 되돌리기는 폰 승인이 켜진 Mac(info.reviewRevert)에서만 보여요.
 // 줄 의견은 Mac 과 같은 글(@app/lib/review.js reviewRequestText)로 한 번에 보내요: 폰의 보통 보내기 길(AiChat send)이라 일하는 중이면 Mac 이 줄을 세워요.
 //   ReviewContext(useReviewOpen)  바뀐 파일 줄·⋯ 메뉴의 [검토] 단추가 여는 함수
 //   ChangedCard·FileList          답 끝의 "바뀐 파일 N개" 카드(보조 에이전트 판도 같은 것)
@@ -10,10 +12,12 @@ import { StepOpen } from './agentOpen.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { num } from '@app/lib/format.js';
 import { splitConfirmTitle } from '@app/lib/confirmText.js';
-import { REVIEW_SCOPES, addReviewComment, closeReviewDraft, diffHasLine, fileAt, fileBadges, findChanged, hunkText, inertFile, openReviewDraft, removeReviewComment, reviewDrafts, reviewLineKey, reviewRequestText, setReviewComments, splitPath, useReviewComments, useReviewDrafts, writeReviewDraft } from '@app/lib/review.js';
-import { Busy, Choice, ConfirmSheet, ErrorState, Icon, LoadingLine, Section, Sheet, haptic, SheetFooter, errorText } from './parts.jsx';
+import { REVIEW_CAN, REVIEW_SCOPES, addReviewComment, closeReviewDraft, diffHasLine, fileActions, fileAt, fileBadges, findChanged, hunkText, inertFile, openReviewDraft, removeReviewComment, revertAskText, reviewDrafts, reviewLineKey, reviewRequestText, setReviewComments, splitPath, useReviewComments, useReviewDrafts, writeReviewDraft } from '@app/lib/review.js';
+import { Busy, Choice, ConfirmSheet, ErrorState, Icon, IconButton, LoadingLine, Section, Sheet, SheetAction, haptic, SheetFooter, errorText } from './parts.jsx';
 import { KEYBOARD_EVENT, KEYBOARD_MS, keyboardPx } from './keyboard.js';
 import { macWhy } from './macWhy.js';
+import { useMacFileOpen } from './macFiles.jsx';
+import { useMacFlag } from './macRead.js';
 
 export const ReviewContext = createContext(null);
 /** 변경 사항 시트를 여는 함수({ scope?, turn? }, turn: 그 차례 기록 줄 번호). 시트가 없는 자리(시험·미리보기)에서는 null. */
@@ -22,6 +26,7 @@ export const useReviewOpen = () => useContext(ReviewContext);
 const sideOf = (r) => (r.kind === 'del' ? 'old' : 'new');
 const lineOf = (r) => (r.kind === 'del' ? r.old : r.new || r.old);
 const lineKey = (path, side, line) => `${path}:${side}:${line}`;
+const NO_ACT = {}; // 담기·되돌리기를 모르는 Mac·보기만 하는 범위
 
 /** "+6 −2"(0 인 쪽은 뺌, 둘 다 0 이면 없음) */
 export const DiffN = ({ added = 0, removed = 0 }) => (added || removed ? <span className="ai-diff-n">{added ? <span className="add">+{num(added)}</span> : null}{added && removed ? ' ' : null}{removed ? <span className="del">−{num(removed)}</span> : null}</span> : null);
@@ -147,14 +152,14 @@ export function ChangedCard({ e, between = 0, more = null }) {
  * 시트. req: 열림 요청({ scope, turn?, n })이고 닫히면 null. scope: { kind:'solo', key } | { kind:'room', roomId }
  * send(text, 의견 번호들): 보내고 간 의견을 지움 · checking: 앞서 보낸 의견이 갔는지 확인하는 중 · ready: 보낼 수 있는지(Mac 이 꺼져 있지 않음) · toast(text, tone)
  */
-export function ReviewSheet({ req, onClose, remote, scope, send, checking = false, ready = true, toast }) {
+export function ReviewSheet({ req, onClose, remote, scope, send, checking = false, ready = true, toast, turnFiles = null }) {
   const { t } = useT();
   const last = useRef(req);
   if (req) last.current = req; // 닫히는 움직임 동안은 마지막 내용을 그대로 둠
   const shown = req || last.current;
   return (
     <Sheet open={!!req} onClose={onClose} title={t('review.title')}>
-      {shown ? <ReviewBody key={shown.n} req={shown} remote={remote} scope={scope} send={send} checking={checking} ready={ready} toast={toast} onClose={onClose} /> : null}
+      {shown ? <ReviewBody key={shown.n} req={shown} remote={remote} scope={scope} send={send} checking={checking} ready={ready} toast={toast} onClose={onClose} turnFiles={turnFiles} /> : null}
     </Sheet>
   );
 }
@@ -164,7 +169,8 @@ export function ReviewSheet({ req, onClose, remote, scope, send, checking = fals
  * 경로를 모르고(옛 Mac) 이름이 같은 파일이 둘 이상이면 고르게 해요.
  * 그 범위에 없으면 커밋하지 않은 변경에서 한 번 더 찾고, 그래도 없으면 까닭 한 줄과 목록을 보여요.
  */
-export function ReviewBody({ req, remote, scope, send, checking = false, ready, toast, onClose }) {
+// turnFiles: 이번 차례에 바뀐 파일(turnFilesOf, 답의 고친 조각). git 이 아닌 폴더면 목록 대신 이것을 보여요(Mac ReviewPane 과 같음)
+export function ReviewBody({ req, remote, scope, send, checking = false, ready, toast, onClose, turnFiles = null }) {
   const { t } = useT();
   const commentKey = scope.kind === 'solo' ? `solo:${scope.key}` : `room:${scope.roomId}`;
   const comments = useReviewComments(commentKey);
@@ -193,8 +199,10 @@ export function ReviewBody({ req, remote, scope, send, checking = false, ready, 
       if (n !== seq.current) return;
       if (res?.folders?.length) setFolders(res.folders);
       setList({ res });
+      return res;
     } catch (e) {
       if (n === seq.current && !quiet) setList({ error: e });
+      return null;
     }
   }, [remote, scope, reqOf]);
   useEffect(() => { setFile(null); setDiff(null); setDraft(null); load(); }, [sc, folder, base, req.turn]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -224,9 +232,42 @@ export function ReviewBody({ req, remote, scope, send, checking = false, ready, 
   // 열기만 하고 아무것도 쓰지 않은 칸은 파일을 떠날 때 닫아요
   useEffect(() => () => { for (const d of reviewDrafts(commentKey)) if (!d.text?.trim()) closeReviewDraft(commentKey, reviewLineKey(d)); }, [file?.path, folder, sc, commentKey]);
 
+  // 담기·빼기·되돌리기(Mac ReviewPane 의 act 와 같은 길): 하고 나면 목록과 보던 파일을 다시 읽어요. 보던 파일이 목록에서 빠졌으면(되돌림·다 뺌) 목록으로 돌아가요.
+  // 되돌리기는 Mac 이 물음을 돌려주고(confirm), 같은 글로 물어 승인하면 그 물음의 표(mark)를 실어 다시 보내요. 그사이 바뀌었으면 Mac 이 새 물음을 돌려줘요.
+  const canAct = useMacFlag(remote, 'reviewAct');
+  const canRevert = useMacFlag(remote, 'reviewRevert'); // 되돌리기는 "폰에서도 승인 받기"가 켜진 Mac 에서만(Mac 은 네이티브 확인 창으로만 물어요)
+  const can = useMemo(() => (canAct && REVIEW_CAN[sc] ? { ...REVIEW_CAN[sc], revert: !!(REVIEW_CAN[sc].revert && canRevert) } : NO_ACT), [canAct, canRevert, sc]);
+  const [ask, setAsk] = useState(null); // 되돌리기 물음 { body, q }
+  const fileRef = useRef(file);
+  fileRef.current = file;
+  const refresh = async () => {
+    const got = await load({ quiet: true });
+    const f = fileRef.current;
+    if (!f || !alive.current || !got) return;
+    const still = got.git ? (got.files || []).find((x) => x.path === f.path && !inertFile(x)) : null;
+    if (still) openFile(still, { again: true }); else { setFile(null); setDraft(null); }
+  };
+  const act = async (body, confirm = '') => {
+    let r;
+    try { r = await remote.review.act(scope, reqOf({ ...body, ...(confirm ? { confirm } : {}) })); } catch (e) {
+      if (!alive.current) return;
+      if (e?.code !== 'cancelled') toast?.(errorText(e, t('review.failed')), 'bad');
+      await refresh(); // 묶음이 바뀌었으면(review_changed) 지금 것을 다시 보여요
+      return;
+    }
+    if (!alive.current) return;
+    if (r?.confirm) { setAsk({ body, q: r.confirm }); return; }
+    if (r?.cancelled) return;
+    haptic('light');
+    if (r?.notice) toast?.(r.notice);
+    await refresh();
+  };
+  const askText = ask ? revertAskText(ask.q, t) : null;
+
   const folderName = folders[folder]?.name || '';
   const multi = folders.length > 1;
   const res = list.res;
+  const openMac = useMacFileOpen();
   const branchBases = sc === 'branch' && res?.git ? res.bases || [] : [];
   const sendAll = async () => {
     let went;
@@ -238,9 +279,18 @@ export function ReviewBody({ req, remote, scope, send, checking = false, ready, 
     if (went !== null && alive.current) onClose(); // 확인하는 사이에 닫았다 다시 연 시트와 의견을 모두 지운 시트(null)는 그대로 둬요
   };
 
+  // 이번 차례의 폴더 밖 파일(Mac 변경 사항 창의 outside): Mac 이 그 이름만 알려 주고(outsideFiles), 폰은 폴더 안 자리가 없는 이번 차례 조각으로 그려요
+  const outside = useMemo(() => { const at = new Set(sc === 'turn' && res?.git && Array.isArray(res.outsideFiles) ? res.outsideFiles : []); return at.size ? (turnFiles || []).filter((f) => !f.path && at.has(f.file)) : []; }, [res, sc, turnFiles]);
   const around = res?.git ? (res.files || []).filter((f) => !inertFile(f)) : [];
   const at = file ? around.findIndex((f) => f.path === file.path) : -1;
   const clearText = splitConfirmTitle(t('review.tray.askClear', { n: comments.length })); // 질문(제목)과 '되돌릴 수 없어요'(안내)를 나눠요(RoomDetails 의 확인 시트와 같음)
+  // 모두 담기·모두 빼기·모두 되돌리기(Mac 머리 줄 ⋯ 와 같은 조건, 되돌리기는 맨 아래)
+  const listed = res?.git && res.reason !== 'turn_unknown' ? res.files || [] : [];
+  const allActs = listed.length ? [
+    can.stage && listed.some((f) => f.unstaged && !inertFile(f)) && { action: 'stageAll', label: t('review.stageAll') },
+    can.unstage && sc === 'staged' && { action: 'unstageAll', label: t('review.unstageAll') },
+    can.revert && { action: 'revertAll', label: t('review.revertAll'), danger: true },
+  ].filter(Boolean) : [];
   return (
     <div className="rv">
       {hunt || (same && !file) || (req.only && !same && (file || !list.res?.git)) || (list.res && !list.res.git && !multi) ? null : file ? (
@@ -253,19 +303,55 @@ export function ReviewBody({ req, remote, scope, send, checking = false, ready, 
           </span> : null}
         </div>
       ) : (
-        <ScopeBar res={res} sc={sc} onScope={setSc} folders={folders} folder={folder} onFolder={setFolder} bases={branchBases} base={res?.base || ''} onBase={setBase} />
+        <ScopeBar res={res} sc={sc} onScope={setSc} folders={folders} folder={folder} onFolder={setFolder} bases={branchBases} base={res?.base || ''} onBase={setBase} outside={outside} acts={allActs} onAct={act} />
       )}
       <div className="rv-scroll">
         {req.only && !file && !hunt && list.res?.git ? <p className="rv-hint">{t(same ? 'mobile.review.sameName' : 'mobile.review.notChanged')}</p> : null}
-        {hunt && !list.error ? <Waiting code /> : file ? <FileDiff file={file} state={diff} path={file.path} folderName={multi ? folderName : ''} folder={folder} comments={comments} drafts={drafts} draft={draft} setDraft={setDraft} commentKey={commentKey} onRetry={() => openFile(file, { again: true })} />
+        {hunt && !list.error ? <Waiting code /> : file ? <>
+          <FileActs f={file} can={can} onAct={act} onOpen={openMac ? () => openMac.open({ path: file.path, ...(folder ? { root: folder } : {}) }, splitPath(file.path).name) : null} />
+          <FileDiff file={file} state={diff} path={file.path} folderName={multi ? folderName : ''} folder={folder} comments={comments} drafts={drafts} draft={draft} setDraft={setDraft} commentKey={commentKey} onRetry={() => openFile(file, { again: true })} can={can} onHunk={act} />
+        </>
           : same ? <ul className="rv-files">{same.map((f) => <li key={f.path}><FileRow f={f} staged={false} onOpen={() => openFile(f)} /></li>)}</ul>
-          : <ListView list={list} sc={sc} drafts={drafts.filter((d) => d.folder === folder)} commentKey={commentKey} onOpen={openFile} onRetry={() => load({ again: true })} />}
+          : req.only?.path && list.res && !list.res.git && !list.res.none && !multi && openMac ? <MacFile at={{ path: req.only.path, root: req.only.root || 0 }} name={splitPath(req.only.file || req.only.path).name} /> // git 이 아닌 폴더: 그 파일을 그대로(Mac 의 이번 차례 파일)
+          : <ListView list={list} sc={sc} drafts={drafts.filter((d) => d.folder === folder)} commentKey={commentKey} onOpen={openFile} onRetry={() => load({ again: true })}
+            turn={multi ? (turnFiles || []).filter((f) => (f.root || 0) === folder) : turnFiles} folder={folder} note={{ comments, drafts, draft, setDraft, commentKey }} outside={outside} />}
       </div>
       <ConfirmSheet open={askClear && comments.length > 0} onClose={() => setAskClear(false)} title={clearText.q} note={clearText.sub} danger
         onConfirm={() => { setReviewComments(commentKey, []); setDraft(null); setAskClear(false); }} />
+      {/* 되돌리기 확인: Mac 확인 창과 같은 글([취소] [되돌리기]). 승인하면 닫고 그 물음의 표를 실어 다시 보내요 */}
+      <ConfirmSheet open={!!ask} onClose={() => setAsk(null)} title={askText?.title || ''} note={askText?.note} confirm={askText?.confirm} danger
+        onConfirm={() => { const a = ask; setAsk(null); return a ? act(a.body, a.q.mark) : undefined; }}>
+        {askText?.trash ? <p className="sheet-note confirm-note">{askText.trash}</p> : null}
+      </ConfirmSheet>
       {comments.length ? <SheetFooter><Tray remote={remote} comments={comments} checking={checking} ready={ready} onSend={sendAll} onClear={() => setAskClear(true)} onRemove={(id) => removeReviewComment(commentKey, id)} toast={toast} /></SheetFooter> : null}
     </div>
   );
+}
+
+/**
+ * 작업 폴더의 파일 하나를 그대로(file.read): 그림은 받아서 그 자리에 작게, 누르면 크게. 그 밖은 이름 줄을 누르면 폰의 보기 화면으로.
+ * 파일을 여는 Mac 이 아니면(옛 Mac) 그리지 않아요.
+ */
+export function MacFile({ at, name }) {
+  const { t } = useT();
+  const mac = useMacFileOpen();
+  const image = fileKind(name) === 'image';
+  const [pic, setPic] = useState(null); // { got, url } | { bad }
+  useEffect(() => {
+    if (!mac || !image) return undefined;
+    let alive = true, url = '';
+    const stop = new AbortController();
+    mac.fetch(at, null, stop.signal).then((got) => { if (!alive) return; url = URL.createObjectURL(got.blob); setPic({ got, url }); }, () => alive && setPic({ bad: true }));
+    return () => { alive = false; stop.abort(); if (url) URL.revokeObjectURL(url); };
+  }, [mac, image, at.path, at.root]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!mac) return null;
+  if (image && !pic?.bad) {
+    return <button type="button" className="rv-image" aria-label={`${t('review.openFile')} · ${name}`} onClick={() => pic?.got && mac.show(pic.got)}>
+      {pic?.url ? <img src={pic.url} alt="" draggable={false} onError={() => setPic({ bad: true })} /> : <span className="rv-image-wait" role="status" aria-label={t('review.loading')} />}
+    </button>;
+  }
+  const Mark = FILE_ICON[fileKind(name)] || Icon.Doc;
+  return <button type="button" className="rv-open" onClick={() => mac.open(at, name)}><Mark size={16} /><span className="rv-open-name">{name}</span><span className="rv-open-go">{t('review.openFile')}</span></button>;
 }
 
 /** 여는 동안의 회색 줄 여덟 개(파일 목록·코드와 같은 자리라 내용이 와도 밀리지 않아요) */
@@ -275,8 +361,55 @@ function Waiting({ code = false }) {
   return <div className={`rv-wait${code ? ' code' : ''}`} role="status" aria-busy="true"><span className="sr-only">{t('review.loading')}</span>{WAIT_W.map((w, i) => <span key={i} className="sk" style={{ '--sk-i': i, width: `${w}%` }} aria-hidden="true" />)}</div>;
 }
 
-/** 파일 목록 칸: 불러오는 중·오류·폴더 없음·저장소 아님·빈 목록·파일 줄 */
-export function ListView({ list, sc, drafts = [], commentKey, onOpen, onRetry }) {
+/**
+ * 이번 차례에 바뀐 파일(Mac review.js turnFiles 와 같은 차례): turn(기록 줄 번호)이 있으면 그 줄, 없으면 도는 차례, 그다음 마지막 내 말 뒤의 답.
+ * 폰의 기록 줄에는 Mac 이 센 수(changed)만 있어 조각(parts)에서만 찾아요. → changedFiles 의 파일들(file·path·root·diff·added·removed·created)
+ */
+export function turnFilesOf(entries, live = null, turn = '') {
+  const of = (e) => changedFiles(e?.turnParts || e?.parts || []).files;
+  if (turn) return of((entries || []).find((x) => x?.id === turn));
+  if (live?.on && live.parts?.length) { const f = of(live); if (f.length) return f; }
+  for (let i = (entries?.length || 0) - 1; i >= 0; i--) {
+    const e = entries[i];
+    if (e?.type === 'me' && !e.compact) break; // 마지막 내 말 뒤의 답만. 대화 요약본은 차례의 경계가 아님
+    if (e?.type !== 'ai') continue;
+    const f = of(e);
+    if (f.length) return f;
+  }
+  return [];
+}
+
+/**
+ * git 이 아닌 폴더의 이번 차례 파일 하나(Mac ReviewPane 의 TurnFile): 답의 고친 조각에 git diff 와 같이 줄 의견을 달아요.
+ * 의견 자리는 Mac 과 같게 폴더 -1 · 경로는 답이 보인 이름(f.file)이라 어느 쪽에서 단 의견이든 같은 줄에 보여요. 번호 없는 조각은 누를 줄이 없어요(Mac 도 같음).
+ * 조각이 없으면 그 파일 그대로(그림은 작게, 누르면 크게)
+ */
+function TurnFile({ f, folder, note }) {
+  const { t } = useT();
+  const { dir, name } = splitPath(f.path || f.file);
+  // 고친 조각을 "@@" 줄마다 묶음으로 나눠 FileDiff 가 읽는 모양으로(묶음 글은 원래 조각 그대로, 줄 번호는 diffHasLine 이 머리에서 셈)
+  const state = useMemo(() => {
+    const hunks = [];
+    for (const l of String(f.diff || '').split('\n')) { if (!hunks.length || l.startsWith('@@')) hunks.push({ header: l, lines: [] }); else hunks.at(-1).lines.push(l); }
+    return { res: { parts: [{ part: 'turn', hunks }] } };
+  }, [f.diff]);
+  return (
+    <section className="rv-turn">
+      <div className="rv-file rv-turn-head" title={f.path || f.file}>
+        <span className="rv-path"><b>{name}</b>{dir ? <span className="rv-dir">{dir}</span> : null}</span>
+        {f.created ? <span className="rv-badge added">{t('review.state.added')}</span> : null}
+        <DiffN added={f.added} removed={f.removed} />
+      </div>
+      {f.diff ? <FileDiff {...note} state={state} path={f.file} folderName="" folder={-1} />
+        : <><p className="rv-hint">{t('review.noLines')}</p>{f.path ? <MacFile at={{ path: f.path, root: f.root || folder }} name={name} /> : null}</>}
+    </section>
+  );
+}
+
+/** 파일 목록 칸: 불러오는 중·오류·폴더 없음·저장소 아님(이번 차례 파일이 있으면 그것)·빈 목록·파일 줄 */
+// note: 이번 차례 조각에 줄 의견을 다는 데 쓰는 것(FileDiff 와 같은 { comments, drafts, draft, setDraft, commentKey })
+// outside: 이번 차례의 폴더 밖 파일(git 목록 아래에 그 차례의 조각으로, Mac 과 같음)
+export function ListView({ list, sc, drafts = [], commentKey, onOpen, onRetry, turn = null, folder = 0, note = null, outside = [] }) {
   const { t } = useT();
   const res = list.res;
   const files = res?.git ? res.files || [] : [];
@@ -284,34 +417,52 @@ export function ListView({ list, sc, drafts = [], commentKey, onOpen, onRetry })
   if (list.loading) return <Waiting />;
   if (list.error) return <ErrorState error={list.error} onRetry={onRetry} />;
   if (res?.none) return <p className="rv-hint">{res.why === 'unconfirmed' ? t('mobile.review.unconfirmed') : t('review.noFolder')}</p>;
+  if (!res?.git && turn?.length) {
+    const gone = (note?.drafts || []).filter((d) => d.folder < 0 && d.text?.trim() && !turn.some((f) => f.diff && f.file === d.path)); // 그 파일이 이번 차례에 없으면 맨 위에서 이어 써요(Mac 과 같음)
+    const lead = turn.findIndex((f) => f.diff); // 줄을 누르라는 첫 안내는 첫 조각에만
+    return <><p className="rv-hint rv-notgit"><Icon.Info size={15} /><span>{t('review.notGitTurn')}</span></p><AwayNotes drafts={gone} commentKey={commentKey} />
+      {turn.map((f, i) => <TurnFile key={f.key || f.path || f.file} f={f} folder={folder} note={{ ...note, lead: i === lead }} />)}</>;
+  }
   if (!res?.git) return <p className="rv-hint rv-notgit"><Icon.Info size={15} /><span>{t('review.notGit')}</span></p>;
   const away = drafts.filter((d) => d.text?.trim() && !files.some((f) => f.path === d.path)); // 그 파일이 목록에 없으면(커밋함·범위를 바꿈) 여기에서 이어 써요
+  const gone = (note?.drafts || []).filter((d) => d.folder < 0 && d.text?.trim() && !outside.some((f) => f.diff && f.file === d.path)); // 이번 차례 조각에 쓰던 것(Mac 과 같음)
+  const lead = outside.findIndex((f) => f.diff);
   return (
     <>
-      <AwayNotes drafts={away} commentKey={commentKey} />
+      <AwayNotes drafts={[...away, ...gone]} commentKey={commentKey} />
       {sc === 'branch' && !bases.length ? <p className="rv-hint">{t('review.noBase')}</p> : null}
       {res.reason === 'turn_unknown' ? <p className="rv-hint">{t('mobile.review.turnGone')}</p> : files.length ? (
         <>
           <ul className="rv-files">{files.map((f) => <li key={f.path}><FileRow f={f} staged={f.staged && sc === 'uncommitted'} writing={drafts.some((d) => d.path === f.path && d.text?.trim())} onOpen={() => onOpen(f)} /></li>)}</ul>
         </>
-      ) : (sc === 'branch' && !bases.length) ? null : <p className="rv-hint">{t(`review.empty.${sc}`)}</p>}
+      ) : (sc === 'branch' && !bases.length) || outside.length ? null : <p className="rv-hint">{t(`review.empty.${sc}`)}</p>}
       {res.more > 0 ? <p className="rv-hint">{t('review.more', { n: num(res.more) })}</p> : null}
+      {res.reason === 'turn_unknown' ? null : outside.map((f, i) => <TurnFile key={f.key || f.file} f={f} folder={folder} note={{ ...note, lead: i === lead }} />)}
     </>
   );
 }
 
 /** "2개 +22 −2"(무엇의 수인지는 시트 제목 "바뀐 파일"이 말해요) 와 오른쪽 "이번 차례 ⌄" 하나. 폴더·기준 브랜치는 누르면 열리는 시트 안에 있어요 */
-export function ScopeBar({ res = null, sc, onScope, folders, folder, onFolder, bases, base, onBase }) {
+// outside: 이번 차례의 폴더 밖 파일도 수와 +/− 에 더해요(Mac 변경 사항 창의 제목과 같음)
+// acts: 모두 담기·빼기·되돌리기 [{ action, label, danger? }](Mac 머리 줄의 ⋯), onAct(요청) → Promise
+export function ScopeBar({ res = null, sc, onScope, folders, folder, onFolder, bases, base, onBase, outside = [], acts = [], onAct = null }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const runAll = (action) => { setMore(false); setBusy(true); Promise.resolve(onAct?.({ action })).finally(() => setBusy(false)); };
   const files = res?.git ? res.files || [] : [];
   const where = [folders.length > 1 ? folders[folder]?.name : '', sc === 'branch' && base ? base : ''].filter(Boolean).join(' · ');
   // 지금 보는 폴더(여럿일 때)와 브랜치
   const here = [folders.length > 1 ? folders[folder]?.name : '', res?.branch || ''].filter(Boolean).join(' · ');
   return (<>
     <div className="rv-bar">
-      <span className="rv-total">{files.length ? t('mobile.review.changed', { n: files.length + (res.more || 0) }) : ''}{files.length ? <DiffN added={res.added} removed={res.removed} /> : null}</span>
+      <span className="rv-total">{files.length || outside.length ? t('mobile.review.changed', { n: files.length + (res.more || 0) + outside.length }) : ''}{files.length || outside.length ? <DiffN added={(res.added || 0) + outside.reduce((n, f) => n + (f.added || 0), 0)} removed={(res.removed || 0) + outside.reduce((n, f) => n + (f.removed || 0), 0)} /> : null}</span>
       <button type="button" className="rv-scope" aria-haspopup="dialog" aria-expanded={open} aria-label={`${t('review.scope.label')}: ${[t(`review.scope.${sc}`), where].filter(Boolean).join(' · ')}`} onClick={() => { haptic('tap'); setOpen(true); }}><span>{where && sc === 'branch' ? base : t(`review.scope.${sc}`)}</span><Icon.Down size={14} /></button>
+      {acts.length && onAct ? <IconButton icon="More" size={18} className="rv-more" label={t('review.moreActions')} busy={busy} onClick={() => setMore(true)} /> : null}
+      <Sheet open={more} onClose={() => setMore(false)} title={t('review.moreActions')}>
+        {acts.map((a) => <SheetAction key={a.action} danger={!!a.danger} onClick={() => runAll(a.action)}>{a.label}</SheetAction>)}
+      </Sheet>
       <Sheet open={open} onClose={() => setOpen(false)} title={t('review.scope.label')}>
         <Section>{REVIEW_SCOPES.map((x) => <Choice key={x} name="rv-scope" checked={x === sc} label={t(`review.scope.${x}`)} hint={t(`mobile.review.scopeHint.${x}`)} onChange={() => { onScope(x); if (x !== 'branch') setOpen(false); }} />)}</Section>
         {bases.length ? <Section title={t('review.base')}>{bases.map((b) => <Choice key={b} name="rv-base" checked={b === base} label={b} onChange={() => { onBase(b); setOpen(false); }} />)}</Section> : null}
@@ -320,6 +471,34 @@ export function ScopeBar({ res = null, sc, onScope, folders, folder, onFolder, b
     </div>
     {here ? <p className="rv-where"><Icon.Branch size={12} /><span>{here}</span></p> : null}
   </>);
+}
+
+/**
+ * 파일 하나의 동작(Mac FileBlock 머리 줄과 같은 차례): 첫 동작([담기]·[빼기])은 단추로, 나머지(열기·되돌리기)는 ⋯ 시트에(위험한 것은 맨 아래).
+ * 열기는 보통 글 파일도 통째로(Mac 의 [열기]와 같음, 파일을 여는 Mac 에서만). onAct(요청) → Promise, onOpen: 없으면 열기 없음
+ */
+export function FileActs({ f, can, onAct, onOpen = null }) {
+  const { t } = useT();
+  const [more, setMore] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const actions = fileActions(f, can, !!onOpen);
+  if (!actions.length) return null;
+  const first = ['stage', 'unstage'].find((a) => actions.includes(a));
+  const rest = ['stage', 'unstage', 'open'].filter((a) => a !== first && actions.includes(a));
+  const label = { stage: t('review.stage'), unstage: t('review.unstage'), open: t('review.openFile') };
+  const run = { stage: () => onAct({ action: 'stage', path: f.path }), unstage: () => onAct({ action: 'unstage', path: f.path }), open: () => onOpen() };
+  const pick = (fn) => { setMore(false); setBusy(true); Promise.resolve(fn()).finally(() => setBusy(false)); };
+  const name = splitPath(f.path).name;
+  return (
+    <div className="rv-fileacts">
+      {first ? <Busy className="btn sm" onClick={run[first]}>{label[first]}</Busy> : null}
+      {rest.length || actions.includes('revert') ? <IconButton icon="More" size={18} label={t('review.moreOf', { name })} busy={busy} onClick={() => setMore(true)} /> : null}
+      <Sheet open={more} onClose={() => setMore(false)} title={name}>
+        {rest.map((a) => <SheetAction key={a} onClick={() => pick(run[a])}>{label[a]}</SheetAction>)}
+        {actions.includes('revert') ? <SheetAction danger onClick={() => pick(() => onAct({ action: 'revert', path: f.path }))}>{t('review.revert')}</SheetAction> : null}
+      </Sheet>
+    </div>
+  );
 }
 
 export function FileRow({ f, staged, writing = false, onOpen }) {
@@ -342,7 +521,8 @@ export function FileRow({ f, staged, writing = false, onOpen }) {
 // 고른 줄은 위아래로 넓힐 수 있어요(from~line).
 const HINT_KEY = 'rv.lineHint';
 const hintSeen = () => { try { return localStorage.getItem(HINT_KEY) === '1'; } catch { return true; } };
-export function FileDiff({ file, state, path, folderName, folder, comments, drafts = [], draft, setDraft, commentKey, onRetry }) {
+// can·onHunk: 묶음마다 [되돌리기]·[담기]·[빼기](Mac ReviewPane 의 묶음 머리와 같은 조건). onHunk({ action, path, hunk(번호), hash(지문) }) → Promise
+export function FileDiff({ file, state, path, folderName, folder, comments = [], drafts = [], draft, setDraft, commentKey, onRetry, lead = true, can = NO_ACT, onHunk = null }) {
   const { t } = useT();
   const byLine = useMemo(() => {
     const m = new Map();
@@ -357,9 +537,11 @@ export function FileDiff({ file, state, path, folderName, folder, comments, draf
   if (state.error) return <ErrorState error={state.error} onRetry={onRetry} />;
   const d = state.res;
   const parts = (d.parts || []).filter((p) => p.hunks.length);
-  const none = d.tooLarge ? 'mobile.review.tooLargePhone' : d.nested || d.dir || d.unreadable ? `review.state.${d.nested ? 'nested' : d.dir ? 'dir' : 'unreadable'}`
+  const none = d.tooLarge ? (d.paged ? 'review.tooLarge' : 'mobile.review.tooLargePhone') : d.nested || d.dir || d.unreadable ? `review.state.${d.nested ? 'nested' : d.dir ? 'dir' : 'unreadable'}`
     : parts.length ? '' : d.binary ? 'review.binaryNote' : 'review.noLines';
-  if (none) return <><AwayNotes drafts={written} commentKey={commentKey} /><p className="rv-hint">{t(none)}</p></>;
+  // 비교할 수 없는 파일(그림 등)·너무 큰 파일은 파일 그대로 폰에서 열어요(Mac ReviewPane 의 FileImage 와 같음, 파일을 여는 Mac 에서만)
+  const whole = (d.binary || d.tooLarge) && !parts.length;
+  if (none) return <><AwayNotes drafts={written} commentKey={commentKey} /><p className="rv-hint">{t(none)}</p>{whole ? <MacFile at={{ path, root: folder }} name={splitPath(path).name} /> : null}</>;
   const away = written.filter((w) => w.text?.trim() && !diffHasLine(d, w.side, w.line)); // 그사이 줄이 바뀌어 제자리가 없는 것
   const writtenAt = (r) => written.find((w) => w.side === sideOf(r) && w.line === lineOf(r));
   const pick = (r, el) => {
@@ -384,7 +566,7 @@ export function FileDiff({ file, state, path, folderName, folder, comments, draf
   return (
     <div className="rv-diff">
       <AwayNotes drafts={away} commentKey={commentKey} />
-      {hint ? <p className="rv-hint rv-first">{t('mobile.review.lineHint')}</p> : null}
+      {hint && lead ? <p className="rv-hint rv-first">{t('mobile.review.lineHint')}</p> : null}
       {parts.map((p) => (
         <section key={p.part} className={`rv-part ${p.part}`}>
           {d.parts.length > 1 ? <h3 className="rv-part-label">{t(`review.part.${p.part}`)}</h3> : null}
@@ -393,8 +575,15 @@ export function FileDiff({ file, state, path, folderName, folder, comments, draf
             const lines = draft ? rows.filter((r) => r.kind !== 'hunk' && r.kind !== 'meta' && sideOf(r) === draft.side).map(lineOf) : [];
             const top = Math.min(...lines);
             const bottom = Math.max(...lines);
+            const tools = onHunk && !d.whole && h.hash ? [
+              p.part === 'unstaged' && can.revert && { action: 'revertHunk', label: t('review.revert'), danger: true },
+              p.part === 'unstaged' && can.stage && { action: 'stageHunk', label: t('review.stage') },
+              p.part === 'staged' && can.unstage && { action: 'unstageHunk', label: t('review.unstage') },
+            ].filter(Boolean) : [];
             return (
-              <div key={hi} className={`rv-code selectable${numbered ? ' numbered' : ''}`} role="table" aria-label={t('ai.parts.diffLabel')} data-hscroll>
+              <React.Fragment key={hi}>
+              {tools.length ? <div className="rv-hunk-tools">{tools.map((x) => <Busy key={x.action} className={`link-btn${x.danger ? ' rv-danger' : ''}`} onClick={() => onHunk({ action: x.action, path, hunk: hi, hash: h.hash })}>{x.label}</Busy>)}</div> : null}
+              <div className={`rv-code selectable${numbered ? ' numbered' : ''}`} role="table" aria-label={t('ai.parts.diffLabel')} data-hscroll>
                 {rows.map((r, i) => {
                   if (r.kind === 'hunk') return i === 0 && !r.text ? null : <div key={i} className="rv-row hunk" role="row"><span className="rv-gut" aria-hidden="true">⋯</span><span className="rv-text">{r.text}</span></div>;
                   const k = lineKey(path, sideOf(r), lineOf(r));
@@ -405,7 +594,7 @@ export function FileDiff({ file, state, path, folderName, folder, comments, draf
                   return (
                     <React.Fragment key={i}>
                       <div className={`rv-row ${r.kind}${span ? ' rv-sel' : ''}${span && lineOf(r) === span.from ? ' from' : ''}${span && lineOf(r) === span.line ? ' to' : ''}`} role="row">
-                        <button type="button" className="rv-line" disabled={r.kind === 'meta'} aria-label={t('review.comment.label', { path, line: lineOf(r) })} onClick={(e) => pick(r, e.currentTarget)}>
+                        <button type="button" className="rv-line" disabled={r.kind === 'meta' || !lineOf(r)} aria-label={t('review.comment.label', { path, line: lineOf(r) })} onClick={(e) => pick(r, e.currentTarget)}>
                           {numbered ? <span className="rv-gut" aria-hidden="true">{lineOf(r) || ''}</span> : null}
                           <span className="rv-mark" aria-hidden="true">{r.kind === 'add' ? '+' : r.kind === 'del' ? '−' : ''}</span>
                           <span className="rv-text">{r.text || '​'}</span>
@@ -436,6 +625,7 @@ export function FileDiff({ file, state, path, folderName, folder, comments, draf
                   );
                 })}
               </div>
+              </React.Fragment>
             );
           })}
         </section>

@@ -129,3 +129,24 @@ button.sf-check:active .sf-mark { opacity: .6; }
 .large-text .sf-owner:has(> .avatar) > span:last-of-type { max-width: calc(100% - 9vw - 44px); } /* 얼굴·이름·› 는 한 줄에 */
 .large-text :is(.sf-faces, .sf-tasks > li) > .nav-text { flex-basis: min(8em, calc(100% - var(--tap))); }
 .large-text .sf-go { margin-left: auto; }
+/* 확인할 것(FlowChecks.jsx, Mac 정보 칸의 확인 카드): 단계 카드 위, 카드마다 작업 카드(.ai-card.wc)와 같은 모양 */
+.sf-checks { display: flex; flex-direction: column; gap: var(--sp-2); margin: var(--sp-2) 0 var(--sp-3); }
+.sf-checks > h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--sub); }
+.sf-checks > h2 > span { font-variant-numeric: tabular-nums; }
+.fc-card { scroll-margin-top: var(--sp-4); }
+.fc-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.fc-items > li { display: flex; align-items: flex-start; gap: var(--sp-2); padding-block: var(--sp-2); }
+.fc-items > li + li { border-top: .5px solid var(--sep); }
+.fc-pick { margin-top: 2px; }
+.fc-item { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.fc-title { font-weight: 600; overflow-wrap: anywhere; }
+.fc-title-field { width: 100%; }
+.fc-done { align-self: flex-end; }
+.fc-owner { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.fc-person { max-width: 100%; }
+.fc-question { display: flex; flex-direction: column; gap: var(--sp-1); }
+.fc-add { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--sp-1); }
+.fc-picks .switch-row { padding-inline: 0; }
+.sf-cond { display: flex; flex-direction: column; gap: var(--sp-2); padding-block: var(--sp-2); }
+.sf-cond .switch-row { padding-inline: 0; }
+.sf-cond > .btn { align-self: flex-start; }

@@ -1,5 +1,5 @@
 // AI에게 묻기의 "참고한 곳" 가운데 사용 안내 줄({ kind: 'guide' })을 Mac·폰이 보여 주는 방식을 고정해요.
-// Mac: "사용 안내 · 제목", 여는 화면(open)이 있으면 누를 때 그 설정 탭을 열어요. 폰: 누를 수 없는 줄이고, 공유 시트의 "다른 채널 글" 경고에 섞이지 않아요.
+// Mac: "사용 안내 · 제목", 여는 화면(open)이 있으면 누를 때 그 설정 탭을 열어요. 폰: 같은 탭의 폰 설정 화면을 열고(mobile/src/ui/ask.js guideScreen), 공유 시트의 "다른 채널 글" 경고에 섞이지 않아요.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -10,18 +10,20 @@ import { koT } from '../core/i18n/index.mjs';
 const src = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const msgRef = (id) => ({ id, roomId: 1, threadId: null, roomTitle: '배포 준비', authorName: '가온', createdAt: '2026-12-05T01:00:00Z', preview: '글' });
 
-test('폰으로 보내는 답: 사용 안내 줄을 버리지 않고 이름·제목만(여는 화면 없음), 잘못된 이름은 버리고 모두 5줄까지', () => {
+test('폰으로 보내는 답: 사용 안내 줄은 이름·제목과 정해 둔 설정 탭(open)만, 잘못된 이름은 버리고 모두 5줄까지', () => {
   const out = slimAsk({ id: 'a', state: 'answer', text: '답', refs: [
     { kind: 'guide', id: 'service-bot', title: '서비스 봇 만들기', open: null },
     msgRef(3),
     { kind: 'guide', id: 'Bad Id!', title: 'x' },
     { kind: 'guide', id: 'isolation', title: '안'.repeat(200), open: 'bot' },
+    { kind: 'guide', id: 'odd-tab', title: 'y', open: 'server' },
   ] });
   assert.deepEqual(out.refs[0], { kind: 'guide', id: 'service-bot', title: '서비스 봇 만들기' });
   assert.equal(out.refs[1].roomId, 1);
-  assert.equal(out.refs.length, 3);
+  assert.equal(out.refs.length, 4);
   assert.equal(out.refs[2].title.length, 80);
-  assert.equal('open' in out.refs[2], false);
+  assert.equal(out.refs[2].open, 'bot', 'Mac 이 여는 설정 탭을 폰도 알아요');
+  assert.equal('open' in out.refs[3], false, '안내 탭 목록(GUIDE_TABS)에 없는 탭은 싣지 않아요');
   const many = slimAsk({ id: 'a', state: 'answer', text: '', refs: [msgRef(1), msgRef(2), msgRef(3), msgRef(4), msgRef(5), { kind: 'guide', id: 'overview', title: '앱 개요' }] });
   assert.equal(many.refs.length, 5);
 });
@@ -52,9 +54,12 @@ test('Mac 답 창: 사용 안내 줄은 "사용 안내 · 제목", 여는 화면
   assert.match(app, /refs: \(turn\.refs \|\| \[\]\)\.filter\(\(r\) => r\.kind !== 'guide'\)/, '공유 확인 창의 출처 채널에 안내 줄을 넣지 않아요');
 });
 
-test('폰 답 창: 사용 안내 줄은 누를 수 없고, 공유 경고의 다른 채널 목록에서 빠져요', () => {
+test('폰 답 창: 사용 안내 줄은 여는 탭이 있으면 눌러서 폰 설정 화면을 열고, 공유 경고의 다른 채널 목록에서 빠져요', () => {
   const ask = src('../mobile/src/ui/Ask.jsx');
   assert.match(ask, /r\.kind === 'guide' \?/);
+  assert.match(ask, /guideScreen\(r\.open, org\) \? \(\s*<button key=\{`g:\$\{r\.id\}`\} type="button" className="ak-src"/);
+  assert.match(ask, /<div key=\{`g:\$\{r\.id\}`\} className="ak-src static">/, '여는 탭이 없으면 누를 수 없는 줄(Mac 과 같음)');
+  assert.match(ask, /if \(r\.kind === 'guide'\) \{ const to = guideScreen\(r\.open, c\.org\); if \(to\) c\.go\(to\); return; \}/);
   assert.match(ask, /t\('ai\.ask\.guideRef', \{ title: r\.title \}\)/);
   assert.match(ask, /turn\.refs\.filter\(\(r\) => r\.kind !== 'guide' && r\.roomId !== pick\.id\)/);
 });

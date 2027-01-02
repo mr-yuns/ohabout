@@ -2,12 +2,14 @@
 // 실행은 내 Mac 이 하고, 묻고 받은 것은 작업 공간 기록에만 남아요(대화에 올리지 않음). 화면·문구·순서는 Mac 작업 공간 패널(WorkspaceParts.jsx)과 같아요.
 // 작업 공간이 없으면 빈 화면 가운데에 [작업 공간 열기] 하나를 보여요. 닫은 뒤 옛 기록이 남아 있으면 기록은 읽기만 하고, 입력칸 자리에 여는 단추를 둬요. 닫기는 Mac 에서 해요.
 // 화면 모양은 확정 시안 23(design/polish-1222/23): 머리 아래 안내는 한 번에 하나, 폴더·브랜치·크기·바뀐 파일은 ⋯ '작업 공간 정보'.
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
-import { readMacOnce } from './macRead.js';
+import { readMacOnce, useMacFlag } from './macRead.js';
 import { AiDraft, aiDraft } from './aiDraft.js';
 import { Busy, Empty, ErrorLine, FailRow, Icon, NavRow, Section, Sheet, Spinner, caretToEnd, errorText, haptic } from './parts.jsx';
 import { AiChat } from './AiParts.jsx';
+import { WorkPlace } from './WorkCards.jsx';
+import { useFileView } from './macFiles.jsx';
 import { AiChip, ModelPane, PaneHead, PickRow, modelParts } from './AiChip.jsx';
 import { TaskModeChip, useChipFit, useMacOptions } from './AiTaskMeter.jsx';
 import { useT } from '@app/lib/i18n.jsx';
@@ -15,6 +17,7 @@ import { WorkspaceDecisionAction } from './WorkspaceDecisionAction.jsx';
 import { HandoffEntry } from './HandoffCard.jsx';
 import TaskChangeNote from './TaskChangeNote.jsx';
 import { pickNoneText, useFolderPick } from './FolderSheet.jsx';
+import { useWorkspaceMenu } from './WorkspaceMenu.jsx';
 import { roomScope } from './aiState.js';
 import { macWhy } from './macWhy.js';
 import { shortAiName } from '../../../app/electron/agentPlatforms.mjs';
@@ -213,9 +216,10 @@ const noteRow = (flow, note, t) => flowStartRow(flow, t) || (flow && note?.text 
  * 사용자가 이미 연 작업 공간에서만 실행합니다.
  */
 // draft: 적던 지시를 둘 곳(aiDraft.js, 채널로 나갔다 오거나 칸을 접어도 남음).
-export function FlowStartBar({ remote, roomId, ws, toast, onWs, draft = null }) {
+export function FlowStartBar({ remote, roomId, ws, toast, onWs, draft = null, onFlowOpen = null }) {
   const { t } = useT();
   const [busy, setBusy] = useState('');
+  const checks = useMacFlag(remote, 'flowChecks') && !!onFlowOpen; // 확인 카드가 있는 Mac: [확인하기]는 진행 단계 화면의 확인할 것으로(Mac 은 정보 칸의 확인 카드로)
   const [own] = useState(() => new AiDraft());
   const keep = draft || own;
   const { note: kept } = useSyncExternalStore(keep.subscribe, keep.snapshot, keep.snapshot);
@@ -228,7 +232,7 @@ export function FlowStartBar({ remote, roomId, ws, toast, onWs, draft = null }) 
   const [writing, setWriting] = useState(''); // '' 접음 · 'kept' 적던 글이 있어 펼쳐 둠 · 'tap' [지시 더하기]를 누름
   useEffect(() => { const n = keep.snapshot().note; setWriting(ofRow(n) && n.text ? 'kept' : ''); }, [keep, roomId, of]);
   if (!row || !ws?.has) return null;
-  const doable = flowStartButtons(row, t).filter((b) => b.id !== 'check');
+  const doable = flowStartButtons(row, t).filter((b) => b.id !== 'check' || checks);
   const canNote = row.buttons.includes('note'); // 보낼 수 없는 동안에도 적던 글은 그대로 보여요
   const run = async (key, fn) => {
     if (busy) return;
@@ -252,9 +256,7 @@ export function FlowStartBar({ remote, roomId, ws, toast, onWs, draft = null }) 
     setWriting('');
     if (r.how === 'queued' && !r.workspace.flow?.queued) toast(flowStartText(t).noteQueued); // 아직 하지 않은 것만 알려요
   });
-  const rowButtons = doable.map((b) => <Busy key={b.id} className={`btn${b.primary ? ' primary' : ''}`} onClick={() => (b.id === 'start' ? start() : b.id === 'unqueue' ? cancelWait() : setWriting('tap'))}>{b.label}</Busy>);
-  // 확인할 것은 단추 대신 한 줄로 알려요: 폰에는 결과 확인 화면이 없어 눌러도 할 수 있는 것이 없어요(DP-77)
-  const checkLine = row.buttons.includes('check') ? <p className="hint">{flowStartText(t).checkOnMac}</p> : null;
+  const rowButtons = doable.map((b) => <Busy key={b.id} className={`btn${b.primary ? ' primary' : ''}`} onClick={() => (b.id === 'start' ? start() : b.id === 'unqueue' ? cancelWait() : b.id === 'check' ? onFlowOpen() : setWriting('tap'))}>{b.label}</Busy>);
   return (
     <div className={`flow-go flow-go-${row.kind}`} role="group" aria-label={row.text}>
       <div className="flow-go-text">
@@ -263,7 +265,6 @@ export function FlowStartBar({ remote, roomId, ws, toast, onWs, draft = null }) 
       </div>
       {writing ? (
         <div className="flow-go-note">
-          {canNote ? null : checkLine}
           <textarea autoFocus={writing === 'tap'} onFocus={writing === 'tap' ? caretToEnd : undefined} value={note} maxLength={4000} placeholder={flowStartText(t).notePlaceholder} aria-label={flowStartText(t).noteButton} disabled={!!busy} onChange={(e) => setNote(e.target.value)} />
           <div className="flow-go-actions">
             <button type="button" className="btn" disabled={!!busy} onClick={() => { if (row.kind === 'kept') setNote(''); setWriting(''); }}>{flowStartText(t).noteCancel}</button>
@@ -271,7 +272,6 @@ export function FlowStartBar({ remote, roomId, ws, toast, onWs, draft = null }) 
           </div>
         </div>
       ) : <>
-        {checkLine}
         {doable.length ? <div className="flow-go-actions">{rowButtons}</div> : null}
       </>}
     </div>
@@ -290,6 +290,8 @@ function NoticeLine({ text, action = null, children }) {
 export function WorkspaceNotes({ remote, roomId, ws, onWs, toast = null }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
+  const memoryOn = useMacFlag(remote, 'wsMemory') && !!remote?.ws?.memoryFile; // 작업 기억(WORK.md)을 폰에서 여는 Mac(Mac 의 [파일 보기]와 같은 파일)
+  const file = useFileView(toast);
   const [mark, setMark] = useState(''); // 시트를 연 때의 작업 기억 지문: 그 뒤로 또 바뀌었으면 Mac 이 표시를 남겨요
   const kind = workspaceNoticeOf(ws, t)?.kind || '';
   useEffect(() => { setOpen(false); }, [roomId]);
@@ -309,15 +311,20 @@ export function WorkspaceNotes({ remote, roomId, ws, onWs, toast = null }) {
       ? <Busy className="link-btn" onClick={done}>{flowStartText(t).sharedNoticeClose}</Busy>
       : <button type="button" className="link-btn" onClick={() => { haptic('tap'); setMark(ws.memoryMark || ''); setOpen(true); }}>{t('mobile.wsScreen.see')}</button>}>
       <Sheet open={open} onClose={() => setOpen(false)} title={short}>
-        <p className="ws-info-note">{flowStartText(t).memoryOnMac}</p>
-        <div className="sheet-actions one"><Busy className="btn primary lg" onClick={done}>{flowStartText(t).memoryOk}</Busy></div>
+        {memoryOn ? null : <p className="ws-info-note">{flowStartText(t).memoryOnMac}</p>}
+        <div className={`sheet-actions${memoryOn ? '' : ' one'}`}>
+          {memoryOn ? <button type="button" className="btn lg" onClick={() => file.open((progress, signal) => remote.ws.memoryFile(roomId, progress, signal), 'WORK.md')}>{flowStartText(t).memoryOpen}</button> : null}
+          <Busy className="btn primary lg" onClick={done}>{flowStartText(t).memoryOk}</Busy>
+        </div>
       </Sheet>
+      {file.shown}
     </NoticeLine>
   );
 }
 
 // place: 이 작업 공간의 방(방 목록 줄). 종류(채널·다이렉트 메시지)로 갈리는 글에 써요. 목록에 없으면 종류 없는 말(core/roomTerms.mjs).
-export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisionId = null, active = true, me, toast, onBack, onViewMessage }) {
+// onMemory: 이 방의 봇 기억 화면(잠긴 값이 되는 서버에서만, ⋯ 항목)
+export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisionId = null, active = true, me, toast, onBack, onViewMessage, onFlowOpen = null, onMemory = null }) {
   const { t } = useT();
   const remote = room.remote;
   const kind = roomKind(place);
@@ -378,6 +385,9 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
   const wsAi = has ? ws.platform || '' : '';
   const wsOpts = useWsOptions(remote, roomId, wsAi, !!wsAi && !!roomId, toast);
   const chipFit = useChipFit(room, wsAi, { opts: wsOpts.opts?.error ? null : wsOpts.opts, later: wsOpts.later });
+  // 기록의 작업 카드(WorkCards.jsx)가 쓰는 이 작업 공간: 글로 가기·진행 단계 화면·기준 문서와 보류 제안의 지금 상태(ws.flow)
+  const workPlace = useMemo(() => ({ roomId, remote, dm: kind, flow: ws?.flow || null, me: me || null, onView: onViewMessage || null, onFlowOpen, onWs: setWs }), [roomId, remote, kind, ws?.flow, me, onViewMessage, onFlowOpen, setWs]);
+  const wsMenu = useWorkspaceMenu({ remote, roomId, ws, place, onMemory, onWs: setWs, toast }); // 정보 시트 아래 ⋯ 항목(Mac 작업 공간 ⋯ 메뉴와 같음)
   const [askModel, setAskModel] = useState(0);
   const [askMode, setAskMode] = useState(0);
   const openModel = () => setAskModel((n) => n + 1);
@@ -395,7 +405,7 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
   const notice = ({ hasLog }) => blocked ? <NoticeLine text={ws.missing ? t('mobile.wsScreen.folderGone') : blocked.text} />
     : !decisionId && has && ws.collaborationStart === 'failed' ? <div className="ws-line"><FailRow text={t('mobile.wsScreen.startFailed')} onRetry={() => open(false)} /></div>
       : hasLog && toReview ? <NoticeLine text={t('mobile.wsScreen.reviewPrivate')} action={<Busy className="btn sm primary" onClick={review}>{t('mobile.wsScreen.reviewGo')}</Busy>} />
-        : has && noteRow(ws.flow, aiDraft(room, me?.id, `room:${roomId}`).snapshot().note, t) ? <FlowStartBar remote={remote} roomId={roomId} ws={ws} toast={toast} onWs={setWs} draft={aiDraft(room, me?.id, `room:${roomId}`)} />
+        : has && noteRow(ws.flow, aiDraft(room, me?.id, `room:${roomId}`).snapshot().note, t) ? <FlowStartBar remote={remote} roomId={roomId} ws={ws} toast={toast} onWs={setWs} draft={aiDraft(room, me?.id, `room:${roomId}`)} onFlowOpen={onFlowOpen} />
           : ws?.sharedNotice || ws?.memoryTaint ? <WorkspaceNotes remote={remote} roomId={roomId} ws={ws} onWs={setWs} toast={toast} />
             : hasLog && offered ? <NoticeLine text={t('mobile.wsScreen.lookLine')} action={<Busy className="btn sm" disabled={!!ws.switchBusy} onClick={() => lookFirst(remote, roomId, setWs, toast)}>{t('mobile.wsScreen.lookGo')}</Busy>} />
               : has && warns.length ? <NoticeLine text={warns[0].text} /> : null;
@@ -405,14 +415,14 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
     : e?.type === 'ai' && e.text && !e.stopped && !e.partial && ws?.has && !isDirect(kind)
       ? <WorkspaceDecisionAction room={room} roomId={roomId} entry={e} me={me} toast={toast} onView={onViewMessage} /> : null;
   return (
-    <AiChat
+    <WorkPlace.Provider value={workPlace}><AiChat
       // ai: 작업 공간 플랫폼(Claude 등). 답 줄의 얼굴이 "작" 글자 하나가 아니라 Mac 처럼 그 에이전트 아이콘으로 보여요(최종 검토 S18)
-      room={room} active={active} scope={roomScope(roomId)} ai={ws?.platform || ''} me={me} toast={toast} onBack={onBack}
+      room={room} active={active} scope={roomScope(roomId)} ai={ws?.platform || ''} me={me} toast={toast} onBack={onBack} dm={place || null}
       // 아래 끝에서 밀어 올려 새로고침하면 기록과 함께 작업 공간 정보(폴더·브랜치·흐름)도 다시 물어요(U-119). Mac 이 꺼져 있으면 위 띠가 알려요.
       onRefresh={() => (remote.mac ? read(true) : null)}
       problem={retryable ? failed.text : ''} onReload={() => read()}
       title={t('workspace.name')} sub={[roomTitle ? (isDirect(kind) ? roomTitle : `# ${roomTitle}`) : roomKindLabel(kind, t), has ? ws.folderLabel : ''].filter(Boolean).join(' · ')}
-      canReview={has} infoTitle={wsText(t).headLabel} info={has ? () => <WorkspaceInfo ws={ws} place={kind} /> : null}
+      canReview={has} infoTitle={wsText(t).headLabel} info={has ? () => <WorkspaceInfo ws={ws} place={kind} /> : null} infoActions={wsMenu.on ? wsMenu.actions : null}
       placeholder={t('ai.chat.idle')}
       composeReady={ws?.has === true && ws.available !== false}
       entryNote={(e) => (e?.taskChange ? <TaskChangeNote e={e} roomId={roomId} remote={remote} toast={toast} /> : null)}
@@ -437,6 +447,6 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
             : offered ? <LookFirst remote={remote} roomId={roomId} ws={ws} toast={toast} onWs={setWs} /> : null}>
         {toReview || (gate && decisionId) ? t('mobile.wsScreen.reviewPrivate') : [t('mobile.wsScreen.onlyMe'), gate && ws.carry ? wsText(t).carryText : ''].filter(Boolean).join(' ')}
       </Empty>}
-    />
+    />{wsMenu.elements}</WorkPlace.Provider>
   );
 }

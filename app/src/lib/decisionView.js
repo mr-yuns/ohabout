@@ -57,6 +57,6 @@ export function revealDecision(roomId, id) {
 export const showAllDecisions = (roomId) => save(roomId, Object.fromEntries(Object.entries(load(roomId)).filter(([, s]) => s !== 'hidden')));
 
 export function useDecisionView(roomId) {
-  useSyncExternalStore(subscribe, () => version);
+  useSyncExternalStore(subscribe, () => version, () => version); // 폰의 글 줄도 같은 것을 써요(서버 그리기로 보는 시험 포함)
   return load(roomId);
 }

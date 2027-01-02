@@ -281,7 +281,7 @@ test('중지는 상용 앱처럼 입력칸의 보내기 자리: 일하는 중 �
   const html = draw('ko', React.createElement(m.AiChat, chat({ working: true, activity: { text: 'x' }, live })));
   assert.match(html, /<button type="button" class="send stop" aria-label="멈추기"[^>]*><span class="stop-square" aria-hidden="true"><\/span><\/button>/);
   assert.match(html, /class="ai-status quiet"><span class="sr-only" aria-live="polite"><\/span><button type="button" class="ai-status-line now" aria-expanded="false" aria-description="지금 하는 일"><i class="spin sm work" aria-hidden="true">(?:<b [^>]*><\/b>){6}<\/i><span class="ai-status-text"><span class="live-time">명령을 실행하는 중 · 5초<\/span><\/span><span class="ai-status-chev"><svg(?:(?!<\/svg>).)*<\/svg><\/span><\/button><\/div>/, '상태 줄은 O 고리와 지금 하는 일·시계, 누르면 지금 하는 일(중지 단추 없음)');
-  assert.doesNotMatch(html, /id="turn-now"/, '누르기 전에는 펼치지 않음');
+  assert.doesNotMatch(html, /ai-status-now/, '누르기 전에는 펼치지 않음');
   assert.ok(html.indexOf('class="ai-status quiet"') > html.indexOf('class="ai-composer-wrap"') && html.indexOf('class="ai-status quiet"') < html.indexOf('class="composer-wrap"'), '상태 줄은 기록 밖 입력칸 바로 위 한 자리(설계 agent-activity P2)');
   assert.ok(draw('en', React.createElement(m.AiChat, chat({ working: true, activity: { text: 'x' }, live }))).includes('class="send stop" aria-label="Stop"'));
   const idle = draw('ko', React.createElement(m.AiChat, chat()));

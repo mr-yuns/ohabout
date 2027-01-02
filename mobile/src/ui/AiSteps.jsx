@@ -5,18 +5,22 @@
 //   LiveText    일하는 중 글 "명령을 실행하는 중 · 1분 3초"(지금 하는 일은 lib/aiDoing.js, 1초마다 이 글만 다시 그림): 입력칸 위 상태 줄(AiTasks.jsx StatusStrip)의 앞부분
 //   TodoStrip   일하는 중 입력칸 위의 할 일 줄 · AiDock 입력칸 위에 모은 기다리는 승인·질문·계획 카드
 import React, { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Markdown } from '@app/lib/markdown.jsx';
+import { LocalFiles, Markdown, OUT_TOKEN, fileLink, localFileRef, looksLikeFile, namesAt } from '@app/lib/markdown.jsx';
 import { usePacedText } from '@app/lib/pacedReveal.js';
 import { useT } from '@app/lib/i18n.jsx';
 import {
   APPROVAL_STATE, STATUS_LABEL, askedText, blockedText, dockIndex, dockedGroup, dockedWaitKind, dockedWaitText, dockParts, dockStep, showPlan, elapsedText, groupLabel, groupParts, keptPlan, groupStatus, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, nestParts,
-  failNote, partTarget, picsOf, shownTarget, thinkingLabel, todoLabel, todoStrip, toolMeta,
+  agentStats, diffRows, failNote, partTarget, picsOf, quietLabel, shownTarget, thinkingLabel, todoLabel, todoStrip, toolMeta,
 } from '@app/lib/aiParts.js';
-import { Icon, haptic } from './parts.jsx';
+import { Busy, FailRow, Icon, Sheet, errorText, haptic } from './parts.jsx';
+import { externalLinkProps, splitUrlTail } from '@app/lib/externalLink.js';
+import { StepSrc, canFetch, stepGone, useStepData, useStepSrc } from './stepData.js';
+import './stepBody.css';
 import { DiffN } from './Review.jsx';
 import { AgentOpen, PicStrip } from './agentOpen.js';
 import { agentRefOf } from '@app/lib/agentPane.js';
 import { joinAsks, toldAsks } from '@app/lib/askRows.js';
+import { partMatches } from '@app/lib/chatFind.js';
 import { liveAgents, nowDoing } from '@app/lib/turnProgress.js';
 import { TurnFlow } from './TurnProgress.jsx';
 import { usePressGuard } from '@app/lib/pressGuard.js';
@@ -30,18 +34,21 @@ import { LIVE_STATES, hasRunningCommand, partTaskState, quietFor, span, stateWor
 import { Shimmer } from '@app/ui/Shimmer.jsx';
 import { stepLabel } from '../../../app/electron/ai/toolSteps.mjs';
 import { shownOutput, shownStatus } from '../../../app/electron/ai/denyText.mjs';
+import { useMacFileOpen } from './macFiles.jsx';
 
 // 작업판(Mac 이 보낸 extra.tasks, 설계 agent-visibility): 기록·진행 속 보조 AI 줄이 차례가 끝난 뒤에도 지금 상태를 보이고,
 // 일하는 중 줄이 "보조 에이전트 2개"·"소식 없음"을 셉니다. byId 가 null 이면(옛 Mac·작업판을 주지 않는 플랫폼, aiFeed.js feedBoard) 조각의 상태만 봅니다.
 // offAt: Mac 이 끊긴 때(이어져 있으면 0). 그동안은 도는지 알 수 없어 시계를 그때에 멈추고, 고리·반짝임을 그리지 않고, 멈추기 단추를 꺼 둬요.
-export const Board = createContext({ byId: null, skew: 0, heardAt: 0, lastAt: 0, offAt: 0 });
+export const Board = createContext({ byId: null, skew: 0, lastAt: 0, offAt: 0 });
+// 진행 소식을 마지막으로 받은 때: 조각이 올 때마다 바뀌어 Board 와 나눠요(Board 를 읽는 지난 답들이 조각마다 다시 그려지지 않게). 읽는 곳은 하는 중 줄의 시계뿐
+const Heard = createContext(0);
 export function TaskBoard({ tasks, skew = 0, heardAt = 0, offAt = 0, children }) {
   const value = useMemo(() => {
     const list = Array.isArray(tasks) ? tasks : [];
     const live = list.filter((x) => LIVE_STATES.has(x.state));
-    return { byId: Array.isArray(tasks) ? new Map(list.map((x) => [x.id, x])) : null, skew, heardAt, lastAt: Math.max(0, ...live.map((x) => Number(x.lastAt) || 0)), offAt };
-  }, [tasks, skew, heardAt, offAt]);
-  return <Board.Provider value={value}>{children}</Board.Provider>;
+    return { byId: Array.isArray(tasks) ? new Map(list.map((x) => [x.id, x])) : null, skew, lastAt: Math.max(0, ...live.map((x) => Number(x.lastAt) || 0)), offAt };
+  }, [tasks, skew, offAt]);
+  return <Board.Provider value={value}><Heard.Provider value={heardAt}>{children}</Heard.Provider></Board.Provider>;
 }
 
 // 보조 AI·백그라운드 명령 줄의 작업 상태 꼬리: "돌고 있음 · 2분 10초", "한도로 멈춤"(잘 끝난 것은 꼬리 없음)
@@ -64,6 +71,10 @@ function TaskTail({ p }) {
 // 단계 줄 안에서 필요한 바깥 값: 누구의 대화인지(승인 줄의 주어)·글을 어떻게 그릴지·자세히인지·기다리는 승인 칸 연결
 // 안에 든 것이 있는 줄을 모두 펼친 채 그려요: 펼친 모양을 한꺼번에 볼 때(시험·견본 그림)와 승인한 일 하나만 연 판(WorkSheet.jsx). 그 밖의 화면은 늘 닫힌 채 시작해요.
 export const StepsOpen = createContext(false);
+// 대화 안 찾기의 찾는 말(Mac AiParts FindQuery 와 같음): 찾는 동안 그 말이 든 접힌 줄(생각·도구·고친 파일)을 펼쳐 보여요. 받아 둔 글에서만 찾아요(더 가진 조각은 펼칠 때 받음)
+export const FindText = createContext('');
+/** 조각들 가운데 찾는 말이 든 것이 있는지(없는 말이면 false) */
+export const foundIn = (q, parts) => !!q && (parts || []).some((x) => partMatches(x, q));
 const Steps = createContext({ ai: '', scope: null, verbose: false, awaiting: false, me: null, streamingId: '' });
 // 입력칸 위 승인 칸에 올라가 있는 요청 번호들({ ids: Set, focus(id) }): 말풍선 안에는 그 자리의 한 줄만 남기고, 누르면 승인 칸으로 갑니다.
 const Docked = createContext(null);
@@ -127,12 +138,15 @@ const stepName = (memo, p) => {
 // onPress: 펼치는 대신 다른 화면으로 가는 줄(보조 에이전트 줄 → 상세 화면, 설계 agent-activity P4). 끝에 › 를 그려요.
 // p: 그 줄의 조각(펼침을 차례가 끝난 뒤에도 기억, stepName)
 // why: 실패한 까닭 한 줄. 펼치지 않아도 머리 아래에 보여요(whyShut: 접혀 있을 때만. 펼치면 안의 줄이 말하는 묶음)
-function Step({ p = null, mark, label, target = '', tail = null, kids = null, body = null, className = '', open: initial = false, onPress = null, why = '', whyShut = false }) {
+function Step({ p = null, mark, label, target = '', targetClass = '', tail = null, kids = null, body = null, className = '', open: initial = false, onPress = null, why = '', whyShut = false }) {
   // 생각·명령 같은 줄은 보기 방식과 상관없이 닫힌 채(> 표시) 시작해요(2026-12-16 소유자, Mac Fold 와 같음). 자세히 보기는 묶지 않고 한 줄씩 보일 뿐이에요.
   const openAll = useContext(StepsOpen);
   const memo = useContext(StepMemo);
-  const [open, set] = useState(() => ((initial || openAll) && !!(kids || body)) || opened.has(stepName(memo, p)));
+  const found = foundIn(useContext(FindText), p ? [p] : null) && !!(kids || body);
+  const [own, set] = useState(() => ((initial || openAll) && !!(kids || body)) || opened.has(stepName(memo, p)));
+  const open = own || found;
   const setOpen = (v) => { const name = stepName(memo, p); if (name) { if (v) opened.add(name); else opened.delete(name); } set(v); };
+  // 찾느라 펼쳐진 줄을 누르면 그 줄의 내 펼침만 바뀌어요(찾기를 닫으면 내가 정한 대로)
   const ref = useRef(null);
   const clipped = useClipped(ref, open);
   const can = !!(kids || body) || clipped || open;
@@ -140,7 +154,7 @@ function Step({ p = null, mark, label, target = '', tail = null, kids = null, bo
     <>
       {mark}
       <span className="ai-step-label">{label}</span>
-      {target ? <span className="ai-step-target">{target}</span> : null}
+      {target ? <span className={`ai-step-target${targetClass ? ` ${targetClass}` : ''}`}>{target}</span> : null}
       {tail}
       {onPress ? <Icon.Right size={12} /> : can ? <Icon.Chevron open={open} size={12} /> : <span className="ai-step-caret" aria-hidden="true" />}
     </>
@@ -156,23 +170,116 @@ function Step({ p = null, mark, label, target = '', tail = null, kids = null, bo
   );
 }
 
-const isCommand = (p) => p.group === 'command' || p.tool === 'Bash' || p.tool === 'command';
-// 도구 줄을 펼친 안(Mac 의 ToolBody 와 같은 차례): 명령은 "$ 명령", 받은 출력이 있으면 결과(긴 줄은 접어 넘기고, 높이를 넘으면 칸 안에서 밀어 봐요).
-// Mac 은 명령 단계에만 명령과 앞뒤만 남긴 출력을 보내요(docs/remote-ai.md). output 칸이 있으면(빈 글이어도) 받은 것이고,
-// 칸이 없을 때(옛 Mac·기록 쪽의 자리가 모자라 뺀 오래된 단계)만 출력은 Mac 에서 본다고 알려요.
+export const isCommand = (p) => p.group === 'command' || p.tool === 'Bash' || p.tool === 'command';
+// 도구 줄을 펼친 안(Mac 의 ToolBody 와 같은 차례): 명령은 "$ 명령", 그 밖의 도구는 받은 입력, 그리고 결과(주소는 눌러 열고, 높이를 넘으면 칸 안에서 밀어 봐요).
+// Mac 은 명령의 앞뒤만 남긴 출력을 바로 보내고, 그 밖의 도구와 잘린 명령은 more 만 달아 둬요(docs/remote-ai.md). 펼치면 그 조각 하나를 받아 와요(stepData.js).
+// 잘린 결과는 [전체 보기]로 잘리지 않은 출력을 받아요. 받을 길이 없을 때(옛 Mac·보조 에이전트 판)만 출력은 Mac 에서 본다고 알려요.
 export const toolInput = (p) => String(p.input || (isCommand(p) ? p.target : '') || '').trim();
 export const toolOutput = (p) => shownOutput(p).trimEnd();
-function ToolBody({ p }) {
+/** 받은 출력과 지금 보이는 출력 중 긴 것(실행 중인 명령은 받은 뒤에도 출력이 늘어요) */
+export const outputOf = (d, p) => { const live = toolOutput(p); const got = typeof d?.output === 'string' ? d.output.trimEnd() : ''; return got.length > live.length ? got : live; };
+const openUrl = (u) => { haptic('tap'); window.room.openExternal?.(u); };
+const URL_IN = /https?:\/\/[^\s"'<>()]+/g;
+// 출력 속 파일 경로를 여는 도구 묶음(Mac ToolBody 의 paths 와 같음)
+const PATH_GROUPS = new Set(['read', 'search', 'command', 'other', 'mcp', 'browser', 'control']);
+export const outputPaths = (p) => PATH_GROUPS.has(p?.group);
+/** 출력 한 줄: 주소는 눌러 열고, 파일 경로는 그 대화의 폴더 안에 있는 파일일 때만 눌러 폰에서 열어요(Mac OutputLine 과 같음, 있는지는 Mac 에 모아 물음) */
+function OutLine({ line, opener }) {
+  const parts = [];
+  let last = 0;
+  for (const m of line.matchAll(OUT_TOKEN)) {
+    let t = m[0];
+    if (m.index < last) continue;
+    if (m.index > last) parts.push(line.slice(last, m.index));
+    if (/^https?:/.test(t)) {
+      const { url, tail } = splitUrlTail(t);
+      parts.push(<a key={m.index} className="ai-step-link" {...externalLinkProps(url, openUrl)}>{url}</a>, tail);
+    } else {
+      const names = t.startsWith('/') || looksLikeFile(t) ? namesAt(line, m.index, t) : [];
+      const link = fileLink(names, (x) => localFileRef(x, opener.folder, opener.allowed), opener, m.index);
+      if (link) [t] = names;
+      parts.push(link || t);
+    }
+    last = m.index + t.length;
+  }
+  if (last < line.length) parts.push(line.slice(last));
+  return parts;
+}
+/** 출력 속 주소를 눌러 여는 글로(아주 긴 출력은 글자 그대로, Mac ToolOutput 과 같음). paths: 파일 경로도 여는 도구(outputPaths)이고 Mac 이 파일을 열어 줄 때(LocalFiles) */
+export function Linked({ text, paths = false }) {
+  const files = useContext(LocalFiles);
+  const opener = paths && files?.folder && files.open ? files : null;
+  if (text.length > 20000 || (!opener && !text.includes('http'))) return text;
+  if (opener) return text.split('\n').map((l, i) => <React.Fragment key={i}>{i > 0 && '\n'}<OutLine line={l} opener={opener} /></React.Fragment>);
+  const out = [];
+  let last = 0;
+  for (const m of text.matchAll(URL_IN)) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    const { url, tail } = splitUrlTail(m[0]);
+    out.push(<a key={m.index} className="ai-step-link" {...externalLinkProps(url, openUrl)}>{url}</a>, tail);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+/** 받는 중·받지 못함 한 줄. gone: 다시 물어도 같은 실패(옛 Mac·지워진 줄)일 때 보일 글 */
+function StepWait({ got, gone }) {
+  const { t } = useT();
+  if (got.busy) return <p className="ai-step-note">{t('mobile.notices.loading')}</p>;
+  if (!got.error) return null;
+  if (stepGone(got.error)) return <p className="ai-step-note">{gone}</p>;
+  return <FailRow error={got.error} onRetry={got.retry} local fit />;
+}
+/** 잘리지 않은 결과(Mac 이 따로 둔 출력 전체)를 아래에서 올라오는 판에 */
+function FullOutput({ p, open, onClose }) {
+  const { t } = useT();
+  const got = useStepData(p, open, true);
+  const text = String(got.data?.full ?? '').trimEnd();
+  return (
+    <Sheet open={open} onClose={onClose} full title={t('ai.parts.fullResult', { name: stepLabel(p) || p.tool || t('ai.parts.tool') })}>
+      <div className="ai-step-whole">
+        {text ? <pre className="ai-step-pre out all selectable"><Linked text={text} paths={outputPaths(p)} /></pre> : null}
+        {got.data?.fullCut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null}
+        <StepWait got={got} gone={t('mobile.aiParts.longCut')} />
+      </div>
+    </Sheet>
+  );
+}
+/** 결과 머리의 [전체 보기](Mac 이 잘리지 않은 출력을 따로 둔 일만): 누르면 판으로 */
+export function AllOutput({ p }) {
+  const { t } = useT();
+  const [all, setAll] = useState(false);
+  return <><button type="button" className="link-btn ai-step-all" onClick={() => { haptic('select'); setAll(true); }}>{t('ai.parts.viewAll')}</button><FullOutput p={p} open={all} onClose={() => setAll(false)} /></>;
+}
+// [열기](Mac 의 useOpenLink 와 같은 조건): 고친 파일은 끝났고 가린 파일·보조 에이전트의 것이 아닐 때, 다룬 파일(읽은 파일·본 그림)은 작업 폴더 안의 자리(open)가 온 것만.
+// 자리는 Mac 이 작업 폴더에 대한 상대 경로로만 보내요(remotePath.mjs). 파일을 여는 Mac(info.files)이 아니면 useMacFileOpen 이 없어 두지 않아요
+export const openableEdit = (p) => !!p.path && !p.hidden && !p.sub && p.status === 'done';
+// diff: 고친 파일이면 그 고친 내용도 넘겨 보기 화면에 [바뀐 곳|전체]가 Mac FilePane 처럼 생겨요
+function OpenOnMac({ at, mac, diff = '' }) {
+  const { t } = useT();
+  const line = Number.isSafeInteger(at.line) && at.line > 0 ? at.line : 0;
+  return <button type="button" className="link-btn ai-step-open" onClick={() => mac.open({ path: at.path, ...(at.root ? { root: at.root } : {}) }, at.path.split('/').pop() || at.path, line, line, diff)}>{t('ai.parts.open')}<Icon.Doc size={14} /></button>;
+}
+export function ToolBody({ p }) {
   const { t } = useT();
   const command = isCommand(p);
-  const input = toolInput(p);
-  const output = toolOutput(p);
-  const received = typeof p.output === 'string';
+  const got = useStepData(p, true);
+  const d = got.data;
+  const input = typeof d?.input === 'string' ? d.input.trim() : toolInput(p);
+  const output = outputOf(d, p);
+  const received = typeof p.output === 'string' || typeof d?.output === 'string';
+  const url = d?.url || p.url || '';
+  const src = useContext(StepSrc);
+  const mac = useMacFileOpen();
   return (
     <>
+      {url ? <a className="link-btn ai-step-open" title={url} {...externalLinkProps(url, openUrl)}>{t('ai.parts.open')}<Icon.Out size={14} /></a> : null}
+      {!url && mac && p.open ? <OpenOnMac at={p.open} mac={mac} /> : null}
       {input ? <pre className={`ai-step-pre selectable${command ? ' cmd' : ''}`}>{command ? <span className="ai-step-prompt" aria-hidden="true">$ </span> : null}{input}</pre> : null}
-      {output ? <><p className="ai-step-out-head">{t('ai.parts.result')}</p><pre className="ai-step-pre out selectable">{output}</pre></> : null}
-      {command && !received ? <p className="ai-step-note">{t('mobile.aiParts.outputOnMac')}</p> : null}
+      {d?.inputCut ? <p className="ai-cut">{t('mobile.aiParts.cut')}</p> : null}
+      {output ? <><p className="ai-step-out-head">{t('ai.parts.result')}{d?.hasFull ? <AllOutput p={p} /> : null}</p><pre className="ai-step-pre out selectable"><Linked text={output} paths={outputPaths(p)} /></pre></> : null}
+      <StepWait got={got} gone={t(command ? 'mobile.aiParts.outputOnMac' : 'mobile.aiParts.longCut')} />
+      {command && !received && !canFetch(src, p) ? <p className="ai-step-note">{t('mobile.aiParts.outputOnMac')}</p> : null}
     </>
   );
 }
@@ -187,16 +294,43 @@ const states = (p, extra = null) => (
 /** 승인·막힘의 글이 있는지(AskLines 가 그릴 것이 있는지) */
 export const hasAsks = (p) => toldAsks(p).length > 0 || !!blockedText(p);
 /**
- * 그 단계를 어떻게 승인했는지(승인한 요청은 그 단계의 줄에 들어 있어요, @app/lib/askRows.js). 되돌리기는 Mac 에서만 해요.
- * 사람이 거절하지 않았는데 막힌 일이면 무엇이 막았는지와 적힌 까닭(blockedWhy: 결과를 받지 않는 단계에 Mac 이 보내 줌)도
+ * 저절로 허락한 승인의 [되돌리기](Mac AskUndo 와 같은 길, info.askUndo 인 Mac): 대화 화면이 줘요(AiParts useAskUndo).
+ * { state(token) → 'can' | 'done' | '', want(token): 모르는 번호면 Mac 에 다시 물음, run(token) → Promise }. 없으면(옛 Mac) 단추 없이 글만
+ */
+export const AskUndo = createContext(null);
+function UndoAskButton({ token }) {
+  const { t } = useT();
+  const undo = useContext(AskUndo);
+  return <Busy className="link-btn ai-step-undo" onClick={() => undo.run(token)}>{t('ai.permit.undo')}</Busy>;
+}
+/** 번호가 있는 승인 줄들을 Mac 에 물어 둬요(처음 보는 번호만) */
+function useAskUndo(asks) {
+  const undo = useContext(AskUndo);
+  const tokens = asks.map((a) => a.undo).filter(Boolean).join(',');
+  useEffect(() => { if (undo && tokens) for (const x of tokens.split(',')) undo.want(x); }, [undo, tokens]);
+  return undo;
+}
+/**
+ * 그 단계를 어떻게 승인했는지(승인한 요청은 그 단계의 줄에 들어 있어요, @app/lib/askRows.js). 묻지 않기로 한 것은 무엇을 묻지 않는지 그대로(Mac AskLine 과 같은 글),
+ * 되돌릴 수 있으면 [되돌리기], 되돌렸으면 다시 묻는다고. 사람이 거절하지 않았는데 막힌 일이면 무엇이 막았는지와 적힌 까닭(blockedWhy: 결과를 받지 않는 단계에 Mac 이 보내 줌)도
  */
 export function AskLines({ p }) {
   useT(); // 언어를 바꾸면 다시 그림
   const asks = toldAsks(p);
+  const undo = useAskUndo(asks);
   if (!hasAsks(p)) return null;
   const many = p.asked?.length > 1; // 한 호출이 여러 앱을 물었으면(컴퓨터 사용) 앱마다
-  const lines = [...new Set([blockedText(p), blockedText(p) ? p.blockedWhy : '', ...asks.map((a) => [many && p.group === 'control' ? a.tool : '', askedText(a, { brief: true })].filter(Boolean).join(' · '))].filter(Boolean))];
-  return lines.map((x) => <p key={x} className="ai-step-note selectable">{x}</p>);
+  const blocked = [...new Set([blockedText(p), blockedText(p) ? p.blockedWhy : ''].filter(Boolean))];
+  const seen = new Set(blocked);
+  const rows = [];
+  for (const a of asks) {
+    const state = (a.undo && undo?.state(a.undo)) || '';
+    const text = [many && p.group === 'control' ? a.tool : '', askedText(a, { undone: state === 'done' })].filter(Boolean).join(' · ');
+    if (!a.undo && seen.has(text)) continue; // 되돌리기는 승인마다 달라 글이 같아도 줄이지 않아요(Mac askedOnce)
+    seen.add(text);
+    rows.push({ key: a.id || a.approvalId || text, text, token: state === 'can' && quietLabel(a) ? a.undo : '' });
+  }
+  return <>{blocked.map((x) => <p key={x} className="ai-step-note selectable">{x}</p>)}{rows.map((r) => <p key={r.key} className="ai-step-note"><span className="selectable">{r.text}</span>{r.token ? <UndoAskButton token={r.token} /> : null}</p>)}</>;
 }
 
 function ToolRow({ p, kids }) {
@@ -205,17 +339,24 @@ function ToolRow({ p, kids }) {
   const Pics = useContext(PicStrip);
   const refs = picsOf(p);
   const n = Pics && refs.length ? 0 : imageCount(p); // 그림을 줄 아래에 보이면 셈은 적지 않아요
+  const board = useContext(Board);
+  // 보조 에이전트: "도구 12개 · 3분"(작업판의 수가 있으면 그것을, Mac ToolPart 와 같음)
+  const task = board.byId?.get(p.task?.id);
+  const stats = p.group === 'agent' ? agentStats(kids || [], task && (task.tools || task.tokens) ? { tools: task.tools || 0, tokens: task.tokens || 0, ms: 0 } : p.stats) : '';
   const tail = states(p, <>
     {n > 0 ? <span className="ai-step-state">{t('ai.parts.imageCount', { n })}</span> : null}
     {meta ? <span className={`ai-step-state${Number.isInteger(p.exit) && p.exit !== 0 ? ' error' : ''}`}>{meta}</span> : null}
+    {stats ? <span className="ai-step-state">{stats}</span> : null}
   </>);
-  const board = useContext(Board);
   const why = failNote(p); // 브라우저·컴퓨터 사용이 실패한 까닭: 펼치지 않아도 보이는 자리에
   const note = board.byId?.get(p.task?.id)?.summary || (why ? '' : p.note) || '';
   const sub = kids?.length || note ? <>{note ? <p className="ai-step-note">{note}</p> : null}{kids?.length ? <PartRows parts={kids} nested /> : null}</> : null;
   const taskLive = LIVE_STATES.has(partTaskState(p, board.byId));
   const mark = <span className="ai-step-mark"><Mark status={shownStatus(p)} kind={p.group} />{taskLive && p.status !== 'running' ? <i className="ai-task-dot sm run" aria-hidden="true" /> : null}</span>;
-  const body = hasAsks(p) || toolInput(p) || toolOutput(p) ? <><AskLines p={p} />{toolInput(p) || toolOutput(p) ? <ToolBody p={p} /> : null}</> : null;
+  const src = useContext(StepSrc);
+  const mac = useMacFileOpen();
+  const io = !!(toolInput(p) || toolOutput(p) || p.url || (mac && p.open) || canFetch(src, p));
+  const body = hasAsks(p) || io ? <><AskLines p={p} />{io ? <ToolBody p={p} /> : null}</> : null;
   const openAgent = useContext(AgentOpen);
   const press = openAgent && p.group === 'agent' ? () => openAgent(agentRefOf(p)) : null;
   const step = <Step p={p} onPress={press} className={p.sub ? 'sub' : ''} mark={mark} label={`${p.sub ? '↳ ' : ''}${stepLabel(p) || p.tool || t('ai.parts.tool')}`} target={partTarget(p)} why={why} tail={<>{tail}{p.task?.id ? <TaskTail p={p} /> : null}</>} kids={sub} body={body} />;
@@ -223,8 +364,47 @@ function ToolRow({ p, kids }) {
 }
 
 export const diffLabel = (p, t) => t(p.created ? 'mobile.aiState.fileCreate' : 'chat.approval.tools.edit');
+/** 고친 내용을 줄마다(옛·새 줄 번호, +/−, Mac DiffText 와 같은 표, @app/lib/aiParts.js diffRows) */
+export function DiffLines({ text }) {
+  const { t } = useT();
+  const { rows, numbered } = useMemo(() => diffRows(text), [text]);
+  return (
+    <div className={`step-diff selectable${numbered ? ' numbered' : ''}`} role="table" aria-label={t('ai.parts.diffLabel')}>
+      {rows.map((r, i) => (r.kind === 'hunk' ? (
+        <div key={i} className="step-diff-row hunk" role="row"><span className="step-diff-gut" aria-hidden="true">⋯</span>{numbered ? <span className="step-diff-gut" aria-hidden="true" /> : null}<span className="step-diff-mark" aria-hidden="true" /><span className="step-diff-text">{r.text}</span></div>
+      ) : (
+        <div key={i} className={`step-diff-row${r.kind === 'add' ? ' add' : r.kind === 'del' ? ' del' : r.kind === 'meta' ? ' meta' : ''}`} role="row">
+          {numbered ? <><span className="step-diff-gut" aria-hidden="true">{r.old || ''}</span><span className="step-diff-gut" aria-hidden="true">{r.new || ''}</span></> : null}
+          <span className="step-diff-mark" aria-hidden="true">{r.kind === 'add' ? '+' : r.kind === 'del' ? '−' : ''}</span>
+          <span className="step-diff-text">{r.text || '\u200b'}</span>
+        </div>
+      )))}
+    </div>
+  );
+}
+const failedEdit = (p) => ['error', 'denied'].includes(p.status);
+/** 고친 줄을 펼친 안: 고친 내용과, 실패·거절한 고침이 왜 안 됐는지(Mac DiffBody 와 같음). 바로 오지 않은 것은 펼칠 때 받아요 */
+export function DiffBody({ p }) {
+  const { t } = useT();
+  const got = useStepData(p, !p.diff || failedEdit(p));
+  const diff = p.diff || got.data?.diff || '';
+  const why = failedEdit(p) ? String(got.data?.output ?? shownOutput(p)).trim() : '';
+  const mac = useMacFileOpen();
+  return (
+    <>
+      {mac && openableEdit(p) ? <OpenOnMac at={p} mac={mac} diff={diff} /> : null}
+      {p.hidden ? <p className="ai-step-note">{t('ai.parts.hidden')}</p> : null}
+      {diff ? <DiffLines text={diff} /> : null}
+      {why ? <>{blockedText(p) ? null : <p className="ai-step-out-head">{t(p.status === 'denied' ? 'ai.parts.deniedWhy' : 'ai.parts.failedWhy')}</p>}<pre className="ai-step-pre out why selectable">{why}</pre></> : null}
+      <StepWait got={got} gone={t('mobile.aiParts.longCut')} />
+    </>
+  );
+}
+export const hasDiffBody = (p, src, mac = null) => !!(p.diff || p.hidden || (failedEdit(p) && shownOutput(p).trim()) || canFetch(src, p) || (mac && openableEdit(p)));
 function DiffRow({ p }) {
   const { t } = useT();
+  const src = useContext(StepSrc);
+  const mac = useMacFileOpen();
   const live = p.status === 'running' || ['error', 'denied', 'stopped'].includes(p.status);
   const tail = (
     <>
@@ -232,7 +412,8 @@ function DiffRow({ p }) {
       {states(p)}
     </>
   );
-  return <Step p={p} className={p.sub ? 'sub' : ''} mark={live ? <Mark status={shownStatus(p)} kind="edit" /> : <Icon.Edit size={14} className="ai-kind" />} label={diffLabel(p, t)} target={p.file} tail={tail} body={hasAsks(p) ? <AskLines p={p} /> : null} />;
+  const more = hasDiffBody(p, src, mac);
+  return <Step p={p} className={p.sub ? 'sub' : ''} mark={live ? <Mark status={shownStatus(p)} kind="edit" /> : <Icon.Edit size={14} className="ai-kind" />} label={diffLabel(p, t)} target={p.file} tail={tail} body={hasAsks(p) || more ? <><AskLines p={p} />{more ? <DiffBody p={p} /> : null}</> : null} />;
 }
 
 function GroupRow({ g }) {
@@ -242,35 +423,55 @@ function GroupRow({ g }) {
   return <Step p={g} mark={<Mark status={status} kind={g.group} />} label={groupLabel(g)} target={targets} why={failNote(g)} whyShut kids={<div className="ai-step-list">{g.items.map((x) => <ToolRow key={x.id} p={x} />)}</div>} />;
 }
 
+// 생각 줄: 닫힌 채 시작하고(Mac 과 같음), 누르면 생각한 글을 펼쳐요. Mac 은 글을 줄여 보내지 않고 더 가졌다고만(more) 해 두어 펼칠 때 받아요.
 function ThinkingRow({ p }) {
   useT();
   const { offAt } = useContext(Board);
+  const src = useContext(StepSrc);
+  const label = p.done || offAt ? thinkingLabel(p) : <Shimmer text={thinkingLabel(p)} />;
+  // '생각함 · 3초 · 실패 원인 찾기': 제목도 ' · '로 이어 붙여요(줄 머리 간격만큼 벌어지지 않게, 점검 PX-039)
+  const title = p.title ? `· ${p.title}` : '';
+  if (p.text || canFetch(src, p)) return <Step p={p} className="think" mark={<Icon.Bulb size={14} className="ai-kind" />} label={label} target={title} targetClass="plain think-title" body={<ThinkBody p={p} />} />;
   return (
     <div className="ai-step static">
       <div className="ai-step-head">
         <Icon.Bulb size={14} className="ai-kind" />
-        {p.done || offAt ? <span className="ai-step-label">{thinkingLabel(p)}</span> : <Shimmer text={thinkingLabel(p)} />}
-        {/* '생각함 · 3초 · 실패 원인 찾기': 제목도 ' · '로 이어 붙여요(줄 머리 간격만큼 벌어지지 않게, 점검 PX-039) */}
-        {p.title ? <span className="ai-step-target plain think-title">{`· ${p.title}`}</span> : null}
+        {p.done || offAt ? <span className="ai-step-label">{label}</span> : label}
+        {title ? <span className="ai-step-target plain think-title">{title}</span> : null}
       </div>
     </div>
   );
 }
+function ThinkBody({ p }) {
+  const { t } = useT();
+  const got = useStepData(p, !p.text);
+  const text = p.text || got.data?.text || '';
+  return (
+    <>
+      {text ? <div className="ai-think-text"><Markdown html chunked conversation text={text} names={NO_NAMES} /></div> : null}
+      {got.data?.textCut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null}
+      <StepWait got={got} gone={t('mobile.aiParts.longCut')} />
+    </>
+  );
+}
 
 const NO_NAMES = [];
+const NO_ASKS = [];
 // 쓰는 중인 글: 고른 속도로 단어씩 드러내고 막 드러난 단어만 짧게 나타나요(Mac 의 PacedMarkdown 과 같은 규칙).
 const PacedText = memo(function PacedText({ text, live, me }) {
   const paced = usePacedText(text, live);
-  return <Markdown html chunked text={paced.text} names={NO_NAMES} me={me?.name} streaming={live || paced.text.length < text.length} fade={paced.fade} />;
+  return <Markdown html chunked conversation text={paced.text} names={NO_NAMES} me={me?.name} streaming={live || paced.text.length < text.length} fade={paced.fade} />;
 });
 
 function TextRow({ p }) {
   const { me, streamingId, live } = useContext(Steps);
   const { t } = useT();
-  const note = p.cut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null; // Mac 이 길어서 줄여 보낸 글
+  const src = useContext(StepSrc);
+  // Mac 이 길어서 줄여 보낸 글: Mac 이 온 줄을 가졌으면 [전체 보기]로 그 줄을 받아 바꿔 그려요
+  const note = p.cut ? <p className="ai-cut">{src?.whole ? <WholeLink load={src.whole} /> : t('mobile.aiParts.longCut')}</p> : null;
   // 일하는 중인 진행의 글은 Mac 과 같이 고르게 드러내요(PacedText, @app/lib/pacedReveal.js). 지난 기록은 바로 다 보여요.
   if (live) return <><PacedText text={p.text} live={streamingId === p.id} me={me} />{note}</>;
-  return <><Markdown html text={p.text} names={NO_NAMES} me={me?.name} />{note}</>;
+  return <><Markdown html conversation text={p.text} names={NO_NAMES} me={me?.name} />{note}</>;
 }
 
 function TodoRow({ p }) {
@@ -292,6 +493,7 @@ function ApprovalRow({ p, docked = null }) {
   const { t } = useT();
   const approvals = useContext(ApprovalContext); // 기다리는 줄만 승인 목록을 들음(끝난 차례의 접은 줄은 승인이 바뀌어도 다시 그리지 않음)
   const dock = useContext(Docked);
+  const undo = useAskUndo(p.state !== 'pending' && p.undo ? [p] : NO_ASKS);
   if (p.state === 'pending') {
     const req = approvals?.list?.find((x) => x.id === p.approvalId);
     const inDock = !!req && dock?.ids.has(req.id);
@@ -311,13 +513,16 @@ function ApprovalRow({ p, docked = null }) {
     );
   }
   // 이미 답한 승인 줄(승인함·거절함…)은 일의 한 부분이라 접은 일 안에 있어요.
+  // 묻지 않기로 한 것은 무엇을 묻지 않는지 그대로 적고, 되돌릴 수 있으면 [되돌리기](Mac 의 승인 줄과 같음)
   const bad = !['once', 'room', 'rule'].includes(p.state) && !String(p.state).startsWith('plan-');
+  const quiet = !keptPlan(p) && quietLabel(p);
+  const undone = quiet && undo && p.undo ? undo.state(p.undo) : '';
   const line = (
     <div className="ai-step static">
       <div className="ai-step-head">
         {bad && !keptPlan(p) ? <Icon.Shield size={14} className="ai-tool-bad" /> : <Icon.Shield size={14} className="ai-kind" />}
-        <span className="ai-step-label">{keptPlan(p) ? planStateLabel(p.state, { codex: p.tool !== 'ExitPlanMode', go: p.go, goMode: p.goMode }) : APPROVAL_STATE[p.state] || p.state}</span>
-        {p.summary ? <span className="ai-step-target">{p.summary}</span> : null}
+        <span className="ai-step-label">{keptPlan(p) ? planStateLabel(p.state, { codex: p.tool !== 'ExitPlanMode', go: p.go, goMode: p.goMode }) : quiet ? askedText(p, { undone: undone === 'done' }) : APPROVAL_STATE[p.state] || p.state}</span>
+        {undone === 'can' ? <UndoAskButton token={p.undo} /> : p.summary ? <span className="ai-step-target">{p.summary}</span> : null}
       </div>
     </div>
   );
@@ -339,6 +544,7 @@ export function QuestionCard({ p }) {
   return (
     <div className="ai-q" role="group" aria-label={t('ai.parts.question')}>
       <p className="ai-q-head"><Icon.Info size={13} /> <b>{t('ai.parts.question')}</b> <span>{QUESTION_STATE_LABEL[p.state] || ''}</span></p>
+      {p.title && p.questions.length > 1 ? <p className="ai-q-title selectable">{p.title}</p> : null}
       {p.questions.map((q) => {
         const a = questionAnswer(q, p.answers?.[q.id]);
         return (
@@ -359,6 +565,7 @@ export function QuestionCard({ p }) {
               </ul>
             ) : null}
             {a.typed ? <p className="ai-q-typed selectable"><small>{q.options?.length ? t('ai.parts.typed') : t('ai.parts.answer')}</small>{a.typed}</p> : null}
+            {a.none && p.state === 'answered' ? <p className="ai-q-none">{t('ai.parts.noAnswer')}</p> : null}
           </div>
         );
       })}
@@ -411,7 +618,21 @@ export function useOpen(key) {
 
 function Dropped({ n }) {
   const { t } = useT();
-  return n > 0 ? <p className="ai-step-dropped">{t('mobile.aiParts.dropped', { n })}</p> : null;
+  const src = useContext(StepSrc);
+  return n > 0 ? <p className="ai-step-dropped">{t('mobile.aiParts.dropped', { n })}{src?.whole ? <WholeLink load={src.whole} /> : null}</p> : null;
+}
+
+/** [전체 보기]: Mac 이 줄여 보낸 답 줄을 온 줄로 받아 그 자리에 다시 그려요(aiFeed.js loadEntry). 받지 못하면 그 까닭 한 줄 */
+export function WholeLink({ load }) {
+  const { t } = useT();
+  const [error, setError] = useState(null);
+  const get = async () => { setError(null); try { await load(); } catch (e) { setError(e); } };
+  return (
+    <>
+      <Busy className="link-btn ai-whole" onClick={get}>{t('ai.parts.viewAll')}</Busy>
+      {error ? <span className="ai-whole-why">{stepGone(error) ? t('mobile.aiParts.longCut') : errorText(error)}</span> : null}
+    </>
+  );
 }
 
 /** 이 차례(turn)의 단계 줄마다 펼침을 기억할 이름표. 늘 같은 객체라 글이 흘러나와도 줄을 다시 그리지 않아요 */
@@ -445,11 +666,13 @@ export function AgentSteps({ parts, ai = '', me = null }) {
 
 const LIVE_SKIP = ['todo']; // 할 일은 카드(간단히)나 입력칸 위 줄이 맡아요
 /** 일하는 중인 진행. quiet(간단히 보기): 글은 모두, 한 일은 한 줄로(TurnFlow), foldKey: 그 줄의 펼침 열쇠, now: 마지막 말 뒤의 일은 하는 중 줄을 눌러 봐요 */
-export function LiveParts({ parts, on, ai = '', scope = null, me = null, awaiting = false, quiet = false, foldKey = '', now = false }) {
+// stream: 그 진행의 차례 번호(펼친 줄의 나머지를 Mac 에서 받을 자리, stepData.js)
+export function LiveParts({ parts, on, ai = '', scope = null, me = null, awaiting = false, quiet = false, foldKey = '', now = false, stream = '' }) {
   const last = [...parts].reverse().find((p) => p.kind === 'text' && !p.sub && p.text)?.id;
   const ctx = useMemo(() => ({ ai, scope, verbose: !quiet, awaiting, me, streamingId: on ? last || '' : '', live: true }), [ai, scope, quiet, awaiting, me, on, last]);
   const memo = useStepMemo(foldKey, parts);
-  return <Steps.Provider value={ctx}><StepMemo.Provider value={memo}>{quiet ? <TurnFlow live now={now} parts={parts} foldKey={foldKey} /> : <PartList parts={parts} grouped={false} skip={LIVE_SKIP} />}</StepMemo.Provider></Steps.Provider>;
+  const src = useStepSrc({ stream });
+  return <Steps.Provider value={ctx}><StepMemo.Provider value={memo}><StepSrc.Provider value={src}>{quiet ? <TurnFlow live now={now} parts={parts} foldKey={foldKey} /> : <PartList parts={parts} grouped={false} skip={LIVE_SKIP} />}</StepSrc.Provider></StepMemo.Provider></Steps.Provider>;
 }
 
 // ---------- 일하는 중 줄과 입력칸 위 칸
@@ -459,6 +682,7 @@ export function LiveParts({ parts, on, ai = '', scope = null, me = null, awaitin
 function LiveClock({ since, label = '', parts = [], progress = '', quiet: calm = false }) {
   const { t } = useT();
   const board = useContext(Board);
+  const heardAt = useContext(Heard);
   const [now, setNow] = useState(() => Date.now());
   const self = useRef(null);
   useEffect(() => {
@@ -472,7 +696,7 @@ function LiveClock({ since, label = '', parts = [], progress = '', quiet: calm =
     return () => { clearInterval(id); io?.disconnect(); document.removeEventListener('visibilitychange', tick); };
   }, []);
   // 꼬리(Mac 과 같은 말): 보조 에이전트 수, 3분 넘게 아무 소식이 없으면 "4분째 소식이 없어요 · 마지막 활동 4분 전"(도는 명령은 경과가 보여 뺌)
-  const lastAt = Math.max(Number(board.heardAt) || 0, Number(since) || 0, board.lastAt ? board.lastAt + board.skew : 0);
+  const lastAt = Math.max(Number(heardAt) || 0, Number(since) || 0, board.lastAt ? board.lastAt + board.skew : 0);
   const quiet = quietFor({ working: true, lastAt, now, runningCommand: hasRunningCommand(parts) });
   const agents = useMemo(() => liveAgents(parts, { board: board.byId && [...board.byId.values()] }), [parts, board.byId]); // 카드·"지금 하는 일" 판과 같은 셈
   const doing = useDoing(parts, { agents, progress });

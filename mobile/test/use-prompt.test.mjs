@@ -96,3 +96,39 @@ test('묻는 창: Mac 확인 창과 같은 글·단추이고 승인만 true', as
   await act(async () => root.unmount());
   assert.deepEqual([answer, room.askUse], [false, undefined]);
 });
+
+test('에이전트 작업 가져오기: Mac 창의 물음을 표로 묻고, 이어서 남은 되풀이는 "옮기기"로 물어 같은 요청을 다시 보내요. 취소면 null', async () => {
+  const mac = (op, a) => {
+    if (op !== 'ws.adoptSession') return { ok: true, value: {} };
+    if (a.agree !== mark('c')) return need(mark('c'), { ask: 'adopt', how: 'move', kind: 'channel', name: '결제 정리' });
+    if (a.stopRepeats !== true) return { ok: false, error: { code: 'repeats_left', message: '되풀이', key: 'session.repeats.left', params: { n: 2 } } };
+    return { ok: true, value: { workspace: { has: true } } };
+  };
+  const yes = phone(mac, true);
+  const stopsAsked = [];
+  yes.remote.confirmRepeats = async (n, jobs, what) => { stopsAsked.push([n, jobs, what]); return true; };
+  assert.deepEqual(await yes.remote.ws.adoptSession(5, 'claude', 'claude:s1'), { has: true });
+  assert.deepEqual(yes.asked.map((q) => [q.ask, q.how]), [['adopt', 'move']]);
+  assert.deepEqual(stopsAsked, [[2, 0, 'move']]);
+  assert.deepEqual(yes.seen.filter(([op]) => op === 'ws.adoptSession').map(([, a]) => [a.agree || '', a.stopRepeats === true, a.repeats]), [['', false, undefined], [mark('c'), false, undefined], [mark('c'), true, 2]]);
+  const no = phone(mac, false);
+  assert.equal(await no.remote.ws.adoptSession(5, 'claude', 'claude:s1'), null, '물음에서 취소');
+  const later = phone(mac, true);
+  later.remote.confirmRepeats = async () => false;
+  assert.equal(await later.remote.ws.adoptSession(5, 'claude', 'claude:s1'), null, '되풀이 물음에서 취소');
+});
+
+test('가져오기 물음의 글: Mac 확인 창(ai:adoptSession)과 같은 문장·같은 단추(ko·en)', async (t) => {
+  const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  t.after(() => server.close());
+  const { askText } = await server.ssrLoadModule('/src/ui/UsePrompt.jsx');
+  const { createI18n } = await server.ssrLoadModule('/@fs' + fileURLToPath(new URL('../../app/core/i18n/index.mjs', import.meta.url)));
+  const ko = createI18n('ko').t, en = createI18n('en').t;
+  assert.equal(askText(ko, { ask: 'adopt', how: 'move', kind: 'channel', name: '결제 정리' }), '‘결제 정리’ 작업을 이 채널의 작업 공간으로 옮길까요?');
+  assert.equal(askText(ko, { ask: 'adopt', how: 'move', kind: 'dm', name: '', jobs: 3, repeats: 1 }), '‘이름 없는 작업’ 작업을 이 다이렉트 메시지의 작업 공간으로 옮길까요? 백그라운드 작업 3개와 되풀이 1개가 멈춰요.');
+  assert.equal(askText(ko, { ask: 'adopt', how: 'folder', kind: 'channel', folder: 'shop', servers: 'db', n: 1 }), '이 채널의 작업 폴더를 ‘shop’ 폴더로 바꿀까요? 이 작업을 쓰던 폴더예요. 내용이 답으로 공유될 수 있어요. 폴더의 MCP 서버(db)도 사용해요.');
+  assert.match(askText(ko, { ask: 'adopt', how: 'folder', kind: 'channel', folder: 'shop', warn: 'home', dir: 'Documents', unsure: 1 }), /~\/Documents 전체예요\. 개인 파일도 답으로 공유될 수 있어요\. 백그라운드 작업이나 되풀이가 멈출 수 있어요\.$/);
+  const enText = askText(en, { ask: 'adopt', how: 'move', kind: 'channel', name: 'Checkout' });
+  assert.match(enText, /Checkout/);
+  assert.doesNotMatch(enText, /[가-힣]/);
+});

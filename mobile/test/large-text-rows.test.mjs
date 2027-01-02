@@ -61,9 +61,9 @@ test('한 줄 칸의 안내 글은 큰 글씨에서 줄임표로 끝나요: 여�
   assert.match(rule(m, '.large-text input:placeholder-shown'), /text-overflow: ellipsis/);
   const [, shown, boxes, body] = /\.large-text :is\(([^)]*)\):placeholder-shown,\s*\.large-text :is\(([^)]*)\)::placeholder \{([^}]*)\}/.exec(m) || [];
   assert.equal(shown, boxes);
-  assert.deepEqual(boxes?.split(', '), ['.composer-input', '.work-say > textarea', '.pm-own textarea']);
+  assert.deepEqual(boxes?.split(', '), ['.composer-input', '.pm-own textarea']);
   assert.match(body, /white-space: nowrap; overflow: hidden; text-overflow: ellipsis/);
-  // 한 줄로 시작하는 칸(rows={1})은 모두 이 셋 가운데 하나예요
+  // 한 줄로 시작하는 칸(rows={1})은 모두 이 둘 가운데 하나예요(보조 에이전트에게 말 걸기 칸은 어느 플랫폼도 받지 않아 뺐어요)
   const dir = new URL('../src/ui/', import.meta.url); let seen = 0;
   for (const f of readdirSync(dir).filter((n) => n.endsWith('.jsx'))) {
     const src = readFileSync(new URL(f, dir), 'utf8');
@@ -72,14 +72,11 @@ test('한 줄 칸의 안내 글은 큰 글씨에서 줄임표로 끝나요: 여�
       if (!tag.includes('rows={1}')) continue;
       seen += 1;
       const own = f === 'Approvals.jsx' && src.slice(0, at.index).match(/^function (\w+)/gm)?.at(-1) === 'function OwnAnswer'; // 질문 카드의 직접 입력: .pm-own 안에 그려요(AskQuestion.jsx Field)
-      assert.ok(own || /composer-input/.test(tag) || /className="work-say">\s*$/.test(src.slice(0, at.index)), `${f}: ${tag.slice(0, 80)}`);
+      assert.ok(own || /composer-input/.test(tag), `${f}: ${tag.slice(0, 80)}`);
     }
   }
   assert.ok(seen >= 6, String(seen));
-  // 보조 에이전트에게 말하기: 줄 높이 22px 에 갇히지 않고, 한 줄이면 글자와 단추가 세로 가운데(같은 높이 --one 을 나눠 써요)
-  const say = css('ui/workSheet.css');
-  assert.match(rule(say, '.large-text .work-say > textarea'), /min-height: var\(--one\); padding-block: calc\(\(var\(--one\) - var\(--line\)\) \/ 2\); line-height: var\(--line\)/);
-  assert.match(rule(say, '.large-text .work-say > .composer-send'), /height: var\(--send\); margin-bottom: calc\(\(var\(--one\) - var\(--send\)\) \/ 2\)/);
+  assert.doesNotMatch(css('ui/workSheet.css'), /work-say/, '보조 에이전트에게 말 걸기 칸의 모양도 남기지 않음');
 });
 
 test('사진 시트의 [보내기] 바탕은 글자를 감싸고, 글자와 함께 커지던 그림·얼굴 칸은 멈춰요(S5P-50)', () => {

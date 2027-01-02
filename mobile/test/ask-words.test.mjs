@@ -19,7 +19,8 @@ for (const [locale, dict] of [['ko', ko], ['en', en]]) {
     const s = await phone(t, locale);
     await s.open(AiEntry, { e, ai: 'claude', me: null, where: 'solo:claude:k1' });
     assert.equal(s.all('.ai-bubble-text')[0].textContent, '언제까지야?');
-    assert.deepEqual(s.all('.ai-file').map((x) => x.textContent), ['README.md', dict('misc.quote.selected', { n: 1 })]);
+    assert.deepEqual(s.all('.ai-file').map((x) => x.textContent), ['README.md']);
+    assert.equal(s.all('.ai-quotes-head')[0].textContent, dict('misc.quote.selected', { n: 1 }), '고른 글은 Mac QuoteFold 처럼 접힌 줄(누르면 글쓴이·글)');
     assert.doesNotMatch(s.doc.body.textContent, /담당자|var\/folders|my_files|참고 자료/);
   });
 }

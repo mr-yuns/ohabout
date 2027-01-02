@@ -26,7 +26,7 @@ import { popupInviteShare } from './inviteShare.mjs';
 import { svcRunFromUrl } from '../core/serviceBotText.mjs';
 import { QUOTE_MAX } from '../core/quotes.mjs';
 import { rememberServerId, scopeBaseFor, validServerId } from './serverScope.mjs';
-import { Orchestrator, repeatsLeft } from './orchestrator.mjs';
+import { Orchestrator, hasChannelWork, repeatsLeft } from './orchestrator.mjs';
 import { folderMcpNames, folderMcpServers, folderServersFor, ownFolderMcp } from './ai/ompMcp.mjs';
 import { setLiveSummaries, claudeAvailable, claudeTools, claudeInfo, claudeCommands, claudeMcp, claudeContext, followedClaudeUserMode, claudeEffortOf, listClaudeSessions, claudeSessionInfo, claudeSessionMessages, claudeOpenElsewhere, deleteClaudeSession, PLAN_MAX } from './ai/claude.mjs';
 import { LOCAL_AGENTS, detectLocalAgents, localAgentIds, probeLocalAgents, firstDefaultPick } from './localAgentConnections.mjs';
@@ -37,12 +37,14 @@ import { approvalAbortHow, codexUsageAllowed, codexAvailable, codexTools, codexI
 import { codexConfigStamp, toolList } from './ai/toolList.mjs';
 import { SoloStore } from './soloStore.mjs';
 import { isSolo, namesSession, normSessionId, parseSolo, soloNo as readSoloKey } from './soloScope.mjs';
+import { rewindFileSelection, rewindable } from './rewind.mjs';
 import { cleanRoutine, dueSlot, routineCut, routineTell, routineView, routineWake, runResult } from './soloRoutine.mjs';
 import { MANAGE_ACTIONS, SOLO_MANAGE_MAX, homeFolderFile, homeMentionSkip, channelOf, chatKey } from './soloRunner.mjs';
 import { withLastTurns } from './claudeLastTurn.mjs';
 import { cleanScope } from './soloRange.mjs';
 import { gitInfo, gitRefs } from './gitInfo.mjs';
-import { runRemoteReview } from './remoteReview.mjs';
+import { remoteFileDirs, runRemoteReview, runRemoteReviewAct } from './remoteReview.mjs';
+import { openPlain, plainPath, readPlain, readPlainPart } from './remoteFile.mjs';
 import { REVIEW_FOLDERS_MAX, rememberGitDir, reviewActIn, reviewConfirmNative, reviewDiffIn, reviewInput, reviewListIn } from './gitReview.mjs';
 import { chatMarkdown, exportEntries, exportFileName, quotePeople } from './exportChat.mjs';
 import { localTranscript, workTurnRefs } from './exportScope.mjs';
@@ -56,7 +58,7 @@ import { sessionBusy, sessionSlot } from './aiSession.mjs';
 import { planAnswer, planChoicesOf, refreshPlans } from './planChoices.mjs';
 import { AI_KEYS, keptEffort, ownAfterPick, usualSetting, withUsualEffort, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, botBaseOptions, prefsWithAiOptions, normalizeAiOptions, phoneTaskMode, rememberedAfterSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow, acpAgentModes, shownAiOptions } from './aiOptions.mjs';
 import { acpSlashItems, appSlashItems, findRunnable, mergeSlashItems, shownSlashItems, typedCommand } from './aiCommands.mjs';
-import { appendFileSync, closeSync, fstatSync, openSync, readFileSync, readSync, renameSync, statSync } from 'node:fs';
+import { appendFileSync, closeSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { ReviewDraftMemory } from './answerReviewDrafts.mjs';
 import { basename, extname } from 'node:path';
@@ -163,7 +165,8 @@ import { SearchIndex, searchFilter, searchLimit } from './searchIndex.mjs';
 import { bestFirst, matchesQuery } from './choseong.mjs';
 import { beginAsk, startAskRun } from './askRun.mjs';
 import { createAskSession, joinedRoomsOf } from './askTools.mjs';
-import { askNoticeKey } from '../core/appActions.mjs';
+import { applyCard, askNoticeKey, undoCard } from '../core/appActions.mjs';
+import { createRemoteAskCards, mayRunRemote } from './remoteAskCards.mjs';
 import { accountMark, createAskNotice } from './askNotice.mjs';
 import { createSendConsent, workGrants } from './sendConsent.mjs';
 import { BotMemory } from './botMemory.mjs';
@@ -182,7 +185,7 @@ import { Threads, relatedThreads } from './threads.mjs';
 import { plainPreview } from './plainText.mjs';
 import { SHELL_LABEL, createTerminal, terminalAsk, terminalBusy, terminalLaunch, terminalSize } from './terminal.mjs';
 import { trustBrokenText, folderConfirmText, folderServersText, busyQuitText, quitAskText, writePicked, cleanLeftovers, addLeftovers, hasLeftovers, leftoverQuitText, closeWindowText, workspaceCloseText, workspaceDiscardText, folderWarnText, workspaceTakeoverText, leftoversDiscardAllText, reviewRevertText, repeatsStopText, askedRepeats } from './dialogText.mjs';
-import { WS_TEXT } from '../core/workspaceText.mjs';
+import { WS_TEXT, serverNames } from '../core/workspaceText.mjs';
 import { QUIT_EXIT_MS, aiBusy, comesBack, quitPlan } from './quitPlan.mjs';
 import { QueueKeep } from './queueKeep.mjs';
 import { FileKeep } from './fileKeep.mjs';
@@ -482,6 +485,15 @@ function closeTerminals(options) {
 const primaryNavigation = new PrimaryNavigation();
 const viewedRooms = new Map();
 const reviewDrafts = new ReviewDraftMemory();
+// 확인 대기인 답 줄에 주 창의 고친 글을 붙여요(폰 기록·알림이 Mac 에서 고치던 글과 그 표를 함께 받게, remoteWork.mjs draft·base)
+const withReviewDraft = (scope, e) => { const d = e?.type === 'answer' && reviewDrafts.main.get(scope)?.get(e.id); return d ? { ...e, reviewDraft: d } : e; };
+// 고친 글이 바뀌면 그 방을 보는 폰에 그 답 줄을 다시 보내요(Mac 은 글자마다 저장해 잠깐 모아서)
+const reviewPushes = new Map();
+const pushReviewDraft = (roomId, entryId) => {
+  const k = `${roomId}:${entryId}`;
+  clearTimeout(reviewPushes.get(k));
+  reviewPushes.set(k, setTimeout(() => { reviewPushes.delete(k); const e = orchestrator.me && readLog(roomId).find((x) => x.id === entryId); if (e) remoteAi.entry(roomId, withReviewDraft(roomId, e)); }, 400));
+};
 const appWindows = () => [win, ...roomWindows.values()].filter(w => w && !w.isDestroyed());
 const windowRoom = (contents) => [...roomWindows].find(([, w]) => !w.isDestroyed() && w.webContents === contents)?.[0] || null;
 // 앱이 스스로 닫는 창(로그아웃·방 삭제·방 나감): 창 닫기 전 확인(남은 것)을 묻지 않습니다.
@@ -820,24 +832,14 @@ const videoShot = { thumb: (path, size) => nativeImage.createThumbnailFromPath(p
 // 에이전트에 붙인 동영상(이 Mac 의 앱 전용 폴더): 채널 글처럼 첫 장면과 길이 { p, s } 를 보여 주고, 보기 창에서 틀어요. 동영상이 아니거나 읽지 못하면 첫 장면은 null
 const VIDEO_MIME = { mov: 'video/quicktime', webm: 'video/webm' };
 let lookLine = Promise.resolve(); // 한 번에 하나씩(여러 동영상을 한꺼번에 그려도 메인 프로세스가 막히지 않게)
-const agentLook = ({ path, name }) => {
+const agentLook = ({ path, name }, read = readFileSync) => {
   if (!videoFile({ name })) return Promise.resolve(null);
   const run = lookLine.then(async () => {
     const p = await firstScene(path, videoShot);
-    return p && { p, s: movieSeconds(readFileSync(path)) };
+    return p && { p, s: movieSeconds(read(path)) };
   });
   lookLine = run.catch(() => {});
   return run;
-};
-/** 파일의 at 부터 length 바이트(그 부분만 읽음)와 전체 크기 */
-const readFilePart = (path, at, length) => {
-  const fd = openSync(path, 'r');
-  try {
-    const { size } = fstatSync(fd);
-    const bytes = Buffer.alloc(Math.max(0, Math.min(length, size - at)));
-    if (bytes.length) readSync(fd, bytes, 0, bytes.length, at);
-    return { bytes, size };
-  } finally { closeSync(fd); }
 };
 const agentVideo = ({ path, name }) => {
   if (!videoFile({ name })) throw localError(t('main.app.fileCantPreviewed'));
@@ -1576,7 +1578,7 @@ const autoConsent = createAutoConsent({
 });
 svcRunner.consentFor = autoConsent.decide;
 // 폰의 서비스 봇 화면(remoteSvc.mjs): Mac 화면과 같은 함수로 읽고 시켜요
-const remoteSvc = createRemoteSvc({ ipc: svcIpc, autoConsent, changed: (botId) => send('server:event', { type: 'svc.changed', botId }), session: () => JSON.stringify([conn.serverUrl, orchestrator.me?.id, vault.generation, orchestrator.epoch]) });
+const remoteSvc = createRemoteSvc({ ipc: svcIpc, api: (method, path, body) => secureConn.api(method, path, body), features: () => orchestrator.me?.features, autoConsent, changed: (botId) => send('server:event', { type: 'svc.changed', botId }), session: () => JSON.stringify([conn.serverUrl, orchestrator.me?.id, vault.generation, orchestrator.epoch]) });
 // 폰도 같은 안전 실행 상태 표를 보게 계정 설정(botIsolation)에 올려요(isolationPush.mjs).
 const isolationPush = createIsolationPush({
   ready: () => !!orchestrator.me && conn.connected, rows: () => isolationStatus.list(),
@@ -2030,13 +2032,20 @@ const withTouched = (scope, value, entries) => { try { if (entries) touched.addE
 // 폰에 보낼 도구 결과 이미지(remoteImage.mjs): 작은 판(aiImageThumb)과 크게 볼 때의 선명한 판(aiImageFull)을 따로 기억하고, 만들기는 한 번에 하나씩. 계정이 바뀌면 비웁니다.
 const aiImages = remoteImages({ read: imageBytes, sizeOf: imageSize, decode: (b) => nativeImage.createFromBuffer(b), check: () => needUser() });
 // 폰에 보일 내가 보낸 사진(sentImages.mjs): 그 범위의 그 말에 붙은 그림만. 채널 첨부는 aiFiles, 홈 대화 첨부는 soloFileAt 이 찾아요.
+// 폰이 부르는 첨부 읽기는 모두 openPlain 판정(remoteFile.mjs): 에이전트가 첨부 폴더의 파일을 파이프(열면 멈춤)·링크·하드 링크로 바꿔도 읽지 않아요.
 const sentFileAt = (scope, ref) => (isSolo(scope) ? soloFileAt(scope, ref) : aiFiles.resolve(scope, ref));
+const sentPlainAt = (scope, ref) => {
+  const at = sentFileAt(scope, ref);
+  const path = plainPath(at.path);
+  closeSync(openPlain(path).fd); // 첫 장면은 경로로 그려서 그리기 전에 한 번 봐요
+  return { ...at, path };
+};
 const sentPics = sentImages({
   log: (scope) => orchestrator.shellAttachmentLog(scope),
-  read: (scope, ref) => readFileSync(sentFileAt(scope, ref).path),
+  read: (scope, ref) => readPlain(sentFileAt(scope, ref).path),
   sizeOf: imageSize, decode: (b) => nativeImage.createFromBuffer(b), check: () => needUser(),
-  look: async (scope, ref) => agentLook(sentFileAt(scope, ref)),
-  readPart: (scope, ref, at, length) => readFilePart(sentFileAt(scope, ref).path, at, length),
+  look: async (scope, ref) => agentLook(sentPlainAt(scope, ref), readPlain),
+  readPart: (scope, ref, at, length) => readPlainPart(sentFileAt(scope, ref).path, at, length),
 });
 // 내 계정의 보내기 동의(원격 요청의 확인과 묻기 안내의 철회 확인이 함께 씀)
 const myAiConsents = async () => { needUser(); return conn.api('GET', '/api/me/ai-consents'); };
@@ -2148,11 +2157,14 @@ const remoteAi = new RemoteAi({
     svc: remoteSvc,
     tools: remoteTools,
     // 서비스 봇 실행 기록(폰 svcBots.runLog): 이 Mac 에 남은 기록과, 이 Mac 이 그 봇의 실행 Mac 인지(아니면 폰이 다른 Mac 에 물음)
-    svcRunLog: async (botId, runId) => {
+    // owned: 자세한 내용(한 일·조각)을 줄 때는 그 봇이 아직 내 봇인지 서버에 먼저 확인해요(남의 봇·지운 봇이면 서버 오류를 그대로 던짐, svcBots.runLog 첫 쪽·svcBots.runPart)
+    svcRunLog: async (botId, runId, { owned = false } = {}) => {
       needUser();
+      const mine = owned ? (await secureConn.api('GET', `/api/svc-bots/${botId}`))?.bot : null;
+      if (owned && !mine) throw Object.assign(localError(t('main.remoteAi.macIsntOneRan')), { code: 'not_host', remote: true });
       const log = svcHome.readRunLog(botId, runId);
       if (log) return { host: true, log };
-      const { bot } = await secureConn.api('GET', `/api/svc-bots/${botId}`);
+      const { bot } = mine ? { bot: mine } : await secureConn.api('GET', `/api/svc-bots/${botId}`);
       return { host: !!bot?.hostDevice && bot.hostDevice === String(store.get('deviceId') || ''), log: null };
     },
     // 기억 정리 [되돌리기](폰 svcBots.revertUpkeep): 이 Mac 이 그 봇의 실행 Mac 일 때만(아니면 not_host)
@@ -2169,6 +2181,8 @@ const remoteAi = new RemoteAi({
     sentFull: (scope, entryId, i) => sentPics.full(scope, entryId, i),
     sentLook: (scope, entryId, i) => sentPics.look(scope, entryId, i),
     sentVideo: (scope, entryId, i, part) => sentPics.video(scope, entryId, i, part),
+    sentFile: (scope, entryId, i, part) => sentPics.file(scope, entryId, i, part), // 보낸 그 밖의 파일(PDF·코드·문서)
+    roomGone: (roomId) => orchestrator.roomUnavailable(roomNo(roomId)), // 나가거나 접근을 거둔 방(ai.sentFile 거절)
     soloStart: remoteSoloStart,
     soloSend: remoteSoloSend,
     // 폰 새 작업의 여러 파일(solo.file, PH-018 후속): 다 받은 파일을 Mac 새 작업 화면의 첨부와 같은 보관소(soloFiles, 내용으로 그림인지 봄)에 둬요.
@@ -2180,6 +2194,9 @@ const remoteAi = new RemoteAi({
       return soloFiles.receive(soloSlot(k), { name: file.name, bytes: file.bytes, placeOk: file.placeOk, phone: true }); // 폰 파일은 Mac 화면의 붙여 두기 상한에 세지 않음(PHONE_FILES_COUNT 가 따로 셈)
     },
     soloFileDrop: (id) => { fileKeep.drop([id]); soloFiles.discard(id); },
+    // 폰이 서버에 잠가 올린 파일(info.attach.drop): 이 Mac 의 로그인으로 받고, 다 받아 확인하면 지워요. 번호 모양은 remoteAi 가 봤어요
+    dropFetch: (id, max) => { needUser(); return conn.dropDownload(id, max); },
+    dropDelete: (id) => conn.api('DELETE', `/api/me/drops/${id}`),
     soloFileStaged: (id) => soloFiles.staged.has(String(id)), // 보내기가 실패했을 때 이미 요청 폴더로 옮긴 번호를 가려 잊게(감사 참고 C)
     soloKnown: (key) => { try { return !!soloStore.get(soloNo(key)); } catch { return false; } }, // 첫 조각에서 미리 봄(조각을 다 받은 뒤가 아니라)
     soloStop: (key) => { needUser(); return orchestrator.cancel(soloNo(key)); },
@@ -2216,14 +2233,20 @@ const remoteAi = new RemoteAi({
     // AI에게 묻기·메시지 찾기(폰): 화면과 같은 검사·같은 실행(startAsk), 폰이 정하는 값은 질문·워크스페이스·앞선 쌍뿐
     askStatus: () => remoteAsk.status(),
     askNotice: (key) => remoteAsk.notice(key),
-    askStart: (req, emit, sid) => remoteAsk.start(req, emit, sid),
+    askStart: (req, emit, sid, ref) => remoteAsk.start(req, emit, sid, ref),
     askStop: (id, sid) => remoteAsk.stop(id, sid),
+    askCard: (sid, id, what) => remoteAsk.card(sid, id, what),
     askAbort: () => remoteAsk.abortAll(),
     askFind: (query, spaceId, filter) => remoteAsk.find(query, spaceId, filter),
-    roomLog: async (roomId) => { needUser(); const id = roomNo(roomId); await needLog(id); void orchestrator.settleHandoffs(id); return orchestrator.shellAttachmentLog(id); },
-    // 폰의 변경 사항 보기(읽기만, remoteReview.mjs): 폴더는 Mac 화면(ai:review*·solo:review*)과 같은 판정(reviewRoomDirs·reviewSoloDirs)으로 정해요. 바꾸는 요청은 이어 두지 않음.
+    // 확인 대기인 답에 Mac(또는 폰)에서 고치던 글(reviewDrafts)을 붙여요: 폰도 고치던 글부터 보여요(remoteWork.mjs draft)
+    roomLog: async (roomId) => { needUser(); const id = roomNo(roomId); await needLog(id); void orchestrator.settleHandoffs(id); return orchestrator.shellAttachmentLog(id).map((e) => withReviewDraft(id, e)); },
+    // 폰의 변경 사항 보기(remoteReview.mjs): 폴더는 Mac 화면(ai:review*·solo:review*)과 같은 판정(reviewRoomDirs·solo.fileContext)으로 정해요.
     reviewFolder: (key, agree) => { needUser(); return orchestrator.solo.confirmRemoteView(soloNo(key), agree); },
     review: (kind, scope, req, opts) => { needUser(); return runRemoteReview(kind, scope, req, remoteReviewHost, opts); },
+    // 폰의 담기·빼기·되돌리기: Mac 화면의 ai:reviewAct·solo:reviewAct 와 같은 reviewActIn·같은 휴지통(reviewWrite.trash). 되돌리기 확인은 폰이 같은 글로 물어요
+    reviewAct: (scope, req) => { needUser(); return runRemoteReviewAct(scope, req, remoteReviewHost, reviewWrite); },
+    // 폰이 여는 작업 폴더의 파일(file.read·file.exists, remoteFile.mjs): 폴더는 변경 사항 보기와 같은 판정
+    fileDirs: (scope) => { needUser(); return remoteFileDirs(typeof scope === 'string' ? { key: scope } : { roomId: scope }, remoteReviewHost); },
     roomSummarize: (roomId, afterId) => { needUser(); return orchestrator.summarize(roomNo(roomId), countNo(afterId)); },
     roomStop: (roomId) => { needUser(); return orchestrator.cancel(roomNo(roomId)); },
     // 폰의 백그라운드 작업 멈추기·한도 기다림 단추(설계 agent-visibility 4.7): Mac 화면의 ai:stopTask·ai:limitAction 과 같은 길
@@ -2231,6 +2254,26 @@ const remoteAi = new RemoteAi({
     stopTask: (scope, taskId) => { needUser(); return orchestrator.stopTask(isSolo(scope) ? soloNo(scope) : roomNo(scope), taskNo(taskId)); },
     // 폰의 바뀐 파일 카드 [되돌리기]: Mac 화면의 ai:undo·solo:undo 와 같은 길
     undoTurn: (scope, entryId) => { needUser(); return isSolo(scope) ? orchestrator.solo.undo(soloNo(scope), uuid(entryId, 'entryNo')) : orchestrator.undo(roomNo(scope), uuid(entryId, 'entryNo')); },
+    // 폰의 [여기서부터 다시](turn.rewind, Mac 의 ai:rewind·solo:rewind 와 같은 실행부). 되감을 수 있는지는 Mac 화면과 같은 판정(rewindable·ACP 아님·일하지 않음)
+    rewindCheck: (scope, entryId) => { needUser(); return remoteRewindCheck(scope, uuid(entryId, 'entryNo')); },
+    // phone: 그 말의 파일을 입력칸에 다시 붙일 폰(Mac 의 되감기처럼 filesBack, 없으면 붙이지 않음). 되감기 전에 그 말을 읽어 둬요(되감으면 기록에서 빠짐)
+    rewind: async (scope, entryId, files, phone = null) => {
+      needUser();
+      const s = remoteScopeNo(scope), id = uuid(entryId, 'entryNo');
+      if (!remoteRewindCheck(scope, id).can) throw localError(orchestrator.sessionBusyReason(s) || t('notes.local.orch.rewindNotCurrent'));
+      const e = phone === null ? null : mineEntry(s, id);
+      const r = await orchestrator.rewind(s, id, { files: files === true });
+      if (!e?.files?.length) return r;
+      const back = await phoneFilesAgain(s, e, phone).catch(() => ({ files: [], missing: e.files.length }));
+      return { ...r, attach: back.files, missing: back.missing };
+    },
+    editFiles: (scope, entryId, phone) => { needUser(); const s = remoteScopeNo(scope); const e = mineEntry(s, uuid(entryId, 'entryNo')); if (!e) throw localError(t('notes.local.orch.rewindNotCurrent')); return phoneFilesAgain(s, e, phone); }, // [수정해서 보내기]의 파일
+    // ! 셸 모드(turn.shell): Mac 입력칸과 같은 폴더·같은 판정(roomShell·soloShell). 사람이 친 명령인지는 폰의 서명된 요청으로 봐요(Mac 의 needTypedCommand 자리)
+    shell: (scope, text) => { needUser(); const command = cleanText(text, 4000, 'commandToRun'); return isSolo(scope) ? soloShellRun(soloNo(scope), command) : roomShellRun(roomNo(scope), command); },
+    omitShell: (scope, id) => { needUser(); if (!orchestrator.omitShellNote(remoteScopeNo(scope), uuid(id, 'entryNo'))) throw localError(t('main.app.outputBeingSentAlready')); return true; },
+    goal: (scope, action) => { needUser(); return orchestrator.goal(remoteScopeNo(scope), goalAction(action)); },
+    approvalUndo: (token) => { needUser(); return orchestrator.approvalUndo.undo(String(token ?? '').slice(0, 64)); },
+    approvalUndos: () => { needUser(); return orchestrator.approvalUndo.view(); },
     // 폰의 보조 에이전트 상세(설계 agent-activity P4): Mac 화면의 ai:agentLog 와 같은 길
     agentLog: (scope, ref) => { needUser(); return orchestrator.agentLog(isSolo(scope) ? soloNo(scope) : roomNo(scope), agentRef(ref)); },
     limitAction: (scope, action) => { needUser(); return orchestrator.limitAction(isSolo(scope) ? soloNo(scope) : roomNo(scope), limitActionArg(action)); },
@@ -2238,6 +2281,75 @@ const remoteAi = new RemoteAi({
     wsStops: (roomId) => { needUser(); return orchestrator.leaveStops([roomNo(roomId)]); },
     consentStops: () => { needUser(); return consentStops(); },
     wsInfo: (roomId) => { needUser(); return publicWorkspace(orchestrator.workspaceInfo(roomNo(roomId))); },
+    redraft: (roomId, requestId, questionId, note) => { needUser(); return orchestrator.redraft(roomNo(roomId), idNo(requestId, 'decisionRequestNo'), idNo(questionId, 'questionNo'), cleanText(note, 5000, 'note')); }, // 판정 카드 [다시 조사 요청](ai:redraft 와 같음)
+    // 작업 공간 기록의 질문 답 카드(ai:review 와 같음)·기준 문서 요약 확인(flow:brief 와 같음)
+    // 폰 답 카드에서 고친 칸(ai:reviewEdit 와 같은 판단·같은 보관소, 주 창의 것으로)
+    answerEdit: (roomId, entryId, field, value) => {
+      needUser();
+      const id = roomNo(roomId), row = uuid(entryId, 'reviewNo');
+      if (orchestrator.roomUnavailable(id) || !['share', 'sources'].includes(field) || typeof value !== 'string') return false;
+      const entry = readLog(id).find((x) => x.id === row);
+      if (!entry || entry.type !== 'answer' || entry.status !== 'pending') return false;
+      reviewDrafts.edit(null, id, entry, field, cleanText(value, field === 'share' ? 20000 : 2000));
+      // 열려 있는 주 창의 답 카드도 바로 바꿔요(Mac 에서 치고 있는 칸은 화면이 지킴). 주 창의 보관소라 별도 창에는 보내지 않아요
+      const draft = reviewDrafts.main.get(id)?.get(entry.id) || null;
+      if (win && !win.isDestroyed()) win.webContents.send('ai:reviewDraft', { roomId: id, entryId: entry.id, draft });
+      pushReviewDraft(id, entry.id); // 다른 폰도
+      return { draft };
+    },
+    taskCancel: (roomId, entryId) => { needUser(); return orchestrator.aiTaskCancel(roomNo(roomId), taskEntryId(entryId)); },
+    // 옛 맡긴 일 [작업 공간에서 이어 하기](ws:taskCarry 와 같은 길): 넘겨받기 확인 창은 폰에 없어 다른 Mac 에 열린 작업 공간이면 ws_elsewhere 로 알려요
+    wsTaskCarry: async (roomId, entryId, carry, folder, stopRepeats) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.carryTask(id, taskEntryId(entryId), { carry: flowCarry(carry), pickFolder: phonePick(id, folder), confirmRepeats: phoneRepeats(stopRepeats) }); orchestrator.reportStatus(id); return { started: !!r?.started, cancelled: !!r?.cancelled }; },
+    answerReview: (roomId, entryId, action, edited) => { needUser(); return orchestrator.resolveReview(roomNo(roomId), uuid(entryId, 'entryNo'), action, edited ? { share: cleanText(edited.share, 20000, 'postBody'), ...(edited.sources !== undefined ? { sources: cleanText(edited.sources, 2000, 'sources') } : {}) } : undefined); },
+    flowBrief: (roomId, action, entryId, text) => { needUser(); return orchestrator.flowAnswerBrief(roomNo(roomId), action, uuid(entryId, 'entryNo'), action === 'correct' ? cleanText(text, 1000, 'fixBody') : ''); },
+    // 진행 단계의 "내가 확인할 것"(Mac FlowChecks 와 같은 IPC 길): 흐름 상태 읽기, 할 일 제안·결과·맡긴 일 처리, 보류 제안의 조건 답·다시 확인
+    flowChecks: (roomId) => { needUser(); return orchestrator.flowState(roomNo(roomId)); }, // flow:state
+    flowPlan: (roomId, entryId, action, edited) => { needUser(); if (!['approve', 'decline', 'check'].includes(action)) throw localError(t('main.app.couldntProcessRequestPlease')); return orchestrator.resolvePlan(roomNo(roomId), uuid(entryId, 'entryNo'), action, planEdit(edited)); }, // flow:resolvePlan
+    flowResult: (roomId, entryId, action, edited) => { needUser(); if (!['share', 'discard', 'answer', 'check'].includes(action)) throw localError(t('main.app.couldntProcessRequestPlease')); return orchestrator.resolveResult(roomNo(roomId), uuid(entryId, 'entryNo'), action, resultEdit(edited)); }, // flow:resolveResult
+    flowAssigned: (roomId, taskId, action, edited) => { needUser(); if (!['approve', 'decline'].includes(action)) throw localError(t('main.app.couldntProcessRequestPlease')); return orchestrator.resolveAssigned(roomNo(roomId), idNo(taskId, 'taskNo'), action, assignedEdit(edited)); }, // flow:resolveAssigned
+    flowAnswerPlan: (roomId, id, condition, answer) => { needUser(); return orchestrator.flow.plan(roomNo(roomId), false, { id: uuid(id, 'proposalNo'), condition: cleanText(condition, 1000, 'waitCondition'), answer: cleanText(answer, 4000, 'conditionAnswer') }); }, // flow:answerPlan
+    flowReplan: (roomId, fresh) => { needUser(); return orchestrator.flowPlan(roomNo(roomId), fresh === true); }, // flow:plan
+    consultReask: (roomId, qid, to) => { needUser(); return orchestrator.flowConsultReask(roomNo(roomId), idNo(qid, 'questionNo'), idNo(to)); }, // flow:consultReask
+    // 나에게 온 질문 카드의 내 봇 조사(Mac QuestionState 와 같은 길): [다시 조사](ai:retry)·[취소](ai:cancelQuestion), 표시에 쓰는 이 Mac 의 표(src/lib/questionStates.js 의 pendingQuestionsOf·failedQuestionsOf 와 같은 규칙)
+    questionRetry: (roomId, qid, unanswered) => { needUser(); return orchestrator.retry(roomNo(roomId), idNo(qid, 'questionNo'), unanswered === true); },
+    questionCancel: (roomId, qid) => { needUser(); return orchestrator.cancelQueuedQuestion(roomNo(roomId), idNo(qid, 'questionNo')); },
+    questionMarks: async (roomId) => {
+      needUser();
+      const id = roomNo(roomId);
+      await needLog(id);
+      const log = readLog(id);
+      const pending = log.filter((e) => e.status === 'pending' && (e.type === 'answer' || (e.type === 'aitask' && e.dest === 'answer'))).map((e) => (e.type === 'aitask' ? e.origin?.id : e.questionId));
+      const failed = new Set();
+      for (const e of log) { if (!e?.questionId) continue; if (e.type === 'error') failed.add(e.questionId); else if (e.type === 'answer') failed.delete(e.questionId); }
+      const local = roomLocal(id);
+      // 협의 카드(Mac ConsultCard): 나에게 온 협의에 내 에이전트가 낸 참고 의견과, 닫았지만 새 사람에게 아직 보내지 못한 다시 묻기(flow:state 의 consultOpinions·consults)
+      const f = orchestrator.flowState(id) || {};
+      const reasks = (f.consults || []).filter((c) => c?.reaskPending && Number.isSafeInteger(c.messageId)).map((c) => c.messageId);
+      return { pending, failed: [...failed], queued: local.queuedQuestions || [], autoFrom: local.autoAnswerOn ? local.autoAnswerFrom || 0 : 0, canInvestigate: !!orchestrator.agentAi(id), opinions: f.consultOpinions || {}, reasks };
+    },
+    // 작업 공간 ⋯ 메뉴(Mac WorkspacePanel 과 같은 IPC 길). 플랫폼은 그 작업 공간의 것(화면의 wsAi)
+    wsMenu: async (roomId) => {
+      needUser();
+      const id = roomNo(roomId);
+      const ai = orchestrator.workspaceAi(id);
+      const session = ai ? await orchestrator.sessionInfo(id, ai).catch(() => null) : null;
+      const local = roomLocal(id);
+      // [여기서 채널 일 이어 하기]: Mac 메뉴와 같은 조건(열린 작업 공간이 아직 채널 일을 시작하지 않았고, 채널에 살펴볼 내용이 있음)
+      const snap = orchestrator.workspaceInfo(id)?.canContinueChannelWork ? await conn.api('GET', `/api/rooms/${id}`).catch(() => null) : null;
+      const continueHere = !!(snap?.me && !snap.room?.archived && hasChannelWork(snap.room));
+      return { ai: ai || '', session: session ? { has: !!session.has, name: String(session.name || ''), busy: !!session.busy } : null, folder: !!local.folder, continueHere, extras: local.extraFolders, autoAnswer: local.autoAnswer, autoAnswerOn: !!local.autoAnswerOn, autoAnswerDefault: !!local.autoAnswerDefault, reviewBeforeShare: !!local.reviewBeforeShare, switchBlock: orchestrator.sessionBusyReason(id) || '' };
+    },
+    wsRename: async (roomId, name) => { needUser(); const id = roomNo(roomId); const ai = orchestrator.workspaceAi(id); if (!ai) throw localError(t('main.app.couldntProcessRequestPlease')); const r = await orchestrator.renameSession(id, ai, cleanText(name, 200, 'taskName')); return { name: String(r?.name || '') }; }, // ai:renameSession
+    wsNewSession: (roomId, stopRepeats) => { needUser(); const id = roomNo(roomId); const ai = orchestrator.workspaceAi(id); if (!ai) throw localError(t('main.app.couldntProcessRequestPlease')); return orchestrator.startNewSession(id, ai, phoneRepeats(stopRepeats)); }, // ai:newSession(남은 되풀이는 폰이 물음)
+    // [에이전트 작업 가져오기]: Mac 창의 목록(ai:homeSessions, 작업 공간 플랫폼 것만)과 옮기기(remoteAdopt). 작업 공간을 끝내야 하는 작업은 까닭과 함께 흐리게
+    wsAdoptable: async (roomId) => { needUser(); const id = roomNo(roomId); const ai = adoptAi(orchestrator.workspaceAi(id) || ''); const rows = await orchestrator.solo.adoptable(ai); return { ai, rows: rows.map((r) => ({ ...r, why: r.why || (orchestrator.adoptEnds(id, r.cwd) ? t('main.remoteAi.adoptEndsMacOnly') : '') })) }; },
+    wsAdoptSession: (roomId, ai, key, asked) => remoteAdopt(roomId, ai, key, asked),
+    wsExport: (roomId) => { needUser(); const id = roomNo(roomId); const ai = orchestrator.workspaceAi(id); if (!ai) throw localError(t('main.app.couldntProcessRequestPlease')); return exportRoomTask(null, id, ai, '', async (name, body) => ({ name: `${markdownBase(name)}.md`, body })); }, // ai:export 와 같은 글(저장은 폰에서)
+    wsAutoAnswer: (roomId, value) => { needUser(); const id = roomNo(roomId); const r = setAutoAnswer(id, value); orchestrator.emit('local', id); return r; }, // room:setAutoAnswer
+    wsReview: (roomId, on) => { needUser(); const id = roomNo(roomId); store.setRoom(id, { reviewBeforeShare: on === true }); orchestrator.emit('local', id); return roomLocal(id); }, // room:setReview(끄는 쪽 확인은 폰이 같은 글로 물음)
+    wsExtraFolders: (roomId, change) => { needUser(); return remoteExtraFolders(roomNo(roomId), change); }, // room:setExtraFolders(더하는 폴더는 폰 폴더 시트의 것만, 확인은 폰이 같은 글로 물음)
+    wsClearLog: (roomId) => { needUser(); const id = roomNo(roomId); const log = clearRoomLog(id); send('ai:logCleared', { roomId: id, entries: log }); return log; }, // ai:clearLog, 열려 있는 Mac 작업 공간도 지운 기록(남긴 줄만)으로 바로 바꿔요
+    wsMemory: (roomId) => { needUser(); return orchestrator.openMemory(roomNo(roomId)); }, // ws:memoryReveal 와 같은 파일·같은 '봤음' 표시
     wsReviewDecision: (roomId, messageId, stopRepeats) => { needUser(); return orchestrator.reviewWorkspaceDecision(roomNo(roomId), idNo(messageId, 'messageNo'), { confirmRepeats: phoneRepeats(stopRepeats) }); },
     wsNoticeClose: (roomId) => { needUser(); return publicWorkspace(orchestrator.closeSharedNotice(roomNo(roomId))); },
     wsMemoryOk: (roomId, mark) => { needUser(); return publicWorkspace(orchestrator.confirmMemory(roomNo(roomId), mark)); },
@@ -2291,6 +2403,8 @@ const remoteAi = new RemoteAi({
     flowLeave: async (roomId) => { needUser(); orchestrator.flowSetAuto(roomNo(roomId), false); kept.press(`flow:${roomId}`); }, // 저절로 참여한 작업 흐름을 그만둠(끄기만)
     flowNote: async (roomId, taskId, text, carry, folder, stopRepeats) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.flowNote(id, idNo(taskId, 'taskNo'), cleanText(text, 4000, 'extraInstruction'), { carry: flowCarry(carry), pickFolder: phonePick(id, folder), confirmRepeats: phoneRepeats(stopRepeats) }); return { how: String(r?.how || '') }; },
     liveSnapshot: (scope) => orchestrator.live.snapshot(scope),
+    // 폰의 [전체 보기](turn.part): 잘린 도구 출력의 전체(Mac 화면의 ai:output 과 같은 보관소, 참조는 Mac 이 조각에서 꺼냄)
+    readOutput: (ref) => readText(ref),
     activity: (scope) => orchestrator.activity(scope),
     approvalItems: () => [...pendingApprovals.values()].map(({ item }) => item),
     approvalItem: (id) => pendingApprovals.get(id)?.item || null,
@@ -2300,7 +2414,7 @@ const remoteAi = new RemoteAi({
 });
 orchestrator.on('live', (scope, payload) => remoteAi.live(scope, payload));
 orchestrator.on('activity', (scope) => remoteAi.activity(scope, orchestrator.activity(scope)));
-orchestrator.on('log', (scope, entry) => remoteAi.entry(scope, entry));
+orchestrator.on('log', (scope, entry) => remoteAi.entry(scope, withReviewDraft(scope, entry)));
 orchestrator.on('error', (scope, e) => remoteAi.error(scope, e?.message || ''));
 // 폰에 알릴 이 Mac 의 정보: 쓸 수 있는 AI(대화로 쓰는 플랫폼 모두: Claude·Codex·ACP 에이전트)와 모델 목록, 새 대화에 쓸 수 있는 폴더(이 Mac 에서 이미 확인한 최근 폴더, askFolders 는 내 작업이 있던 폴더).
 // 사용 한도: 이 Mac 에서 연결한 대화 플랫폼 모두(설정 › 봇의 에이전트 고르기와 같은 규칙). Claude·Codex 는 Mac 화면과 같은 조회, 그 밖의 플랫폼은
@@ -2487,6 +2601,93 @@ function remoteRoomFolder(roomId, picked) {
   orchestrator.sync().catch(() => {});
 }
 const phonePick = (roomId, folder) => (folder === undefined ? null : () => remoteRoomFolder(roomId, folder));
+// 폰의 [에이전트 작업 가져오기](ws.adoptSession): ai:adoptSession 과 같은 판정·같은 차례이되 Mac 확인 창 대신 폰이 물어요.
+// 옮길지·폴더 바꿈·MCP 서버·끊기는 것을 한 번에 묻는 Mac 창은 confirm_needed(ask 'adopt', 물은 내용의 지문 mark)로 돌려보내 폰이 같은 글로 묻고(UsePrompt),
+// 그 창이 없을 때 남은 되풀이나 그사이 늘어난 되풀이는 repeats_left 로 폰이 물어요(STOPS_FOR 'move'). "폰에서도 승인 받기"를 끈 Mac 은 물을 것이 있으면 unconfirmed(remoteAi).
+// 지금 작업 공간을 끝내야 하는 작업은 끝내기가 Mac 에서만이라 mac_only. 작업 공간을 새로 열 때는 폰 ws.open 처럼 다른 Mac 을 넘겨받는 확인을 하지 않아요.
+async function remoteAdopt(rawRoom, rawAi, rawKey, { agree = '', stop = false } = {}) {
+  needUser();
+  const roomId = roomNo(rawRoom);
+  const ai = adoptAi(rawAi);
+  const key = soloNo(rawKey);
+  const busy = orchestrator.sessionBusyReason(roomId);
+  if (busy) throw localError(busy);
+  const current = orchestrator.roomGuard(roomId);
+  let c = await orchestrator.solo.adoptCheck(key, ai, orchestrator.roomDm(roomId));
+  if (!current()) throw localError(t('main.app.taskWasntImported'));
+  if (orchestrator.adoptEnds(roomId, c.cwd)) throw localError(t('main.remoteAi.adoptEndsMacOnly'), { code: 'mac_only', key: 'main.remoteAi.adoptEndsMacOnly' });
+  const needsOpen = !workspaces.has(roomId), here = !needsOpen; // 열려 있는 작업 공간(같은 폴더)으로 옮김: 옮길지와 끊기는 것만 물어요
+  const before = store.room(roomId);
+  const ends = [...new Set([ai === 'claude' ? orchestrator.claudeLive.holder(c.sessionId) : isAcpPlatform(ai) ? key : undefined, ai === 'claude' || (needsOpen && before.folder !== c.cwd) ? roomId : undefined].filter((x) => x !== undefined))];
+  const risk = folderRiskReal(c.cwd);
+  if (risk.level === 'block') throw localError(risk.reason);
+  const base = c.cwd.replace(/\/+$/, '').split('/').pop() || c.cwd;
+  const repeats = orchestrator.repeatsIn(ends);
+  const [stops, cuts] = await Promise.all([orchestrator.moveStops(roomId, key), orchestrator.moveCuts(roomId, ai, key, { folder: c.cwd, sessionId: c.sessionId })]);
+  const has = here ? {} : folderMcpServers(c.cwd), servers = Object.keys(has);
+  const change = !here && !!before.folder && before.folder !== c.cwd;
+  const warn = !here && risk.level === 'warn' && before.folder !== c.cwd ? (risk.code === 'volume' ? 'disk' : risk.code === 'homeBroad' ? 'home' : 'other') : '';
+  let told = -1; // 폰이 물은 되풀이 수(Mac 창과 같이 함께 물었으면 그 수)
+  if (here || change || warn || servers.length || stops.jobs || stops.unsure || cuts.jobs || cuts.repeats) { // 알릴 것이 없으면 묻지 않음(Mac 과 같음)
+    const { names, n } = serverNames(servers), jobs = cuts.jobs + stops.jobs, reps = cuts.repeats + repeats;
+    // 폰이 자기 언어로 그리는 값(ipcErrorKey 가 숫자·글만 12개까지 실어요)
+    const params = { ask: 'adopt', how: change ? 'folder' : 'move', kind: roomKind(roomStates.get(roomId)) || 'channel', ...(change ? { folder: base.length > 40 ? `${base.slice(0, 38)}…` : base } : { name: String(c.name || '') }),
+      ...(warn ? { warn, dir: String(risk.dir || '') } : {}), ...(n ? { servers: names, n } : {}), ...(jobs ? { jobs } : {}), ...(reps ? { repeats: reps } : {}), ...(stops.unsure ? { unsure: 1 } : {}) };
+    const mark = createHash('sha256').update(JSON.stringify([roomId, key, c.cwd, c.sessionId || '', params, Object.entries(has)])).digest('hex');
+    if (agree !== mark) throw localError(t('main.remoteAi.adoptMacOnly'), { code: 'confirm_needed', key: 'main.remoteAi.adoptMacOnly', params: { ...params, mark } });
+    orchestrator.solo.markServers(c.cwd, servers, true, has); // 폰에 보인 때의 내용으로 승인을 적어요
+    told = repeats;
+  }
+  const checked = await orchestrator.solo.adoptCheck(key, ai, orchestrator.roomDm(roomId));
+  if (!current() || checked.cwd !== c.cwd || checked.sessionId !== c.sessionId) throw localError(t('main.app.taskWasntImported'));
+  c = checked;
+  const asked = Math.max(told, Number.isSafeInteger(stop) ? stop : stop === true ? Infinity : -1);
+  const stopRepeats = await orchestrator.askAllRepeats(ends, async (n) => { if (n > asked) throw repeatsLeft(n); return true; });
+  if (!stopRepeats || !current()) throw Object.assign(localError(t('main.app.taskWasntImported')), { code: 'cancelled' });
+  const sid = `${ai}:${c.sessionId}`;
+  orchestrator.managing ||= new Set();
+  if (orchestrator.managing.has(sid)) throw localError(t('main.app.agentScreenTidyingTask'));
+  orchestrator.managing.add(sid);
+  try {
+    const [entries, own] = await Promise.all([orchestrator.solo.adoptHistory(key), orchestrator.ownModeOf(ai, c.cwd)]);
+    if (!current()) throw localError(t('main.app.taskWasntImported'));
+    let created = null;
+    if (needsOpen) {
+      if (workspaces.has(roomId)) throw localError(t('main.app.taskWasntImported'));
+      created = await orchestrator.openChannelWorkspace(roomId, { adopt: { folder: c.cwd, ai } });
+      if (!created || !current() || workspaces.get(roomId)?.id !== created.id) throw Object.assign(localError(t('main.app.taskWasntImported')), { code: 'cancelled' });
+    }
+    orchestrator.adoptSession(roomId, { ai, sessionId: c.sessionId, name: c.name, entries, folder: c.cwd, held: true, stopRepeats, own });
+    send('ai:options', { ai, roomId });
+    orchestrator.continueFirstWork(roomId, created);
+  } finally {
+    orchestrator.managing.delete(sid);
+  }
+  orchestrator.reportStatus(roomId);
+  orchestrator.sync().catch(() => {});
+  return publicWorkspace(orchestrator.workspaceInfo(roomId));
+}
+// 폰의 [수정해서 보내기]·[여기서부터 다시]가 그 말의 파일을 다시 붙임(Mac 화면 fileSource resend·aiFile:again 과 같은 사본): 보낸 묶음(batch)에서 새로 붙여
+// 폰이 받은 번호로 돌려줘요(queue.cancel 이 돌려주는 파일과 같게, Mac 화면의 개수에 세지 않고 폰이 빼거나 보낼 때까지 남김). 찍은 위치는 보낼 때 적힌 답대로(Mac 창 없이).
+// 지난 기록에서 이름만 읽은 파일(batch 없음)·지워진 파일은 붙이지 않고 그 수(missing)를 알려요(Mac 의 "찾지 못한 파일" 알림과 같음).
+const mineEntry = (scope, entryId) => {
+  const s = remoteScopeNo(scope);
+  const at = isSolo(s) ? orchestrator.solo.savedKey(s) : '';
+  const rows = isSolo(s) ? [...orchestrator.solo.log(s), ...(at ? orchestrator.solo.chats.read(at) : [])] : orchestrator.logOf(s).readLog(s);
+  return rows.find((e) => e?.type === 'me' && e.id === entryId) || null;
+};
+async function phoneFilesAgain(scope, e, phone) {
+  const list = Array.isArray(e?.files) ? e.files.slice(0, AI_FILES_PER_MESSAGE) : [];
+  if (!list.length || !e.batch) return { files: [], missing: list.length };
+  const solo = isSolo(scope), files = solo ? soloFiles : aiFiles;
+  const refs = list.map((f) => ({ name: fileLabel(f?.name), file: String(f?.file || '').slice(0, 300), placeOk: f?.placeOk }));
+  const done = await files.again(solo ? soloSlot(scope) : scope, e.batch, refs, undefined, solo ? (ref) => soloFileAt(scope, ref) : undefined);
+  for (const rec of done) {
+    files.staged.get(rec.id).phone = true; // Mac 입력칸의 개수 한도에 세지 않음(returnToPhone 과 같음)
+    if (phone) void keepCopy(scope, rec, { phone }).catch(() => {});
+  }
+  return { files: done, missing: list.length - done.length };
+}
 // 폰에서 받은 작은 그림을 그 범위의 첨부로 둡니다(내용으로 그림인지 다시 봄). 돌려주는 번호를 보내기에 넘깁니다.
 function remoteImage(files, slot, image) {
   if (!image) return [];
@@ -4481,6 +4682,32 @@ handle('room:setExtraFolders', async (rawRoom, folders) => {
   if (next.length !== had.length || next.some(folder => !had.includes(folder))) orchestrator.flow.projectChanged(roomId);
   return roomLocal(roomId);
 });
+// 폰의 작업 공간 ⋯ [추가 폴더]: room:setExtraFolders 와 같은 판정(개수·extraFolderRisk·작업 폴더 빼기). 더하는 폴더는 폰의 폴더 시트가 보여 준 것만
+// (Mac 의 '고르기 창에서 고른 것만' 자리: 이 Mac 에서 확인한 작업 폴더·기본 작업 폴더, 실제 경로 판정 folderRiskReal 이 ok). 빼는 것은 지금 목록에 있는 것만.
+// 연결 확인(Mac 확인 창)은 폰이 같은 글로 묻고 보내요. change: { add: 폴더 경로 } | { remove: 폴더 경로 }
+function remoteExtraFolders(roomId, change) {
+  const before = store.room(roomId);
+  const had = Array.isArray(before.extraFolders) ? before.extraFolders : [];
+  const add = typeof change?.add === 'string' ? change.add : null;
+  const remove = typeof change?.remove === 'string' ? change.remove : null;
+  if ((add === null) === (remove === null)) throw localError(t('main.app.couldntProcessRequestPlease'));
+  if (remove !== null) {
+    if (!had.includes(remove)) throw localError(t('main.app.onlyFoldersAddedAdd'));
+    store.setRoom(roomId, { extraFolders: had.filter((f) => f !== remove) });
+  } else {
+    if (had.includes(add) || add === before.folder) return roomLocal(roomId);
+    if (had.length >= EXTRA_FOLDERS_MAX) throw localError(t('main.app.extraFoldersMax', { max: EXTRA_FOLDERS_MAX }));
+    const solo = orchestrator.solo;
+    const offered = [...soloStore.recentFolders(), ...(prefsNow().remoteApprovals ? solo.askFolders(200) : []), defaultWorkFolderNow()].filter(Boolean);
+    if (!offered.includes(add) || !existsQuietly(add, existsSync) || solo.folderProblem(add, { home: false }) || phoneFolderRisk(add).level !== 'ok') throw localError(t('main.app.onlyFoldersAddedAdd'));
+    const risk = extraFolderRisk(add, { had, exists: (p) => existsQuietly(p, existsSync) });
+    if (risk.level === 'block') throw localError(`${add.replace(app.getPath('home'), '~')}: ${risk.reason}`);
+    store.setRoom(roomId, { extraFolders: [...had, add] });
+  }
+  orchestrator.flow.projectChanged(roomId);
+  orchestrator.emit('local', roomId);
+  return roomLocal(roomId);
+}
 // 이 방에서만 "올리기 전에 내가 확인"을 켜고 끕니다(전체 설정이 켜져 있으면 그쪽이 우선).
 handle('room:setReview', async (rawRoom, on) => {
   const roomId = roomNo(rawRoom);
@@ -4507,8 +4734,8 @@ handle('room:agentOn', (rawRoom, rawAi) => {
 // 이 방에서 남의 질문·판정 요청에 내 AI를 바로 쓸지: true/false 는 이 방만의 값, 그 밖(null)은 설정의 기본값을 따릅니다.
 // 바뀌면 상대에게 보이는 상태를 다시 알립니다. 꺼짐에서 켜짐으로 바뀌었으면 켠 뒤에 온 질문만 맡게 기준을 다시 잡습니다
 // (autoAnswer.mjs: 다시 훑을 때 그 방의 마지막 글 번호를 기준으로 적음. 밀려 있던 질문은 카드의 [내 AI로 조사]로).
-handle('room:setAutoAnswer', (rawRoom, value) => {
-  const roomId = roomNo(rawRoom);
+handle('room:setAutoAnswer', (rawRoom, value) => setAutoAnswer(roomNo(rawRoom), value));
+function setAutoAnswer(roomId, value) { // 폰의 작업 공간 ⋯ [받은 질문 자동 조사]도 같은 길
   const before = orchestrator.autoAnswer(roomId);
   store.setRoom(roomId, { autoAnswer: typeof value === 'boolean' ? value : undefined });
   const after = orchestrator.autoAnswer(roomId);
@@ -4518,7 +4745,7 @@ handle('room:setAutoAnswer', (rawRoom, value) => {
   orchestrator.reportStatus(roomId);
   if (after) orchestrator.sync().catch(() => {});
   return roomLocal(roomId);
-});
+}
 handle('dialog:pickFolder', async () => {
   const pickEpoch = orchestrator.epoch;
   const pickUserId = orchestrator.me?.id;
@@ -4750,8 +4977,10 @@ handle('shell:omit', (scope, id) => {
 });
 handle('ai:shell', async (rawRoom, text) => {
   needTypedCommand();
-  const roomId = roomNo(rawRoom);
-  const command = cleanText(text, 4000, 'commandToRun');
+  return roomShellRun(roomNo(rawRoom), cleanText(text, 4000, 'commandToRun'));
+});
+// 채널 작업 공간의 ! 셸 명령(Mac 입력칸과 폰의 turn.shell 이 같이 씀)
+async function roomShellRun(roomId, command) {
   const why = orchestrator.notReadyWhy(roomId, orchestrator.workspaceAi(roomId));
   if (why) throw localError(t('main.app.commandsCantRunRight', why));
   orchestrator.shell(roomId, command, async () => {
@@ -4763,7 +4992,7 @@ handle('ai:shell', async (rawRoom, text) => {
     return { ai, cwd: local.folder || '', threadId: ai === 'codex' ? local.codexThreadId || '' : '' };
   });
   return true;
-});
+}
 // 곁 질문(Claude /btw·Codex /side): 이 채널의 내 AI 세션 맥락을 보되 기록을 바꾸지 않는 일회용 질문. 답은 부른 곳에만 돌려줍니다(일하는 중에도 됨).
 handle('ai:side', async (rawRoom, text, ask) => {
   const roomId = roomNo(rawRoom);
@@ -4803,6 +5032,21 @@ handle('ai:background', (rawRoom) => orchestrator.backgroundNow(roomNo(rawRoom))
 handle('ai:terminals', (rawRoom) => orchestrator.terminals(roomNo(rawRoom)));
 // Codex 목표 읽기·지우기(#11). 정하기는 ai:chat 의 /goal(op goal)로만(사람이 입력한 요청).
 const goalAction = (raw) => { if (!['get', 'clear'].includes(raw)) throw localError(t('main.app.goalActionIsntValid')); return raw; };
+// 폰 원격의 범위(홈 대화 이름·채널 번호) → 실행부의 범위
+const remoteScopeNo = (scope) => (isSolo(scope) ? soloNo(scope) : roomNo(scope));
+const REWIND_LIVE = new Set(['running', 'waiting', 'paused']);
+/** 폰의 [여기서부터 다시]가 그 말에 되는지와 확인 창의 수(Mac AiChat 의 rewinds·rewindFileSelection·rewindStops 와 같은 판정) */
+function remoteRewindCheck(scope, entryId) {
+  const s = remoteScopeNo(scope);
+  const solo = isSolo(scope);
+  const log = (solo ? orchestrator.solo.logs : orchestrator.logs).readLog(s);
+  const ai = solo ? parseSolo(s)?.ai : orchestrator.workspaceAi(s);
+  const can = rewindable(log).has(entryId) && !isAcpPlatform(ai) && !orchestrator.running.has(s) && !orchestrator.sessionBusyReason(s);
+  const { files, legacy } = rewindFileSelection(log, entryId);
+  const stops = (orchestrator.live.extra(s).tasks || []).filter((x) => REWIND_LIVE.has(x?.state) && !x.fg);
+  const repeats = stops.filter((x) => x.kind === 'repeat').length;
+  return { can, files, legacy, stops: { jobs: stops.length - repeats, repeats } };
+}
 handle('ai:goal', (rawRoom, rawAction) => orchestrator.goal(roomNo(rawRoom), goalAction(rawAction)));
 handle('ai:stopTerminals', (rawRoom) => orchestrator.stopTerminals(roomNo(rawRoom)));
 // 폴더 하나의 git 정보. 읽지 못하면 failed(화면이 '바뀐 파일이 없어요' 대신 다시 하기를 보임)
@@ -5130,9 +5374,10 @@ handle('ai:reviewEdit', (event, rawRoom, rawEntry, field, value) => {
   if (!['share', 'sources'].includes(field) || typeof value !== 'string') throw localError(t('main.app.answerReviewInputIsnt'));
   const entry = readLog(roomId).find(row => row.id === entryId);
   if (entry) reviewDrafts.edit(popoutRoom, roomId, entry, field, cleanText(value, field === 'share' ? 20000 : 2000));
+  if (entry && !popoutRoom) pushReviewDraft(roomId, entry.id); // 그 방을 보는 폰도 Mac 에서 고친 글로(폰은 주 창의 보관소를 봐요)
 }, { sender: true });
-handle('ai:clearLog', (rawRoom) => {
-  const roomId = roomNo(rawRoom);
+handle('ai:clearLog', (rawRoom) => clearRoomLog(roomNo(rawRoom)));
+function clearRoomLog(roomId) { // 폰의 작업 공간 ⋯ [기록 삭제]도 같은 길
   // 일하는 중에 지우면 도는 답·진행이 지운 기록 뒤에 다시 붙어 섞입니다. 끝난 뒤에 지웁니다.
   // 줄 서 있는 요청·백그라운드 작업도 같습니다(끝난 뒤 지운 기록에 다시 씀).
   if (orchestrator.jobs.has(roomId) || orchestrator.busyRooms().some((b) => b.roomId === roomId && !b.quiet && !b.idle)) throw Object.assign(localError(t('main.app.workAreaBusySo')), { code: 'busy' });
@@ -5146,7 +5391,7 @@ handle('ai:clearLog', (rawRoom) => {
   aiFiles.clearRoom(roomId);
   const log = orchestrator.shellAttachmentLog(roomId);
   return withTouched(roomId, log, log); // 남긴 줄(확인 대기): 화면이 따로 다시 읽다 실패해 빈 기록처럼 보이지 않게
-});
+}
 // 공유 글에 붙일 첨부 번호: 5개를 넘으면 잘라 버리지 않고 거절합니다(빠진 파일이 서버에 붙지 않은 채 남지 않게).
 function shareFiles(list) {
   if (!Array.isArray(list)) return [];
@@ -5834,10 +6079,13 @@ function askScreen(text) {
   const out = orchestrator.screenOut(text);
   return out.withheld ? null : out.text;
 }
+// 폰에 보낸 묻기 답의 카드·확인된 번호(폰마다, remoteAskCards.mjs): ask.card 와 폰의 이어 묻기가 이 기록만 써요. 계정이 바뀌면 비워요.
+const remoteCards = createRemoteAskCards();
 // 계정을 바꾸거나 이 Mac 의 내 자료를 지울 때: 돌고 있는 묻기를 모두 멈추고 비워요(답이 다른 계정 화면에 가지 않게).
 function abortAsks() {
   for (const run of askRuns.values()) run.ac.abort('stopped');
   askRuns.clear();
+  remoteCards.clear();
 }
 // 상태: 화면(ask:status)과 폰(원격 ask.status)이 같은 값을 받아요. noticed: 처음 안내를 이 에이전트에 대해 본 적이 있는지(기본 에이전트가 바뀌면 다시 안내),
 // ready: 이 에이전트로 지금 물을 수 있는지('ok') / 안전 실행 확인이 필요한지('check') / 쓰지 않는지('blocked'). 에이전트가 없으면 null. reason: 그 까닭(화면·폰이 그대로 보임).
@@ -5873,6 +6121,15 @@ handle('ask:start', async (e, raw) => {
   const req = askRequest(raw);
   return await startAsk(req, { owner: 'window', emit: (payload) => { if (!e.sender.isDestroyed()) e.sender.send('ask:event', payload); } });
 }, { sender: true });
+// 폰 카드가 바꾸는 이 Mac 의 알림 설정: 화면의 카드와 같은 prefs:set 길(setPrefsNow). 계정 설정(밝기·강조색)은 폰이 계정 설정 길로 바꿔 여기로 오지 않아요.
+const CARD_PREF_KEYS = ['notifications', 'dnd', 'notifyKeywords'];
+const cardPrefs = {
+  getPrefs: async () => prefsNow(),
+  setPrefs: (patch) => {
+    if (Object.keys(patch).some((k) => !CARD_PREF_KEYS.includes(k))) throw localError(t('ai.card.changed'));
+    return setPrefsNow(patch);
+  },
+};
 // 폰의 원격 묻기(remoteAi.mjs ask.*): 폰은 자기가 시작한 묻기만 멈출 수 있고(이 Mac 의 화면이 시작한 것은 못 멈춤), 끄거나 계정이 바뀌면 모두 멈춰요.
 const remoteAsk = {
   status: async () => { needUser(); return askStatusNow(); },
@@ -5884,7 +6141,29 @@ const remoteAsk = {
     const st = agent ? await orchestrator.askReady(agent.id, { web: true }) : null;
     return !!agent && accountMark(orchestrator) === mark && askNotice.accept(key, agent.id, st?.assist === true);
   },
-  start: async (req, emit, sid) => { needUser(); return startAsk(req, { owner: `remote:${sid}`, emit }); },
+  // 답의 카드와 확인된 번호는 그 폰의 것으로 적어 두고(ask.card·이어 묻기), 이어 묻기의 앞선 카드·번호는 폰이 보낸 참조(ref)로 그 기록에서만 다시 만들어요.
+  start: async (asked, send, sid, ref = null) => {
+    needUser();
+    const emit = (payload) => { if (payload?.state === 'answer') remoteCards.keep(sid, payload.cards, payload.id, payload.known); send(payload); };
+    const req = { ...asked, prior: remoteCards.prior(sid, ref) };
+    return startAsk(req, { owner: `remote:${sid}`, emit });
+  },
+  // 폰의 카드 [적용]·[승인]·[되돌리기](remoteAi.mjs ask.card): 그 폰에 보낸 카드만, 이 Mac 에 적어 둔 값 그대로 화면의 카드와 같은 applyCard·undoCard 로.
+  // 되돌릴 값(record)도 이 Mac 에만 있어요. 적용은 한 번만(다시 눌러도 그대로 'done'), 되돌리면 그 카드는 끝나요(화면의 카드와 같음).
+  card: async (sid, rawId, what) => {
+    needUser();
+    const id = uuid(rawId, 'questionNo');
+    const kept = remoteCards.get(sid, id);
+    if (!kept || !mayRunRemote(kept.card) || (what === 'undo' && !kept.record)) throw Object.assign(localError(t('ai.card.changed')), { code: 'gone' });
+    if (what === 'apply') {
+      kept.applying ??= applyCard(kept.card, cardPrefs).then((record) => { kept.record = record; }, (e) => { kept.applying = null; throw e; });
+      await kept.applying;
+      return 'done';
+    }
+    const res = await undoCard(kept.card, kept.record, cardPrefs);
+    remoteCards.drop(sid, id);
+    return res === 'undone' ? 'undone' : 'kept';
+  },
   stop: (rawId, sid) => { needUser(); const run = askRuns.get(uuid(rawId, 'questionNo')); if (!sid || run?.owner !== `remote:${sid}`) return false; run.ac.abort('stopped'); return true; },
   abortAll: () => { for (const run of askRuns.values()) if (String(run.owner).startsWith('remote:')) run.ac.abort('stopped'); },
   // 폰의 메시지 찾기: 이 Mac 의 찾기 색인(내가 참여한 방의 풀린 글)에서만. 결과는 줄여서 줘요(remoteAi.mjs slimHit).
@@ -6936,8 +7215,10 @@ handle('solo:chat', async (rawKey, text, fileIds, opts) => {
 handle('solo:shell', async (rawKey, text) => {
   needUser();
   needTypedCommand();
-  const key = soloNo(rawKey);
-  const command = cleanText(text, 4000, 'commandToRun');
+  return soloShellRun(soloNo(rawKey), cleanText(text, 4000, 'commandToRun'));
+});
+// 홈 대화의 ! 셸 명령(Mac 입력칸과 폰의 turn.shell 이 같이 씀)
+async function soloShellRun(key, command) {
   const still = holdSession();
   await orchestrator.solo.prepare(key, { servers: false });
   still();
@@ -6946,7 +7227,7 @@ handle('solo:shell', async (rawKey, text) => {
     return { ai: c.ai, cwd: c.cwd, threadId: c.ai === 'codex' ? c.sessionId || '' : '' };
   });
   return true;
-});
+}
 handle('solo:side', async (rawKey, text, ask) => {
   needUser();
   const key = soloNo(rawKey);
@@ -7158,9 +7439,10 @@ handle('clipboard:write', (text) => {
 });
 // 글(결정 내보내기의 Markdown 등)을 사용자가 고른 곳에 파일로 저장합니다.
 handle('text:save', async (name, text) => saveMarkdown(name, cleanText(text, 5_000_000, 'saveBody')));
+// 내보내는 글은 Markdown 파일로만 저장합니다(이름에 다른 확장자를 넣어 실행 파일을 만들 수 없게).
+const markdownBase = (name) => fileLabel(name || t('main.app.exportMd')).replace(/[\\/:*?"<>|]/g, '_').slice(0, 120).replace(/\.[^.]*$/, '') || t('main.app.export');
 async function saveMarkdown(name, body, { parent, check } = {}) {
-  // 내보내는 글은 Markdown 파일로만 저장합니다(이름에 다른 확장자를 넣어 실행 파일을 만들 수 없게).
-  const base = fileLabel(name || t('main.app.exportMd')).replace(/[\\/:*?"<>|]/g, '_').slice(0, 120).replace(/\.[^.]*$/, '') || t('main.app.export');
+  const base = markdownBase(name);
   let path = await askSavePath(`${base}.md`, [{ name: 'Markdown', extensions: ['md'] }], parent);
   if (!path) return null;
   check?.();
@@ -7178,7 +7460,8 @@ function exportOwner() {
   };
 }
 
-async function exportTranscript({ ai, sessionId, cwd, title, readLocal, channel = false, roomId = null, parent, check, acpRead = null, cuts = null, stops = null }) {
+// save: 만든 글을 어디에 둘지(기본은 이 Mac 의 저장 창, 폰의 [작업 내보내기]는 글을 돌려받아 폰에서 공유·저장)
+async function exportTranscript({ ai, sessionId, cwd, title, readLocal, channel = false, roomId = null, parent, check, acpRead = null, cuts = null, stops = null, save = saveMarkdown }) {
   check();
   let platform = [], unavailable = false;
   if (sessionId) {
@@ -7202,10 +7485,10 @@ async function exportTranscript({ ai, sessionId, cwd, title, readLocal, channel 
   const localOnly = !!sessionId && !platform.some(e => e.type === 'me' || e.type === 'ai');
   const at = new Date();
   const people = roomId ? await quotePeople(entries, roomId, botAliases) : null;
-  return saveMarkdown(exportFileName(title, at), chatMarkdown(entries, { title, ai, cwd, exportedAt: at.toISOString(), localOnly, people }), { parent, check });
+  return save(exportFileName(title, at), chatMarkdown(entries, { title, ai, cwd, exportedAt: at.toISOString(), localOnly, people }), { parent, check });
 }
 // sid: 에이전트 목록에서 내보내면 그 줄의 세션. 작업 공간이 지금 다른 플랫폼을 써도 내보내요
-async function exportRoomTask(event, roomId, ai, sid = '') {
+async function exportRoomTask(event, roomId, ai, sid = '', save = saveMarkdown) {
   const owner = exportOwner();
   const slot = sessionSlot(ai), local = orchestrator.chatLocal(roomId), sessionId = local[slot] || '';
   const check = () => {
@@ -7216,7 +7499,7 @@ async function exportRoomTask(event, roomId, ai, sid = '') {
   };
   const session = await orchestrator.sessionInfo(roomId, ai).catch(() => ({}));
   return exportTranscript({ ai, sessionId, cwd: local.folder || '', title: session.name || orchestrator.titles.get(roomId) || '',
-    readLocal: () => readLog(roomId), channel: true, roomId, stops: sessionId ? channelTraces(readLog(roomId), ai, normSessionId(sessionId)).stops : null, parent: BrowserWindow.fromWebContents(event.sender), check });
+    readLocal: () => readLog(roomId), channel: true, roomId, stops: sessionId ? channelTraces(readLog(roomId), ai, normSessionId(sessionId)).stops : null, parent: event ? BrowserWindow.fromWebContents(event.sender) : null, check, save });
 }
 handle('ai:export', (event, rawRoom, rawAi) => { needUser(); return exportRoomTask(event, roomNo(rawRoom), aiName(rawAi)); }, { sender: true });
 
@@ -7319,7 +7602,7 @@ handle('prefs:defaultWorkFolder', () => { needUser(); return defaultWorkFolderNo
 handle('link:preview', (url) => ((store.get('prefs') || {}).linkPreview === false ? null : cachedPreview(cleanText(url, 2000, 'address'))));
 // 설정 바꾸기: 아는 키만, 정해진 종류의 값만 저장합니다.
 // 지키는 힘을 낮추는 변경("내 설정도 쓰기" 켜기, "먼저 확인" 끄기, 한도 올리기)은 메인 프로세스의 확인 창을 거칩니다. 높이는 쪽은 바로 적용합니다.
-handle('prefs:set', async (patch) => {
+async function setPrefsNow(patch) {
   const prefsEpoch = orchestrator.epoch;
   const prefsUserId = orchestrator.me?.id;
   const clean = cleanPrefs(patch);
@@ -7387,7 +7670,8 @@ handle('prefs:set', async (patch) => {
   // 거절은 실패와 다르게 알립니다(code: folder_declined). 나머지는 이미 저장했고, 화면은 prefs:changed 로 새 설정을 받습니다.
   if (folderDeclined) throw Object.assign(localError(t('main.app.folderCheckDeclinedSo')), { code: 'folder_declined' });
   return next;
-});
+}
+handle('prefs:set', setPrefsNow);
 // 홈/채널에서 명시적으로 요청한 경우에만, 참여 중인 Claude·Codex 방의 빈 폴더를
 // 현재 계정 기본 폴더에 한 번 연결합니다. 서버 최신 상태를 읽는 동안 계정·참여·로컬 폴더가
 // 바뀌면 저장하지 않아 로그아웃/초대 변경 레이스가 다른 계정에 쓰이지 않게 합니다.

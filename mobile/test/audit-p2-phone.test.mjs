@@ -174,7 +174,7 @@ test('PH-014·015·016·017·022·024·026·029·C-003·PH-011: 소스·사전�
   // C-003 알림만 띄우는 단추는 하는 일대로 '… 방법'
   const search = read('../src/ui/Search.jsx');
   assert.doesNotMatch(search, /c\.toast\(/, '알림만 띄우는 단추 대신 안내 줄이 어디서 하는지 말해요');
-  assert.match(read('../src/ui/Ask.jsx'), /checkToast'\), 'info'\)\}>\{t\('mobile\.search\.checkHow'\)\}/);
+  assert.match(read('../src/ui/Ask.jsx'), /onClick=\{\(\) => \{ haptic\('tap'\); c\.go\('settings\.agents'\); \}\}>\{t\('ai\.ask\.checkAgents'\)\}/); // 알림 대신 폰의 설정 › 에이전트로(Mac 과 같은 글, WP12)
   // PH-011 새 그룹 [만들기]: 이름이 비어도 켜 두고 누르면 까닭(Mac ChatGroupDialog 와 같음)
   assert.doesNotMatch(read('../src/ui/ChatGroups.jsx'), /disabled=\{\(withName && !name\.trim\(\)\)/);
 });

@@ -22,7 +22,7 @@ test('화면 연결: 옛 맡긴 일 카드(3b 읽기 전용)의 미리보기·�
   // 2026-11 대화 화면 개편: 읽은 범위는 '참고한 대화' 제목 줄에 이어 붙입니다(두 줄 안내를 한 줄로).
   assert.match(card, /\{read && <span className="ai-task-read"/);
   // 예전 결과(본문에 블록이 그대로)도 카드에서 블록 대신 미리보기, 보내기와 같은 번호
-  assert.match(card, /key: taskLegacyKey\(e\.id\)/);
+  assert.match(src('src/lib/aiTask.js'), /key: taskLegacyKey\(e\.id\)/); // 나누기는 폰 작업 카드와 함께 쓰는 lib/aiTask.js 에
   assert.match(card, /const split = splitTaskBody\(e\);/);
   const message = src('src/components/Message.jsx');
   assert.match(message, /const activityPreview = !m\.deleted && !m\.locked \? parseActivityDraft\(m\.body\) : null;/, '사람 글의 블록도 미리보기로');

@@ -15,6 +15,7 @@ public class PreviewMain {
         final Map<String, String> strings = new HashMap<>();
         final Map<String, Map<String, String>> plurals = new HashMap<>();
         Text(File res, String locale) throws Exception {
+            this.res = res;
             File file = new File(res, "ko".equals(locale) ? "values-ko/strings.xml" : "values/strings.xml");
             Element root = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).getDocumentElement();
             NodeList list = root.getChildNodes();
@@ -34,6 +35,18 @@ public class PreviewMain {
         public String count(boolean images, int n) {
             Map<String, String> items = plurals.get(images ? "preview_photos" : "preview_attachments");
             return (n == 1 && items.containsKey("one") ? items.get("one") : items.get("other")).replace("%d", String.valueOf(n));
+        }
+        final File res;
+        public String files(String lang, int n) {
+            Map<String, String> items;
+            if (lang == null) items = plurals.get("preview_files_count");
+            else if (!lang.equals("ko") && !lang.equals("en")) return null;
+            else try { items = new Text(res, lang).plurals.get("preview_files_count"); } catch (Exception e) { return null; }
+            return (n == 1 && items.containsKey("one") ? items.get("one") : items.get("other")).replace("%d", String.valueOf(n));
+        }
+        public String failedHead(String lang) {
+            if (!lang.equals("ko") && !lang.equals("en")) return null;
+            try { String v = new Text(res, lang).strings.get("preview_card_failed_head"); return v.substring(1, v.length() - 1).replace("\\'", "'"); } catch (Exception e) { return null; }
         }
         public String botOf(String name) { return strings.get("preview_bot_of").replace("%1$s", name).replace("\\'", "'"); }
         public String botNameless() { return strings.get("preview_bot_nameless").replace("\\'", "'"); }

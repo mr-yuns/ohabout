@@ -46,22 +46,28 @@ test('줄인 동영상: 한도 안에 들고 길이는 그대로이며, 찍은 �
 });
 
 test('줄이는 중에 그만두면 바로 멈추고 프로세스와 파일이 남지 않으며, 다음 것은 그대로 됨. 두 번째는 첫 번째가 끝나기를 기다림', { skip }, async () => {
-  const fits = new VideoFits({ root });
+  // 짧은 견본은 빠른 Mac 에서 1초 안에 다 줄여져, 진행 알림을 늦게 받으면(전체 시험처럼 바쁠 때) 그사이 끝나 버려요.
+  // 그래서 첫 번째 줄이기의 프로세스를 띄우자마자 얼려 스스로 끝날 수 없게 하고, 그만두기가 그것을 끝내는지를 봐요(30초 동안 나아가지 않아 끝나는 것보다 먼저)
+  const real = new VideoFits({ root }).run;
+  let frozen; const spawned = new Promise((ok) => { frozen = ok; });
+  const fits = new VideoFits({ root, run: (job, onPart, hold) => real(job, onPart, (child) => {
+    hold(child);
+    if (job.dir.endsWith('fit-a')) { process.kill(child.pid, 'SIGSTOP'); frozen(child.pid); }
+  }) });
   await give(fits, 'a', 'a.mov', big, 5e6);
   await give(fits, 'b', 'b.mov', big, 5e6);
-  let began; const moving = new Promise((ok) => { began = ok; });
-  const a = fits.fit('a', 1080, began);
+  const a = fits.fit('a', 1080);
   const b = fits.fit('b', 540);
-  await moving;
+  const pid = await spawned;
   assert.deepEqual(left().sort(), ['fit-a', 'fit-b']);
-  // 걸린 시간은 기계마다 달라요. 프로세스를 얼려 스스로 끝날 수 없게 하고, 그만두기가 끝내는지를 봐요(30초 동안 나아가지 않아 끝나는 것보다 먼저)
-  const [pid] = running('fit-a');
-  assert.ok(pid);
-  process.kill(pid, 'SIGSTOP');
+  const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  assert.equal(alive(), true);
   let timer; const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('그만두기가 프로세스를 끝내지 않음')), 20000); });
   fits.stop('a');
   await assert.rejects(Promise.race([a, late]), { code: 'cancelled' });
   clearTimeout(timer);
+  for (let i = 0; i < 50 && alive(); i += 1) await new Promise((ok) => setTimeout(ok, 100)); // 끝낸 프로세스를 거둘 때까지(좀비도 살아 있다고 나와요)
+  assert.equal(alive(), false);
   assert.deepEqual(running('fit-a'), []);
   assert.ok((await b).length <= 5e6);
   assert.deepEqual(left(), []);

@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { throttle } from '../../app/src/lib/unreadThreads.js';
 
 const { gather } = await import('../../app/core/gather.mjs').catch(() => ({})); // 옛 코드에는 없어요
 const src = fs.readFileSync(new URL('../src/ui/MobileApp.jsx', import.meta.url), 'utf8');
@@ -27,6 +28,35 @@ test('채널 목록: 알림이 0.1초마다 이어져도 몇 초 안에 읽고, 
   assert.deepEqual(reads[1], [null, true], '멎으면 한 번 더');
   t.mock.timers.tick(20e3);
   assert.equal(reads.length, 2);
+});
+
+test('알림이 몰리면 내 차례만 모아 읽고, 알림 자체는 바로 보여 주며 화면 정리 뒤에는 읽지 않아요', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1e12 });
+  let reads = 0;
+  const shown = [];
+  let onNotify;
+  const effect = cut('    refreshAll(true);\n    setAsks(room.keyAsks());', '  }, [phase, room, refreshAll');
+  const cleanup = run(effect, {
+    gather, throttle, loadTurn: () => { reads += 1; }, stackRef: { current: [] },
+    messageAlert: () => null, tNow() {}, notifyText: (m) => m.text, notificationToast: (s) => s, toast: (s) => shown.push(s),
+    refreshAll() {}, setAsks() {}, missedRooms: { current: new Set() }, onReadDone: () => () => {}, onReadStale: () => () => {}, clearReadSent() {},
+    room: { keyAsks: () => [], on(key, fn) { if (key === 'notify') onNotify = fn; }, off() {} },
+  }, 'null');
+  onNotify({ text: '첫 알림' });
+  assert.equal(reads, 1);
+  for (let n = 1; n < 40; n += 1) {
+    t.mock.timers.tick(100);
+    onNotify({ text: String(n) });
+  }
+  assert.equal(shown.length, 40);
+  assert.equal(shown.at(-1), '39');
+  assert.equal(reads, 4);
+  t.mock.timers.tick(1000);
+  assert.equal(reads, 5);
+  onNotify({ text: '마지막 알림' });
+  cleanup();
+  t.mock.timers.tick(2000);
+  assert.equal(reads, 5);
 });
 
 /** 내 차례 읽기: 답을 손으로 줘요 */

@@ -121,7 +121,8 @@ test('붙여만 둔 때 껐다 켬: 글·파일·차례·답장·멘션이 그�
 });
 
 test('보내는 중·일부만 올라간 때·끊긴 뒤에 꺼도 그림이 보이는 줄로 돌아오고, 이어지면 저절로 올라간 것은 빼고 한 번만 감', async () => {
-  for (const [cut, uploaded] of [['a.jpg!', []], ['b.jpg!', ['a.jpg']], ['b.jpg', ['a.jpg']], ['post', ['a.jpg', 'b.jpg']]]) {
+  // 여러 장은 함께 올려요(atOnce.js): a 를 올리다 꺼져도 b 는 이미 올라갔을 수 있어요
+  for (const [cut, uploaded] of [['a.jpg!', ['b.jpg']], ['b.jpg!', ['a.jpg']], ['b.jpg', ['a.jpg']], ['post', ['a.jpg', 'b.jpg']]]) {
     clearPictures();
     const p = await phone(); const { room, id } = await enter(p);
     const d = roomDraft(room, id, 5);
@@ -142,7 +143,7 @@ test('보내는 중·일부만 올라간 때·끊긴 뒤에 꺼도 그림이 보
     assert.equal(pendingMessage(item).pendingLost, undefined, '알릴 것이 없음');
     assert.equal(e.snapshot().text, '', '입력칸은 비어 있음');
     await online(two, id);
-    assert.deepEqual([p.sent(), p.uploads], [[{ text: '현장 사진', replyTo: 9, files: ['a.jpg', 'b.jpg'] }], ['a.jpg', 'b.jpg']], `${cut}: 한 번만, 올라간 것은 다시 올리지 않음`);
+    assert.deepEqual([p.sent(), [...p.uploads].sort()], [[{ text: '현장 사진', replyTo: 9, files: ['a.jpg', 'b.jpg'] }], ['a.jpg', 'b.jpg']], `${cut}: 한 번만, 올라간 것은 다시 올리지 않음`);
     await flush(two);
     assert.deepEqual([e.snapshot().outbox.length, p.disk.files.size], [0, 0], cut);
   }

@@ -19,7 +19,7 @@ test('판정 뒤 답글 수정: 카드(Mac·폰)는 서버 answerEdited 가 있�
   assert.match(mac, /\{d\?\.answerEdited && !closed && \(/);
   assert.match(mac, /window\.room\.api\('GET', `\/api\/rooms\/\$\{m\.roomId\}\/messages\/\$\{m\.meta\.draftId\}`\)[\s\S]{0,200}ctx\.onOpenSource\(message\.id, message\.threadId\)/);
   const phone = read('mobile/src/ui/Message.jsx');
-  assert.match(phone, /m\.kind === 'decision_request' && m\.decision\?\.answerEdited && !\['superseded', 'closed'\]\.includes\(m\.decision\.outcome\)/);
+  assert.match(phone, /m\.kind === 'decision_request' && (?:!folded && )?m\.decision\?\.answerEdited && !\['superseded', 'closed'\]\.includes\(m\.decision\.outcome\)/);
   assert.match(phone, /onJump\(message\.id, message\)/);
   for (const s of [mac, phone]) assert.match(s, /t\('chat\.msg\.answerEditedAfter'\)/);
 });

@@ -146,13 +146,16 @@ test('입력칸 연결: 작업·채널 내 AI 입력칸이 Mac 정보로 범위�
   const composer = parts.slice(parts.indexOf('export function AiComposer('), parts.indexOf('// ---------- 대화 화면'));
   // 같은 부품: 파일 고르기(그림 칩이 있으면 한 자리 덜)·타일(채널 입력칸과 같은 자리, 카드 안 글 칸 위)·진행 줄
   assert.match(composer, /const attach = useAiFiles\(fileRoom\(limits, !!image\) \|\| NO_FILES, /);
-  assert.match(composer, /<div ref=\{card\} className=\{`composer-card\$\{rest \? \' rest\' : \'\'\}`\} \{\.\.\.writeArea\}>\n\s*<AiFileTiles files=\{attach\.files\} busy=\{sending\} onRemove=\{attach\.remove\} \/>\n\s*<div className=\{`composer-text \$\{slash\.className\}`\}>\{slash\.layer\}/);
-  assert.match(composer, /\{filing \? <p ref=\{fades\} className="ai-queued" role="status">\{t\('mobile\.aiParts\.fileSending', filing\)\}<\/p> : null\}/);
+  assert.match(composer, /<div ref=\{card\} className=\{`composer-card\$\{rest \? \' rest\' : \'\'\}`\} \{\.\.\.writeArea\}>\n\s*<AiFileTiles files=\{attach\.files\} busy=\{sending\} filing=\{filing\} onRemove=\{attach\.remove\} \/>\n\s*<div className=\{`composer-text \$\{slash\.className\}`\}>\{slash\.layer\}/);
+  // 보내는 진행은 타일의 고리 하나로만(글 줄·보내기 단추의 도는 표시 없음)
+  assert.match(composer, /const onProgress = \(p\) => setFiling\(filingOf\(p, c\.list\)\);/);
+  assert.match(composer, /const tiles = c\.list\.length > 0 && c\.list\.every\(\(f\) => attach\.files\.some\(\(x\) => x\.key === f\.key\)\);\n\s*await onSend\(c\.body, attachArg\(\{ list: c\.list, img: c\.img, memo, onProgress, tiles \}\), tag\);/);
+  assert.doesNotMatch(composer, /fileSending|sending \? <Spinner/);
   assert.match(composer, /const why = e\?\.file \? t\('mobile\.aiParts\.fileSendFailed', \{ name: e\.file, reason: errorText\(e\) \}\) : errorText\(e\);\n\s*const at = draft\.bounced\(tag, [^\n]*\n\s*if \(at !== 'sent' && at !== 'wait' && !leftLogin\(e\)\) \{ haptic\('bad'\); onFailText\(why\); \}/, '실패한 파일 이름. 답만 받지 못한 글(sent·wait)은 보내지 못했다고 알리지 않음');
   assert.equal(composer.match(/onFailText\(/g).length, 1);
   // 다시 시도: 그 Mac 의 메모로 받은 번호를 다시 올리지 않고, 보낸 뒤 비움
   assert.match(composer, /const memo = c\.list\.length \? \(store\.memo = uploadMemo\(store\.memo, draft\.macOf\(tag\) \|\| macSid\)\) : null;/);
-  assert.match(composer, /await onSend\(c\.body, attachArg\(\{ list: c\.list, img: c\.img, memo, onProgress \}\), tag\);/);
+  assert.match(composer, /await onSend\(c\.body, attachArg\(\{ list: c\.list, img: c\.img, memo, onProgress, tiles \}\), tag\);/);
   assert.match(composer, /if \(e\?\.code === 'bad_request' && !e\?\.file\) store\.memo = null;/);
   // 보관은 실패 줄과 같은 수명(ScopeFeed.attach)을 넘겨 받아요(입력칸만 다시 그려져도 남게, 재검토 N2)
   assert.match(composer, /const store = given \|\| draft\.attach;/);
@@ -161,7 +164,9 @@ test('입력칸 연결: 작업·채널 내 AI 입력칸이 Mac 정보로 범위�
   assert.match(composer, /for \(const f of c\.list\) attach\.remove\(f\.key\);\n\s*if \(at === 'row' \|\| at === 'wait'\) store\.links\.set\(tag, \{ \.\.\.c, tag \}\);/);
   const run = composer.slice(composer.indexOf('const run = async (c, tag)'), composer.indexOf('const submit = async ()'));
   assert.ok(run.length > 400 && !run.includes('setText('), '보낸 뒤나 실패한 뒤에 칸의 글을 건드리지 않음');
-  assert.equal(composer.match(/setText\(/g).length, 2, '칸의 글은 보낼 때 비우고(칠 때는 useSlash 가 바꿈), 기다리던 요청을 취소하면 돌려줄 때만 바꿈');
+  assert.equal(composer.match(/setText\(/g).length, 6, '칸의 글은 보낼 때 비우고(칠 때는 useSlash 가 바꿈), 기다리던 요청을 취소하면 돌려줄 때만 바꿈. 그 밖은 Mac 입력칸과 같은 넷: "!" 로 명령 모드에 들어가며 ! 를 뗌·명령을 보낼 때 비움·명령을 보내지 못하면 되돌림·제안 칩을 누르면 채움');
+  const shellRun = composer.slice(composer.indexOf('const runShell = async () => {'));
+  assert.match(shellRun, /setText\(\(now\) => now \|\| command\);/, '명령을 보내지 못하면 쓰던 글이 없을 때만 명령을 되돌림(Mac returnAiAsks)');
   assert.match(composer, /if \(r\.text\) setText\(\(now\) => \(now\.trim\(\) \? /, '취소해 돌려받은 글은 쓰던 글을 덮지 않고 아래에 이어 붙임');
   assert.match(composer, /const status = resendStatus\(c, sending\);\n\s*if \(status !== 'send'\) return status;\n\s*store\.links\.delete\(tag\);\n\s*onDropTag\?\.\(tag\);\n\s*run\(c, note\(c\)\);/);
   // Mac 을 바꾸거나 끊겨도 붙인 파일은 그대로 둬요
@@ -170,7 +175,7 @@ test('입력칸 연결: 작업·채널 내 AI 입력칸이 Mac 정보로 범위�
   assert.match(parts, /const attach = useAttachLimits\(remote, mac, scope\.kind\);/);
   assert.match(parts, /limits=\{attach\.limits\} macSid=\{attach\.sid\} macKnown=\{attach\.known\} retryRef=\{composerRetry\} onDropTag=\{s\.dropTag\} store=\{s\.attachStore\} draft=\{s\.draft\} \/>\}/);
   assert.match(parts, /const action = retryAction\(e\.tag, e\.tag \? composerRetry\.current\?\.\(e\.tag\) : undefined\);\n\s*if \(action === 'done' \|\| action === 'busy'\) return;[^\n]*\n\s*if \(action === 'later'\) return;/);
-  assert.match(parts, /onRetry=\{composeReady && !offline && !otherComposer \? retry : null\}/, '입력칸이 없는 동안(작업 공간 열기 등)에는 ↻ 를 누를 수 없음');
+  assert.match(parts, /const canRetry = composeReady && !offline && !otherComposer;[\s\S]*onRetry=\{canRetry \? retry : null\}/, '입력칸이 없는 동안(작업 공간 열기 등)에는 ↻ 를 누를 수 없음');
   assert.match(parts, /if \(action === 'missing'\) \{ s\.draft\.takeBack\(e\); s\.drop\(e\.id\); return; \}/, '이어 둔 내용이 없으면 글을 입력칸에');
   assert.match(parts, /const shown = attachInfoFor\(got, sid\);/);
   // 새 작업 시트도 같은 한도 읽기·같은 묶음 번호
@@ -306,4 +311,34 @@ test('글 없이 파일만 보낸 줄: 글이 모두 비어 있어도 파일 이
   const link = { typed: '', list: [{ key: 'f1' }], img: null };
   assert.equal(replacesLink(link, { typed: '', list: [{ key: 'f2' }], img: null }), false);
   assert.equal(replacesLink(link, { typed: '', list: [{ key: 'f1' }], img: null }), true);
+});
+
+test('보내는 진행은 타일의 고리 하나: 앞 파일은 다 찬 고리, 지금 파일은 그만큼, 뒤 파일은 빈 고리. 말풍선 옆·보내기 단추는 돌지 않아요', async () => {
+  const { filingOf, tilePart } = await import('../src/ui/aiState.js');
+  // 파일 셋(10·20·10), 두 번째를 절반 보냄(앞 10 + 10)
+  const f = filingOf({ file: 1, files: 3, sent: 20, total: 40 }, [{ key: 'a', size: 10 }, { key: 'b', size: 20 }, { key: 'c', size: 10 }]);
+  assert.deepEqual(f, { n: 2, total: 3, pct: 50, part: 0.5, keys: ['a', 'b', 'c'] });
+  assert.deepEqual(['a', 'b', 'c'].map((k) => tilePart(f, k)), [1, 0.5, 0]);
+  assert.equal(tilePart(f, 'x'), null, '지금 보내는 것이 아닌 타일(↻ 로 다른 파일을 다시 보내는 중)에는 고리 없음');
+  assert.equal(tilePart(null, 'a'), 0, '진행을 받기 전');
+  assert.equal(filingOf({ file: 0, files: 1, sent: 99, total: 50 }, [{ key: 'a', size: 50 }]).part, 1, '위치를 뺀 뒤 크기가 달라져도 1을 넘지 않음');
+  assert.equal(filingOf({ file: 0, files: 1, sent: 0, total: 0 }, [{ key: 'a', size: 0 }]).part, 1, '빈 파일');
+  const { load } = await import('./support/screen.mjs');
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { AiFileTiles, AiEntry } = await load('ui/AiParts.jsx');
+  const files = [{ key: 'a', name: 'a.pdf', size: 10 }, { key: 'b', name: 'b.pdf', size: 20 }, { key: 'c', name: 'c.pdf', size: 10 }];
+  const html = renderToStaticMarkup(React.createElement(AiFileTiles, { files, busy: true, filing: f, onRemove() {} }));
+  assert.equal((html.match(/class="part-ring"/g) || []).length, 3);
+  assert.doesNotMatch(html, /class="spin|up-x/, '도는 표시도 빼기 단추도 없음');
+  assert.equal((html.match(/role="progressbar"/g) || []).length, 1, '지금 보내는 파일만 화면 읽기에 진행을 알림');
+  assert.match(html, /role="progressbar" aria-label="[^"]+ · b\.pdf" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"/, '어느 파일인지 함께');
+  const other = renderToStaticMarkup(React.createElement(AiFileTiles, { files: [{ key: 'x', name: 'x.pdf', size: 5 }], busy: true, filing: f, onRemove() {} }));
+  assert.doesNotMatch(other, /part-ring|up-x/, '↻ 로 다른 파일을 보내는 동안 입력칸의 타일은 고리도 빼기 단추도 없음');
+  const row = (e) => renderToStaticMarkup(React.createElement(AiEntry, { e: { id: 'local-1', type: 'me', text: '봐 줘', at: new Date().toISOString(), local: true, ...e }, onRetry() {} }));
+  assert.doesNotMatch(row({ files: [{ name: 'a.pdf' }], tiles: true }), /class="spin/, '입력칸 타일로 보내는 말은 말풍선 옆이 돌지 않음');
+  assert.match(row({ files: [{ name: 'a.pdf' }], tiles: true }), /<span class="send-state" aria-hidden="true"><\/span>/, '같은 폭의 빈자리');
+  assert.match(row({ files: [{ name: 'a.pdf' }] }), /class="spin sm"/, '↻ 로 다시 보내는 말(타일 없음)은 말풍선 옆이 돌아요');
+  assert.match(row({}), /class="spin sm"/, '글만 보낸 말은 말풍선 옆 도는 표시 하나');
+  assert.match(row({ files: [{ name: 'a.pdf' }], failed: true }), /send-retry/, '보내지 못하면 ↻ | ✕');
 });

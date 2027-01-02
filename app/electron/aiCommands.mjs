@@ -222,8 +222,10 @@ export function findRunnable(items, name) {
   return (items || []).find((i) => (i.kind === 'command' || i.kind === 'skill') && (i.name === n || (i.aliases || []).includes(n))) || null;
 }
 
-// 폰에서도 부를 수 있는 앱 명령(op). 목표(/goal)는 폰에 보이거나 지우는 자리가 없어 빼요
+// 폰에서도 부를 수 있는 앱 명령(op). 목표(/goal)는 정하는 글이 있을 때만(Mac 입력칸처럼 빈 글은 지금 목표 알리기, clear 는 지우기라 폰이 turn.goal 로 해요)
 const TYPED_OPS = new Set(['compact', 'review', 'init']);
+const GOAL_CLEAR = /^(clear|지우기)$/i; // hangul-ok: Korean alias of the /goal clear argument (Mac AiChat runApp 과 같음)
+const typedOp = (op, args) => TYPED_OPS.has(op) || (op === 'goal' && !!args && !GOAL_CLEAR.test(args));
 // 목록을 읽지 못해도 있는 줄 아는 Claude Code 의 명령(같은 셋). 그 밖의 이름은 이 폴더에 있는지 알 수 없어 보통 글로 보내요
 const KNOWN = new Set(['compact', 'review', 'init']);
 /**
@@ -237,7 +239,7 @@ export async function typedCommand(ai, body, read, { files = false, ms = 8000 } 
   const typed = parseSlashInput(body);
   if (!typed || !validCommandName(typed.name)) return none;
   const own = findAppCommand(appSlashItems(ai, { home: true }), typed.name);
-  if (own) return !files && TYPED_OPS.has(own.op) ? { command: null, op: own.op } : none;
+  if (own) return !files && typedOp(own.op, typed.args) ? { command: null, op: own.op } : none;
   let timer;
   const late = new Promise((r) => { timer = setTimeout(r, ms, null); });
   const items = await Promise.race([Promise.resolve().then(read).catch(() => null), late]);

@@ -13,7 +13,7 @@ import './turnProgress.css';
 import { switchLine } from '../../core/workspaceSwitch.mjs';
 import { shortAiName } from '../../electron/agentPlatforms.mjs';
 import React, { memo, useCallback, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
 import AiLoginButton from './AiLogin.jsx';
 import { useBlurClose } from '../lib/timers.js';
@@ -2532,11 +2532,12 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
     // 내 요청의 차례는 지금 하는 일, 질문 조사·요약처럼 종류가 있는 일은 그 일의 글을 앞에 둡니다(activity.why).
     return <LiveClock key={live.streamId} since={since} label={liveNow.first || activity.why ? liveNow.text : ''} tip={tip} parts={live.parts} agents={runningAgents} progress={activity.progress} tail={clockTail} quiet={quiet} />;
   })() : null;
-  // 하는 중 줄을 누르면 지금 하는 일(명령·읽은 파일…)이 대화 끝에 펼쳐져요(간단히 보기. 자세히는 이미 모두 보임). 차례가 바뀌면 접힌 채로 시작해요
+  // 하는 중 줄을 누르면 지금 하는 일(명령·읽은 파일…)이 그 줄 바로 아래에 펼쳐져요(간단히 보기. 자세히는 이미 모두 보임). 차례가 바뀌면 접힌 채로 시작해요
   const hasNow = !!doing && !!liveText && !liveWaiting;
+  const [nowSlot, setNowSlot] = useState(null); // 상태 줄 아래 펼칠 자리(AgentStatus). 목록은 대화 안 맥락(작업판·상세 창)을 그대로 쓰게 여기서 그려 그 자리로 보내요
   const toggleNow = () => {
     watching.current = !doingOpen;
-    if (!doingLine) { setOpen(doingKey, !doingOpen); if (!doingOpen) requestAnimationFrame(toBottom); }
+    if (!doingLine) setOpen(doingKey, !doingOpen);
     else { // 답을 쓰는 중이면 그 일은 이미 글 위의 한 줄이에요: 같은 목록을 두 번 보이지 않고 그 줄을 펼쳐 보여요
       const line = [...(list.current?.querySelectorAll('.turn-fold') || [])].findLast((x) => x.getAttribute('data-fold') === doingKey);
       line?.firstElementChild.click();
@@ -2617,8 +2618,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
               <div className="ai-reply"><PartList parts={orphanApprovals} sid="approvals" approvals={approvalMap} onToast={onToast} /></div>
             )}
             {card && <CommandOf.Provider value={commandOf}><ProgressCard card={card} onStop={stopTasks} onDismiss={closeTrouble} /></CommandOf.Provider>}
-            {/* 하는 중 줄을 눌러 펼친 지금 하는 일: 그 줄 바로 위, 대화의 끝에 */}
-            {hasNow && !doingLine && doingOpen && <div className="ai-reply live turn-now" id="turn-now"><StepList parts={doing.parts} sid={live.streamId} onToast={onToast} /></div>}
+            {/* 하는 중 줄을 눌러 펼친 지금 하는 일: 입력칸 위 그 줄 바로 아래에 */}
+            {hasNow && !doingLine && doingOpen && nowSlot && createPortal(<div className="turn-now"><StepList parts={doing.parts} sid={live.streamId} onToast={onToast} /></div>, nowSlot)}
             {queued.map((q, i) => <QueuedRequest key={q.id} q={q} why={activity?.why} steer={q === nextRequest && steerFits(q, live.extra) ? steerMode : ''} same={i < queued.length - 1 && queueLine(q, activity?.why) === queueLine(queued[i + 1], activity?.why)} source={source} onAction={queueAction} onToast={onToast} />)}
             {/* 모델·승인 방식이 저장되는 대로 보낼 내 요청: 보낸 자리에 바로 보여요 */}
             {waitingAsks.map((x) => <div key={x.id} className="ai-entry-box" data-kind="me"><AiEntry e={x} sending api={api} channel={channel} source={source} onToast={onToast} /></div>)}
@@ -2652,7 +2653,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, slotAsks =
         {limitWait && <LimitWaitCard wait={limitWait} onAction={(a) => api.limitAction?.(a)} onToast={onToast} />}
         {/* 상태 줄 하나(설계 agent-activity P2): 지금 차례 + 백그라운드 작업판. 한도 기다림 카드가 있으면 도는 작업이 있을 때만 작업판을 함께 셉니다. */}
         <CommandOf.Provider value={commandOf}>
-        <AgentStatus quiet={quiet} live={liveText} now={hasNow ? { open: doingOpen, toggle: toggleNow, list: !doingLine } : null} waiting={liveWaiting} tasks={!limitWait || limitWait.state === 'running' || board.some((x) => LIVE_STATES.has(x.state) && !x.fg) ? board : NO_TASKS} scope={scopeKey} since={lastMeAt}
+        <AgentStatus quiet={quiet} live={liveText} now={hasNow ? { open: doingOpen, toggle: toggleNow, list: !doingLine, slot: setNowSlot } : null} waiting={liveWaiting} tasks={!limitWait || limitWait.state === 'running' || board.some((x) => LIVE_STATES.has(x.state) && !x.fg) ? board : NO_TASKS} scope={scopeKey} since={lastMeAt}
           open={tasksOpen} onOpen={setTasksOpen} canStop={!!api.stopTask} onStop={stopTasks} hasTurn={(x) => !!turnOf(x)} onGoTurn={(x) => { setTasksOpen(false); goTurn(x); }} onDetail={api?.agentLog ? (x) => { setTasksOpen(false); openAgent(agentRefOfTask(x)); } : null} resetAt={limitWait?.resetAt || 0} stop={statusStop} />
         </CommandOf.Provider>
         {top}

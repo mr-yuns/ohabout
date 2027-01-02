@@ -2,6 +2,7 @@ import { ConsentRooms, useBotConsent } from './components/BotConsent.jsx';
 import AutoConsentAsk from './components/AutoConsentAsk.jsx';
 import { BRAND_NAME } from '../core/brand.mjs';
 import { isChatPlatform } from '../electron/agentPlatforms.mjs';
+import { putReviewDraft } from '../electron/answerReviewDrafts.mjs';
 import { memoDraftBase } from './lib/memoDraft.js';
 import { showAppIcon } from './lib/appIcon.js';
 import { HELD_DRAFTS, applyDraftMoves, claimDrafts, guideDraftKey, isDraftOf, ownGuideDrafts, draftJoin, popoutDraftMoves, popoutFailed, roomDraftKey, sessionKeys, strayDrafts } from './lib/draftKey.js';
@@ -946,6 +947,7 @@ export default function App() {
   // 어느 방에서든 내 AI 가 보이게(사이드바·홈): 확인 대기 답 수(방마다), 이 실행에서 끝난 내 AI 일(메모리만), 쓰다 만 글이 있는 방
   const [aiReviews, setAiReviews] = useState({});
   const answerReviewEdits = useRef(new Map());
+  useEffect(() => window.room.onAiReviewDraft?.((d) => putReviewDraft(answerReviewEdits.current, d.roomId, d.entryId, d.draft)), []); // 폰에서 고친 답 글(다시 열어도 그 글부터)
   // 홈: 고른 세션(채널에 다녀와도 그대로)과, 홈 세션마다 내 AI 가 지금 하는 일(이 Mac 의 메인 프로세스가 알려 준 것)
   const [desk, dispatchDesk, closedTabs] = useSessionDesk(deskStorageKey(config.serverUrl, userId, config.windowRoomId));
   useManagedTabs(dispatchDesk);
@@ -5184,7 +5186,7 @@ export default function App() {
         onTool={config.windowRoomId ? null : (key) => { close(); openTools(key); }}
         bots={svc.enabled && !config.windowRoomId ? svc.bots : null} onBot={svc.enabled && !config.windowRoomId ? (id) => { close(); openSvc({ botId: id, tab: 'home' }); } : null} />}
       {ask && <AskPanel key={ask.key} question={ask.question} spaceId={space && !space.isDefault ? space.id : null} status={ask.status} box={ask.box} rooms={spaceRooms.filter((r) => !r.dm && !r.archived).slice(0, 4)}
-        onClose={() => setAsk(null)} onOpenSource={(r) => { setAsk(null); return r.kind === 'guide' ? setOverlay({ type: 'settings', tab: guideSettingsTab(r.open, { hasOrg: hasOrg(org) }) }) : openRoom(r.roomId, r.id, r.threadId || undefined); }} onShare={shareAsk} onTask={taskFromAsk}
+        onClose={() => setAsk(null)} onOpenSource={(r) => { setAsk(null); return r.kind === 'guide' ? setOverlay({ type: 'settings', tab: guideSettingsTab(r.open, { hasOrg: hasOrg(org) }) }) : openRoom(r.roomId, r.id, r.threadId || undefined); }} onCopy={(turn) => copied(turn.text, tNow('ai.task.copied'))} onShare={shareAsk} onTask={taskFromAsk}
         onAgents={() => { setAsk(null); setOverlay({ type: 'settings', tab: 'ai' }); }} onNoticed={(key) => savePrefs({ askAiNoticed: key })}
         context={ask.context} onOpenScreen={openScreen} onCard={askCard} />}
       {/* 채널 둘러보기: 공개 채널에 참여하면 목록을 다시 읽고, [열기]로 그 채널로 가요(별도 창이면 주 창에서) */}

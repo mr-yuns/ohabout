@@ -7,7 +7,7 @@ import { AutoTextarea, BusyButton, Chip, Icon, LoadingText } from '../ui.jsx';
 import { EvidenceChips } from './FlowBrief.jsx';
 import { quoteEvidence } from '../lib/flowBrief.js';
 import { useT } from '../lib/i18n.jsx';
-import { roleLabel, stageLabelOf } from '../lib/stages.js';
+import { deciderText, stageLabelOf } from '../lib/stages.js';
 import { flowErrorText } from '../lib/flow.js';
 import { forgetKept, useKept } from '../lib/flowDrafts.js';
 import { directionStatus } from '../../electron/direction.mjs';
@@ -18,13 +18,7 @@ export const DIRECTION_REVISE_EVENT = 'room:direction-revise';
 const STATUS_TONE = { agreed: 'ok', solo: 'ok', proposed: '', split: 'danger', unknown: '' };
 const ROW_TONE = { agreed: 'ok', proposed: '', split: 'danger', vacant: 'danger' };
 
-/** 줄의 정할 사람 글: 사람(이름)·역할(보는 사람 언어)·빈 자리. solo(혼자인 채널)면 빈 자리 대신 그 한 사람(나)이에요. */
-export function deciderText(decider, members, t, solo = false) {
-  const alone = (members || []).filter((m) => m && !m.disabled);
-  const vacant = solo && alone.length === 1 && alone[0].name ? alone[0].name : t('flow.direction.emptySeat');
-  if (Number.isSafeInteger(decider?.userId)) return (members || []).find((m) => m.userId === decider.userId)?.name || vacant;
-  return decider?.role ? roleLabel(decider.role, t) : vacant;
-}
+export { deciderText }; // 줄의 정할 사람 글(lib/stages.js, 폰 작업 카드와 함께 씀)
 
 const sourcesOf = (flow) => flow?.brief?.sources || [];
 // 한 줄(읽기용): 단계 · 만들 것 · 정할 사람 · 끝 기준 · 근거 칩. 표시(칩)는 줄마다 지금 상태 하나만 두고(state), 어디서 온 줄인지는 아래 작은 글로 적어요(DM-104).

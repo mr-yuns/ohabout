@@ -6,8 +6,14 @@
 //   merge on 409     another device wrote first: saveSealed merges by id (mergeStyle) and sends again; clearedAt keeps "clear all" from coming back.
 //   rollback         a server rev lower than this device saw (restored backup): merge this device's doc onto the server's current rev and tell onRestored.
 // No Electron or Node APIs (core rule). Tests: app/test/myStyleStore.test.mjs
-import { cleanStyle, emptyStyle, mergeStyle, STYLE_KEY } from './myStyle.mjs';
+import { BUILTIN_ROLES, clearAll, cleanStyle, deleteItem, editItem, emptyStyle, liveItems, mergeStyle, restoreItem, setLearn, STYLE_KEY, styleSafe, unmuteAll } from './myStyle.mjs';
 import { openAtRest, revAcceptable, saveSealed, sealAtRest } from './sealed.mjs';
+
+/** Positions an item may have; anything else is refused like an unknown op or choice. */
+export const STYLE_POSITIONS = ['first', 'middle', 'last', 'any'];
+export const positionOk = (f) => f.when?.position === undefined || STYLE_POSITIONS.includes(f.when.position);
+/** Ops of the settings screen (Settings › Bot › My style, on the Mac and the phone). */
+export const STYLE_SETTING_OPS = ['edit', 'remove', 'restore', 'removeAll', 'unmuteAll', 'learn'];
 
 // What a call returns when the account changed under it: an empty doc, nothing written or announced.
 const STALE = () => ({ doc: emptyStyle(), rev: 0, offline: true, stale: true });
@@ -33,6 +39,61 @@ export class MyStyleStore {
     this.tail = Promise.resolve(); // one save at a time
     this.gen = 0; // bumped by reset(): work that started under an older generation (another account) drops its result
     this.known = false; // the doc was read for this account (local copy or server), so learn.on is real and not the empty default
+    this.gone = new Map(); // items removed on the settings screen, for the undo of that remove (memory only)
+  }
+
+  /** What the settings screen shows. */
+  #viewOf(doc, offline) {
+    return { items: liveItems(doc), mutedCount: (doc.muted || []).filter((m) => !m.deleted).length, learn: doc.learn?.on !== false, ...(offline ? { offline: true } : {}) };
+  }
+
+  view(doc) {
+    return this.#viewOf(doc || this.cached(), false);
+  }
+
+  /** Read (server first, copy when offline) for the settings screen. */
+  async get() {
+    const r = await this.load();
+    return this.#viewOf(r.doc, !!r.offline);
+  }
+
+  /**
+   * Settings-screen edits (op: STYLE_SETTING_OPS). edit re-checks the fields with styleSafe (no channel context; roles = default role names plus the roles in my items).
+   * @returns {Promise<{items:object[], mutedCount:number, learn:boolean, offline?:boolean}|{ok:false, unsafe?:string[]}>}
+   */
+  async edit({ op, id, fields, on } = {}) {
+    const gen = this.gen;
+    const done = (r) => (r?.stale || gen !== this.gen ? { ok: false } : this.#viewOf(r.doc, !!r.offline));
+    if (op === 'edit') {
+      await this.load().catch(() => null);
+      if (gen !== this.gen) return { ok: false };
+      const cur = liveItems(this.cached()).find((x) => x.id === id);
+      if (!cur) return { ok: false };
+      const f = fields && typeof fields === 'object' ? fields : {};
+      const roles = [...BUILTIN_ROLES, ...liveItems(this.cached()).map((x) => x.deciderRole)];
+      const safe = positionOk(f) ? styleSafe({ ...cur, ...f, when: { ...cur.when, ...(f.when || {}) } }, { roles }) : null;
+      if (!safe) return { ok: false, unsafe: [id] };
+      const next = { when: safe.when, produceKind: safe.produceKind, deciderRole: safe.deciderRole, doneKind: safe.doneKind };
+      return done(await this.update((doc) => editItem(doc, id, next, { now: this.now() })));
+    }
+    let fn = null;
+    if (op === 'remove') {
+      const was = liveItems(this.cached()).find((x) => x.id === id);
+      if (was) this.gone.set(id, was);
+      fn = (doc) => deleteItem(doc, String(id ?? ''), { now: this.now() });
+    } else if (op === 'restore') {
+      const was = this.gone.get(id);
+      if (!was) return { ok: false };
+      this.gone.delete(id);
+      fn = (doc) => restoreItem(doc, was, { now: this.now() });
+    }
+    else if (op === 'removeAll') fn = (doc) => clearAll(doc, { now: this.now() });
+    else if (op === 'unmuteAll') fn = (doc) => unmuteAll(doc, { now: this.now() });
+    else if (op === 'learn') fn = (doc) => setLearn(doc, on === true, { now: this.now() });
+    if (!fn) throw new Error('unknown op');
+    const r = await this.update(fn);
+    if (op === 'removeAll' && !(r?.stale || gen !== this.gen)) this.gone.clear();
+    return done(r);
   }
 
   #readLocal() {
@@ -174,5 +235,6 @@ export class MyStyleStore {
     this.known = false;
     this.state = null;
     this.tail = Promise.resolve();
+    this.gone.clear();
   }
 }

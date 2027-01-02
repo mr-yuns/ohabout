@@ -2,7 +2,10 @@
 // 답은 같은 사람의 Mac 의 에이전트가 만들어요(원격 ask.*, docs/remote-ai.md). 폰이 보내는 값은 질문·워크스페이스·앞선 질문과 답·보고 있는 채널뿐이고, 읽는 범위는 Mac 이 정해요.
 
 import { hasGrant, readGrants, requireGrants } from '@app/lib/botConsent.js';
-import { askNoticeKey } from '@core/appActions.mjs';
+import { screenTarget } from '@app/lib/askCards.js';
+import { hasOrg } from '@app/lib/org.js';
+import { actionById, askNoticeKey } from '@core/appActions.mjs';
+import { guideSettingsTab } from '@core/appGuideTabs.mjs';
 import { has, t } from '@core/i18n/index.mjs'; // 화면 밖(시험)에서도 부르는 계산이라 부를 때마다 지금 언어로 풀어요
 import { setTop, toEnd } from './setTop.js';
 
@@ -127,4 +130,31 @@ export function showFold(fold) {
 /** 새로 뜬 안내의 제목으로 초점을 옮겨요: 쓰던 입력칸이 접히면 VoiceOver 가 읽던 자리를 잃어요. 시트나 위에 연 화면을 쓰는 중이면 뺏지 않아요. */
 export function focusNotice(note, at = document.activeElement) {
   if (!at || at === document.body || note.closest('.ak-screen').contains(at)) note.querySelector('b').focus({ preventScroll: true });
+}
+
+// 묻기 카드 [열기]와 사용 안내 줄이 여는 폰 화면: Mac 이 여는 설정 탭·메뉴 화면(core/appActions.mjs SCREENS·settingsTabFor, appGuideTabs.mjs guideSettingsTab)과 같은 자리.
+// 폰에 없는 화면(Mac 의 바로 가기와 사용법 창, 연결한 서비스, 서버)은 null 이라 Mac 처럼 "이 화면은 지금 열 수 없어요"로 알려요.
+const PHONE_SETTINGS = { account: 'settings.account', notify: 'settings.push', appearance: 'settings.display', language: 'settings.language', bot: 'settings.bot', rules: 'settings.rules', ai: 'settings.agents', org: 'org', users: 'settings.users', feedback: 'settings.feedbackAdmin', moderation: 'settings.moderation', consent: 'settings.aiPermissions', blocked: 'settings.blocked', reports: 'settings.reports', about: 'settings.about' };
+const PHONE_MENU = { home: { go: 'calendar' }, svcBots: { tab: 'svc' }, replaySetup: { run: 'replay' }, newRoom: { go: 'groupPick' }, newDm: { go: 'dmPick' }, newTask: { run: 'task' } };
+
+/** B 카드가 열 폰 화면: { go: 화면 이름 } | { tab } | { run: 'task' | 'replay' } | null. 홈(달력)은 메모장이 켜진 계정에만 있어요. */
+export function phoneScreen(card, { user = null, org = null } = {}) {
+  const to = screenTarget(card, { user, hasOrg: hasOrg(org) });
+  if (to?.settings) return PHONE_SETTINGS[to.settings] ? { go: PHONE_SETTINGS[to.settings] } : null;
+  const menu = to?.menu ? PHONE_MENU[to.menu] || null : null;
+  return menu?.go === 'calendar' && user?.features?.memos !== true ? null : menu;
+}
+
+/** 사용 안내 줄이 여는 폰 설정 화면 이름(Mac 과 같은 탭 규칙). 여는 탭이 없는 줄이면 null. */
+export const guideScreen = (open, org = null) => (open ? PHONE_SETTINGS[guideSettingsTab(open, { hasOrg: hasOrg(org) })] || null : null);
+
+/**
+ * 카드를 어디서 실행하는지: 'open'(B, 폰 화면) · 'phone'(계정 설정인 밝기·강조색, 폰의 계정 설정 길로 바꾸면 Mac 에도 같은 값) · 'mac'(이 Mac 의 알림 설정, 원격 ask.card) · null(이름이 없는 옛 Mac 의 카드: 보기만).
+ */
+export function cardWhere(card) {
+  if (typeof card?.action !== 'string' || !card.action) return null;
+  if (card.kind === 'B') return 'open';
+  const action = actionById(card.action);
+  if (!action) return null;
+  return action.account ? (card.args && typeof card.args === 'object' ? 'phone' : null) : 'mac';
 }

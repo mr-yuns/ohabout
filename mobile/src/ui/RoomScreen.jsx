@@ -61,13 +61,18 @@ import { softFocus } from './softFocus.js';
 import { useRoomActions } from './RowActions.jsx';
 import { canArchiveRoom } from '@app/lib/roomExit.js';
 import { useStableCallback } from '@app/lib/useStableCallback.js';
+import { useMacFlag } from './macRead.js';
+import { MacFiles } from './macFiles.jsx';
 import { sendWithFiles, uploadsOf } from './photoPost.js';
 import { dropped } from './SendState.jsx';
-import { matchPending, outItem, pendingFor, tagCid, untagFailed } from '@app/lib/outbox.js'; // 보내자마자 보이는 내 글(Mac 과 같은 줄 모양·짝 맞춤 규칙)
+import { matchPending, newCid, outItem, pendingFor, tagCid, untagFailed } from '@app/lib/outbox.js'; // 보내자마자 보이는 내 글(Mac 과 같은 줄 모양·짝 맞춤 규칙)
 import { dayLabel, distinctInitials } from '@app/lib/format.js';
 import { LOCKED_LONG, isGone } from '@app/lib/locked.js';
 import { keyWaitText, keyWaitTitle, needsIdentity, unopenedIn } from '@app/lib/keyWait.js';
-import { hiddenHistory, lockRuns, startsLocked } from '@app/lib/roomItems.js';
+import { hiddenHistory, lockRuns, repeatsRequest, startsLocked } from '@app/lib/roomItems.js';
+import { ticketDraft, ticketFacts, ticketPrompt } from '@app/lib/ticket.js';
+import { reflectLinks, reflectPrompt } from '@app/lib/reflectCheck.js';
+import { aiDraft } from './aiDraft.js';
 import LockedRun from '@app/components/LockedRun.jsx';
 import { showsMentionAll } from '@app/lib/mentions.js';
 import { fromThread } from '@app/lib/mentionPick.js';
@@ -355,16 +360,49 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
   // 내가 보낸 질문 아래의 "누가 어떻게 답할지" 한 줄(Mac 질문 카드와 같은 계산·같은 글). 명단을 다 받기 전에는 없는 사람을 나갔다고 말하지 않아요.
   const webNow = useWebCalls(roomId); // 답을 준비하며 웹을 찾는 봇 호출(bot.progress)
   const [progress, setProgress] = useState({}); // 지금 조사하는 에이전트: 사람 → { review, questionId? } (ai.progress)
+  // 나에게 온 질문의 내 줄(Mac Room.jsx 의 mine 과 같은 값): 확인을 기다리는 답·조사하지 못한 질문·차례를 기다리는 조사는 내 Mac 에만 있어 묻어요(info.qMarks)
+  const qMarksOn = useMacFlag(room.remote, 'qMarks') && !threadId && !snap?.room?.dm;
+  const [marks, setMarks] = useState(null);
+  const markSeq = useRef(0);
+  const readMarks = useCallback(async () => {
+    const id = ++markSeq.current;
+    try {
+      const v = await room.remote.room.questionMarks(roomId);
+      if (markSeq.current === id) setMarks({ userId: me.id, autoFrom: v.autoFrom || 0, pendingQuestions: new Set(v.pending), failedQuestions: new Set(v.failed), queuedQuestions: new Set(v.queued), canInvestigate: !!v.canInvestigate,
+        opinions: new Map((v.opinions || []).map((o) => [o.questionId, o])), reasks: new Set(v.reasks || []) });
+    } catch { /* 읽지 못하면 지난 값(없으면 서버가 아는 상태만) */ }
+  }, [room.remote, roomId, me.id]);
+  const myProgress = progress[me.id];
+  useEffect(() => { // 열 때, 내 에이전트의 조사가 바뀔 때, 글이 늘 때 다시 읽어요(잇단 변화는 한 번에)
+    if (!qMarksOn) { markSeq.current += 1; setMarks(null); return undefined; }
+    const timer = setTimeout(() => { void readMarks(); }, 400);
+    return () => clearTimeout(timer);
+  }, [qMarksOn, readMarks, myProgress, all.length]);
+  const askActs = useMemo(() => (qMarksOn && snap?.me?.userId === me.id && !snap.room?.archived ? {
+    ...(marks?.canInvestigate ? { retry: (id) => room.remote.room.retryQuestion(roomId, id, true).then(readMarks) } : {}),
+    cancel: (id) => room.remote.room.cancelQuestion(roomId, id).then(readMarks),
+    reask: (id, to) => room.remote.ws.consultReask(roomId, id, to).then((r) => { void readMarks(); return r; }), // 협의의 [다시 묻기](Mac flow:consultReask)
+    ...(onAskAi ? { draft: () => onAskAi() } : {}),
+  } : null), [qMarksOn, snap?.me?.userId, snap?.room?.archived, me.id, marks?.canInvestigate, room.remote, roomId, readMarks, onAskAi]);
   const asksWas = useRef(NO_ASKS);
-  const asks = useMemo(() => (threadId ? NO_ASKS : keepRows(asksWas.current, new Map([...questionStates(all, members, progress, !hasNewer)]
-    .filter(([id]) => byId.get(id)?.authorId === me.id).map(([id, list]) => [id, list.filter((x) => x.state !== 'left' || roster.full)])))), [threadId, all, byId, members, progress, hasNewer, me.id, roster.full]);
+  // 내가 보낸 질문과 나에게 온 질문(Mac 은 모든 질문 아래에 같은 줄을 그려요)
+  const asks = useMemo(() => (threadId ? NO_ASKS : keepRows(asksWas.current, new Map([...questionStates(all, members, progress, !hasNewer, marks)]
+    .filter(([id, list]) => byId.get(id)?.authorId === me.id || list.some((x) => x.userId === me.id)).map(([id, list]) => [id, list.filter((x) => x.state !== 'left' || roster.full)])))), [threadId, all, byId, members, progress, hasNewer, me.id, roster.full, marks]);
   asksWas.current = asks;
   const shown = useMemo(() => all.filter((m) => !isGone(m) && (threadId || !m.threadId)), [all, threadId]);
   // 보내는 중·보내지 못한 내 글은 최신 쪽을 볼 때 맨 끝에 이어 그립니다. 진짜 글이 오면 같은 key(cid)로 같은 자리에서 바뀝니다.
   // 최신 쪽을 보다가 다시 받지 못한 동안(behind 'end')에도 그려요: 이어졌다 바로 끊긴 때 보낸 글이 사라지지 않게
   const pending = useMemo(() => (hasNewer && behind.current !== 'end' ? [] : pendingFor(outbox, roomId, threadId, shown)), [outbox, roomId, threadId, shown, hasNewer, stuck]);
   useEffect(() => { setMessages((list) => untagFailed(list, outbox)); }, [outbox]); // 갔다고 여겼지만 가지 않은 줄이 다시 보이게
-  const rendered = useMemo(() => (pending.length ? [...shown, ...pending] : shown), [shown, pending]);
+  // 채널 본문에서 바로 앞 판정 요청 카드에 이미 나온 판정 글은 한 번만 보여요(Mac roomItems.js 와 같은 규칙, 날짜가 바뀌면 그대로 둠)
+  const rendered = useMemo(() => {
+    const list = threadId ? shown : shown.filter((m, i) => !repeatsRequest(shown[i - 1], m) || dayKey(shown[i - 1].createdAt) !== dayKey(m.createdAt));
+    return pending.length ? [...list, ...pending] : list;
+  }, [shown, pending, threadId]);
+  // 판정 요청마다 그 판정 글(판정에 붙인 첨부를 요청 카드에 보여요, Mac 의 decisionOf)
+  const decisionPosts = useMemo(() => new Map(all.filter((x) => x.kind === 'decision' && !x.deleted && x.parentId != null).map((x) => [x.parentId, x])), [all]);
+  // [할 일 상세 보기]를 둘 할 일(Mac Room.jsx resultTaskIds 와 같음)
+  const resultTaskIds = useMemo(() => new Set((snap?.tasks || []).filter((x) => !x.locked && x.status !== 'dropped').map((x) => x.id)), [snap?.tasks]);
   const [openRuns, setOpenRuns] = useState([]); // 펼쳐 둔 설정 묶음(첫 줄 id)
   // 이어진 차단한 글은 맨 앞 한 줄로(날짜 줄·새 메시지 줄에서 나눔)
   const unreadAt = threadId ? 0 : unreadFrom.current;
@@ -1149,9 +1187,53 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
     })
     .catch((e) => toast(errorText(e), 'bad'));
 
+  // 직접 쓴 답에서 생긴 요청은 지금 답 판을 확인해 함께 보내요(그사이 답이 고쳐졌으면 서버가 거절, Mac 판정 카드와 같음)
   const decide = async (m, outcome, note) => {
-    await room.api('POST', `/api/rooms/${roomId}/decisions`, { requestId: m.id, outcome, note });
-    onTurnChanged();
+    let expectedAnswerRev;
+    if (m.meta?.direct) {
+      const { message } = await room.api('GET', `/api/rooms/${roomId}/messages/${m.meta.draftId}`);
+      if (!message?.body || message.deleted || message.locked || !Number.isSafeInteger(message.bodyRev)) throw new Error(t('chat.msg.cantJudge'));
+      expectedAnswerRev = message.bodyRev;
+    }
+    try {
+      await room.api('POST', `/api/rooms/${roomId}/decisions`, { requestId: m.id, outcome, note, ...(expectedAnswerRev !== undefined ? { expectedAnswerRev } : {}) });
+    } finally {
+      onTurnChanged();
+    }
+  };
+  // 판정 카드의 티켓 초안·반영 확인(Mac App.jsx actions.ticket 과 같은 길): 판정 기록을 받아 초안을 복사하거나, 이 채널 작업 공간 입력칸에 요청 글을 채우고 엽니다(보내지는 않아요).
+  // reflectPost: 적은 반영 결과를 판정 질문의 스레드에 답글로 올려요(다시 눌러도 같은 번호라 두 번 올라가지 않음).
+  const reflectCids = useRef(new Map());
+  const ticket = async (m, mode, text) => {
+    try {
+      if (mode === 'reflectPost') {
+        const key = `${roomId}:${m.id}:${text}`;
+        const clientId = reflectCids.current.get(key) || newCid();
+        reflectCids.current.set(key, clientId);
+        await room.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', body: text, threadId: m.meta?.questionId, clientId });
+        reflectCids.current.delete(key);
+        toast(t('nav.app.threadPosted'));
+        return true;
+      }
+      const data = await room.api('GET', `/api/rooms/${roomId}/decisions/export?requestId=${m.id}`);
+      const record = data?.decisions?.find((d) => d.requestId === m.id);
+      if (!record || record.locked) { toast(t('nav.app.noRecord'), 'note'); return false; }
+      const facts = ticketFacts({ roomTitle: snap?.room?.title || '', request: m, question: record.question, answer: record.answer, answerRecord: record });
+      if (mode === 'copy') {
+        const ok = await copyText(ticketDraft(facts));
+        toast(ok ? t('nav.app.ticketCopied') : t('chat.msg.copyFailed'), ok ? '' : 'bad');
+        return ok;
+      }
+      const links = mode === 'reflect' ? reflectLinks([facts.note, facts.question, facts.answer]) : null;
+      if (links && !links.length) { toast(t('nav.app.noLinks'), 'note'); return false; }
+      aiDraft(room, me.id, `room:${roomId}`).set('text', links ? reflectPrompt(facts, links) : ticketPrompt(facts));
+      onAskAi?.();
+      return true;
+    } catch (e) {
+      toast(errorText(e), 'bad');
+      if (mode === 'reflectPost') throw e;
+      return false;
+    }
   };
   // 질문 카드에서 판정과 사유를 한 번에(@app/lib/quickDecision.js, Mac 과 같은 길): 사유를 스레드 답글로 올리고(서버가 그 답으로 판정 요청을 만듦) 그 요청에 판정해요.
   // 답글만 올라가고 판정이 실패하면 다시 누를 때 판정만 보내요(답글이 두 번 올라가지 않음). 실패는 알림 줄로도 알려요(카드가 내 차례에서 빠져 닫혀도 보이게).
@@ -1358,6 +1440,7 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
   const reactStable = useStableCallback(react);
   const openFileStable = useStableCallback(openFile);
   const decideStable = useStableCallback(decide);
+  const ticketStable = useStableCallback(ticket);
   const quickDecideStable = useStableCallback(quickDecide);
   // 협의 질문(선택지)의 답: 서버가 받는 사람·이미 답함·바뀐 글(expectedRev)을 다시 보고, 판정으로 남겨요(Mac 과 같은 길)
   const consultStable = useStableCallback(async (m, choice, note) => {
@@ -1371,6 +1454,12 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
   const closeStable = useStableCallback(closeQuestion);
   const jumpStable = useStableCallback(jump);
   const reviewDecision = useStableCallback((id) => onAskAi?.(id));
+  // 판정 카드의 [다시 조사 요청](Mac 과 같은 길): 메모를 붙여 Mac 의 작업 공간 에이전트가 답을 다시 써요(채널에 요청 줄이 남음)
+  const redraft = useStableCallback((m, note) => room.remote.room.redraft(roomId, m.id, m.meta.questionId, note));
+  const canRedraft = useMacFlag(room.remote, 'redraft'); // [다시 조사 요청]을 아는 Mac 에서만(옛 Mac 은 메모를 적은 뒤에야 실패해요)
+  // 봇 답의 참고 자료 파일 칩: 이 채널의 참고 폴더에서 Mac 으로 받아 열어요(Mac Sources 와 같음, file.read 를 아는 Mac 에서만)
+  const filesOn = useMacFlag(room.remote, 'files');
+  const fileScope = useMemo(() => ({ kind: 'room', roomId }), [roomId]);
   const showReactors = useCallback((msg, r) => setReactors({ emoji: r.emoji, users: r.users }), []);
 
   const waiting = snap?.keyState === 'waiting';
@@ -1503,6 +1592,8 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
   const memberN = !snap ? listRow?.memberCount : roster.lite ? roster.total : snap.members?.length || 0;
   const sub = (threadId ? snap?.room?.title || titleHint : headInfo.dm || dmHint ? t('nav.lists.dm') : [memberN == null ? '' : t('room.members.head', { n: memberN }), stageName].filter(Boolean).join(' · ')) || '\u00a0';
   const [stageOpen, setStageOpen] = useState(false);
+  const [stageTask, setStageTask] = useState(null); // 글의 [할 일 상세 보기]로 열 할 일 { id }(열 때마다 새 값)
+  const openTask = useStableCallback((id) => { setStageTask({ id }); setStageOpen(true); });
   const [guideOpen, setGuideOpen] = useState(false);
   // 단계 담당자 지목 알림으로 열었으면(openStage) 채널을 받아 온 뒤 진행 단계 시트를 한 번 띄워요(담당자 수락·거절 자리, Mac 은 진행 현황).
   const inviteAsked = useRef(false); // 시작 목록의 [동료 초대]로 열었으면 채널을 받아 온 뒤 초대 시트를 한 번 띄워요
@@ -1562,14 +1653,28 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
     if (ok) setPick(null);
   };
 
-  const rows = lockRuns(rendered, !threadId && unreadFrom.current ? unreadFrom.current : null); // 열리지 않은 글이 이어지면 한 줄로
-  const newDays = new Set(); // 날짜 줄을 먼저 두는 글(열리지 않은 글의 묶음은 날짜를 세지 않아요)
-  rows.filter((row) => row.m).forEach(({ m }, i, list) => { if (!i || dayKey(list[i - 1].m.createdAt) !== dayKey(m.createdAt)) newDays.add(m); });
-  const runs = settingRuns(rows.flatMap((row) => (row.ids ? [null] : newDays.has(row.m) || row.unread ? [null, row.m] : [row.m])));
+  // 스크롤 단추나 메뉴만 바뀌면 같은 글의 날짜·묶음·시각을 다시 계산하지 않아요.
+  const { rows, runs } = useMemo(() => {
+    const rows = lockRuns(rendered, unreadAt || null);
+    const lines = [];
+    let day;
+    for (const [i, row] of rows.entries()) {
+      if (row.ids) { lines.push(null); continue; }
+      const { m, unread } = row;
+      const nextDay = dayKey(m.createdAt);
+      row.newDay = day !== nextDay;
+      day = nextDay;
+      if (row.newDay || unread) lines.push(null);
+      lines.push(m);
+      row.cont = !row.newDay && !unread && continues(rows[i - 1]?.m, m);
+      row.stamp = stampOf(m, rows[i + 1]?.m);
+    }
+    return { rows, runs: settingRuns(lines) };
+  }, [rendered, unreadAt]);
   // 스레드 원글 아래 "답글 n개". 아직 답글이 없으면 줄을 두지 않아요
   const replyCount = threadId ? Math.max(messages.filter((x) => !isGone(x) && !x.concealed).length, hasMore || hasNewer ? snap?.root?.thread?.count || 0 : 0) : 0;
   return (
-    <>
+    <MacFiles remote={room.remote} scope={fileScope} toast={toast} on={filesOn} links={false}>
     <div ref={screenRef} className="screen room-screen" inert={active && searchOpen ? true : undefined}>
       <Header
         wide={archived && lead}
@@ -1632,24 +1737,27 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
             const { m, unread } = row;
             if (inBlockedRun(blocked, m.id)) return null; // 이어진 차단한 글은 맨 앞 한 줄로 모아요
             const prev = rows[i - 1]?.m; // 바로 위 줄이 열리지 않은 글의 묶음이면 이어 쓴 글로 보지 않아요
-            const newDay = newDays.has(m);
+            const { newDay } = row;
             const runId = m.id != null ? runs.inside.get(m.id) : undefined; // 이어서 바꾼 채널 설정은 한 줄로 묶고 누르면 펼쳐요(DM-131)
             const runOpen = runId !== undefined && openRuns.includes(runId);
             if (runId !== undefined && !runOpen && m.id !== runId) return null;
             const node = (
               <Message
                 m={m} room={room} roomId={roomId} place={roomKind(snap?.room || dmKnown.current)} channel={snap?.room?.title || ''} canPublishActivity={canWrite && !snap?.room?.dm} canPost={canWrite} toast={toast} active={active} me={me} names={fromThread(m) ? threadNames : names} byId={byId} people={people} letters={letters} inThread={!!threadId}
-                cont={!newDay && !unread && continues(prev, m)} root={!!threadId && !!snap?.root && i === 0}
+                cont={row.cont} root={!!threadId && !!snap?.root && i === 0}
                 afterDraft={!newDay && !unread && !!prev && m.meta?.draftId != null && prev.id === m.meta.draftId}
                 replyAbove={!!prev && m.meta?.replyTo === prev.id}
-                stamp={stampOf(m, rows[i + 1]?.m)}
+                stamp={row.stamp}
                 openedAt={openedAt.current}
                 mine={MINE[(turn.questions.has(m.id) ? 2 : 0) + (turn.decisions.has(m.id) ? 1 : 0)]}
                 remembered={m.authorIsAi && m.authorId === me.id ? remembered.get(m.id) || null : null} onForget={forgetLine}
                 onMenu={onMenu} onReply={threadId ? null : reply} onThread={openThread} onReact={reactStable} onFile={openFileStable}
                 onReviewDecision={onAskAi && !dm ? reviewDecision : null} onDecide={decideStable} onQuickDecide={canWrite ? quickDecideStable : null} onConsult={canWrite ? consultStable : null} onAnswer={answer} onClose={closeStable} onJump={jumpStable} onProfile={onProfile ? showProfile : null}
-                asks={asks.get(m.id) || null} onRetry={retry} onDiscard={discard} onReactors={showReactors} blockedN={blocked.get(m.id)} onSvcBot={onSvcBot && svcOn(room) ? openSvcBot : null}
+                asks={asks.get(m.id) || null} askActs={askActs} consultOpinion={marks?.opinions?.get(m.id) || null} consultReasking={!!marks?.reasks?.has(m.id)} onRetry={retry} onDiscard={discard} onReactors={showReactors} blockedN={blocked.get(m.id)} onSvcBot={onSvcBot && svcOn(room) ? openSvcBot : null}
                 svcPhoto={m.meta?.svcBot ? placed.find((b) => b.id === m.meta.svcBot.id)?.photoV || 0 : 0}
+                decisionPost={m.kind === 'decision_request' ? decisionPosts.get(m.id) || null : null}
+                taskIds={stageRoom && !threadId ? resultTaskIds : null} onOpenTask={stageRoom && !threadId ? openTask : null}
+                onTicket={joined ? ticketStable : null} hasAi={!!onAskAi && !dm} onRedraft={onAskAi && !dm && canWrite && canRedraft ? redraft : null}
               />
             );
             // 날짜 줄은 가는 선 + 가운데 글자, 새 메시지 줄은 강조색 선 + 오른쪽 '새 메시지'(room.css).
@@ -1873,7 +1981,7 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
       </Sheet>
       <ConfirmSheet open={active && unpinAsk.id != null} onClose={endUnpin} title={t('chat.room.noticeUnpinAsk')} note={unpinAsk.line ? <span className="unpin-line">{unpinAsk.line}</span> : null} onConfirm={() => { const { id } = unpinAsk; endUnpin(); setNoticeSel(null); if (notices.length <= 1) setNoticeOpen(false); void pin({ id }, false); }} />
       {/* 진행 단계 화면(Mac 진행 단계와 같은 차례): 단계는 모두에게 함께 바뀌어 줄을 눌러서는 바뀌지 않아요 */}
-      {stageRoom ? <StageFlow open={stageOpen} active={active} onClose={() => setStageOpen(false)} snap={{ ...snap, members, messages: shown }} user={meIn(app?.user, members) || me} stageRoom={stageRoom} stage={stageNow} room={room} canWrite={canWrite} toast={toast}
+      {stageRoom ? <StageFlow open={stageOpen} openTask={stageTask} active={active} onClose={() => { setStageOpen(false); setStageTask(null); }} snap={{ ...snap, members, messages: shown }} user={meIn(app?.user, members) || me} stageRoom={stageRoom} stage={stageNow} room={room} canWrite={canWrite} toast={toast}
         onRoom={(updated) => setSnap((s) => (newerAssignment(s?.room, updated) ? { ...s, room: { ...s.room, ...updated } } : s))} onTasks={(list) => setSnap((s) => (s?.room?.id === roomId && !s.root ? { ...s, tasks: newerTasks(s.tasks, list) } : s))} onPasses={(passes) => patchHere({ passes })} onReload={refreshStage}
         onJump={(id) => { setStageOpen(false); setDetailsOpen(false); void jump(id, null, true); }} onChange={changeStage}
         onGuide={stageRoom.aiGuide || stageRoom.aiGuideLocked ? () => setGuideOpen(true) : null} onEdit={canWrite && onSettings ? () => onSettings('stages') : null} onWorkspace={canWrite && onAskAi ? () => onAskAi() : null} /> : null}
@@ -1887,6 +1995,6 @@ export default function RoomScreen({ onShowRoom = null, room, roomId, dmHint = n
     </div>
       <RoomMessageSearch room={room} roomId={roomId} threadId={threadId} spaceId={spaceId} userId={me.id} dm={!!dm} open={active && searchOpen} members={members} roomTitle={threadId ? '' : title}
         onClose={() => setSearchOpen(false)} onSelect={(id) => { void jump(id, null, true); }} />
-    </>
+    </MacFiles>
   );
 }

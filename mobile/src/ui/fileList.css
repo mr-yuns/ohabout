@@ -9,3 +9,20 @@
 
 /* 보기 화면의 동영상(FileViewer.jsx) */
 .viewer-body > video { flex: 1; min-width: 0; width: 100%; height: 100%; object-fit: contain; }
+
+/* 보기 화면의 글 보기 고르기(FileViewer.jsx, Mac 파일 칸의 [문서|원문]·[바뀐 곳|전체]) */
+.viewer-views { flex: none; padding: 8px var(--gut) 0; }
+.viewer-fresh { margin: 0 calc(-1 * var(--gut)); padding: 0 var(--gut); background: var(--ok-bg); } /* 새로 바뀐 줄(Mac .pv-row.fresh 와 같은 색) */
+::highlight(file-new) { background-color: var(--ok-bg); }
+.viewer-doc { width: 100%; padding: 16px var(--gut); }
+.viewer-diff { width: 100%; padding: 8px 0; color: var(--code-ink); font: var(--fs-xs)/1.55 var(--mono); }
+.viewer-diff-row { display: grid; grid-template-columns: 1.4em minmax(0, 1fr); align-items: start; width: 100%; padding: 0 var(--gut) 0 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.viewer-diff.numbered .viewer-diff-row { grid-template-columns: 4ch 1.4em minmax(0, 1fr); }
+.viewer-diff-gut, .viewer-diff-mark { user-select: none; -webkit-user-select: none; color: var(--muted); text-align: right; padding-right: 4px; font-variant-numeric: tabular-nums; }
+.viewer-diff-mark { text-align: center; padding: 0; }
+.viewer-diff-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.viewer-diff-row.add { background: var(--ok-bg); color: var(--ok-ink); }
+.viewer-diff-row.del { background: var(--danger-bg); color: var(--danger-ink); }
+.viewer-diff-row.hunk { color: var(--muted); background: var(--hover); }
+.viewer-diff-row.hunk .viewer-diff-gut { text-align: center; }
+.viewer-diff-row:active { filter: brightness(.96); }

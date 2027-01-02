@@ -266,7 +266,7 @@ test('PA3a-06 고친 글이 있으면 ✕ 는 버릴지 먼저 물어요', () =>
 
 test('PA3a-09 연결이 끊겨 올리지 못한 파일은 붙인 채로 두고 보낼 때 올려요(다시 누를 일이 없음)', () => {
   const composer = src('ui/Composer.jsx');
-  assert.match(composer, /if \(!failReason\(\{ code: e\?\.code, error: e\?\.message \}\)\) \{ change\(f\.key, \{ pending: false \}\); continue; \}/);
+  assert.match(composer, /if \(!failReason\(\{ code: e\?\.code, error: e\?\.message \}\)\) \{ change\(f\.key, \{ pending: false \}\); return; \}/);
   assert.doesNotMatch(composer, /reattach|failed: true|uploadAgain/);
 });
 

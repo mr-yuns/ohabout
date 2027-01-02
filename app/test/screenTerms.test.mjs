@@ -145,7 +145,7 @@ const TALK_ALLOWED = [
   />대화하기<|dmChat: '대화하기'/, // 사전 room.screen 의 dmChat 도 같은 단추 글 // 메시지 보내기 창의 단추: 그 사람과 말하기
   /대화형으로 (보기|쓰기|사용하는)/, // 화면 형식(말풍선으로 주고받기, 터미널의 반대말). 물건 이름은 "작업"
   /'💬': '대화'|"💬":"[^"]*대화/, // 이모지 이름·검색어
-  /(onClick=\{onShow\}>|showInChat: ')대화에서 보기/, // 보조 에이전트 칸: 주고받은 말 속에서 맡긴 그 자리로 감(2026-12-23 총괄). "작업에서 보기"는 뜻이 바로 통하지 않음
+  /(onClick=\{onShow\}>|onShow\(\); \}\}>|showInChat: ')대화에서 보기/, // 보조 에이전트 칸(폰 판은 누를 때 떨림을 더함): 주고받은 말 속에서 맡긴 그 자리로 감(2026-12-23 총괄). "작업에서 보기"는 뜻이 바로 통하지 않음
   /const DATA = '\(\?:이슈\|/, // lib/whenAsk.js: 사용자가 적은 부탁("어제 대화를 정리해 줘")을 알아보는 표. 화면에 나오지 않음
   // 도구 소개: 이슈를 에이전트와 말을 주고받으며 정리하는 행위
   /대화로 정리해요/,
@@ -277,7 +277,8 @@ const AI_EXCEPTIONS = new Map([
   ['src/components/ServiceBotChips.jsx', /일할 AI/],
   ['src/lib/serviceBots.js', /일할 AI/],
   ['src/components/ServiceBots.jsx', /일할 AI/],
-  ['../mobile/src/ui/svcBots.js', /일할 AI/],
+  ['../mobile/src/ui/SvcBots.jsx', /일할 AI/],
+  ['../mobile/src/ui/SvcBotSettings.jsx', /일할 AI/],
   ['src/components/ServiceBotTriggers.jsx', /AI 없이 온 내용을/],
   // 폰 설정 › 작업 공간(보기만)의 'AI에게 묻기' 규칙 줄: Mac 설정 › 작업 공간과 같은 이름(폰 점검 PR-07)
   ['../mobile/src/ui/Me.jsx', /AI에게 묻기/],

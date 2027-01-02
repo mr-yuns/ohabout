@@ -22,7 +22,7 @@ test('차례가 끝나 상태가 바뀌어도 글과 칸이 그대로이고 그 
   await show(result('done'));
   assert.deepEqual(value(), ['시험도 더해 줘']);
   await show(result('ask'));
-  assert.deepEqual([value(), !!m.button(FLOW_START_TEXT.noteSend), m.text().includes(FLOW_START_TEXT.checkOnMac)], [['시험도 더해 줘'], false, true]);
+  assert.deepEqual([value(), !!m.button(FLOW_START_TEXT.noteSend), !!m.button(FLOW_START_TEXT.checkButton)], [['시험도 더해 줘'], false, false], '옛 Mac(확인 카드 없음)에서는 [확인하기]도 없어요');
   await show(running(11));
   assert.deepEqual(value(), [], '다른 할 일');
   await m.draw(null);

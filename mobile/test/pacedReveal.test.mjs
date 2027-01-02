@@ -11,7 +11,7 @@ test('일하는 중인 진행의 글만 PacedText 로, 지난 기록 글은 그�
   assert.match(steps, /import \{ usePacedText \} from '@app\/lib\/pacedReveal\.js';/);
   assert.match(steps, /if \(live\) return <><PacedText text=\{p\.text\} live=\{streamingId === p\.id\} me=\{me\} \/>\{note\}<\/>;/);
   assert.match(steps, /const paced = usePacedText\(text, live\);/);
-  assert.match(steps, /<Markdown html chunked text=\{paced\.text\}[^>]*fade=\{paced\.fade\} \/>/);
+  assert.match(steps, /<Markdown html chunked conversation text=\{paced\.text\}[^>]*fade=\{paced\.fade\} \/>/); // 제목은 Mac 처럼 h1~h6(conversation)
   // 진행(LiveParts)의 맥락에만 live: true, 지난 기록(base)에는 없음
   assert.match(steps, /streamingId: on \? last \|\| '' : '', live: true \}/);
   assert.doesNotMatch(steps.match(/const base = useMemo\(\(\) => \(\{[^}]*\}\)/)[0], /live/);

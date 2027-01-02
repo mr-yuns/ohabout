@@ -662,6 +662,10 @@ body:has(.sheet :is(.react-bar, .msg-quick)) .messages article.msg .msg-body { -
 .msg-body .mention { color: var(--accent-ink); background: var(--accent-soft); border-radius: var(--r-xs); padding: 0 .15em; font-weight: 600; border: 0; font: inherit; font-weight: 600; }
 .msg-body .mention.me { color: var(--warn-ink); background: var(--warn-bg); }
 .msg-body .file-ref { color: var(--accent-ink); }
+/* 폰에서 여는 파일 경로·코드 글자(@app/lib/markdown.jsx, macFiles.jsx): 단추 꾸밈 없이 밑줄 글자로. 도구 출력 속 경로(ai-step-pre)도 같아요 */
+button.file-ref.open, button.code-file { font: inherit; padding: 0; border: 0; background: none; color: var(--accent-ink); text-align: inherit; -webkit-tap-highlight-color: transparent; }
+button.file-ref.open { text-decoration: underline; text-decoration-thickness: from-font; text-underline-offset: 2px; word-break: break-all; }
+button.code-file code { color: var(--accent-ink); text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; }
 .msg-body .li-more { margin: 2px 0; }
 .code-wrap { position: relative; margin: 4px 0; border-radius: var(--r-ctl); background: var(--code-bg); }
 .msg-body .code-wrap pre { margin: 0; padding-top: 0; background: none; border-radius: 0; }
@@ -966,6 +970,7 @@ button.sheet-grip::after { content: ''; position: absolute; inset: 0 0 -23px; } 
 .viewer.dark .viewer-wait { color: rgba(255, 255, 255, .7); }
 .viewer-text { white-space: pre-wrap; word-break: break-word; margin: 0; padding: 16px var(--gut); font-size: var(--fs-md); line-height: var(--lh-long); font-family: var(--mono); width: 100%; }
 .viewer-chunk { display: block; }
+.viewer-mark { margin: 0 calc(-1 * var(--gut)); padding: 0 var(--gut); background: var(--warn-bg); } /* 가리킨 줄(Mac 의 .pv-row.mark 와 같은 색) */
 /* 보기 화면 아래의 [메시지로 가기]: 채널의 모아보기에서 열었을 때만 있고, 있으면 아래 안전 영역은 이 줄이 맡아요 */
 .viewer-foot { flex: none; display: flex; justify-content: center; padding: var(--sp-1) var(--right) calc(var(--bottom) + var(--sp-1)) var(--left); }
 :is(.iv-stage, .viewer-body):has(+ .viewer-foot) { margin-bottom: 0; padding-bottom: 0; }
@@ -1042,6 +1047,9 @@ button.sheet-grip::after { content: ''; position: absolute; inset: 0 0 -23px; } 
 .ai-files { display: flex; flex-wrap: wrap; gap: 4px; }
 .ai-file > svg { flex: none; }
 .ai-file { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: var(--r-pill); background: var(--surface); font-size: var(--fs-sm); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 눌러 여는 보낸 파일(SentFile): 모양은 같고 단추의 기본 꾸밈만 지워요 */
+button.ai-file.open { border: 0; color: inherit; font: inherit; font-size: var(--fs-sm); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button.ai-file.open:active { opacity: .6; }
 .ai-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; align-self: center; }
 /* 플랫폼 아이콘(@app/components/AgentIcon.jsx) 공용 모양: Mac styles.css .agent-icon·.agent-letter 와 같아요(설정·채널 정보 시트의 줄 앞머리, 칩, 구성원 봇 줄) */
 .agent-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; color: var(--ink); }
@@ -1055,6 +1063,7 @@ button.sheet-grip::after { content: ''; position: absolute; inset: 0 0 -23px; } 
 .ai-mark .agent-icon { display: inline-flex; color: var(--ink); }
 .ai-mark .agent-icon img { display: block; border-radius: var(--r-xs); }
 .ai-card { min-width: 0; font-size: var(--fs-base); line-height: var(--lh-body); }
+.ai-card .msg-body p { text-wrap: wrap; }
 /* 길게 누르면 메뉴가 뜨는 지난 답: 기본 글 고르기를 꺼 한 번에 하나만 뜨게. 코드 상자는 그대로 바로 골라요 */
 .ai-card.hold :is(.msg-body, .selectable) { -webkit-user-select: none; user-select: none; }
 .ai-card.hold pre { -webkit-user-select: text; user-select: text; }
@@ -1138,6 +1147,9 @@ button.ai-step-head:active, .ai-wait-row:active { background: var(--press); }
 .ai-q-dot { flex: none; width: 13px; height: 13px; border-radius: 50%; border: 1px solid var(--line-strong); margin-top: 2px; }
 .ai-q-preview { margin: 4px 0 0; padding: 4px 8px; border-radius: var(--r-xs); background: var(--code-bg, rgba(128,128,128,.1)); font-size: var(--fs-xs); white-space: pre-wrap; overflow-x: auto; max-height: 12rem; }
 .ai-q-typed { margin: 4px 0 0; display: flex; flex-direction: column; white-space: pre-wrap; font-size: var(--fs-sm); }
+.ai-q-title { margin: 0; white-space: pre-wrap; font-size: var(--fs-sm); }
+.ai-q-none { margin: 4px 0 0; color: var(--sub); font-size: var(--fs-xs); }
+.ai-step-note .ai-step-undo, .ai-step-head .ai-step-undo { margin-inline-start: var(--sp-2); min-height: 32px; padding: 0 var(--sp-2); font-size: var(--fs-xs); color: var(--accent-ink); }
 
 /* 입력칸 위 칸: 기다리는 승인·질문·계획 카드(한 번에 하나, ‹ 1/3 ›)와 일하는 중 할 일 줄 */
 .ai-dock { flex: none; max-height: 46vh; overflow-y: auto; padding: 0 var(--sp-3) var(--sp-2); border-top: 1px solid var(--line); background: var(--bg); outline: none; }
@@ -1394,8 +1406,8 @@ html.kb-fit .ai-screen > :is(.ap-strip, .mac-banner):has(+ .msg-area) { margin-b
 .composer textarea:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 큰 글씨에서는 짧은 안내 글도 칸을 넘어요. 한 줄 칸은 모두 줄임표로 끝내요(글자 가운데가 잘리던 것). 여러 줄 칸(textarea)은 iOS 가 안내 글 자신의 값만 봐서 ::placeholder 에도 적어요 */
 .large-text input:placeholder-shown { text-overflow: ellipsis; }
-.large-text :is(.composer-input, .work-say > textarea, .pm-own textarea):placeholder-shown,
-.large-text :is(.composer-input, .work-say > textarea, .pm-own textarea)::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.large-text :is(.composer-input, .pm-own textarea):placeholder-shown,
+.large-text :is(.composer-input, .pm-own textarea)::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 큰 글씨(iOS 손쉬운 사용)에서는 입력칸 글씨도 함께 커져, 칸 높이(rem)와 글씨가 어긋나 안내 글이 위에 붙지 않게 합니다. */
 .large-text .msg { grid-template-columns: 2rem minmax(0, 1fr); }
 .large-text .msg .avatar.md { width: 2rem; height: 2rem; }

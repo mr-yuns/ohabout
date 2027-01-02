@@ -12,7 +12,7 @@ const FLOW_PLAIN = [
   'chooseFirst', 'carryAsk', 'carryAndStart', 'freshAndStart', 'foreignRun', 'foreignAsk', 'foreignCancel', 'foreignNote', 'foreignReview',
   'sharedNoticeClose', 'foreignTask', 'foreignPlatform', 'waitingMine', 'push',
   'busy', 'busyReview', 'queuedOne', 'unqueue', 'cardOpen', 'gone', 'externalReview', 'sharedShort', 'externalShort', 'memoryShort', 'memoryExternal', 'memoryAgain', 'memoryOpen', 'memoryOk', 'memoryOnMac',
-  'checkButton', 'checkOnMac', 'reviewHere', 'checkHere', 'reviewShareHelp',
+  'checkButton', 'reviewHere', 'checkHere', 'reviewShareHelp',
 ];
 const FLOW_FN = {
   startFailed: (why = '') => ({ why: why ? String(why).trim() : '' }),

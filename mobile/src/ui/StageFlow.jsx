@@ -8,6 +8,7 @@ import { useT } from '@app/lib/i18n.jsx';
 import { TASK_STATUS, advanceAsk, advanceView, canDeclineTask, canRecallTask, canStartWithAi, claimView, isOpenTask, judgeInfos, personLine, rolesText, stageHint, stageTasks, taskCounts } from '@app/lib/flow.js';
 import { num, outcomeLabel, whenText } from '@app/lib/format.js';
 import { lockedText } from '@app/lib/locked.js';
+import { scrollBehavior } from '@app/lib/scrollBehavior.js';
 import { canActOnStage, roleLabel, roomStages, stageLabelOf, stageRoles } from '@app/lib/stages.js';
 import { handoffSummary, nextOwnerChoices, nominateBody, pastOwnerName, useAssign } from '@app/lib/stageAssignment.js';
 import { toggleCheck } from '@app/lib/taskCheck.js';
@@ -17,6 +18,7 @@ import { queuedStarts, flowStartText, startHeld } from '@core/flowStart.mjs';
 import { Avatar, Busy, Choice, ConfirmSheet, Icon, IconButton, NavRow, PushedScreen, Sheet, SheetFooter, Switch, WorkSpin, errorText, haptic, useSheetPage } from './parts.jsx';
 import { readMacOnce } from './macRead.js';
 import { TaskSheet, taskOpens } from './StageTask.jsx';
+import FlowChecks, { FlowConditions, useFlowChecks } from './FlowChecks.jsx';
 import { macWhy } from './macWhy.js';
 import './stageFlow.css';
 
@@ -164,7 +166,7 @@ function MoveSheet({ open, to, title, note, confirm, choices, members, user, onC
  * active: 이 방 화면이 맨 위인지(위에 다른 화면이 오면 시트만 쉬어요)
  * onChange(단계 번호, { nominee, open }): 단계를 옮기기 → 됐는지, 다시 물어야 하면 { open: 남은 할 일 수 }. onEdit: 진행 단계 설정, onGuide: 봇 지침, onWorkspace: 작업 공간 화면(있을 때만 줄이 보여요)
  */
-export default function StageFlow({ open, active = true, onClose, snap, user, stageRoom, stage, room, canWrite, toast, onRoom, onTasks, onPasses, onReload, onJump, onChange, onGuide = null, onEdit = null, onWorkspace = null }) {
+export default function StageFlow({ open, openTask: askedTask = null, active = true, onClose, snap, user, stageRoom, stage, room, canWrite, toast, onRoom, onTasks, onPasses, onReload, onJump, onChange, onGuide = null, onEdit = null, onWorkspace = null }) {
   const { t } = useT();
   const [more, setMore] = useState(false);
   const page = useSheetPage(more); // ⋯ 시트의 다음 화면(다른 단계로 바꾸기)
@@ -179,10 +181,13 @@ export default function StageFlow({ open, active = true, onClose, snap, user, st
   const [checking, setChecking] = useState([]); // 상태를 바꾸는 중인 할 일들(그동안 바뀐 모양으로 보여요)
   const checks = useRef(new Set()); // 할 일마다 한 번씩만
   const [sheet, setSheet] = useState({ id: 0, n: 0, open: false }); // 할 일 시트: id 가 'new' 면 새 할 일, n 은 열 때마다 새로
+  // 글의 [할 일 상세 보기]로 열었으면 그 할 일 시트를 바로 열어요(Mac 진행 단계가 그 할 일을 펼치는 것과 같음)
+  useEffect(() => { if (open && askedTask?.id) setSheet((s) => ({ id: askedTask.id, n: s.n + 1, open: true })); }, [open, askedTask]);
   const [starting, setStarting] = useState(0); // [시작]을 누른 할 일
   const [takeAsk, setTakeAsk] = useState(false);
   const [autoTo, setAutoTo] = useState(null); // 자동 제안을 바꾸는 중의 값
   const work = useStageWork(room.remote, stageRoom?.id, open && active && !!onWorkspace);
+  const fc = useFlowChecks(room.remote, stageRoom?.id, open && active && !!onWorkspace, work.ws); // 확인할 것(Mac 확인 카드): 작업 공간 알림마다 다시 읽어요
   const assign = useAssign({ snap, stage, user, t, api: (...a) => room.api(...a), onRoom, onFail: (e) => { toast(errorText(e), 'bad'); void onReload(); } });
   // 묻는 동안 단계가 바뀌면 닫아요(옛 단계를 묻는 시트가 남지 않게)
   useEffect(() => { setMoving(false); setPicking(false); setTakeAsk(false); setTake(null); setMore(false); }, [stage?.id, stageRoom?.stageSeq]);
@@ -264,6 +269,8 @@ export default function StageFlow({ open, active = true, onClose, snap, user, st
   };
   const start = async (x) => {
     if (starting) return;
+    const card = canOf(x).check && (fc.checks?.results || []).find((r) => r.taskId === x.id); // 확인할 결과가 이 화면의 확인할 것에 있으면 그 카드로(Mac 의 [확인하기]와 같음)
+    if (card) { document.querySelector(`[data-flow-result="${card.id}"]`)?.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() }); return; }
     if (canOf(x).check || !room.remote?.mac) { onWorkspace(); return; }
     setStarting(x.id);
     try {
@@ -340,6 +347,7 @@ export default function StageFlow({ open, active = true, onClose, snap, user, st
               <Busy className="btn primary" onClick={settle('accept', { carry: goon })}>{t(view.byId !== user.id ? 'flow.assignment.accept' : 'flow.assignment.takeIt')}</Busy></div>
           </section>
         ) : null}
+        {fc.checks ? <FlowChecks remote={room.remote} checks={fc.checks} room={stageRoom} members={members} tasks={snap.tasks} user={user} mates={claimView(stage, ctx).mates} brief={flow?.brief || null} toast={toast} onReload={fc.reload} onWs={work.setWs} onJump={onJump} /> : null}
         <StageGroup items={before} members={members} tasks={snap.tasks || []} row={taskRow} title={t(before.length > 1 ? 'flow.panel.doneRange' : 'flow.panel.doneOne', { first: 1, last: at })} />
         <section className="sf-now">
           <header><span className="sf-n now" aria-hidden="true">{at + 1}</span><h2>{nameOf(stage, t)}</h2>{count.total ? <span className="sf-count">{`${num(count.done)}/${num(count.total)}`}</span> : null}</header>
@@ -358,6 +366,7 @@ export default function StageFlow({ open, active = true, onClose, snap, user, st
               <span className="nav-text">{hint || people.map((p) => p.name).join(', ')}</span><Icon.Right size={16} />
             </button>
           ) : null}
+          <FlowConditions remote={room.remote} roomId={stageRoom.id} checks={fc.checks} stageId={stage.id} canAct={canAct && !!onWorkspace} toast={toast} />
           {tasks.length ? <ul className="sf-tasks">{tasks.map(taskRow)}</ul> : <p className="sf-roles none">{t('flow.panel.stage.noTasks')}</p>}
           {/* 사람이 할 일을 더하는 길은 목록 끝 한 줄(Mac 과 같은 자리). 에이전트에게 할 일을 말하는 곳은 작업 공간이라 새 화면으로 가요 */}
           {canAct ? <button type="button" className="sf-more-row" aria-haspopup="dialog" onClick={() => openTask('new')}><Icon.Plus size={18} /><span>{t('flow.panel.addTask')}</span></button> : null}

@@ -1,27 +1,28 @@
 // 보조 에이전트 한 판(확정 시안 4 "보조 에이전트를 누르면", 설계 design/agent-progress 넷째 판). 대화 위의 판(WorkSheet.jsx) 안에 그려요.
 // 차례(Mac AgentPane 과 같은 차례·같은 문구): 머리(제목 · [멈추기]) → 받은 지시 카드(세 줄까지, [더 보기]) → 한 일(대화처럼: 글과 회색 한 줄 "파일 2개 읽음 ›")
-//   → 도는 중이면 O 고리와 지금 하는 일 · 시간, 끝났으면 결과와 바뀐 파일 → 바닥의 메시지 칸(그 플랫폼이 받을 때만).
+//   → 도는 중이면 O 고리와 지금 하는 일 · 시간, 끝났으면 결과와 바뀐 파일.
 // 자료는 Mac 의 task.log(docs/remote-ai.md). 같은 판이면 Mac 이 { same } 만 보내요. 이 판이 맨 위에 있고 도는 중일 때만 4초마다 다시 물어요.
 // Mac 이 기록을 못 읽으면(ACP·옛 Mac) 뒤에 있는 대화의 조각(그 줄 아래의 일)과 작업판 줄로 채워요(snap · @app/lib/agentDetail.js).
-import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Markdown } from '@app/lib/markdown.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { spent, stateWord } from '@app/lib/aiTasks.js';
 import { agentFiles, agentFlow, agentView, findAgentPart, firstLine, partLists, shortAgentType, stateLook } from '@app/lib/agentDetail.js';
 import { stopTasks } from '@app/lib/stopTasks.js';
 import { nowDoing, stepsLine } from '@app/lib/turnProgress.js';
-import { FailRow, Icon, LoadFail, SheetFooter, WorkSpin, errorText, haptic, useAutoGrow } from './parts.jsx';
+import { FailRow, Icon, LoadFail, WorkSpin, errorText, haptic } from './parts.jsx';
 import { AgentSteps, Board } from './AiSteps.jsx';
 import { Elapsed, StepsLine } from './TurnProgress.jsx';
 import { FileList } from './Review.jsx';
 import { PicStrip, scopeName } from './agentOpen.js';
 import { macGone } from './macWhy.js';
 import { Fence } from './Fence.jsx';
+import { StepSrc, TurnData } from './stepData.js';
 
 export const AGENT_POLL_MS = 4000;
 
-/** 받은 지시 카드: 세 줄까지 보이고 넘치면 [더 보기]. meta: 머리 오른쪽의 흐린 글(끝난 상태·종류·모델) */
-function AskCard({ prompt, meta, metaTip, tone }) {
+/** 받은 지시 카드: 세 줄까지 보이고 넘치면 [더 보기]. meta: 머리 오른쪽의 흐린 글(끝난 상태·종류·모델) · onShow: [대화에서 보기](그 보조 에이전트 줄이 대화에 있을 때, Mac 과 같음) */
+function AskCard({ prompt, meta, metaTip, tone, onShow = null }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const [long, setLong] = useState(String(prompt || '').length > 90);
@@ -35,12 +36,13 @@ function AskCard({ prompt, meta, metaTip, tone }) {
     seen.observe(el);
     return () => seen.disconnect();
   }, [prompt, open]);
-  if (!prompt && !meta) return null;
+  if (!prompt && !meta && !onShow) return null;
   return (
     <section className={`step-card${prompt ? '' : ' bare'}`} aria-label={t('ai.agentLog.prompt')}>
       <header>{prompt ? <b>{t('ai.agentLog.prompt')}</b> : null}{meta ? <span className={`step-card-meta${tone ? ` ${tone}` : ''}`} aria-label={metaTip}>{meta}</span> : null}</header>
       {prompt ? <p ref={text} className={`work-ask selectable${open ? '' : ' clip'}`}>{prompt}</p> : null}
       {prompt && (long || open) ? <button type="button" className="turn-all" aria-expanded={open} onClick={() => { haptic('select'); setOpen((v) => !v); }}>{t(open ? 'ai.agentLog.promptLess' : 'ai.agentLog.promptMore')}</button> : null}
+      {onShow ? <button type="button" className="turn-all" onClick={() => { haptic('tap'); onShow(); }}>{t('ai.agentLog.showInChat')}</button> : null}
     </section>
   );
 }
@@ -76,37 +78,12 @@ export function Rule({ label, body = '', open = false, onToggle }) {
   );
 }
 
-const sayMax = () => 132; // 메시지 칸은 여섯 줄까지
-
-/** 바닥의 메시지 칸: 이 보조 에이전트에게 바로 말해요(자료가 say 로 받을 수 있다고 알릴 때만) */
-function AgentSay({ onSend, toast }) {
-  const { t } = useT();
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const box = useRef(null);
-  useAutoGrow(box, text, sayMax);
-  const send = async () => {
-    const said = text.trim();
-    if (!said || busy) return;
-    setBusy(true);
-    try { await onSend(said); haptic('light'); setText(''); } catch (e) { toast?.(errorText(e) || t('ai.agentLog.sayFailed'), 'bad'); } finally { setBusy(false); }
-  };
-  return (
-    <SheetFooter>
-      <label className="work-say">
-        <textarea ref={box} rows={1} value={text} placeholder={t('ai.agentLog.say')} aria-label={t('ai.agentLog.say')} onChange={(e) => setText(e.target.value)} />
-        <button type="button" className={`composer-send${text.trim() ? ' ready' : ''}`} disabled={!text.trim() || busy} aria-label={t('composer.send')} onClick={() => { void send(); }}><Icon.Up size={17} sw={2.4} /></button>
-      </label>
-    </SheetFooter>
-  );
-}
-
 /**
  * id: 이 판의 번호(펼침 기억) · remote·scope: Mac 에 묻는 길 · agentRef: 여는 값(@app/lib/agentPane.js) · active: 맨 위에 보이는지
  * snap: 뒤에 있는 대화의 지금 모습 { entries, parts, board, skew, stopTask } · onHead({ title, stop }): 판 머리(제목과 [멈추기], 없으면 stop null)
- * onFile(이름): 바뀐 파일을 누르면 · onFiles(): [변경 보기]
+ * onFile(이름): 바뀐 파일을 누르면 · onFiles(): [변경 보기] · onShow(ref): [대화에서 보기](판을 닫고 그 줄로, 대화에 그 줄이 있을 때만)
  */
-export default function AgentPage({ id, remote, scope, agentRef = {}, active = true, snap, me = null, toast, onHead, onFile, onFiles }) {
+export default function AgentPage({ id, remote, scope, agentRef = {}, active = true, snap, me = null, toast, onHead, onFile, onFiles, onShow = null }) {
   const { t } = useT();
   const [log, setLog] = useState(null);
   const [failed, setFailed] = useState(null);
@@ -120,6 +97,14 @@ export default function AgentPage({ id, remote, scope, agentRef = {}, active = t
   const hit = findAgentPart(partLists(snap?.entries, snap?.parts), agentRef);
   const row = (snap?.board || []).find((x) => (agentRef.taskId && x.id === agentRef.taskId) || (agentRef.toolUseId && x.toolUseId === agentRef.toolUseId)) || null;
   const view = agentView({ log, hit, row, ref: agentRef, board: snap?.board || null });
+  // 그 에이전트 기록에서 읽은 단계는 펼칠 때 같은 기록에서 나머지를 받아요(turn.part 의 task). 대화에서 옮겨 온 단계만 있으면 받지 않아요
+  const data = useContext(TurnData);
+  const fromLog = !!log?.parts?.length;
+  const logSrc = useMemo(() => {
+    if (!data || !fromLog) return null;
+    const task = { taskId: agentRef.taskId, toolUseId: agentRef.toolUseId, thread: agentRef.thread };
+    return { key: `${data.key}|t:${task.taskId || ''}:${task.toolUseId || ''}:${task.thread || ''}`, part: (pid, o) => data.part({ task }, pid, o), whole: null };
+  }, [data, fromLog, agentRef.taskId, agentRef.toolUseId, agentRef.thread]);
 
   const sent = useRef(0), shown = useRef(0); // 보낸·그린 요청 번호(늦게 온 앞 요청의 답은 버림)
   const place = useRef(scope);
@@ -173,7 +158,7 @@ export default function AgentPage({ id, remote, scope, agentRef = {}, active = t
 
   const Pics = useContext(PicStrip);
   const block = (b) => {
-    if (b.kind === 'text') return <div key={b.id} className="work-text selectable"><Markdown html text={b.part.text} names={[]} me={me?.name} /></div>;
+    if (b.kind === 'text') return <div key={b.id} className="work-text selectable"><Markdown html conversation text={b.part.text} names={[]} me={me?.name} /></div>;
     if (b.kind === 'compact') return <Rule key={b.id} label={t('ai.agentLog.compacted')} body={b.body} open={opened.has(b.id)} onToggle={() => toggle(b.id)} />;
     if (b.kind === 'message') return <QuoteFold key={b.id} icon="Mail" label={t('ai.agentLog.messageLabel')} text={b.text} open={opened.has(b.id)} onToggle={() => toggle(b.id)} />;
     if (b.kind === 'pics') return Pics ? <Pics key={b.id} refs={b.images} /> : null; // 만든 일 바로 아래 제자리에(대화 흐름과 같음)
@@ -185,8 +170,8 @@ export default function AgentPage({ id, remote, scope, agentRef = {}, active = t
 
   return (
     <div className="agent-detail">
-      <AskCard prompt={view.prompt} meta={meta} metaTip={view.agentType || undefined} tone={stateLook(view.state).tone} />
-      <section className="agent-detail-flow">
+      <AskCard prompt={view.prompt} meta={meta} metaTip={view.agentType || undefined} tone={stateLook(view.state).tone} onShow={hit && onShow ? () => onShow({ ...agentRef, partId: hit.part.id, toolUseId: hit.part.ref || hit.part.id, taskId: hit.part.task?.id || agentRef.taskId }) : null} />
+      <StepSrc.Provider value={logSrc}><section className="agent-detail-flow">
         <h3 className="sr-only">{t('ai.agentLog.work')}</h3>
         {view.cut ? <Rule label={view.cutCount ? t('ai.agentLog.cutCount', { n: view.cutCount }) : t('ai.agentLog.cut')} /> : null}
         {!failed || view.items.length || off ? null
@@ -197,17 +182,16 @@ export default function AgentPage({ id, remote, scope, agentRef = {}, active = t
           : !failed && !view.live && !off && !view.prompt && !view.result && !view.error ? <p className="agent-detail-hint">{t('ai.agentLog.empty')}</p> : null}
         {gone && (view.live || (!log && !flow.length)) ? <p className="agent-detail-hint" role="status">{t(gone)}</p> : null}
         {doing && !off ? <p className="agent-doing"><WorkSpin size="md" /><span>{doing}</span><Elapsed since={view.startedAt} before="· " /></p> : null}
-      </section>
+      </section></StepSrc.Provider>
       {view.result || view.error ? (
         <section className="agent-detail-sec">
           <h3>{t('ai.agentLog.result')}</h3>
           {view.error ? <p className="agent-detail-error">{view.error}</p> : null}
-          {view.result ? <div className="work-text selectable"><Fence where="agent-log" id={view.result}><Markdown html text={view.result} names={[]} me={me?.name} /></Fence></div> : null}
+          {view.result ? <div className="work-text selectable"><Fence where="agent-log" id={view.result}><Markdown html conversation text={view.result} names={[]} me={me?.name} /></Fence></div> : null}
         </section>
       ) : null}
       {/* 도는 동안 고친 파일은 위의 한 줄("cart.js 고침 +6 −2 ›")로 보이고, 끝나면 대화와 같은 카드로 모아요 */}
       {files.length ? <FileList files={files} total={files.length} onFile={onFile} onAll={onFiles} /> : null}
-      {active && view.live && view.say && remote?.tasks?.say ? <AgentSay onSend={(text) => remote.tasks.say(scope, { taskId: view.id, text })} toast={toast} /> : null}
     </div>
   );
 }

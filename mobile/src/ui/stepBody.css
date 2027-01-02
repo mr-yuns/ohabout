@@ -1,0 +1,55 @@
+/* 단계 줄을 펼친 안(AiSteps.jsx): 고친 내용·결과 전체 보기·웹 [열기]·생각 글, 답 아래 참고 자료·오류 [자세히]. Mac 의 AiParts.jsx 와 같은 모양을 폰 폭에 맞춰요. */
+
+/* 고친 내용: 옛·새 줄 번호 칸(번호를 알 때만), +/− 칸, 글. 건너뛴 곳은 ⋯ 줄. 번호·표시는 복사에 섞이지 않게 고를 수 없게(Mac .diff-view 와 같음) */
+.step-diff { margin: 0; padding: 4px 0; border-radius: var(--r-sm); background: var(--code-bg); color: var(--code-ink); font: var(--fs-xs)/1.55 var(--mono); max-height: 24rem; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.step-diff-row { display: grid; grid-template-columns: 1.4em minmax(0, 1fr); align-items: start; padding-right: 8px; }
+.step-diff.numbered .step-diff-row { grid-template-columns: 3.4ch 3.4ch 1.4em minmax(0, 1fr); }
+.step-diff-gut, .step-diff-mark { user-select: none; -webkit-user-select: none; color: var(--muted); text-align: right; padding-right: 4px; font-variant-numeric: tabular-nums; }
+.step-diff-mark { text-align: center; padding: 0; }
+.step-diff-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.step-diff-row.add { background: var(--ok-bg); color: var(--ok-ink); }
+.step-diff-row.del { background: var(--danger-bg); color: var(--danger-ink); }
+.step-diff-row.add :is(.step-diff-gut, .step-diff-mark) { color: var(--ok-ink); }
+.step-diff-row.del :is(.step-diff-gut, .step-diff-mark) { color: var(--danger-ink); }
+.step-diff-row.hunk { color: var(--muted); background: var(--hover); font-size: var(--fs-xs); }
+.step-diff-row.hunk .step-diff-gut { text-align: center; }
+.step-diff-row.meta .step-diff-text { color: var(--sub); font-style: italic; }
+.ai-step-pre.why { color: var(--danger-ink); }
+
+/* 결과 머리의 [전체 보기]·웹 [열기]·출력 속 주소 */
+.ai-step-out-head:has(.ai-step-all) { display: flex; align-items: center; gap: var(--sp-1); }
+.ai-step-all, .ai-step-open { min-height: 32px; padding: 0 var(--sp-2); font-size: var(--fs-xs); }
+.ai-step-open { align-self: flex-start; gap: 4px; color: var(--accent-ink); text-decoration: none; }
+.ai-step-link { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }
+.ai-step-whole { display: grid; gap: var(--sp-2); padding-bottom: var(--sp-3); }
+.ai-step-pre.all { max-height: none; overflow: visible; }
+
+/* 생각 글(펼친 생각 줄): 답보다 한 단계 흐리고 작게 */
+.ai-think-text { padding-left: 22px; color: var(--sub); font-size: var(--fs-sm); }
+.ai-think-text .msg-body { color: inherit; font-size: inherit; }
+
+/* 잘린 답·뺀 단계의 [전체 보기]와 받지 못한 까닭 */
+.ai-whole { min-height: 32px; margin-left: var(--sp-1); padding: 0 var(--sp-2); color: var(--accent-ink); font-size: var(--fs-sm); font-style: normal; }
+.ai-whole-why { margin-left: var(--sp-1); color: var(--sub); font-size: var(--fs-sm); font-style: normal; }
+
+/* 한 일 판(WorkSheet.jsx)의 입력·결과·고친 내용 */
+.step-one-body { display: grid; gap: var(--sp-2); margin-top: var(--sp-2); }
+
+/* 답 글의 제목(conversation): Mac 과 같이 글 크기 그대로 굵게, 앞 문단과는 한 단락만큼 띄워요 */
+.msg-body > :is(h1, h2, h3, h4, h5, h6).md-h { font-size: inherit; margin: 0; font-weight: 600; line-height: var(--lh-ui, 1.35); color: var(--ink); }
+.msg-body > .md-h:not(:first-child) { margin-top: 1.35em; }
+.msg-body > .md-h + * { margin-top: .4em; }
+
+/* 답 아래의 참고 자료 칩(Mac Sources 와 같음) */
+.ai-refs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: var(--sp-2); }
+.ai-refs-label { margin-right: 2px; color: var(--sub); font-size: var(--fs-xs); }
+.ai-ref { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 28px; padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--r-chip); background: var(--panel); color: var(--sub); font-size: var(--fs-xs); text-decoration: none; }
+.ai-ref span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-ref svg { flex: none; color: var(--muted); }
+button.ai-ref { font: inherit; font-size: var(--fs-xs); -webkit-tap-highlight-color: transparent; }
+button.ai-ref:active { background: var(--press); }
+
+/* 실패 카드의 [자세히](Mac 의 오류 카드와 같이 접어 둠) */
+.ai-err-detail { margin-top: var(--sp-2); color: var(--danger-ink); font-size: var(--fs-sm); }
+.ai-err-detail summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; }
+.ai-err-detail .ai-step-pre { margin-top: 4px; }

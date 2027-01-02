@@ -57,7 +57,7 @@ test('아이폰의 큰 사진(긴 변 8064)은 되고, 압축 폭탄 같은 크�
 
 test('기록 줄: 청할 수 있는 그림에만 pic 을 붙이고, 경로·첨부 번호·그림 자료는 싣지 않음', () => {
   const out = slimEntry({ id: 'm1', type: 'me', text: '봐 줘', batch: BATCH, files: [{ name: '화면.png', file: '2-화면.png', path: '/Users/x/2-화면.png', image: true }, { name: '메모.txt', file: 'm.txt', image: false }] });
-  assert.deepEqual(out.files, [{ name: '화면.png', image: true, pic: true }, { name: '메모.txt', image: false }]);
+  assert.deepEqual(out.files, [{ name: '화면.png', image: true, pic: true }, { name: '메모.txt', image: false, doc: true }]); // 글 파일은 ai.sentFile 로(remoteFile.test.mjs)
   assert.ok(!JSON.stringify(out).includes(BATCH));
   const past = slimEntry({ id: 'h', type: 'me', text: '', files: [{ name: 'a.png', image: true, src: 'data:image/png;base64,AAAA' }, { name: 'b.png', imported: true }] });
   assert.deepEqual(past.files, [{ name: 'a.png', image: true, pic: true }, { name: 'b.png', image: false }]);
@@ -160,7 +160,7 @@ test('앱을 다시 켠 뒤의 ACP 지난 말의 동영상도 기억한 사본�
 
 test('기록 줄: 청할 수 있는 동영상에만 film 과 크기를 붙이고, 지난 기록에서 읽은 것(batch 없음)은 이름만', () => {
   const out = slimEntry({ id: 'm1', type: 'me', text: '', batch: BATCH, files: [{ name: '영상.mp4', file: '1-영상.mp4', path: '/Users/x/1-영상.mp4', image: false, size: 1234 }, { name: '메모.txt', file: 'm.txt', image: false }] });
-  assert.deepEqual(out.files, [{ name: '영상.mp4', image: false, film: true, size: 1234 }, { name: '메모.txt', image: false }]);
+  assert.deepEqual(out.files, [{ name: '영상.mp4', image: false, film: true, size: 1234 }, { name: '메모.txt', image: false, doc: true }]);
   assert.deepEqual(slimEntry({ id: 'h', type: 'me', text: '', files: [{ name: '영상.mp4', image: false }] }).files, [{ name: '영상.mp4', image: false }]);
   assert.deepEqual(slimEntry({ id: 'a', type: 'ai', text: '', batch: BATCH, files: [{ name: '영상.mp4', file: '1.mp4' }] }).files, [{ name: '영상.mp4', image: false }], '답 줄에는 붙이지 않음');
 });
@@ -182,4 +182,15 @@ test('ai.sentLook·ai.sentVideo 요청: 범위는 하나만, 번호·조각 모�
   assert.deepEqual((await ask('ai.sentVideo', { roomId: 3, entryId: 'r1', i: 1, part: 1 })).value, { data: 'AA==', part: 1, parts: 2, size: 2 });
   assert.equal((await ask('ai.sentVideo', { roomId: 3, entryId: 'r1', i: 1, part: 2 })).error?.code, 'bad_request', '없는 조각');
   assert.deepEqual(calls.slice(0, 2), [['look', 'claude:k1', 'm1', 0], ['video', 3, 'r1', 1, 1]]);
+});
+
+test('WP3b 옛 맡긴 일(aitask)의 내 파일도 차례(rounds) 순서대로 ai.sentFile 조각으로 열어요(Mac 맡긴 일 카드 taskFiles 와 같은 번호)', () => {
+  const reads = [];
+  const logs = { 4: [{ id: 'k1', type: 'aitask', rounds: [{ note: 'a' }, { batch: 'b1', files: [{ file: 'f1', name: 'log.txt' }] }, { batch: 'b2', files: [{ file: 'f2', name: 'shot.png', mime: 'image/png' }] }] }] };
+  const pics = sentImages({ log: (scope) => logs[scope], read: (scope, ref) => { reads.push([scope, ref]); return Buffer.from('hello'); }, sizeOf: () => ({ width: 1, height: 1 }), decode: () => null });
+  const first = pics.file(4, 'k1', 0, 0);
+  assert.deepEqual([first.name, first.parts, Buffer.from(first.data, 'base64').toString()], ['log.txt', 1, 'hello']);
+  assert.equal(pics.file(4, 'k1', 1, 0).name, 'shot.png', '사진도 파일로');
+  assert.deepEqual(reads.map((r) => r[1]), [{ batch: 'b1', file: 'f1' }, { batch: 'b2', file: 'f2' }]);
+  assert.throws(() => pics.file(4, 'k1', 2, 0), '없는 차례');
 });

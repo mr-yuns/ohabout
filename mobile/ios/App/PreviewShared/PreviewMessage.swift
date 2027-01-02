@@ -10,20 +10,29 @@ struct PreviewText {
     let bundle: Bundle
     /// 복수형을 고르는 언어(bundle 이 고른 언어). nil 이면 기기 언어.
     let code: String?
+    /// lproj 폴더들이 든 곳(다른 언어로 그려 볼 때 씀, in(_:)).
+    let resources: Bundle
 
-    init(bundle: Bundle, code: String?) {
+    init(bundle: Bundle, code: String?, resources: Bundle? = nil) {
         self.bundle = bundle
         self.code = code
+        self.resources = resources ?? bundle
     }
 
     init(locale: String?, resources: Bundle = .main) {
-        guard let locale = locale, !locale.isEmpty else { self.init(bundle: resources, code: resources.preferredLocalizations.first); return }
+        guard let locale = locale, !locale.isEmpty else { self.init(bundle: resources, code: resources.preferredLocalizations.first, resources: resources); return }
         let code = Self.supported.contains(locale) ? locale : "en"
         if let path = resources.path(forResource: code, ofType: "lproj"), let picked = Bundle(path: path) {
-            self.init(bundle: picked, code: code)
+            self.init(bundle: picked, code: code, resources: resources)
         } else {
-            self.init(bundle: resources, code: nil)
+            self.init(bundle: resources, code: nil, resources: resources)
         }
+    }
+
+    /// 이 확장이 가진 언어(supported)면 그 언어의 글, 아니면 nil.
+    func `in`(_ lang: String) -> PreviewText? {
+        guard Self.supported.contains(lang), let path = resources.path(forResource: lang, ofType: "lproj"), let picked = Bundle(path: path) else { return nil }
+        return PreviewText(bundle: picked, code: lang, resources: resources)
     }
 
     func string(_ key: String) -> String { bundle.localizedString(forKey: key, value: nil, table: nil) }
@@ -151,12 +160,60 @@ enum PreviewMessage {
         return out
     }
 
+    /// 번역 칸(l10n)으로 보는 사람 언어로 그릴 수 있는 키: 키 → 그 글의 복수형 이름(Localizable.stringsdict). 수 칸은 n 하나예요.
+    /// 사전 글(core/i18n/<언어>/notes.mjs)과 같은지는 mobile/test/native-strings.test.mjs 가 봐요.
+    static let l10nCounts = ["notes.files.count": "l10n.notes.files.count"]
+
+    /// app/core/l10n.mjs 의 renderL10n 과 같은 결과: 이 확장이 아는 키이고 칸의 언어(lang, 없으면 ko)로 그린 글이 잠긴 text 와 같으면(l10nMatches)
+    /// 보는 사람 언어로 다시 그려요. 모르는 키, 확장에 없는 언어, text 와 맞지 않는 칸은 text 그대로(앱이 모르는 키를 받을 때와 같은 폴백)예요.
+    static func l10nText(_ text: String, _ value: Any?, _ strings: PreviewText) -> String {
+        // 실패 카드는 앱이 다른 키(notes.svc.cardFailed, l10n.mjs SHOWN)로 보여 "실행하지 못했어요: " 머리를 빼요. 까닭 글은 쓴 언어 그대로예요.
+        if let l10n = value as? [String: Any], l10n["key"] as? String == "notes.svc.card.failed",
+           let writer = strings.in(l10n["lang"] == nil ? "ko" : (l10n["lang"] as? String ?? "")) {
+            let head = writer.string("preview.card.failedHead")
+            return text.hasPrefix(head) ? "❌ " + text.dropFirst(head.count) : text
+        }
+        guard let l10n = value as? [String: Any], let key = l10n["key"] as? String, let name = l10nCounts[key],
+              let params = l10n["params"] as? [String: Any], params.count == 1,
+              let number = params["n"] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              number.doubleValue == Double(number.intValue), (1...999).contains(number.intValue) else { return text }
+        let lang = l10n["lang"] == nil ? "ko" : (l10n["lang"] as? String ?? "")
+        guard let writer = strings.in(lang), writer.count(name, number.intValue) == text else { return text }
+        return strings.count(name, number.intValue)
+    }
+
+    // app/core/notificationPreview.mjs 의 cardLine 과 같은 규칙: 서비스 봇 진행 카드면 머리 그림 없이 상태만(도는 중이면 지금 하는 일까지).
+    // 앱은 잠긴 text 와 맞는 번역 칸의 키만 보지만, 확장은 키 모양만 봐요(맞지 않는 칸이어도 줄을 합치기만 하고 글은 그대로예요).
+    static let cardKeys: Set<String> = ["notes.svc.card.running", "notes.svc.card.needsOwner", "notes.svc.card.cancelled", "notes.svc.card.requeued", "notes.svc.card.failed"]
+    // 번역 칸이 없던 옛 카드의 머리글(앱의 OLD_CARD, 한글은 유니코드 이스케이프로 적음: "⏳ 일하는 중|🟠 주인의 확인을 기다려요|⏹ 실행을 멈췄어요|⏸ 주인 Mac이 실행을 멈춰|❌ 실행하지 못했어요"). 옛 앱이 남긴 한국어 글을 알아보는 데만 써요.
+    static let oldCard = "^(?:\u{23F3} \u{C77C}\u{D558}\u{B294} \u{C911}|\u{1F7E0} \u{C8FC}\u{C778}\u{C758} \u{D655}\u{C778}\u{C744} \u{AE30}\u{B2E4}\u{B824}\u{C694}|\u{23F9} \u{C2E4}\u{D589}\u{C744} \u{BA48}\u{CDC4}\u{C5B4}\u{C694}|\u{23F8} \u{C8FC}\u{C778} Mac\u{C774} \u{C2E4}\u{D589}\u{C744} \u{BA48}\u{CDB0}|\u{274C} \u{C2E4}\u{D589}\u{D558}\u{C9C0} \u{BABB}\u{D588}\u{C5B4}\u{C694})"
+
+    static func cardLine(_ text: String, key: String?, svc: Bool) -> String {
+        guard cardKeys.contains(key ?? "") || (svc && text.range(of: oldCard, options: .regularExpression) != nil) else { return text }
+        let head = text.replacingOccurrences(of: #"^[^\p{L}\p{N}]+"#, with: "", options: .regularExpression)
+        let ns = head as NSString
+        var parts: [String] = []
+        var at = 0
+        if let re = try? NSRegularExpression(pattern: #"(?:(?<=^|\S|· )\s+)?\n\s*|(?<=^|\S|· )\s+· "#) {
+            for m in re.matches(in: head, range: NSRange(location: 0, length: ns.length)) {
+                parts.append(ns.substring(with: NSRange(location: at, length: m.range.location - at)))
+                at = m.range.location + m.range.length
+            }
+        }
+        parts.append(ns.substring(from: at))
+        switch text.unicodeScalars.first {
+        case "\u{23F3}": return parts.prefix(2).joined(separator: " · ")
+        case "\u{1F7E0}": return parts[0]
+        default: return parts.joined(separator: " · ")
+        }
+    }
+
     static func open(_ message: [String: Any], keys: [String: String], roomId: Int, messageId: Int, strings: PreviewText = .system) throws -> (sender: String, body: String)? {
         guard message["deleted"] as? Bool != true,
               message["id"] as? Int == messageId, message["roomId"] as? Int == roomId,
               let version = message["keyVersion"] as? Int, version > 0,
               let kind = message["kind"] as? String,
-              ["chat", "question", "ai_draft", "ai_note", "redraft", "decision_request"].contains(kind),
+              ["chat", "question", "ai_draft", "ai_note", "redraft", "decision_request", "decision"].contains(kind),
               let author = message["authorId"] as? Int, author > 0,
               let raw = message["body"] as? String, raw.utf8.count <= 65536,
               let keyText = keys["\(roomId):\(version)"], let key = base64(keyText), key.count == 32 else { return nil }
@@ -168,8 +225,20 @@ enum PreviewMessage {
         let plain = try AES.GCM.open(box, using: SymmetricKey(data: key), authenticating: aad)
         guard let content = try JSONSerialization.jsonObject(with: plain) as? [String: Any],
               content["by"] as? Int == author, let mid = content["mid"] as? String, !mid.isEmpty else { return nil }
-        let title = ["ai_draft", "decision_request"].contains(kind) ? content["title"] as? String : nil
-        var body = line(drawPeople((title?.isEmpty == false ? title : content["text"] as? String) ?? "", message["names"] as? [String: Any]), strings)
+        // 앱의 messagePreview 와 같은 순서: 판정 요청·판정·답 초안은 제목, 없으면 보는 사람 언어의 본문(판정은 메모나 결과, 판정 요청은 빈 글)을 카드 한 줄로
+        let meta = message["meta"] as? [String: Any]
+        let title = ["ai_draft", "decision_request", "decision"].contains(kind) ? content["title"] as? String ?? "" : ""
+        let text: String
+        switch kind {
+        case "decision":
+            let note = content["note"] as? String ?? ""
+            text = note.isEmpty ? (meta?["outcome"] as? String ?? "") : note
+        case "decision_request": text = ""
+        default: text = l10nText(content["text"] as? String ?? "", content["l10n"], strings)
+        }
+        let l10nKey = kind == "decision" || kind == "decision_request" ? nil : (content["l10n"] as? [String: Any])?["key"] as? String
+        let shown = title.isEmpty ? cardLine(text, key: l10nKey, svc: meta?["svcBot"] != nil) : title
+        var body = line(drawPeople(shown, message["names"] as? [String: Any]), strings)
         if body.isEmpty, let files = content["files"] as? [[String: Any]], !files.isEmpty {
             body = strings.count(files.allSatisfy { ($0["mime"] as? String ?? "").hasPrefix("image/") } ? "preview.photos" : "preview.attachments", files.count)
         }

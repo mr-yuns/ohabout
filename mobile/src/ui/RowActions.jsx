@@ -203,7 +203,7 @@ export function useRoomActions({ c }) {
 
 // ---------- 에이전트 작업 줄
 
-function RenameSheet({ row, onClose, onSave }) {
+export function RenameSheet({ row, onClose, onSave }) {
   const { t } = useT();
   const [name, setName] = useState('');
   useEffect(() => { if (row) setName(row.name || ''); }, [row]);

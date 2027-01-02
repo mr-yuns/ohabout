@@ -35,6 +35,8 @@ const EXEMPT = {
   'mobile/src/ui/OrgHome.jsx|m-grp': '체크 표시 목록(Choice)',
   'mobile/src/ui/OrgAdmin.jsx|ua-pick': '체크 표시 목록(사용자 관리의 사람 고르는 시트)',
   'mobile/src/ui/ReportsBlocks.jsx|': '체크 표시 목록(Choice, 거르기 시트)',
+  'mobile/src/ui/SvcBotSettings.jsx|': '체크 표시 목록(Choice, 서비스 봇 플랫폼 줄·부를 수 있는 사람 — Mac 설정의 라디오 줄과 같음)',
+  'mobile/src/ui/FlowChecks.jsx|fc-picks': '체크 표시 목록(Choice, 판단 요청의 선택지 줄 — 줄마다 설명이 붙은 긴 글)',
   'app/src/components/WordGames.jsx|': '체크 표시 목록(BotRows, 심판·진행자 줄)',
   // 게임 진행 중 고르기: 한 판에 한 번 고르고 바로 내거나(잠김), 줄 안에서 표 막대·동료 표가 따로 움직여요.
   'app/src/components/WordGames.jsx|word-choices': '게임 답(고르면 바로 내고 잠김)',

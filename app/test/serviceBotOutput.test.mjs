@@ -99,3 +99,13 @@ test('긴 답의 앞부분만 담긴 실행: 어디까지인지 말하고 이 Ma
   assert.doesNotMatch(whole.text(), /까지 보여요/);
   assert.match((await show([run({ summary: { text: '가'.repeat(4000) } })], { tab: 'chat' })).text(), /앞 4,000자까지 보여요/, '4,000자에서 말없이 잘린 옛 실행');
 });
+
+test('봇 홈의 긴 답도 접지 않아요: 펼친 실행에 [더 보기] 없이 끝 줄까지(에이전트·봇 글은 어디서도 접지 않음)', async (t) => {
+  const show = await opener(t);
+  const long = Array.from({ length: 40 }, (_, i) => `줄 ${i}`).join('\n');
+  const home = await show([run({ summary: { text: long } })]);
+  await home.press(home.all((n) => n.classList.contains('svc-res-main'))[0]);
+  assert.match(home.text(), /줄 39/);
+  assert.equal(home.all((n) => n.tagName === 'BUTTON' && n.textContent === '더 보기').length, 0);
+  assert.equal(home.all((n) => n.classList.contains('svc-run-text') && n.classList.contains('cut')).length, 0);
+});

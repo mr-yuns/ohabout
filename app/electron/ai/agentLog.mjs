@@ -329,11 +329,13 @@ export function codexAgentFromTurns(turns, { live = false, cwd = '' } = {}) {
   const list = Array.isArray(turns) ? turns : [];
   const last = list[list.length - 1];
   const running = live || last?.status === 'inProgress';
-  const body = agentFromEntries(codexAgentEntries(list, { cwd }), { live: running });
+  // 도는 중인 대화를 읽으면 아직 끝나지 않은 마지막 차례가 '멈춤'으로 와요. 도는 중이면 그 차례를 진행 중으로 그려요.
+  const shown = running && last?.status === 'interrupted' && !last.completedAt ? [...list.slice(0, -1), { ...last, status: 'inProgress' }] : list;
+  const body = agentFromEntries(codexAgentEntries(shown, { cwd }), { live: running });
   const startedAt = Number(list[0]?.startedAt) * 1000 || 0;
   const endedAt = !running ? Number(last?.completedAt) * 1000 || 0 : 0;
   const state = running ? 'running' : last?.status === 'failed' ? 'failed' : last?.status === 'interrupted' ? 'stopped' : list.length ? 'done' : ''; // 작업판 상태 낱말과 같게
-  return { ...body, ...(state ? { state } : {}), ...(startedAt ? { startedAt } : {}), ...(endedAt ? { endedAt } : {}), rev: `${list.length}:${last?.id || ''}:${last?.status || ''}:${(last?.items || []).length}` };
+  return { ...body, ...(state ? { state } : {}), ...(startedAt ? { startedAt } : {}), ...(endedAt ? { endedAt } : {}), rev: `${list.length}:${last?.id || ''}:${last?.status || ''}:${(last?.items || []).length}${running ? ':live' : ''}` };
 }
 
 /** 시험용: 읽은 자리·파일 기억을 비워요. */

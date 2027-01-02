@@ -28,6 +28,15 @@ class Store {
   set(patch) { this.state = { ...this.state, ...patch }; for (const fn of this.#subs) fn(this.state); }
 }
 
+// [전체 보기]로 받은 줄(wholes)은 줄인 칸(WHOLE_KEYS)만 바꿔 그려요. 받은 뒤 그 줄이 새로 바뀌면(짧은 줄의 그 칸이 달라지면) 받은 줄은 버려요(shortSig)
+export const WHOLE_KEYS = ['text', 'cut', 'parts', 'partsDropped', 'counts', 'steers', 'shown', 'shownFrom', 'hideParts', 'said', 'output', 'quoted', 'quotedCut'];
+// 작업 공간 작업 카드 줄(WorkCards.jsx)은 카드의 긴 칸도(답 글·넘긴 방의 글·맡긴 일 결과). 상태·고치던 글(draft·base) 같은 지금 칸은 늘 지금 줄의 것
+const WORK_ROWS = new Set(['aitask', 'plan', 'result', 'brief', 'task', 'decision', 'answer']);
+const WORK_WHOLE_KEYS = [...WHOLE_KEYS, 'share', 'sources', 'original', 'postedBody', 'context', 'contextMore', 'result', 'edited', 'memo'];
+export const wholeKeys = (e) => (WORK_ROWS.has(e?.type) ? WORK_WHOLE_KEYS : WHOLE_KEYS);
+export const shortSig = (e) => JSON.stringify(wholeKeys(e).map((k) => e?.[k] ?? null));
+const WHOLES_MAX = 20;
+
 export class ScopeFeed extends Store {
   /**
    * @param {{ remote: object, room?: object, scope: object, rewatchMs?: number, timers?: { set: Function, clear: Function } }} o
@@ -54,6 +63,7 @@ export class ScopeFeed extends Store {
     this.answered = null; // 진행이 끝나기 전에 온 답 줄의 id
     // 입력칸 첨부의 보관(실패 줄과 같은 수명, 입력칸만 다시 그려져도 남게): links 는 실패 줄의 표(tag) → 이어 둔 내용, memo 는 Mac 이 받아 둔 첨부 번호(aiState uploadMemo)
     this.attach = { links: new Map(), memo: null };
+    this.pageOf = new Map(); // 기록 줄 번호 → 그 줄을 받은 쪽(cursor, 첫 쪽은 null). 줄의 나머지를 물을 때 Mac 이 그 쪽에서 찾아요(turn.part·turn.entry)
     this.macOf = () => ''; // 지시 번호 → 보낼 Mac(aiDraft.js follow)
     this.heard = () => {}; // 지금 보지 않는 Mac 의 소식(mac, { asked, log }): 화면에 넣지 않고, 그 Mac 으로 보낸 지시가 갔는지만 봐요(aiDraft.js follow)
     this.passed = () => {}; // 화면에서 뺀, 그 Mac 이 받은 내 말(줄, mac)
@@ -62,7 +72,7 @@ export class ScopeFeed extends Store {
     // stale: Mac 이 끊긴 뒤 아직 다시 받지 못함(보이는 진행이 지금 모습인지 모름 → 화면이 고리·시계를 멈춤)
     // extra: 범위 상태(Mac 의 작업판 tasks·한도 기다림 wait, 설계 agent-visibility) · skew: 폰 시계 − Mac 시계(경과를 셀 때 뺌) · heardAt: 마지막 진행 소식
     this.state = blank();
-    for (const k of ['load', 'rewatch', 'check', 'loadOlder', 'send', 'stopRun', 'drop', 'dropTag', 'stopTask', 'limitAction', 'steerQueued', 'sendQueued', 'cancelQueued']) this[k] = this[k].bind(this);
+    for (const k of ['load', 'rewatch', 'check', 'loadOlder', 'send', 'stopRun', 'drop', 'dropTag', 'stopTask', 'limitAction', 'steerQueued', 'sendQueued', 'cancelQueued', 'partData', 'loadEntry']) this[k] = this[k].bind(this);
     this.on = {
       stream: (e) => {
         if (!this.#mine(e)) return;
@@ -219,6 +229,7 @@ export class ScopeFeed extends Store {
       if (!this.running) return;
       if (!this.#here(read.mac)) { this.heard(read.mac, { log: page?.entries }); return; }
       const [log, recent] = [page?.entries || [], snap?.recent || []];
+      for (const e of log) if (e?.id != null) this.pageOf.set(String(e.id), null);
       if (log.length || recent.length || snap?.live) this.remote.foundOn?.(read.mac);
       const now = this.state.entries;
       const came = now.filter((e) => !e.local && ids.has(e.id)); // 늦게 온 쪽에는 없을 수 있어 견줄 때 빼고, 지우지 않고 끝에 둬요
@@ -276,6 +287,7 @@ export class ScopeFeed extends Store {
     await still();
     if (this.state.cursor !== cursor || this.from !== from || !this.#here(from)) return false; // 그사이 새 쪽부터 다시 보이게 됨(load)
     if (page?.entries?.length) place();
+    for (const e of page?.entries || []) if (e?.id != null && !this.pageOf.has(String(e.id))) this.pageOf.set(String(e.id), cursor);
     this.set({ entries: mergeEntries(this.state.entries, page?.entries || [], { before: true }), cursor: page?.cursor ?? null });
     return true;
   }
@@ -288,7 +300,7 @@ export class ScopeFeed extends Store {
     const o = att?.bytes ? { image: att } : att || {};
     const shown = [...(o.image ? [{ name: o.image.name, image: true, blob: new Blob([o.image.bytes]) }] : []), ...(o.files || []).map((f) => ({ name: f.name, image: !!f.image, ...(f.image && f.blob ? { blob: f.blob } : {}) }))]; // blob: 내 말풍선의 작은 사진(이 폰에 있는 것 그대로)
     // tag: 입력칸이 이 지시에 붙인 번호(Mac 에도 askId 로 보내 두 번 일하지 않게 함. 실패 줄의 [다시 보내기]가 그 내용을 입력칸에서 그대로 다시 보내게, dropTag)
-    const local = { id: `local-${Date.now()}-${rid()}`, type: 'me', text, local: true, at: new Date().toISOString(), ...(shown.length ? { files: shown } : {}), ...(tag ? { tag } : {}) };
+    const local = { id: `local-${Date.now()}-${rid()}`, type: 'me', text, local: true, at: new Date().toISOString(), ...(shown.length ? { files: shown } : {}), ...(o.tiles ? { tiles: true } : {}), ...(tag ? { tag } : {}) };
     this.set({ entries: [...this.state.entries, local], notice: '' });
     const mark = (patch) => this.set({ entries: this.state.entries.map((x) => (x.id === local.id ? { ...x, ...patch } : x)) });
     try {
@@ -341,6 +353,24 @@ export class ScopeFeed extends Store {
   }
 
   stopRun() { return this.api.stop(); }
+  /** 한 일의 나머지(Mac turn.part): at 은 기록 줄 { entry } 또는 도는 차례 { stream }, o: { full } */
+  partData(at, id, o) {
+    const place = at?.task ? { task: at.task } : at?.stream ? { stream: at.stream } : { entry: at?.entry, cursor: this.pageOf.get(String(at?.entry)) || null };
+    return this.api.part(place, id, o);
+  }
+  /** 기록 줄 하나 전체(Mac turn.entry, [전체 보기]): 받으면 그 줄을 받은 것으로 바꿔 그려요(wholes). 지워졌거나 옛 Mac 이면 던져요 */
+  async loadEntry(id) {
+    const from = this.from;
+    const e = await this.api.entry(String(id), this.pageOf.get(String(id)) || null);
+    if (!e || this.from !== from) return false;
+    const now = this.state.entries.find((x) => String(x?.id) === String(id));
+    const wholes = new Map(this.state.wholes);
+    wholes.delete(String(id));
+    wholes.set(String(id), { of: shortSig(now), e });
+    while (wholes.size > WHOLES_MAX) wholes.delete(wholes.keys().next().value);
+    this.set({ wholes });
+    return true;
+  }
   /** 백그라운드 작업 하나 멈추기(옛 Mac 이면 bad_op: 화면이 단추를 숨김) */
   async stopTask(id) {
     try { return await this.api.stopTask(id); } catch (e) { if (e?.code === 'bad_op') this.set({ noTaskStop: true }); throw e; }
@@ -364,6 +394,11 @@ export class ScopeFeed extends Store {
   }
 }
 
+// suggestion: Claude 가 낸 다음 요청 제안(입력칸 위 칩) · goal: Codex 목표 { objective, status }(목표 줄). Mac AiChat 과 같은 것
+const goalOf = (x) => ({
+  ...(typeof x.suggestion === 'string' && x.suggestion.trim() ? { suggestion: x.suggestion.trim().slice(0, 500) } : {}),
+  ...(x.goal && typeof x.goal === 'object' && typeof x.goal.objective === 'string' && x.goal.objective.trim() ? { goal: { objective: x.goal.objective.slice(0, 2000), status: typeof x.goal.status === 'string' ? x.goal.status : '' } } : {}),
+});
 /**
  * Mac 이 보낸 범위 상태(slimExtra) → 화면 상태 조각. 없으면(옛 Mac·빈 상태) 작업판·카드를 비웁니다.
  * known: 작업판을 받았는지(ACP 처럼 작업판을 주지 않는 플랫폼은 없음 → feedBoard 가 '모름'으로 봄).
@@ -373,7 +408,7 @@ export function extraOf(extra) {
   const x = extra && typeof extra === 'object' ? extra : {};
   // steer: 지금 끼워 넣을 수 있는지('now'·'plan', 새 Mac). 없으면 일하는 중 보낸 말은 끝난 뒤 보내요. steerAi: 지금 통로의 플랫폼(대기 요청의 queueAi 와 견줌)
   const steerAi = typeof x.steerAi === 'string' && x.steerAi ? { steerAi: x.steerAi.slice(0, 40) } : {};
-  return { extra: { tasks: Array.isArray(x.tasks) ? x.tasks : [], ...(Array.isArray(x.tasks) ? { known: true } : {}), wait: x.wait && typeof x.wait === 'object' && typeof x.wait.state === 'string' ? x.wait : null, ...(x.steer === 'now' || x.steer === 'plan' ? { steer: x.steer, ...steerAi } : {}), ...(x.modeLater === true ? { modeLater: true } : {}) }, skew: Number(x.at) > 0 ? Date.now() - Number(x.at) : 0 };
+  return { extra: { tasks: Array.isArray(x.tasks) ? x.tasks : [], ...(Array.isArray(x.tasks) ? { known: true } : {}), wait: x.wait && typeof x.wait === 'object' && typeof x.wait.state === 'string' ? x.wait : null, ...(x.steer === 'now' || x.steer === 'plan' ? { steer: x.steer, ...steerAi } : {}), ...(x.modeLater === true ? { modeLater: true } : {}), ...goalOf(x) }, skew: Number(x.at) > 0 ? Date.now() - Number(x.at) : 0 };
 }
 /** 화면이 쓰는 작업판(번호 → 줄, 모르면 null). 도는지·끝났는지를 Mac 과 같은 규칙 하나(boardOf)로 봐요. s: ScopeFeed 의 상태 */
 export const feedBoard = (s) => boardOf({ streamId: s.live.on ? s.live.streamId || 'live' : null, extra: s.extra.known ? s.extra : null });
@@ -383,7 +418,7 @@ export const feedBoard = (s) => boardOf({ streamId: s.live.on ? s.live.streamId 
 // queueItems: 둘 이상이거나 보류된 것이 있을 때 요청마다의 글(앞부분)과 번호(보내기·취소용). 그 밖이거나 옛 Mac 이면 빈 것
 const NO_ITEMS = [];
 /** 아직 읽지 않은 대화. read: 기록을 한 번이라도 읽었는지(읽지 못했을 뿐인 대화를 '새 작업'으로 그리지 않게) */
-const blank = () => ({ entries: [], cursor: null, read: false, loading: true, problem: '', live: { on: false, auto: false, parts: [], since: 0, dropped: 0 }, stale: false, asked: null, activity: null, queued: 0, queueHeld: 0, queueSteer: false, queueNext: '', queueAi: '', queueId: '', queueItems: NO_ITEMS, notice: '', extra: { tasks: [], wait: null }, skew: 0, heardAt: 0, noTaskStop: false, noLimitAction: false });
+const blank = () => ({ entries: [], cursor: null, read: false, loading: true, problem: '', live: { on: false, auto: false, parts: [], since: 0, dropped: 0 }, stale: false, asked: null, activity: null, queued: 0, queueHeld: 0, queueSteer: false, queueNext: '', queueAi: '', queueId: '', queueItems: NO_ITEMS, notice: '', extra: { tasks: [], wait: null }, skew: 0, heardAt: 0, noTaskStop: false, noLimitAction: false, wholes: new Map() });
 export const queueOf = (v) => ({ queued: Number(v?.queued) || 0, queueHeld: Number(v?.held) || 0, queueSteer: v?.queueSteer === true, queueNext: typeof v?.queueNext === 'string' ? v.queueNext.slice(0, 64) : '', queueAi: typeof v?.queueAi === 'string' ? v.queueAi.slice(0, 40) : '', queueId: typeof v?.queueId === 'string' ? v.queueId.slice(0, 64) : '', queueItems: Array.isArray(v?.items) ? v.items.slice(0, 10).map((q) => ({ id: typeof q?.id === 'string' ? q.id.slice(0, 64) : '', text: String(q?.text ?? '').slice(0, 80), files: Number(q?.files) || 0, ...(q?.held === true ? { held: true } : {}) })) : NO_ITEMS });
 
 const byId = (a, b) => a.id - b.id;

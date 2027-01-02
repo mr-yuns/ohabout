@@ -6,14 +6,11 @@
 // Electron is not used directly. Tests: test/myStyleMac.test.mjs
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import { MyStyleStore } from '../core/myStyleStore.mjs';
-import { addItems, BUILTIN_ROLES, clearAll, deleteItem, editItem, isMuted, liveItems, muteFps, restoreItem, savedFps, setLearn, STYLE_ITEMS_MAX, styleSafe, unmuteAll } from '../core/myStyle.mjs';
+import { MyStyleStore, positionOk } from '../core/myStyleStore.mjs';
+import { addItems, BUILTIN_ROLES, isMuted, liveItems, muteFps, savedFps, STYLE_ITEMS_MAX, styleSafe } from '../core/myStyle.mjs';
 import { accountCopyDir, copyIo } from './accountCopy.mjs';
 import { StyleCandidates } from './myStyleCandidates.mjs';
 
-const POSITIONS = ['first', 'middle', 'last', 'any'];
-// a position outside the known set is refused, like an unknown op or choice
-const positionOk = (f) => f.when?.position === undefined || POSITIONS.includes(f.when.position);
 const CHOICES = ['save', 'editSave', 'never', 'later'];
 const ASKED_MAX = 200;
 
@@ -42,7 +39,6 @@ export class MyStyle extends MyStyleStore {
     this.candidates = new StyleCandidates({ dir: candidatesDir, seal, open, now });
     this.onAsk = onAsk;
     this.asks = new Map(); // roomId -> {ask, ctx}
-    this.gone = new Map(); // items removed on the settings screen, for the undo of that remove (memory only)
     this.seen = new Set(); // `${roomId}:${rev}` already looked at
   }
 
@@ -127,60 +123,13 @@ export class MyStyle extends MyStyleStore {
     return { ok: true };
   }
 
-  /** What the settings screen shows. */
-  #viewOf(doc, offline) {
-    return { items: liveItems(doc), mutedCount: (doc.muted || []).filter((m) => !m.deleted).length, learn: doc.learn?.on !== false, ...(offline ? { offline: true } : {}) };
-  }
-
-  view(doc) {
-    return this.#viewOf(doc || this.cached(), false);
-  }
-
-  /** Read (server first, copy when offline) for the settings screen. */
-  async get() {
-    const r = await this.load();
-    return this.#viewOf(r.doc, !!r.offline);
-  }
-
-  /**
-   * Settings-screen edits. edit re-checks the fields with styleSafe (no channel context; roles = default role names plus the roles in my items).
-   * @returns {Promise<{items:object[], mutedCount:number, learn:boolean, offline?:boolean}|{ok:false, unsafe?:string[]}>}
-   */
-  async edit({ op, id, fields, on } = {}) {
-    const gen = this.gen;
-    const done = (r) => (r?.stale || gen !== this.gen ? { ok: false } : this.#viewOf(r.doc, !!r.offline));
-    if (op === 'edit') {
-      await this.load().catch(() => null);
-      if (gen !== this.gen) return { ok: false };
-      const cur = liveItems(this.cached()).find((x) => x.id === id);
-      if (!cur) return { ok: false };
-      const f = fields && typeof fields === 'object' ? fields : {};
-      const roles = [...BUILTIN_ROLES, ...liveItems(this.cached()).map((x) => x.deciderRole)];
-      const safe = positionOk(f) ? styleSafe({ ...cur, ...f, when: { ...cur.when, ...(f.when || {}) } }, { roles }) : null;
-      if (!safe) return { ok: false, unsafe: [id] };
-      const next = { when: safe.when, produceKind: safe.produceKind, deciderRole: safe.deciderRole, doneKind: safe.doneKind };
-      return done(await this.update((doc) => editItem(doc, id, next, { now: this.now() })));
-    }
-    let fn = null;
-    if (op === 'remove') {
-      const was = liveItems(this.cached()).find((x) => x.id === id);
-      if (was) this.gone.set(id, was);
-      fn = (doc) => deleteItem(doc, String(id ?? ''), { now: this.now() });
-    } else if (op === 'restore') {
-      const was = this.gone.get(id);
-      if (!was) return { ok: false };
-      this.gone.delete(id);
-      fn = (doc) => restoreItem(doc, was, { now: this.now() });
-    }
-    else if (op === 'removeAll') fn = (doc) => clearAll(doc, { now: this.now() });
-    else if (op === 'unmuteAll') fn = (doc) => unmuteAll(doc, { now: this.now() });
-    else if (op === 'learn') fn = (doc) => setLearn(doc, on === true, { now: this.now() });
-    if (!fn) throw new Error('unknown op');
-    const r = await this.update(fn);
-    if (r?.stale || gen !== this.gen) return { ok: false };
-    if (op === 'removeAll') { this.candidates.clear(); this.asks.clear(); this.gone.clear(); }
-    if (op === 'learn' && on !== true) this.asks.clear();
-    return this.#viewOf(r.doc, !!r.offline);
+  /** Settings-screen edits (core MyStyleStore.edit), plus what only this Mac keeps: counts and open asks go with "delete all" and with learning off. */
+  async edit(req = {}) {
+    const out = await super.edit(req);
+    if (out?.ok === false) return out;
+    if (req.op === 'removeAll') { this.candidates.clear(); this.asks.clear(); }
+    if (req.op === 'learn' && req.on !== true) this.asks.clear();
+    return out;
   }
 
   /** Account switch or sign-out: forget everything held in memory. The sealed copies on disk open only with that account's keys. */
@@ -188,7 +137,6 @@ export class MyStyle extends MyStyleStore {
     super.reset();
     this.candidates.reset();
     this.asks.clear();
-    this.gone.clear();
     this.seen.clear();
   }
 }

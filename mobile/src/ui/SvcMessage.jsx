@@ -4,7 +4,10 @@ import React, { useEffect, useState } from 'react';
 import { Markdown } from '@app/lib/markdown.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { canStopRun, cardFailLine, cardOf, cardRun, chipOf, postedCard, stopRun } from '@app/lib/serviceBots.js';
-import { clock, initial } from '@app/lib/format.js';
+import { clock, initial, whenText } from '@app/lib/format.js';
+import { span } from '@app/lib/aiTasks.js';
+import { useSecond } from '@app/lib/useSecond.js';
+import { usePlacedRun } from './placedBots.js';
 import { Busy, Icon, Spinner, errorText, haptic, useRoom } from './parts.jsx';
 import './svcMessage.css';
 
@@ -78,13 +81,23 @@ function StopRun({ m, room, onError }) {
   );
 }
 
+/** 도는 일이 걸린 시간(Mac 카드 RunFor 와 같은 말, 1초 시계 하나를 함께 써요) */
+function RunFor({ at }) {
+  const { t } = useT();
+  const ms = useSecond(true) - Date.parse(at);
+  return ms >= 1000 ? <span className="svc-card-aside">{t('bots.homeTab.took', { took: span(ms) })}</span> : null;
+}
+
 /**
  * 서비스 봇 진행 카드(설계안 7.6): 실행 Mac 이 쓰고 고쳐 가는 글을 상태로 읽어 보여 줘요.
  * 확인 기다림은 상태 한 줄과, 주인이면 답할 곳(봇 화면)으로 가는 단추(Mac 카드와 같음). 허용·거절은 봇 화면과 승인 화면에서.
+ * 도는 동안은 걸린 시간, Mac 을 기다리면 언제까지 기다리는지(채널 봇 답·소식의 실행, Mac 카드와 같음)
  */
 export function SvcRunCard({ m, room, names, me, includeAll, toast, onSvcBot = null }) {
   const { t } = useT();
-  const card = cardOf(m.body, cardRun(m), m.l10n);
+  const live = usePlacedRun(room, m.meta?.svcBot?.run);
+  const run = cardRun(m, live);
+  const card = cardOf(m.body, run, m.l10n);
   const state = card.state === 'plain' ? 'done' : card.state;
   const posted = state === 'done' ? postedCard(m.l10n) : null;
   const stop = room && canStopRun(m, state, { meId: me?.id, features: me?.features }) ? <StopRun m={m} room={room} onError={(e) => toast?.(errorText(e), 'bad')} /> : null;
@@ -92,7 +105,7 @@ export function SvcRunCard({ m, room, names, me, includeAll, toast, onSvcBot = n
     <div className={`svc-card ${state}`}>
       {state === 'running' ? (
         <>
-          <p className="svc-card-h acc"><Spinner small accent /><b>{card.step || t('home.board.working')}</b>{stop}</p>
+          <p className="svc-card-h acc"><Spinner small accent /><b>{card.step || t('home.board.working')}</b>{run?.startedAt ? <RunFor at={run.startedAt} /> : null}{stop}</p>
           {card.steps.length ? <ul className="svc-steps">{card.steps.map((st, i) => <li key={i}><Icon.Check size={12} />{st}</li>)}</ul> : null}
         </>
       ) : null}
@@ -100,10 +113,10 @@ export function SvcRunCard({ m, room, names, me, includeAll, toast, onSvcBot = n
         <>
           <p className="svc-card-h warn"><Icon.Shield size={15} /><b>{t('chat.msg.waitingOwnerOk')}</b>{stop}</p>
           {card.step ? <p className="svc-card-p">{card.step}</p> : null}
-          {onSvcBot && m.authorId === me?.id ? <button type="button" className="btn sm svc-card-go" onClick={() => { haptic('tap'); onSvcBot(m.meta.svcBot); }}>{t('chat.msg.goCheck')}</button> : null}
+          {onSvcBot && m.authorId === me?.id ? <button type="button" className="btn sm svc-card-go" onClick={() => { haptic('tap'); onSvcBot(m.meta.svcBot); }}>{t('chat.msg.goCheck')}<Icon.Right size={11} /></button> : null}
         </>
       ) : null}
-      {state === 'waiting' || state === 'requeued' ? <p className="svc-card-h"><Icon.Clock size={15} /><span>{t('mobile.svc.cardWaitMac')}</span>{stop}</p> : null}
+      {state === 'waiting' || state === 'requeued' ? <p className="svc-card-h"><Icon.Clock size={15} /><span>{run?.expiresAt ? t('chat.msg.macOffUntil', { until: whenText(run.expiresAt) }) : t('chat.msg.macOff')}</span>{stop}</p> : null}
       {state === 'cancelled' ? <p className="svc-card-h"><Icon.Pause size={15} /><span>{t('chat.msg.runStopped')}</span></p> : null}
       {state === 'failed' ? <p className="svc-card-h bad"><Icon.Close size={15} /><span>{cardFailLine(card)}</span></p> : null}
       {state === 'done' ? (
@@ -111,7 +124,7 @@ export function SvcRunCard({ m, room, names, me, includeAll, toast, onSvcBot = n
           {posted ? <PostedCard c={posted} names={names} me={me} includeAll={includeAll} /> : card.text ? <Markdown text={card.text} names={names} me={me?.name} includeAll={includeAll} /> : null}
           {card.chips.length ? (
             <div className="svc-chips">
-              {card.chips.map((c, i) => { const x = chipOf(c); return x.url ? <a key={i} className="svc-chip acc" href={x.url} target="_blank" rel="noreferrer">{x.label}</a> : <span key={i} className="svc-chip">{x.label}</span>; })}
+              {card.chips.map((c, i) => { const x = chipOf(c); return x.url ? <a key={i} className="svc-chip acc" href={x.url} target="_blank" rel="noreferrer"><Icon.Branch size={11} />{x.label}</a> : <span key={i} className="svc-chip">{x.label}</span>; })}
             </div>
           ) : null}
         </>

@@ -1733,7 +1733,6 @@ export default {
     },
   },
   runs: {
-    more: 'Show more',
     cut: (p, h) => `Showing the first ${h.number(p.n)} characters.`,
     all: 'Show all',
     cutElsewhere: (p, h) => `Showing the first ${h.number(p.n)} characters. See the rest on the Mac that ran it.`,

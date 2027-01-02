@@ -573,7 +573,8 @@ function askPriorCard(c) {
 }
 
 // 앞선 카드(8장까지)와 확인된 번호(채널·사람·봇 각각 양의 정수 50개까지). 틀린 카드·번호는 버리고 묻기는 받아요.
-function askPrior(raw) {
+// 폰의 이어 묻기도 이 규칙 그대로예요(main.mjs remoteAsk.start 가 그 폰에 보낸 카드·번호로 다시 만든 뒤 여기로).
+export function askPrior(raw) {
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== 'object' || Array.isArray(raw)) throw bad(tr('main.ipcGuard.checkPriorCards'));
   const cards = (Array.isArray(raw.cards) ? raw.cards : []).map(askPriorCard).filter(Boolean).slice(0, ASK_PRIOR_CARDS);

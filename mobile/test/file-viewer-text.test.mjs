@@ -41,3 +41,31 @@ test('줄바꿈 없는 아주 긴 문단: 나타나는 동안은 앞부분만, �
   const faces = `a${'😀'.repeat(4000)}`;
   assert.doesNotMatch(firstLook(faces), /[\uD800-\uDBFF]$/, '반쪽 글자 없음');
 });
+
+// Mac 파일 칸(FilePane.jsx)과 같은 보기 고르기: Markdown 은 [문서|원문], 고친 내용을 함께 받은 파일은 [바뀐 곳|전체](WP11)
+test('보기 고르기: Markdown 은 [문서|원문](처음은 문서, 줄을 가리키면 원문), 고친 내용이 있으면 [바뀐 곳|전체], 그 밖의 글은 고르기 없음', async () => {
+  const { I18nProvider } = await server.ssrLoadModule('/@fs/' + new URL('../../app/src/lib/i18n.jsx', import.meta.url).pathname);
+  const core = await server.ssrLoadModule('@core/i18n/index.mjs');
+  const draw = (file, lang = 'ko') => { core.setLocale(lang); try { return renderToStaticMarkup(React.createElement(I18nProvider, { locale: lang }, React.createElement(FileViewer, { file: { mime: 'text/plain', ...file }, onClose() {} }))); } finally { core.setLocale('ko'); } };
+  const bytes = (s) => new TextEncoder().encode(s);
+  // 다른 고르기처럼 미끄러지는 SlideGroup(라디오 단추)
+  const seg = (html) => [...html.matchAll(/<button type="button" role="radio" class="(on|)" aria-checked="(true|false)"><span>([^<]+)<\/span><\/button>/g)].map((m) => `${m[3]}${m[2] === 'true' ? '*' : ''}`);
+  const md = draw({ name: '안내.md', bytes: bytes('# 제목\n\n본문') });
+  assert.deepEqual(seg(md), ['문서*', '원문']);
+  assert.match(md, /class="viewer-doc selectable"><div class="ai-text chat-prose[^"]*"[^>]*>[\s\S]*<h1/, '문서로 그림');
+  assert.deepEqual(seg(draw({ name: 'a.md', bytes: bytes('x\ny'), line: 2, end: 2 })), ['문서', '원문*'], '줄을 가리켜 열면 원문');
+  assert.deepEqual(seg(draw({ name: 'guide.md', bytes: bytes('x') }, 'en')), ['Document*', 'Source']);
+  const diff = '@@ -1,2 +1,3 @@\n one\n-two\n+2\n+three';
+  const code = draw({ name: 'a.js', bytes: bytes('one\n2\nthree\n'), diff });
+  assert.deepEqual(seg(code), ['바뀐 곳*', '전체']);
+  assert.match(code, /class="viewer-diff selectable numbered"/);
+  assert.match(code, /<button type="button" class="viewer-diff-row add" role="row">/, '더한 줄은 눌러 전체에서 그 줄로');
+  assert.match(code, /<div class="viewer-diff-row del" role="row">/, '지운 줄은 지금 파일에 없어 누르지 않음');
+  assert.deepEqual(seg(draw({ name: 'a.js', bytes: bytes('x') })), [], '고친 내용이 없는 글은 고르기 없음');
+  assert.deepEqual(seg(draw({ name: 'a.js', bytes: bytes('one\n2\nthree\n'), diff, line: 2 })), ['바뀐 곳', '전체*'], '줄을 가리켜 열면 전체');
+  // 전체: 새로 바뀐 줄은 초록 바탕(Mac .pv-row.fresh 와 같은 색), 줄을 가리키면 그 줄 표시(WP2b)가 먼저
+  const { FreshText } = await server.ssrLoadModule('/src/ui/FileViewer.jsx');
+  const fresh = renderToStaticMarkup(React.createElement(FreshText, { text: 'one\n2\nthree\n', fresh: new Set([2, 3]) }));
+  assert.equal(fresh, '<pre class="viewer-text"><span class="viewer-chunk">one\n</span><span class="viewer-chunk viewer-fresh">2\nthree\n</span><span class="viewer-chunk"></span></pre>');
+  assert.match(draw({ name: 'a.js', bytes: bytes('one\n2\nthree\n'), diff, line: 2, end: 2 }), /viewer-mark">2\n</);
+});

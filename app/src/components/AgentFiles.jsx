@@ -19,7 +19,7 @@ import { openFilePane, shareOpener, sharePics } from '../lib/filePane.js';
 import { closeReviewPane } from '../lib/review.js';
 import { closeAgentPane } from '../lib/agentPane.js';
 
-const outputSource = { key: 'ai-output', copy: true, preview: (f) => window.room.aiOutput(f.id).then((text) => ({ kind: 'text', text })) };
+export const outputSource = { key: 'ai-output', copy: true, preview: (f) => window.room.aiOutput(f.id).then((text) => ({ kind: 'text', text })) };
 const inlineSource = { inline: true };
 const EXISTS_MAX = 100; // 있는 파일인지 한 번에 묻는 수. 메인이 이만큼만 봐요(main.mjs pathList)
 

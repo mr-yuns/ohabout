@@ -11,11 +11,23 @@
 .rv-hint { margin: 8px 0; color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
 .rv-notgit { display: flex; gap: 8px; align-items: flex-start; }
 .rv-notgit svg { flex: none; margin-top: 4px; }
+/* 파일 그대로 열기(MacFile): 그림은 칸 폭 안에 작게(누르면 크게), 그 밖은 이름 줄 하나 */
+.rv-image { display: block; max-width: 100%; margin: 8px 0; padding: 0; border: .5px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); overflow: hidden; -webkit-tap-highlight-color: transparent; }
+.rv-image img { display: block; max-width: 100%; max-height: 50dvh; object-fit: contain; }
+.rv-image-wait { display: block; width: 10rem; height: 7.5rem; }
+.rv-open { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); margin: 4px 0; padding: 0 12px; border: 0; border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); text-align: left; font-size: var(--fs-md); }
+.rv-open > svg { flex: none; color: var(--sub); }
+.rv-open-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-open-go { flex: none; color: var(--accent-ink); }
+.rv-open:active { background: var(--press); }
 .rv-total { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 4px; font-size: var(--fs-md); font-weight: 600; color: var(--ink-2); }
 .rv-branch { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-weight: 400; font-size: var(--fs-sm); color: var(--sub); max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-files { list-style: none; margin: 0; padding: 0; }
 .rv-files > li + li { border-top: .5px solid var(--line); }
 .rv-file { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 3.25rem; padding: 8px 0; border: 0; background: none; text-align: left; color: var(--ink); }
+/* git 이 아닌 폴더의 이번 차례 파일(TurnFile): 이름 줄 아래에 고친 조각, 파일마다 띄움 */
+.rv-turn + .rv-turn { margin-top: 16px; }
+.rv-turn-head { min-height: 0; }
 /* r5: 파일 이름·꺾쇠는 위 "파일 N개"·고르기 칸과 같은 좌우 선(안 여백 4 없음) */
 .rv-file:active:not(:disabled) { background: var(--press); }
 .rv-file:disabled { color: var(--sub); }
@@ -112,3 +124,12 @@ button.file-line:active { background: var(--press); }
 .rv-wait.code { gap: 10px; }
 .rv-row.hunk { background: none; border-block: 1px solid var(--line-soft); }
 .rv-code > .rv-row.hunk:first-child { border-top: 0; }
+
+/* 담기·빼기·되돌리기(Mac ReviewPane 과 같은 자리): 파일 한 줄([담기] · ⋯), 묶음마다 오른쪽 끝 글자 단추, 머리 줄의 ⋯(모두) */
+.rv-bar .icon-btn.rv-more { flex: none; margin-right: -12px; color: var(--sub); }
+.rv-fileacts { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-height: var(--tap); margin-right: -12px; }
+.rv-fileacts .icon-btn { color: var(--sub); }
+.rv-hunk-tools { display: flex; justify-content: flex-end; gap: 16px; margin-top: 8px; }
+.rv-hunk-tools .link-btn { min-height: var(--tap); padding: 0; font-size: var(--fs-sub); color: var(--accent-ink); }
+.rv-hunk-tools .link-btn.rv-danger { color: var(--danger-ink); }
+.rv-hunk-tools + .rv-code { margin-top: 0; }

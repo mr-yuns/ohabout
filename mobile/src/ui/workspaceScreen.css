@@ -33,3 +33,11 @@
 .flow-go-actions > .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .flow-go-note { display: flex; flex-direction: column; gap: var(--sp-2); }
 .flow-go-note textarea { width: 100%; min-height: 72px; padding: var(--sp-2) var(--sp-3); font: inherit; resize: none; }
+
+/* 작업 공간 ⋯ › 추가 폴더(Mac ExtraFoldersDialog 와 같은 줄): 폴더 이름과 경로, 오른쪽 빼기 */
+.ws-extra-rows { list-style: none; margin: 0; padding: 0; }
+.ws-extra-row { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--row-1); color: var(--sub); }
+.ws-extra-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); color: var(--ink); }
+.ws-extra-text b, .ws-extra-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-extra-text small { color: var(--sub); font-size: var(--fs-md); }
+.ws-extra-count { margin-left: auto; align-self: center; color: var(--sub); font-size: var(--fs-md); }

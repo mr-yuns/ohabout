@@ -159,7 +159,6 @@
 .svc-card > .svc-run-detail { padding-left: 14px; }
 .svc-run-detail p { margin: 0; line-height: var(--lh-body); }
 .svc-run-text { max-width: 100%; overflow-wrap: anywhere; }
-.svc-run-text.cut { max-height: 19em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); }
 .svc-run-why { color: var(--danger-ink); }
 .svc-run-why small { display: block; margin-top: 2px; font-size: var(--fs-meta); color: var(--sub); }
 .svc-out { white-space: pre-line; overflow-wrap: anywhere; line-height: var(--lh-body); } /* 실행이 남긴 것의 한 줄(올리지 못한 까닭 등) */

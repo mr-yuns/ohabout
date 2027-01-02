@@ -1,5 +1,6 @@
-// 폰의 서비스 봇(D-41)에 없는 것: 만들기·지우기·설정·지시문·연결·자동 실행 고치기·승인 방식 바꾸기는 모두 Mac 에서만 해요.
-//   폰은 보기·글 보내기·지금 하기·멈추기·승인·확인할 것에 답하기(화면: test/svc-bots.test.mjs)와 채널에서 @ 로 부르기(test/svc-mention.test.mjs)만 해요.
+// 폰의 서비스 봇(D-41)에 없는 것: 만들기·지우기·사진·폴더·저장소·연결·실행 Mac 옮기기는 모두 Mac 에서만 해요.
+//   폰은 보기·글 보내기·지금 하기·멈추기·승인·확인할 것에 답하기(화면: test/svc-bots.test.mjs)와 채널에서 @ 로 부르기(test/svc-mention.test.mjs),
+//   그리고 봇 설정·자동 실행 켜고 끄기·기억 보기(WP10, 2027-01-02 소유자 결정)를 해요. 바꾸는 것은 모두 내 Mac 에 부탁해요(서버에 직접 쓰지 않음).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -44,7 +45,7 @@ test('알림: 확인 기다림·끝내지 못한 일·멈춘 되풀이는 그 �
   assert.match(app, /setNav\(\(n\) => openIn\(n, n\.tab, \[\]\)\);/, '홈 = 지금 탭의 목록');
 });
 
-test('폰에는 서비스 봇을 만들거나 바꾸는 화면·요청이 없어요: 봇 화면 하나(보기·시키기)뿐', () => {
+test('폰에는 서비스 봇을 만들거나 지우는 화면·요청이 없어요: 봇 화면 하나(보기·시키기·설정 시트)뿐, 바꾸는 것은 Mac 에 부탁해요', () => {
   for (const gone of ['ServiceBots.jsx', 'ServiceBotsSettings.jsx', 'BotChat.jsx', 'serviceBots.js', 'serviceBots.css']) {
     assert.equal(existsSync(new URL(`../src/ui/${gone}`, import.meta.url)), false, gone);
   }
@@ -55,9 +56,9 @@ test('폰에는 서비스 봇을 만들거나 바꾸는 화면·요청이 없어
   const me = read('../src/ui/Me.jsx');
   assert.match(me, /<NavRow icon="Link" tone="mono" title=\{t\('settings\.nav\.ai'\)\} onClick=\{\(\) => onGo\('settings\.agents'\)\} \/>/);
   assert.doesNotMatch(me, /svcBotConnectors/);
-  // Mac 에 보내는 요청은 열뿐이고(설정·만들기·항상 승인은 없음), 서버의 서비스 봇 경로는 읽기만 해요
+  // Mac 에 보내는 요청은 이것뿐이고(만들기·항상 승인은 없음. 실행 기록 읽기·[다시 하기]·기억 정리 [되돌리기]·설정 제안 적용·설정·자동 실행·둘러보기 제안·[다시 보내기]·기억 보기는 Mac 봇 화면과 같게), 서버의 서비스 봇 경로는 읽기만 해요
   const bridge = read('../src/bridge/remote.js');
-  assert.deepEqual([...new Set(bridge.match(/request\('svcBots\.\w+'/g))].sort(), ['ask', 'cancel', 'extAct', 'list', 'memoryOk', 'noSend', 'open', 'retry', 'runNow', 'todo'].map((x) => `request('svcBots.${x}'`));
+  assert.deepEqual([...new Set(bridge.match(/request\('svcBots\.\w+'/g))].sort(), ['applySetup', 'ask', 'cancel', 'extAct', 'list', 'memory', 'memoryOk', 'noSend', 'open', 'resendReply', 'retry', 'retryRun', 'revertUpkeep', 'runLog', 'runNow', 'settings', 'suggest', 'todo', 'trigger'].map((x) => `request('svcBots.${x}'`));
   const ui = readdirSync(new URL('../src/ui/', import.meta.url)).filter((f) => /\.jsx?$/.test(f)).map((f) => read(`../src/ui/${f}`)).join('\n');
   const calls = ui.match(/'\w+', [`'][^`']*svc-bots[^`']*[`']/g);
   assert.ok(calls.length && calls.every((x) => x.startsWith("'GET', ")), calls.join(' '));
@@ -132,7 +133,10 @@ test('채널 진행 카드: 이름 줄은 봇 이름 + "서비스 봇" + 주인 
     assert.ok(wait.includes('주인의 확인을 기다려요') && !wait.includes('기한 없음'));
     assert.doesNotMatch(wait, /svc-card-btns|>(승인|거절|허용)<\/button>/, '허용·거절은 Mac 에서');
     const done = draw({ ...base, body: '고쳤어요\n\n— PR #128 https://github.com/o/r/pull/128 · 파일 4개 바뀜 · 6분' });
-    assert.match(done, /<a class="svc-chip acc" href="https:\/\/github.com\/o\/r\/pull\/128"[^>]*>PR #128<\/a>/);
+    assert.match(done, /<a class="svc-chip acc" href="https:\/\/github.com\/o\/r\/pull\/128"[^>]*><svg[^]*?<\/svg>PR #128<\/a>/, '링크 칩은 Mac 카드처럼 가지 그림과 함께');
+    const card = read('../src/ui/SvcMessage.jsx');
+    assert.match(card, /<span>\{run\?\.expiresAt \? t\('chat\.msg\.macOffUntil', \{ until: whenText\(run\.expiresAt\) \}\) : t\('chat\.msg\.macOff'\)\}<\/span>/, 'Mac 이 꺼져 기다리는 카드도 Mac 카드와 같은 말(언제까지)');
+    assert.match(card, /\{t\('chat\.msg\.goCheck'\)\}<Icon\.Right size=\{11\} \/><\/button>/);
     assert.ok(done.includes('파일 4개 바뀜') && !done.includes('— PR'));
     assert.match(done, /<time class="msg-time">[^<]+ · 6분<\/time>/, '걸린 시간은 시각 옆');
     assert.doesNotMatch(done, /svc-chip">6분/);

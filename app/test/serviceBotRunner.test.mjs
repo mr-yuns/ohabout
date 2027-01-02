@@ -2854,3 +2854,31 @@ test('기억 정리: 주인이 바뀐 기억을 확인하기 전에는 건너뛰
   assert.deepEqual([srv.acks[0].result, plat.calls.length, home.files(3).memory], ['done', 0, '# 기억\n\n- 배포는 금요일\n']);
   assert.equal(home.files(3).memoryReview, true, '확인도 그대로 남아요');
 });
+
+test('한 일(agent-parity WP4b): 실행부가 모은 조각을 실행 기록에 남겨요. 답 글은 빼고 비밀값은 가리고, 출력 전체 참조는 디스크에 옮긴 것만 남아요', async () => {
+  const { srv, plat, runner, logs } = setup();
+  const token = `ghp_${'a1B2c3D4e5'.repeat(4)}`;
+  plat.runners.claude = async () => ({ text: '끝났어요', usage: { input: 1, output: 1 }, parts: [
+    { id: 't1', kind: 'text', text: '살펴볼게요' },
+    { id: 'c1', kind: 'tool', tool: 'WebFetch', label: '웹', target: 'https://example.com', group: 'web', input: `token=${token}`, output: '페이지', status: 'done', full: `${'0'.repeat(64)}.txt` },
+    { id: 't2', kind: 'text', text: '끝났어요' },
+  ] });
+  srv.queue.push(webhookItem(1, { source: 'generic', event: 'generic', action: 'ai', body: { text: 'CI 실패' } }));
+  runner.setUser({ id: OWNER, features: { serviceBots: true } });
+  await wait(() => srv.acks.length === 1, 'ack');
+  const log = JSON.parse(logs.get('3:svcrun.101'));
+  assert.deepEqual(log.parts.map((p) => [p.id, p.kind]), [['r0.t1', 'text'], ['r0.c1', 'tool']], '끝의 답 글은 결과 글(text)로 따로 남아 조각에서 빼요');
+  assert.equal(log.text, '끝났어요');
+  assert.ok(!JSON.stringify(log.parts).includes(token), '비밀값은 가려요');
+  assert.equal(log.parts[1].full, undefined, '웹훅(남의 글로 시작한 실행)은 출력 전체 참조를 남기지 않아요(메모리 참조는 앱을 끄면 사라져요)');
+  await runner.stop();
+});
+
+test('한 일: 조각을 주지 않는 실행부(옛 모양)면 실행 기록에 parts 칸이 없어요', async () => {
+  const { srv, runner, logs } = setup();
+  srv.queue.push(webhookItem(1, { source: 'generic', event: 'generic', action: 'ai', body: { text: 'CI 실패' } }));
+  runner.setUser({ id: OWNER, features: { serviceBots: true } });
+  await wait(() => srv.acks.length === 1, 'ack');
+  assert.equal(JSON.parse(logs.get('3:svcrun.101')).parts, undefined);
+  await runner.stop();
+});

@@ -780,6 +780,9 @@ test('메인 프로세스: 화면과 내 AI 는 내용 계층을 거치고, 열�
   assert.equal((main.match(/conn\.feedbackUpload\(/g) || []).length, 1);
   assert.equal((main.match(/conn\.feedbackDownload\(/g) || []).length, 2);
   assert.match(read('../core/connection.mjs'), /this\.upload\(`\/api\/feedback\/\$\{feedbackId\}\/files`/);
+  // 또 하나는 폰이 내 Mac 에 넘긴 에이전트 첨부를 받는 전용 통로예요(주소가 /api/me/drops 로 고정, 잠긴 바이트를 remoteAi 가 원격 메시지의 열쇠로 풂).
+  assert.equal((main.match(/conn\.dropDownload\(/g) || []).length, 1);
+  assert.match(read('../core/connection.mjs'), /this\.#download\(`\/api\/me\/drops\/\$\{id\}`, left, max\)/);
   // 화면으로 보내는 것(send)에 열쇠·개인 열쇠가 실리지 않고, preload 에 열쇠를 읽는 기능이 없습니다.
   for (const line of main.split('\n').filter((l) => /\bsend\('/.test(l))) assert.ok(!/privateKey|roomKeys|spaceKeys|\.key\b/.test(line), line);
   assert.ok(!/privateKey|session-key|keyStore/.test(preload));

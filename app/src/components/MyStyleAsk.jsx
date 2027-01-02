@@ -6,13 +6,10 @@ import { BusyButton, Chip, Confirm, Icon, IconButton, Modal, ModalCancel } from 
 import { useT } from '../lib/i18n.jsx';
 import { objectJosa } from '../lib/flow.js';
 import { dropStyleDraft, keepStyleDraft, styleDraft } from '../lib/styleDrafts.js';
+import { FIELDS, fieldLabel, fieldPlace, styleLine } from '../lib/myStyleLine.js';
 
-/** 항목 한 줄의 글(카드와 설정 화면이 같이 써요). 항목 글은 쓴 사람의 언어 그대로예요. */
-export function styleLine(item, t) {
-  const stage = item?.when?.stageRole || t(`flow.myStyle.pos.${item?.when?.position || 'any'}`);
-  const line = { stage, produce: item?.produceKind || '', role: item?.deciderRole || '' };
-  return item?.doneKind ? t('flow.myStyle.row', { ...line, done: item.doneKind }) : t('flow.myStyle.rowOpen', line);
-}
+// 항목 글과 고치는 칸은 폰과 같이 쓰는 lib/myStyleLine.js 에 있어요(예전처럼 여기서도 내보내요)
+export { FIELDS, fieldLabel, fieldPlace, styleLine };
 
 /** 카드의 두 줄: 어느 단계에서 무엇을 만드는지 · 누가 정하고 언제 끝나는지 */
 function styleParts(item, t) {
@@ -31,13 +28,6 @@ export function answerRequest(roomId, ask, choice, checked, edits) {
     rows: picked.map((r) => (choice === 'editSave' ? { fp: r.fp, fields: edits[r.fp] } : { fp: r.fp })),
   };
 }
-
-export const FIELDS = ['stageRole', 'produceKind', 'deciderRole', 'doneKind'];
-const FIELD_KEYS = { stageRole: 'flow.myStyle.stageField', produceKind: 'flow.direction.produce', deciderRole: 'flow.direction.decider', doneKind: 'flow.direction.done' };
-/** 고치는 칸의 이름(카드와 설정 화면이 같이 써요). */
-export const fieldLabel = (k, t) => t(FIELD_KEYS[k]);
-/** 비어 있는 단계 칸에 보일 자리("첫 단계"): 단계 이름 없이 자리로 정한 것이에요. 나머지 칸은 없음. */
-export const fieldPlace = (k, item, t) => (k === 'stageRole' ? t(`flow.myStyle.posField.${item?.when?.position || 'any'}`) : undefined);
 
 /** 답 보내기: {ok, unsafe?} 로 돌려줘요. 보낼 길이 없거나 {ok:false} 이거나 던지면 ok:false(카드를 그대로 두고 알려요). */
 export async function sendAnswer(send, req) {

@@ -599,7 +599,6 @@ export default {
     memoryOk: 'Confirm',
     memoryOnMac: 'Work memory is in the work area folder on your Mac.',
     checkButton: 'Check',
-    checkOnMac: 'You can check it on your Mac.',
     reviewHere: 'Review the result.',
     checkHere: 'Something needs your review.',
     checkRow: '"{title}" needs your attention',
