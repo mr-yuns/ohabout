@@ -7,6 +7,7 @@ import { preloadFirstScreens, preloadScreens, whenIdle } from '@app/lib/lazyScre
 import { BROWSER_SHOT } from './bridge/csp.js';
 import { createRoom, deviceLocaleInput } from './bridge/platform.js';
 import { clearHeld } from './bridge/videoFit.js';
+import { syncAppIcon } from './bridge/appIcon.js';
 import MobileApp from './ui/MobileApp.jsx';
 
 // 처음 보일 수 있는 화면(로그인·연결 없음)을 첫 그리기 전에 받아 둬요(@app/lib/lazyScreen.jsx preloadFirstScreens). main.jsx 가 기다린 뒤 start 를 불러요.
@@ -26,6 +27,7 @@ export function start() {
   };
   const { room, push, prefs, App } = createRoom({ onPushOpen: (t) => opener.open(t) });
   push.listen().catch(() => {});
+  void syncAppIcon();
   // 브라우저에서 촬영용 임시 서버로 연 화면(scripts/ui-shot.mjs)에서만: 견본 자료를 넣을 통로. 일반 빌드에서는 BROWSER_SHOT 이 늘 false 라 이 줄은 묶음에 남지 않아요.
   if (BROWSER_SHOT) window.ohaboutShotSeed = { api: (method, path, body) => room.api(method, path, body), memoAdd: (text, pinned = false, day = '') => room.memoAdd(text, pinned === true, day), remote: room.remote };
 

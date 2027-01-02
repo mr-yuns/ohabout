@@ -2,6 +2,7 @@ import { useRowGuard } from '../lib/rowGuard.js';
 import { BRAND_NAME } from '../../core/brand.mjs';
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { AppMark } from '../ui/AppMark.jsx';
+import { APP_ICON_IDS, cleanAppIcon } from '../../core/appIcon.mjs';
 import { GoogleCompany, ServerConnSection, useSvcConnect } from '../components/SvcAccounts.jsx';
 import ConnectedServices from '../components/ConnectedServices.jsx';
 import { Ico, passwordHint } from '../components/authParts.jsx';
@@ -1447,6 +1448,7 @@ function Appearance({ prefs, onPrefs, user }) {
   const [fontSize, fontStep] = useChatFont();
   // 테마(밝기·강조색)는 왼쪽 막대의 테마 단추와 같은 부품(components/ThemePicker.jsx)
   const [theme, setTheme] = useTheme(prefs.theme, (next) => onPrefs({ theme: next }));
+  const icon = cleanAppIcon(prefs.appIcon);
   const { t } = useT();
   return (
     <>
@@ -1471,6 +1473,14 @@ function Appearance({ prefs, onPrefs, user }) {
         <div className="set-row stack">
           <SetTitle title={t('settings.tint.label')} />
           <Seg cols={2} aria-label={t('settings.tint.label')} value={theme.tint === 'full' ? 'full' : 'point'} onChange={(v) => setTheme({ tint: v })} options={TINT_OPTIONS} />
+        </div>
+        <div className="set-row stack">
+          <SetTitle title={t('settings.appIcon.label')} />
+          <SlideGroup className="set-ttiles set-icons" variant="ring" role="radiogroup" aria-label={t('settings.appIcon.label')}>
+            {APP_ICON_IDS.map((id) => (
+              <button key={id} type="button" role="radio" aria-checked={icon === id} className={`set-ttile${icon === id ? ' on' : ''}`} onClick={() => { if (icon !== id) onPrefs({ appIcon: id }); }}><AppMark size={48} icon={id} />{t(`settings.appIcon.${id}`)}</button>
+            ))}
+          </SlideGroup>
         </div>
       </div>
       <h3>{t('settings.appearance.channels')}</h3>

@@ -10,8 +10,11 @@ h1, p { margin: 0; }
 .brand { display: inline-flex; align-items: center; gap: 8px; margin: 8px 0 0; align-self: flex-start; font-weight: 600; font-size: 17px; letter-spacing: -.01em; color: var(--text); }
 .tile { display: block; width: 28px; height: 28px; flex: none; }
 .tile .t-bg { fill: var(--tile); }
-.tile .mk { fill: var(--tile-mark); }
-.tile .t-edge { fill: none; stroke: var(--tile-edge); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.tile .mk-1 { fill: var(--mk-1); }
+.tile .mk-2 { fill: var(--mk-2); }
+.tile .mk-3 { fill: var(--mk-3); }
+.tile .mk-4 { fill: var(--mk-4); }
+.tile .t-edge { fill: none; stroke: var(--tile-edge); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; width: 100%; padding: 32px 0; }
 .sheet { width: min(480px, 100%); padding: 40px; overflow-wrap: anywhere; border-radius: 32px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-card); }
 .badge { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; margin-bottom: 24px; background: var(--accent-tint); color: var(--accent-text); }

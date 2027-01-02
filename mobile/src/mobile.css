@@ -1658,6 +1658,10 @@ ul.picked { margin: 0; list-style: none; }
 .accent-green .accent-dot { background: var(--sw-green); } .accent-teal .accent-dot { background: var(--sw-teal); } .accent-mono .accent-dot { background: var(--sw-mono); }
 /* 직접 고르기: 고르기 전에는 무지개, 고르면 그 색(--c). 아래 편집 줄: 16진 값(틀리면 그 아래 까닭) */
 /* 직접 고르기 색 칸(고르기 전 무지개·기본 색)은 설정 › 화면과 처음 설정이 함께 쓰는 한 벌(:root 에는 색 값을 두지 않음) */
+.icon-picker { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 0; padding: 8px; --slide-radius: 23%; }
+.icon-choice { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: var(--tap); padding: 4px 0; border: 0; background: transparent; color: var(--sub); font-size: var(--fs-sm); text-align: center; }
+.icon-seat { display: grid; padding: 5px; }
+.icon-choice[aria-checked="true"] { color: var(--ink); font-weight: 600; }
 .accent-picker, .m-swatch { --swatch-rainbow: conic-gradient(from 90deg, #e5484d, #f5a623, #f5e663, #3fb97e, #3b82f6, #8b5cf6, #e5484d); --swatch-custom: #8a5a2b; }
 .accent-custom .accent-dot { background: var(--c, var(--swatch-custom)); }
 .accent-custom:not(.on) .accent-dot { background: var(--swatch-rainbow); }

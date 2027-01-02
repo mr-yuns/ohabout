@@ -10,6 +10,7 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
 import { getLocale, t as tr } from '../../../core/i18n/index.mjs';
+import { MARK_PATHS, appIcon } from '../../../core/appIcon.mjs';
 
 export const REAL_GOOGLE = {
   auth: 'https://accounts.google.com/o/oauth2/v2/auth',
@@ -56,8 +57,8 @@ export function authUrl({ endpoints = REAL_GOOGLE, clientId, redirectUri, scopes
 }
 
 // 로그인을 마친 뒤 브라우저에 남는 페이지. 서버의 연결 페이지(server/src/ohabout-site/standalone.css)와 같은 틀·색이에요(앱은 서버 파일을 읽지 못해 필요한 것만 옮겨 둬요).
-const STYLE = `:root{color-scheme:light dark;--bg:#fafcff;--card:#fff;--line:rgba(22,42,75,.08);--text:#101724;--text-2:#364559;--glow-a:#e9d4bb;--glow-b:#d6e0f0;--edge:transparent;--ok:#166534;--ok-bg:#dcf1e4;--bad:#b3292e;--bad-bg:#f8e3e4;--shadow:0 8px 24px rgba(22,42,75,.07),0 1px 2px rgba(22,42,75,.05)}
-@media(prefers-color-scheme:dark){:root{--bg:#101620;--card:#182230;--line:rgba(239,233,222,.08);--text:#f6f9ff;--text-2:#c3d2e6;--glow-a:#4a3324;--glow-b:#1d2738;--edge:#606268;--ok:#6ee0a6;--ok-bg:#203c3e;--bad:#ff9a9c;--bad-bg:#332532;--shadow:0 24px 56px rgba(0,0,0,.42)}}
+const STYLE = `:root{color-scheme:light dark;--bg:#fafcff;--card:#fff;--line:rgba(22,42,75,.08);--text:#101724;--text-2:#364559;--glow-a:#e9d4bb;--glow-b:#d6e0f0;--edge:rgba(20,28,48,.14);--ok:#166534;--ok-bg:#dcf1e4;--bad:#b3292e;--bad-bg:#f8e3e4;--shadow:0 8px 24px rgba(22,42,75,.07),0 1px 2px rgba(22,42,75,.05)}
+@media(prefers-color-scheme:dark){:root{--bg:#101620;--card:#182230;--line:rgba(239,233,222,.08);--text:#f6f9ff;--text-2:#c3d2e6;--glow-a:#4a3324;--glow-b:#1d2738;--edge:rgba(238,240,243,.22);--ok:#6ee0a6;--ok-bg:#203c3e;--bad:#ff9a9c;--bad-bg:#332532;--shadow:0 24px 56px rgba(0,0,0,.42)}}
 *{box-sizing:border-box}h1,p{margin:0}
 body{margin:0;min-height:100dvh;display:flex;flex-direction:column;padding:24px 24px 48px;color:var(--text);background:var(--bg);font:16px/1.6 -apple-system,BlinkMacSystemFont,system-ui,"Apple SD Gothic Neo",sans-serif;-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:anywhere}
 body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(50% 50% at 15% 10%,var(--glow-a),transparent 70%),radial-gradient(50% 50% at 90% 90%,var(--glow-b),transparent 70%);opacity:.7}
@@ -68,11 +69,13 @@ section{width:min(480px,100%);padding:40px;border-radius:32px;background:var(--c
 .badge svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 h1{font-size:26px;line-height:1.25;letter-spacing:-.02em;font-weight:500;text-wrap:balance}h1+p{margin-top:12px;color:var(--text-2)}
 @media(max-width:560px){body{padding:16px 16px 40px}section{padding:32px 24px;border-radius:24px}}`;
-// 앱 아이콘(app/build/icon.svg)과 같은 그림
-const BRAND = '<svg viewBox="100 100 824 824" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" fill="#191a1c"/><svg x="191" y="191" width="642" height="642" viewBox="2 5 483 435" overflow="visible" fill="#faf9f6"><path transform="translate(-2,-1)" d="M28 272C31 201 79 122 155 73C220 31 289 17 347 33C378 42 397 58 413 82Q417 88 412 93C347 146 265 189 164 229C116 247 69 261 34 275Q28 277 28 272Z"/><path transform="translate(2,1)" d="M87 306Q86 301 92 298C156 274 216 252 276 224C348 192 408 158 450 129Q455 126 457 133C476 200 455 273 407 329C358 388 287 419 222 415C159 412 104 375 87 306Z"/></svg><rect x="100" y="100" width="824" height="824" rx="185" fill="none" stroke="var(--edge)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>';
+// 앱 아이콘과 같은 그림(기본 색). 밝기는 브라우저를 따라요.
+const ICON = appIcon();
+const BRAND = `<svg viewBox="0 0 1024 1024" aria-hidden="true"><rect class="tile" width="1024" height="1024" rx="230"/>${MARK_PATHS.map((d, i) => `<path class="m${i}" d="${d}"/>`).join('')}<rect x="6" y="6" width="1012" height="1012" rx="224" fill="none" stroke="var(--edge)" stroke-width="12"/></svg>`;
+const BRAND_STYLE = `.tile{fill:#fff}${ICON.light.map((c, i) => `.m${i}{fill:${c}}`).join('')}@media(prefers-color-scheme:dark){.tile{fill:#201f23}${ICON.dark.map((c, i) => `.m${i}{fill:${c}}`).join('')}}`;
 const MARKS = { ok: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', bad: '<path d="M12 8v5M12 17h.01"/><circle cx="12" cy="12" r="9"/>' };
 const PAGE = (title, body, tone = 'bad') => `<!doctype html><html lang="${getLocale()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>
-<style>${STYLE}</style></head>
+<style>${STYLE}${BRAND_STYLE}</style></head>
 <body><div class="brand">${BRAND}<span>Oh! About</span></div><main><section><div class="badge ${tone}"><svg viewBox="0 0 24 24" aria-hidden="true">${MARKS[tone]}</svg></div><h1>${title}</h1>${body ? `<p>${body}</p>` : ''}</section></main></body></html>`;
 const PAGE_HEADERS = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Referrer-Policy': 'no-referrer' };
 

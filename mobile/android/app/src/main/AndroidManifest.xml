@@ -26,17 +26,77 @@
             android:exported="true">
 
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-
-            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="ohabout" android:host="invite" />
             </intent-filter>
         </activity>
+
+        <!-- 홈 화면 아이콘 고르기(OhaboutAppIconPlugin): 아이콘마다 입구를 하나씩 두고 고른 것만 켜요. -->
+        <activity-alias android:name=".IconSea" android:targetActivity=".MainActivity" android:enabled="true" android:exported="true"
+            android:label="@string/title_activity_main" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name=".IconBlue" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true"
+            android:label="@string/title_activity_main" android:icon="@mipmap/ic_launcher_blue" android:roundIcon="@mipmap/ic_launcher_blue_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name=".IconViolet" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true"
+            android:label="@string/title_activity_main" android:icon="@mipmap/ic_launcher_violet" android:roundIcon="@mipmap/ic_launcher_violet_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name=".IconSunset" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true"
+            android:label="@string/title_activity_main" android:icon="@mipmap/ic_launcher_sunset" android:roundIcon="@mipmap/ic_launcher_sunset_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name=".IconCandy" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true"
+            android:label="@string/title_activity_main" android:icon="@mipmap/ic_launcher_candy" android:roundIcon="@mipmap/ic_launcher_candy_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name=".IconAurora" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true"
+            android:label="@string/title_activity_main" android:icon="@mipmap/ic_launcher_aurora" android:roundIcon="@mipmap/ic_launcher_aurora_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name=".IconForest" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true"
+            android:label="@string/title_activity_main" android:icon="@mipmap/ic_launcher_forest" android:roundIcon="@mipmap/ic_launcher_forest_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name=".IconInk" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true"
+            android:label="@string/title_activity_main" android:icon="@mipmap/ic_launcher_ink" android:roundIcon="@mipmap/ic_launcher_ink_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <provider
             android:name="androidx.core.content.FileProvider"

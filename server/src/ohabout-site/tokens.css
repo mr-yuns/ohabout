@@ -18,7 +18,7 @@
 
 /* 어두운 테마: 네이비 */
 [data-theme="dark"] {
-  --tile: #191a1c; --tile-mark: #faf9f6; --tile-edge: #606268;
+  --tile: #201f23; --tile-edge: rgba(238, 240, 243, .22); --mk-1: #a9cdff; --mk-2: #4c8dff; --mk-3: #2450db; --mk-4: #ff6244;
   --bg: #101620;
   --bg-glow-1: #4a3324;
   --bg-glow-2: #2e241d;
@@ -53,7 +53,7 @@
 
 /* 밝은 테마: 크림 (참고 2) */
 [data-theme="light"] {
-  --tile: #191a1c; --tile-mark: #faf9f6; --tile-edge: transparent;
+  --tile: #ffffff; --tile-edge: rgba(20, 28, 48, .14); --mk-1: #a9cdff; --mk-2: #4c8dff; --mk-3: #2450db; --mk-4: #ff6244;
   --bg: #fafcff;
   --bg-glow-1: #e2efff;
   --bg-glow-2: #e4effe;
@@ -88,7 +88,7 @@
 
 /* 설정이 없을 때: 밝은 값이 기본, 기기가 어두우면 어두운 값 */
 :root:not([data-theme]) {
-  --tile: #191a1c; --tile-mark: #faf9f6; --tile-edge: transparent;
+  --tile: #ffffff; --tile-edge: rgba(20, 28, 48, .14); --mk-1: #a9cdff; --mk-2: #4c8dff; --mk-3: #2450db; --mk-4: #ff6244;
   --bg: #fafcff;
   --bg-glow-1: #e2efff;
   --bg-glow-2: #e4effe;
@@ -122,7 +122,7 @@
 }
 @media (prefers-color-scheme: dark) {
 :root:not([data-theme]) {
-  --tile: #191a1c; --tile-mark: #faf9f6; --tile-edge: #606268;
+  --tile: #201f23; --tile-edge: rgba(238, 240, 243, .22); --mk-1: #a9cdff; --mk-2: #4c8dff; --mk-3: #2450db; --mk-4: #ff6244;
   --bg: #101620;
   --bg-glow-1: #4a3324;
   --bg-glow-2: #2e241d;

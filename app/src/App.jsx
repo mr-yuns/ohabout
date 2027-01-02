@@ -3,6 +3,7 @@ import AutoConsentAsk from './components/AutoConsentAsk.jsx';
 import { BRAND_NAME } from '../core/brand.mjs';
 import { isChatPlatform } from '../electron/agentPlatforms.mjs';
 import { memoDraftBase } from './lib/memoDraft.js';
+import { showAppIcon } from './lib/appIcon.js';
 import { HELD_DRAFTS, applyDraftMoves, claimDrafts, guideDraftKey, isDraftOf, ownGuideDrafts, draftJoin, popoutDraftMoves, popoutFailed, roomDraftKey, sessionKeys, strayDrafts } from './lib/draftKey.js';
 import { closeFiles, reviveFiles, savedFileIds } from './lib/keptFiles.js';
 import { resumeDraftFiles } from './lib/draftUploads.js';
@@ -814,6 +815,7 @@ export default function App() {
   const [prefs, setPrefs] = useState({ reviewBeforeShare: false, notifications: true, dnd: false, linkPreview: true });
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
+  useEffect(() => { if (prefs.appIcon) showAppIcon(prefs.appIcon); }, [prefs.appIcon]); // 앱 안의 표지도 고른 아이콘으로
   const [thread, setThread] = useState(null); // 열어 둔 스레드 { roomId, rootId, root, replies, focusId, nonce }
   const [unreadJump, setUnreadJump] = useState(null);
   const openingUnread = useRef(false);

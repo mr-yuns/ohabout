@@ -564,7 +564,7 @@ test('Oh! About에서 열기: /o/svc-run/:id 는 내용 없이 앱 열기 쪽, w
   assert.match(html, /ohabout:\/\/svc-run\//);
   assert.match(html, /<h1>Oh! About에서 열기<\/h1>/);
   // 언어: 초대·설치 페이지와 같은 함수(visitorLang)로 정해요. 고른 쿠키 → 브라우저 언어 → 영어
-  assert.equal(crypto.createHash('sha256').update(html.replace(/<style[\s\S]*?<\/style>/g, '').replaceAll('Oh! About', 'OhAbout')).digest('hex'), '83fa4053bea030f81720333bdb01f9e8f766824579477b500ed251161511abb6', '브랜드 표기와 함께 쓰는 모양을 뺀 한국어 페이지와 스크립트가 기준과 같아요');
+  assert.equal(crypto.createHash('sha256').update(html.replace(/<style[\s\S]*?<\/style>/g, '').replaceAll('Oh! About', 'OhAbout')).digest('hex'), '6c25e04af435a2b4eb2666a2e40efbb597fb6f1dbc1a821acce94db1a8009908', '브랜드 표기와 함께 쓰는 모양을 뺀 한국어 페이지와 스크립트가 기준과 같아요');
   const enOpen = await fetch(`${base}/o/svc-run/12`, { headers: { 'Accept-Language': 'en-US,en;q=0.9' } });
   assert.equal(enOpen.headers.get('vary'), 'Cookie, Accept-Language');
   assert.equal(enOpen.headers.get('content-language'), 'en');

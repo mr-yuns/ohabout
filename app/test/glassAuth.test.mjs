@@ -67,12 +67,14 @@ test('가입 단계 표시: ko·en 문구와 채운 막대 수', () => {
   assert.equal(count(en, /<i class="on">/g), 2);
 });
 
-test('표지: 검은 둥근 칸에 흰 표지, 어둡게용 가장자리 선, 화면 읽기에서는 숨김', () => {
+test('표지: 고른 아이콘 색의 둥근 칸, 가장자리 선, 화면 읽기에서는 숨김', () => {
   const html = draw('ko', m.Mark, { size: 30 });
   assert.match(html, /<svg class="au-mark" width="30" height="30"[^>]*aria-hidden="true"/);
-  assert.match(html, /fill="#191A1C"/);
+  assert.match(html, /data-icon="sea"/);
+  assert.match(html, /class="au-mark-tile"/);
   assert.match(html, /class="au-mark-edge"/);
-  assert.match(html, /fill="#FAF9F6"/);
+  assert.equal(count(html, /--on-light:#[0-9A-F]{6};--on-dark:#[0-9A-F]{6}/g), 4);
+  assert.match(draw('ko', m.Mark, { icon: 'candy' }), /data-icon="candy"/);
 });
 
 test('시작 화면도 단색 바탕 위 유리 카드이고 영어에는 한글이 없어요', () => {

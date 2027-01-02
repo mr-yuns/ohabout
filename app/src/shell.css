@@ -469,7 +469,6 @@ html[data-input="key"] .room-nrow > button.room-crumb:focus-visible { outline: 2
 .palette-brand { color: var(--sub); font-weight: 600; }
 .palette-foot[hidden] { display: none; }
 .overlay.top > .palette.blank > .palette-input:not(:has(+ .palette-more.chip-choice)) { border-bottom: 0; } /* 채널에서 찾기를 막 열었을 때는 입력칸 하나 */
-.palette-mark { width: 16px; height: 16px; border-radius: var(--r-key); background: url("./assets/app-icon.svg") center / contain no-repeat; }
 .sidebar .room-list { border-bottom: 0; }
 .sidebar > .fail-row-box { flex: none; padding: 2px 0 6px; --fail-x: 8px; } /* 목록을 새로 읽지 못함: 목록 아래에 고정 */
 
