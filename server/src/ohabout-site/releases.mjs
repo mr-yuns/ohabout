@@ -1,6 +1,102 @@
 // Generated from app/src/whats-new.md. Do not edit: change the notes there, then run `node app/scripts/release-notes.mjs --site`.
 export const releases = [
   {
+    "version": "1.0.5",
+    "date": "2027-01-02",
+    "ko": {
+      "intro": "iPhone에서도 에이전트가 한 일을 Mac과 똑같이 보고 다룰 수 있고, 사진과 파일이 더 빨리 올라가며, 앱 아이콘 색을 고를 수 있어요.",
+      "groups": [
+        {
+          "title": "주요 변경",
+          "items": [
+            {
+              "name": "iPhone에서도 에이전트 작업을 그대로",
+              "app": "iPhone",
+              "text": "작업 공간, 에이전트, 서비스 봇, 채널 봇 대화에서 일의 자세한 내용과 파일, 그림, 첨부를 Mac과 같은 모양으로 보고, 에이전트가 다룬 파일도 바로 열어요. (#51)"
+            },
+            {
+              "name": "iPhone에서 할 수 있는 일이 늘었어요",
+              "app": "iPhone",
+              "text": "바뀐 파일 검토와 되돌리기, 서비스 봇 설정과 자동 실행, 에이전트 질문에 답하기, 이전 메시지로 되돌리기, Mac에서 하던 세션 가져오기를 폰에서도 할 수 있어요. (#51)"
+            },
+            {
+              "name": "사진과 파일을 더 빠르게",
+              "text": "에이전트에게 보내는 첨부는 서버에 한 번에 올라가고, 채널과 다이렉트 메시지에서는 여러 파일을 함께 올려요. (#51)"
+            },
+            {
+              "name": "앱 아이콘 색 고르기",
+              "text": "설정 › 화면에서 여덟 가지 색 중 하나를 고르고, 처음에는 바다로 보여요. (#50)"
+            }
+          ]
+        },
+        {
+          "title": "개선",
+          "items": [
+            {
+              "text": "에이전트에게 20MB가 넘는 동영상을 보내면 알맞게 줄여서 보내요. (#51)"
+            },
+            {
+              "text": "서비스 봇 실행 기록에서도 일의 자세한 내용과 만든 파일을 볼 수 있어요. (#51)"
+            },
+            {
+              "app": "Mac",
+              "text": "하는 중 줄을 누르면 지금 하는 일이 그 줄 바로 아래에 펼쳐져요. (#51)"
+            },
+            {
+              "text": "앱 안의 로고와 첫 사용법 영상을 새 디자인으로 바꿨어요. (#50)"
+            }
+          ]
+        }
+      ]
+    },
+    "en": {
+      "intro": "On iPhone you can see and handle an agent's work just as on Mac, photos and files upload faster, and you can pick an app icon color.",
+      "groups": [
+        {
+          "title": "Highlights",
+          "items": [
+            {
+              "name": "Agent work in full on iPhone",
+              "app": "iPhone",
+              "text": "(phone) In workspaces, agents, service bots and channel bots, step details, files, pictures and attachments look the same as on Mac, and files an agent worked on open right away. (#51)"
+            },
+            {
+              "name": "More you can do on iPhone",
+              "app": "iPhone",
+              "text": "(phone) Review and revert changed files, change service bot settings and automatic runs, answer agent questions, go back to an earlier message and pick up a session from your Mac. (#51)"
+            },
+            {
+              "name": "Faster photos and files",
+              "text": "Attachments for an agent upload to the server in one go, and channels and direct messages upload several files at once. (#51)"
+            },
+            {
+              "name": "Choose an app icon color",
+              "text": "Pick one of eight colors in Settings › Appearance, with Ocean as the starting color. (#50)"
+            }
+          ]
+        },
+        {
+          "title": "Improvements",
+          "items": [
+            {
+              "text": "Videos over 20 MB sent to an agent are made smaller before sending. (#51)"
+            },
+            {
+              "text": "Service bot run history also shows step details and the files a run made. (#51)"
+            },
+            {
+              "app": "Mac",
+              "text": "Selecting the working line opens what the agent is doing right below it. (#51)"
+            },
+            {
+              "text": "The in-app logo and the getting-started video use the new design. (#50)"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
     "version": "1.0.4",
     "date": "2027-01-01",
     "ko": {
